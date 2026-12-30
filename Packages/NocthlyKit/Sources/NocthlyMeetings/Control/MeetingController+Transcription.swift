@@ -1,0 +1,244 @@
+import Foundation
+import NocthlyCore
+
+extension MeetingController {
+    func beginTranscription(_ session: MeetingSession) {
+        session.run += 1
+        session.isAnchored = false
+        session.phase = .preparing
+        session.progress = nil
+        session.transcriberProblem = nil
+        publish(session)
+        let run = session.run
+        session.transcription = Task { await transcribe(session, run: run) }
+        if session.loops.isEmpty { startLoops(session) }
+    }
+
+    private func transcribe(_ session: MeetingSession, run: Int) async {
+        if !session.hasLookedForEvent { await attachEvent(to: session) }
+        guard isCurrent(run, of: session) else { return }
+
+        let preferences = settings()
+        var request = TranscriptionRequest(
+            appBundleID: session.call?.bundleID, locale: preferences.meetings.locale ?? Self.systemLocale,
+            vocabulary: Self.vocabulary(for: session), engine: preferences.meetings.engine
+        )
+        if preferences.meetings.keepsAudio {
+            request.audioFolder = try? meetings.folder(for: session.id)
+            // The words matter more than the recording.
+            if request.audioFolder == nil { session.storageProblem = .storage }
+        }
+        do {
+            for try await update in transcriber.transcribe(request) {
+                guard isCurrent(run, of: session) else { return }
+                handle(update, in: session)
+            }
+            guard isCurrent(run, of: session) else { return }
+            fail(session, with: .transcriptionStopped)
+        } catch {
+            guard isCurrent(run, of: session) else { return }
+            fail(session, with: .transcription(error))
+        }
+    }
+
+    private func isCurrent(_ run: Int, of session: MeetingSession) -> Bool {
+        !Task.isCancelled && session.run == run && session.isRunning
+    }
+
+    /// The meeting stays open: the call may go on, and starting again resumes it.
+    private func fail(_ session: MeetingSession, with problem: MeetingProblem) {
+        session.phase = .failed(problem)
+        session.levels = [:]
+        persistTranscript(session)
+        publish(session)
+    }
+
+    // MARK: Updates
+
+    private func handle(_ update: TranscriptionUpdate, in session: MeetingSession) {
+        switch update {
+        case .preparing(let progress):
+            session.phase = .preparing
+            session.progress = progress
+            publish(session)
+        case .listening:
+            anchor(session)
+            session.phase = .listening
+            session.transcriberProblem = nil
+            publish(session)
+        case .transcript(let event):
+            anchor(session)
+            session.phase = .listening
+            hear(event, in: session)
+        case .level(let source, let level):
+            session.levels[source] = level.isFinite ? min(max(level, 0), 1) : 0
+            publishLevels(session)
+        case .warning(let message):
+            session.transcriberProblem = message.isEmpty ? nil : .transcriber(message)
+            publish(session)
+        }
+    }
+
+    /// Ties the transcriber's clock, which starts at zero when it begins to listen, to the meeting's.
+    private func anchor(_ session: MeetingSession) {
+        guard !session.isAnchored else { return }
+        session.isAnchored = true
+        if session.hasListened {
+            session.offset = elapsed(session)
+        } else {
+            // Preparing can take minutes the first time. The meeting starts with the first word, not with the download.
+            session.hasListened = true
+            session.offset = 0
+            if session.record.shots.isEmpty {
+                session.record.meeting.startedAt = clock.now()
+                save(session.record.meeting, of: session)
+            } else {
+                session.offset = elapsed(session)
+            }
+        }
+    }
+
+    private func hear(_ event: TranscriptEvent, in session: MeetingSession) {
+        var event = event
+        event.start += session.offset
+        event.end += session.offset
+        session.assembler.apply(event)
+        session.record.segments = session.assembler.segments
+        if event.isFinal { persistTranscript(session) }
+        publish(session)
+        listenForMentions(event, in: session)
+    }
+
+    /// Levels move many times per second; the interface needs ten at most, and always the last one.
+    private func publishLevels(_ session: MeetingSession) {
+        // At most one interval, even if the computer's clock was set back.
+        let wait = min(Self.levelInterval, Self.levelInterval - clock.now().timeIntervalSince(session.lastLevelUpdate))
+        if wait <= 0 {
+            session.lastLevelUpdate = clock.now()
+            publish(session)
+        } else if session.levelFlush == nil {
+            session.levelFlush = Task {
+                try? await clock.sleep(for: .seconds(wait))
+                guard !Task.isCancelled else { return }
+                session.levelFlush = nil
+                session.lastLevelUpdate = clock.now()
+                publish(session)
+            }
+        }
+    }
+
+    // MARK: Request
+
+    private static var systemLocale: String {
+        let language = AppLanguage.current.rawValue
+        let prefix = String(language.prefix(2))
+        return Locale.preferredLanguages.first { $0.lowercased().hasPrefix(prefix) } ?? language
+    }
+
+    /// Names are what recognisers get wrong most.
+    private static func vocabulary(for session: MeetingSession) -> [String] {
+        var seen: Set<String> = []
+        let names = [session.people.userName] + session.people.aliases + session.people.attendees
+            + names(in: session.record.meeting.title)
+        return names.filter { !$0.isEmpty && !$0.contains("@") && seen.insert(SpeechText.fold($0)).inserted }.prefix(100).map { $0 }
+    }
+
+    /// Capitalised words of a title that are not everyday words: products, projects, companies.
+    private static func names(in title: String) -> [String] {
+        SpeechText.words(in: title)
+            .filter { $0.isCapitalized && $0.folded.count > 2 && !WordLists.ordinary.contains($0.folded) }
+            .map { String($0.raw) }
+    }
+
+    /// A slow or forbidden calendar only costs the title and the names.
+    private func attachEvent(to session: MeetingSession) async {
+        session.hasLookedForEvent = true
+        let now = clock.now()
+        let events = try? await withDeadline(.seconds(2), clock: clock) { [calendar] in
+            try await calendar.events(
+                from: now.addingTimeInterval(-EventMatcher.late - 12 * 3600), to: now.addingTimeInterval(EventMatcher.early)
+            )
+        }
+        guard session.isRunning, let event = EventMatcher.event(for: session.call, in: events ?? [], at: now) else { return }
+        session.record.meeting.title = event.title.isEmpty ? session.record.meeting.title : event.title
+        session.record.meeting.attendees = event.attendees
+        session.record.meeting.calendarEventID = event.id
+        updatePeople(in: session)
+        save(session.record.meeting, of: session)
+        publish(session)
+    }
+
+    /// The name may be registered, and the attendees found, after the meeting began.
+    func updatePeople(in session: MeetingSession) {
+        let people = MeetingPeople(settings: settings(), attendees: session.record.meeting.attendees)
+        guard people != session.people else { return }
+        session.people = people
+        if session.mentions?.update(people: people) != true { session.mentions = MentionDetector(people: people) }
+    }
+
+    // MARK: Loops
+
+    private func startLoops(_ session: MeetingSession) {
+        session.loops = [
+            Task {
+                while !Task.isCancelled, (try? await clock.sleep(for: Self.insightInterval)) != nil {
+                    guard settings().meetings.liveInsights else { continue }
+                    await extractInsights(session, minimum: Self.insightMinimum)
+                }
+            },
+            Task { await watchScreen(session) },
+            Task { await followEdits(of: session) },
+        ]
+    }
+
+    private func watchScreen(_ session: MeetingSession) async {
+        var failures = 0
+        while !Task.isCancelled, (try? await clock.sleep(for: Self.screenInterval)) != nil {
+            guard session.isRunning, session.hasListened, settings().meetings.capturesSharedScreen else { continue }
+            do {
+                let shot = try await session.screen.captureIfChanged(
+                    bundleID: session.call?.bundleID, title: session.call?.title ?? session.record.meeting.title,
+                    elapsed: elapsedReader(session)
+                )
+                failures = 0
+                session.screenProblem = nil
+                if let shot { add(shot, to: session) }
+            } catch {
+                guard !Task.isCancelled else { return }
+                failures += 1
+                // Without permission every attempt fails, and macOS may ask again each time.
+                guard failures >= 3 else { continue }
+                session.screenProblem = .screen
+                publish(session)
+                return
+            }
+        }
+    }
+
+    /// The person can rename the meeting and tick tasks while it runs; those changes go to the repository.
+    private func followEdits(of session: MeetingSession) async {
+        for await _ in meetings.changes() {
+            guard !Task.isCancelled, session.isRunning else { return }
+            await readEdits(of: session)
+            guard (try? await clock.sleep(for: .seconds(1))) != nil else { return }
+        }
+    }
+
+    func readEdits(of session: MeetingSession) async {
+        guard session.pendingSaves == 0, let stored = try? await meetings.record(id: session.id), session.pendingSaves == 0 else { return }
+        var hasChanged = false
+        if stored.meeting.title != session.record.meeting.title {
+            session.record.meeting.title = stored.meeting.title
+            hasChanged = true
+        }
+        let done = Dictionary(stored.insights.map { ($0.id, $0.isDone) }, uniquingKeysWith: { _, last in last })
+        for index in session.record.insights.indices {
+            let insight = session.record.insights[index]
+            if let isDone = done[insight.id], isDone != insight.isDone {
+                session.record.insights[index].isDone = isDone
+                hasChanged = true
+            }
+        }
+        if hasChanged { publish(session) }
+    }
+}
