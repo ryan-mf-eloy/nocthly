@@ -1,0 +1,193 @@
+import Foundation
+
+public enum SettingsSection: String, CaseIterable, Codable, Hashable, Sendable {
+    case general, appearance, ai, meetings, notes, capture, privacy, about
+}
+
+/// Screens of the expanded panel.
+public enum NotchRoute: Hashable, Sendable {
+    case home
+    case assistant(conversation: UUID?)
+    case meetings(meeting: UUID?)
+    case notes(note: UUID?)
+    case captures(capture: UUID?)
+    case connections
+    case settings(SettingsSection)
+    case onboarding
+
+    public enum Tab: String, CaseIterable, Hashable, Sendable {
+        case home, assistant, meetings, notes, captures, connections, settings
+    }
+
+    public var tab: Tab? {
+        switch self {
+        case .home: .home
+        case .assistant: .assistant
+        case .meetings: .meetings
+        case .notes: .notes
+        case .captures: .captures
+        case .connections: .connections
+        case .settings: .settings
+        case .onboarding: nil
+        }
+    }
+
+    public init(tab: Tab) {
+        self = switch tab {
+        case .home: .home
+        case .assistant: .assistant(conversation: nil)
+        case .meetings: .meetings(meeting: nil)
+        case .notes: .notes(note: nil)
+        case .captures: .captures(capture: nil)
+        case .connections: .connections
+        case .settings: .settings(.general)
+        }
+    }
+
+    /// The list a detail screen goes back to; `nil` at the top level.
+    public var parent: NotchRoute? {
+        switch self {
+        case .assistant(.some): .assistant(conversation: nil)
+        case .meetings(.some): .meetings(meeting: nil)
+        case .notes(.some): .notes(note: nil)
+        case .captures(.some): .captures(capture: nil)
+        default: nil
+        }
+    }
+}
+
+/// Something running in the background, shown beside the closed notch.
+public enum LiveActivity: Hashable, Sendable {
+    case meeting(id: UUID, startedAt: Date)
+    case recording(startedAt: Date)
+    case agentWorking(conversation: UUID, label: String)
+
+    /// The most important one is shown when several run at once.
+    public var priority: Int {
+        switch self {
+        case .recording: 3
+        case .meeting: 2
+        case .agentWorking: 1
+        }
+    }
+}
+
+/// A short message that drops from the notch and leaves by itself.
+public struct Peek: Hashable, Identifiable, Sendable {
+    public struct Action: Hashable, Identifiable, Sendable {
+        public var id: String
+        public var title: String
+        public var isPrimary: Bool
+        public init(id: String, title: String, isPrimary: Bool = false) {
+            self.id = id
+            self.title = title
+            self.isPrimary = isPrimary
+        }
+    }
+
+    public var id: UUID
+    public var symbol: String
+    public var title: String
+    public var message: String
+    public var actions: [Action]
+    /// Opened when the message itself is clicked.
+    public var route: NotchRoute?
+    /// `nil` stays until answered.
+    public var duration: TimeInterval?
+
+    public init(
+        id: UUID = UUID(), symbol: String, title: String, message: String = "",
+        actions: [Action] = [], route: NotchRoute? = nil, duration: TimeInterval? = 6
+    ) {
+        self.id = id
+        self.symbol = symbol
+        self.title = title
+        self.message = message
+        self.actions = actions
+        self.route = route
+        self.duration = duration
+    }
+}
+
+public enum NotchPhase: Hashable, Sendable {
+    /// Indistinguishable from the hardware.
+    case disguised
+    case compact(LiveActivity)
+    case peek(Peek)
+    case expanded(NotchRoute)
+}
+
+/// Pure transition rules. The window layer sends events and animates to the resulting `phase`.
+public struct NotchState: Hashable, Sendable {
+    public enum Event: Sendable {
+        case toggle
+        case open(NotchRoute)
+        case close
+        case escape
+        case outsideClick
+        case show(Peek)
+        case dismissPeek(id: UUID)
+        case activities([LiveActivity])
+        /// Hides everything, live activities included, until the next explicit opening.
+        case panic
+    }
+
+    public private(set) var isExpanded = false
+    public private(set) var route: NotchRoute = .home
+    public private(set) var peeks: [Peek] = []
+    public private(set) var activities: [LiveActivity] = []
+    public private(set) var isPanicked = false
+    /// Keeps the panel open on outside clicks.
+    public var isPinned = false
+    public var closesOnOutsideClick = true
+
+    public init() {}
+
+    public var phase: NotchPhase {
+        if isPanicked { return .disguised }
+        if isExpanded { return .expanded(route) }
+        if let peek = peeks.first { return .peek(peek) }
+        if let activity = activities.max(by: { $0.priority < $1.priority }) { return .compact(activity) }
+        return .disguised
+    }
+
+    public mutating func handle(_ event: Event) {
+        switch event {
+        case .toggle:
+            if isExpanded, !isPanicked { close() } else { open(route) }
+        case .open(let route):
+            open(route)
+        case .close:
+            close()
+        case .escape:
+            // Onboarding has its own way out, and Esc there would strand a first-time user.
+            guard isExpanded, route != .onboarding else { return }
+            if let parent = route.parent { route = parent } else { close() }
+        case .outsideClick:
+            if isExpanded, closesOnOutsideClick, !isPinned, route != .onboarding { close() }
+        case .show(let peek):
+            peeks.removeAll { $0.id == peek.id }
+            peeks.append(peek)
+        case .dismissPeek(let id):
+            peeks.removeAll { $0.id == id }
+        case .activities(let activities):
+            self.activities = activities
+        case .panic:
+            isPanicked = true
+            isExpanded = false
+            isPinned = false
+            peeks = []
+        }
+    }
+
+    private mutating func open(_ route: NotchRoute) {
+        isPanicked = false
+        isExpanded = true
+        self.route = route
+    }
+
+    private mutating func close() {
+        isExpanded = false
+        isPinned = false
+    }
+}

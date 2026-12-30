@@ -18,9 +18,9 @@ jobs:
     runs-on: ubuntu-24.04
     container: swift:6.3.3-noble
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: apt-get update -qq && apt-get install -y -qq libsqlite3-dev
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: Packages/NocthlyKit/.build
           key: linux-${{ hashFiles('Packages/NocthlyKit/Package.resolved') }}
@@ -36,8 +36,8 @@ jobs:
     runs-on: ${{ matrix.image }}
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/cache@v4
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
         with:
           path: |
             Packages/NocthlyKit/.build
@@ -54,7 +54,7 @@ jobs:
       - name: Capture the running app
         if: always()
         run: scripts/ci-capture.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: nocthly-${{ matrix.image }}

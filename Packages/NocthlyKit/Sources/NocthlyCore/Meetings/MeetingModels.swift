@@ -1,0 +1,130 @@
+import Foundation
+
+public enum AudioSource: String, Codable, CaseIterable, Sendable {
+    /// The microphone: the user.
+    case me
+    /// The meeting app's output: everybody else.
+    case others
+}
+
+public struct TranscriptSegment: Codable, Hashable, Identifiable, Sendable {
+    public var id: UUID
+    public var source: AudioSource
+    /// Diarized label for `.others`, when an engine provides one.
+    public var speaker: String?
+    public var text: String
+    /// Seconds since the meeting started.
+    public var start: TimeInterval
+    public var end: TimeInterval
+
+    public init(id: UUID = UUID(), source: AudioSource, speaker: String? = nil, text: String, start: TimeInterval, end: TimeInterval) {
+        self.id = id
+        self.source = source
+        self.speaker = speaker
+        self.text = text
+        self.start = start
+        self.end = end
+    }
+}
+
+public struct MeetingInsight: Codable, Hashable, Identifiable, Sendable {
+    public enum Kind: String, Codable, CaseIterable, Sendable {
+        case decision, actionItem, question, fact
+        /// The user was called on. `detail` holds the suggested answer.
+        case mention
+    }
+    public var id: UUID
+    public var kind: Kind
+    public var text: String
+    public var detail: String?
+    /// Person responsible for an action item.
+    public var owner: String?
+    public var time: TimeInterval
+    /// Where the detail came from, e.g. "Notion: Roadmap Q1".
+    public var sources: [String]
+    public var isDone: Bool
+
+    public init(
+        id: UUID = UUID(), kind: Kind, text: String, detail: String? = nil, owner: String? = nil,
+        time: TimeInterval, sources: [String] = [], isDone: Bool = false
+    ) {
+        self.id = id
+        self.kind = kind
+        self.text = text
+        self.detail = detail
+        self.owner = owner
+        self.time = time
+        self.sources = sources
+        self.isDone = isDone
+    }
+}
+
+public struct MeetingShot: Codable, Hashable, Identifiable, Sendable {
+    public var id: UUID
+    /// File name inside the meeting's folder.
+    public var fileName: String
+    public var time: TimeInterval
+    /// Text recognised in the image.
+    public var recognizedText: String
+
+    public init(id: UUID = UUID(), fileName: String, time: TimeInterval, recognizedText: String = "") {
+        self.id = id
+        self.fileName = fileName
+        self.time = time
+        self.recognizedText = recognizedText
+    }
+}
+
+public struct Meeting: Codable, Hashable, Identifiable, Sendable {
+    public var id: UUID
+    public var title: String
+    public var appName: String
+    public var startedAt: Date
+    public var endedAt: Date?
+    public var attendees: [String]
+    public var calendarEventID: String?
+    /// Markdown.
+    public var summary: String
+
+    public init(
+        id: UUID = UUID(), title: String, appName: String, startedAt: Date = Date(), endedAt: Date? = nil,
+        attendees: [String] = [], calendarEventID: String? = nil, summary: String = ""
+    ) {
+        self.id = id
+        self.title = title
+        self.appName = appName
+        self.startedAt = startedAt
+        self.endedAt = endedAt
+        self.attendees = attendees
+        self.calendarEventID = calendarEventID
+        self.summary = summary
+    }
+}
+
+public struct MeetingRecord: Hashable, Sendable {
+    public var meeting: Meeting
+    public var segments: [TranscriptSegment]
+    public var insights: [MeetingInsight]
+    public var shots: [MeetingShot]
+    public init(meeting: Meeting, segments: [TranscriptSegment] = [], insights: [MeetingInsight] = [], shots: [MeetingShot] = []) {
+        self.meeting = meeting
+        self.segments = segments
+        self.insights = insights
+        self.shots = shots
+    }
+}
+
+public protocol MeetingsRepository: Sendable {
+    func meetings(limit: Int) async throws -> [Meeting]
+    func record(id: UUID) async throws -> MeetingRecord?
+    func save(_ meeting: Meeting) async throws
+    func append(_ segments: [TranscriptSegment], to meetingID: UUID) async throws
+    func save(_ insight: MeetingInsight, in meetingID: UUID) async throws
+    func save(_ shot: MeetingShot, in meetingID: UUID) async throws
+    /// Deletes the record and its files.
+    func delete(id: UUID) async throws
+    func search(_ query: String, limit: Int) async throws -> [(meeting: Meeting, segment: TranscriptSegment)]
+    /// Folder for the meeting's images.
+    func folder(for meetingID: UUID) throws -> URL
+    func changes() -> AsyncStream<Void>
+}

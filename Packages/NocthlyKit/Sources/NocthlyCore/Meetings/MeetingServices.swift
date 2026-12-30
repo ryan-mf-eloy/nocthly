@@ -1,0 +1,79 @@
+import Foundation
+
+public struct DetectedMeeting: Hashable, Sendable {
+    /// "us.zoom.xos", "com.google.Chrome", …
+    public var bundleID: String
+    public var appName: String
+    public var title: String?
+    public init(bundleID: String, appName: String, title: String? = nil) {
+        self.bundleID = bundleID
+        self.appName = appName
+        self.title = title
+    }
+}
+
+public protocol MeetingDetecting: Sendable {
+    /// Emits the running call, or `nil` when it ends. Costs nothing while nobody listens.
+    func meetings() -> AsyncStream<DetectedMeeting?>
+}
+
+public struct TranscriptEvent: Hashable, Sendable {
+    public var source: AudioSource
+    public var speaker: String?
+    public var text: String
+    public var start: TimeInterval
+    public var end: TimeInterval
+    /// Volatile events are replaced by the next event of the same source.
+    public var isFinal: Bool
+
+    public init(source: AudioSource, speaker: String? = nil, text: String, start: TimeInterval, end: TimeInterval, isFinal: Bool) {
+        self.source = source
+        self.speaker = speaker
+        self.text = text
+        self.start = start
+        self.end = end
+        self.isFinal = isFinal
+    }
+}
+
+public struct TranscriptionRequest: Hashable, Sendable {
+    /// Bundle id of the app to listen to; `nil` listens to all system audio.
+    public var appBundleID: String?
+    public var locale: String
+    /// Names and terms to favour, where the engine supports it.
+    public var vocabulary: [String]
+    public var engine: TranscriptionEngineID
+    /// Where to keep the audio. `nil` discards it.
+    public var audioFolder: URL?
+
+    public init(
+        appBundleID: String?, locale: String, vocabulary: [String] = [],
+        engine: TranscriptionEngineID = .apple, audioFolder: URL? = nil
+    ) {
+        self.appBundleID = appBundleID
+        self.locale = locale
+        self.vocabulary = vocabulary
+        self.engine = engine
+        self.audioFolder = audioFolder
+    }
+}
+
+public enum TranscriptionEngineID: String, Codable, CaseIterable, Sendable {
+    case apple
+    /// FluidAudio's multilingual model; downloads on first use.
+    case multilingual
+}
+
+public enum TranscriptionUpdate: Hashable, Sendable {
+    case preparing(progress: Double?)
+    case listening
+    case transcript(TranscriptEvent)
+    /// 0…1 loudness for the compact waveform, at most 15 per second.
+    case level(AudioSource, Float)
+    case warning(String)
+}
+
+public protocol MeetingTranscribing: Sendable {
+    /// Captures both sources until the consuming task is cancelled.
+    func transcribe(_ request: TranscriptionRequest) -> AsyncThrowingStream<TranscriptionUpdate, any Error>
+}

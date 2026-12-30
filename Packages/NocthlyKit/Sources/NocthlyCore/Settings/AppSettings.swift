@@ -1,0 +1,94 @@
+import Foundation
+
+/// Every preference. Unknown keys are ignored and missing keys take the default, so old files keep loading.
+public struct AppSettings: Codable, Hashable, Sendable {
+    public struct General: Codable, Hashable, Sendable {
+        /// `nil` follows the system.
+        @Defaulted<NilDefault<AppLanguage>> public var language: AppLanguage?
+        @Defaulted<FalseDefault> public var launchAtLogin: Bool
+        /// Follow the screen with the pointer instead of the one with the notch.
+        @Defaulted<FalseDefault> public var followsPointerScreen: Bool
+        @Defaulted<TrueDefault> public var closesOnOutsideClick: Bool
+        @Defaulted<FalseDefault> public var didOnboard: Bool
+        /// What the assistant calls the user, and what it listens for in meetings.
+        @Defaulted<EmptyDefault<String>> public var userName: String
+        @Defaulted<EmptyDefault<[String]>> public var userAliases: [String]
+        public init() {}
+    }
+
+    public struct Appearance: Codable, Hashable, Sendable {
+        public enum Background: String, Codable, CaseIterable, Sendable { case solid, gradient }
+        @Defaulted<FirstCaseDefault<Background>> public var background: Background
+        /// 0 = barely see-through, 1 = most see-through at the bottom. Gradient only.
+        @Defaulted<HalfDefault> public var translucency: Double
+        @Defaulted<FalseDefault> public var reducesMotion: Bool
+        public init() {}
+    }
+
+    public struct Privacy: Codable, Hashable, Sendable {
+        @Defaulted<TrueDefault> public var hidesFromCapture: Bool
+        /// Closes the panel by itself when a call starts.
+        @Defaulted<TrueDefault> public var collapsesWhenCallStarts: Bool
+        public init() {}
+    }
+
+    public struct AI: Codable, Hashable, Sendable {
+        /// Model per purpose. Missing purposes use the assistant's model.
+        @Defaulted<EmptyDictionaryDefault<ModelPurpose, ModelRef>> public var models: [ModelPurpose: ModelRef]
+        /// Extra instructions appended to every prompt.
+        @Defaulted<EmptyDefault<String>> public var instructions: String
+        /// Names of tools the user chose to always allow.
+        @Defaulted<EmptyDefault<[String]>> public var alwaysAllowedTools: [String]
+        public init() {}
+    }
+
+    public struct Meetings: Codable, Hashable, Sendable {
+        @Defaulted<TrueDefault> public var detectsMeetings: Bool
+        @Defaulted<NilDefault<String>> public var locale: String?
+        @Defaulted<FirstCaseDefault<TranscriptionEngineID>> public var engine: TranscriptionEngineID
+        @Defaulted<TrueDefault> public var answersWhenCalled: Bool
+        @Defaulted<TrueDefault> public var liveInsights: Bool
+        @Defaulted<FalseDefault> public var capturesSharedScreen: Bool
+        @Defaulted<FalseDefault> public var keepsAudio: Bool
+        @Defaulted<TrueDefault> public var createsNote: Bool
+        public init() {}
+    }
+
+    public struct Notes: Codable, Hashable, Sendable {
+        /// Folder that mirrors the notes as Markdown files, e.g. inside an Obsidian vault.
+        @Defaulted<NilDefault<URL>> public var mirrorFolder: URL?
+        @Defaulted<FifteenDefault> public var fontSize: Double
+        public init() {}
+    }
+
+    public struct Capture: Codable, Hashable, Sendable {
+        public enum ImageFormat: String, Codable, CaseIterable, Sendable { case png, jpeg, heic }
+        public enum Quality: String, Codable, CaseIterable, Sendable { case high, balanced, small }
+        @Defaulted<NilDefault<URL>> public var folder: URL?
+        @Defaulted<FirstCaseDefault<ImageFormat>> public var imageFormat: ImageFormat
+        @Defaulted<TrueDefault> public var opensEditor: Bool
+        @Defaulted<TrueDefault> public var copiesToClipboard: Bool
+        @Defaulted<FalseDefault> public var showsCursorInScreenshots: Bool
+        @Defaulted<FirstCaseDefault<Quality>> public var recordingQuality: Quality
+        @Defaulted<SixtyDefault> public var framesPerSecond: Int
+        @Defaulted<TrueDefault> public var recordsSystemAudio: Bool
+        @Defaulted<FalseDefault> public var recordsMicrophone: Bool
+        @Defaulted<TrueDefault> public var showsCursorInRecordings: Bool
+        public init() {}
+    }
+
+    @Defaulted<InitDefault<General>> public var general: General
+    @Defaulted<InitDefault<Appearance>> public var appearance: Appearance
+    @Defaulted<InitDefault<Privacy>> public var privacy: Privacy
+    @Defaulted<InitDefault<AI>> public var ai: AI
+    @Defaulted<InitDefault<Meetings>> public var meetings: Meetings
+    @Defaulted<InitDefault<Notes>> public var notes: Notes
+    @Defaulted<InitDefault<Capture>> public var capture: Capture
+
+    public init() {}
+
+    /// The model for a purpose, falling back to the assistant's.
+    public func model(for purpose: ModelPurpose) -> ModelRef? {
+        ai.models[purpose] ?? ai.models[.assistant]
+    }
+}
