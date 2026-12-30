@@ -1,0 +1,5 @@
+{"summary":"marina@example.com","timeZone":"America/Sao_Paulo","events":[
+ {"id":"e2","summary":"Review","start":{"dateTime":"2026-01-22T15:00:00-03:00"},"end":{"dateTime":"2026-01-22T15:30:00-03:00"},"attendees":[{"displayName":"Theo Brandt","email":"theo@example.com"},{"email":"ana@example.com"}],"conferenceUrl":"https://meet.google.com/abc-defg-hij","htmlLink":"https://calendar.google.com/e2","label":{"backgroundColor":"#33b679"}},
+ {"id":"e1","summary":"Holiday","start":{"date":"2026-01-22"},"end":{"date":"2026-01-23"}},
+ {"id":"broken","summary":"No start"}
+]}

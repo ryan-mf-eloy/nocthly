@@ -1,0 +1,179 @@
+import Foundation
+import NocthlyCore
+
+/// Turns what a server's tool answered into something to look at.
+///
+/// In order: the tool's own MCP App, the mapper of a known service, then a generic reading of the data. Results
+/// come from outside and change shape, so everything here is a guess that falls through to the next when it fails.
+public enum WidgetMapper {
+    /// `nil` when the result is an error, is empty, or only confirms that something was done.
+    public static func widget(
+        call: ToolCall, tool: ToolDescriptor, result: ToolResult, connection: ConnectionConfig,
+        now: Date = .now, timeZone: TimeZone = .current
+    ) -> WidgetModel? {
+        guard !result.isError else { return nil }
+        var toolName = tool.name
+        if case .connection(_, let name) = tool.origin { toolName = name }
+        let context = WidgetContext(
+            call: call, toolName: toolName, toolTitle: tool.title, connection: connection, now: now,
+            dates: DateReader(timeZone: timeZone)
+        )
+        if let uri = tool.appResourceURI, uri.hasPrefix("ui://") {
+            return context.widget(
+                .app(connectionID: connection.id, resourceURI: uri, input: call.arguments, result: result)
+            )
+        }
+        let payload = Payload(result)
+        return ServiceMappers.widget(payload, context) ?? GenericMapper.widget(payload, context)
+    }
+}
+
+struct WidgetContext {
+    static let rowLimit = 50
+    static let documentLimit = 20_000
+
+    var call: ToolCall
+    /// The name on the server.
+    var toolName: String
+    var toolTitle: String
+    var connection: ConnectionConfig
+    var now: Date
+    var dates: DateReader
+
+    /// What was searched for, or what the tool is called.
+    var title: String {
+        if let query = call.arguments.text("query", "q", "search", "keywords", "keyword"), query.count <= 80 {
+            return L("Busca: \(query)", "Search: \(query)")
+        }
+        return toolTitle
+    }
+
+    func widget(_ content: WidgetModel.Content, title: String? = nil, url: URL? = nil) -> WidgetModel {
+        let name = ConnectionCatalog.entry(id: connection.catalogID)?.name ?? connection.name
+        return WidgetModel(
+            title: clipped(title ?? self.title, 160), serviceName: name, serviceID: connection.catalogID,
+            content: content, openURL: url
+        )
+    }
+
+    func document(_ markdown: String, title: String? = nil, url: URL? = nil) -> WidgetModel? {
+        let markdown = markdown.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !markdown.isEmpty else { return nil }
+        return widget(.document(markdown: clipped(markdown, Self.documentLimit)), title: title, url: url)
+    }
+
+    func list(_ rows: [WidgetModel.Row], title: String? = nil, url: URL? = nil) -> WidgetModel? {
+        guard !rows.isEmpty else { return nil }
+        return widget(.list(unique(rows)), title: title, url: url)
+    }
+
+    func thread(_ rows: [WidgetModel.Row], title: String? = nil, url: URL? = nil) -> WidgetModel? {
+        guard !rows.isEmpty else { return nil }
+        return widget(.thread(unique(rows)), title: title, url: url)
+    }
+
+    func fields(_ fields: [WidgetModel.Field?], title: String? = nil, url: URL? = nil) -> WidgetModel? {
+        let fields = fields.compactMap { $0 }
+        guard !fields.isEmpty else { return nil }
+        return widget(.fields(Array(fields.prefix(20))), title: title, url: url)
+    }
+
+    func field(_ label: String, _ value: String?) -> WidgetModel.Field? {
+        value.map { WidgetModel.Field(label: label, value: clipped($0, 300)) }
+    }
+
+    /// The date in `value` for the end of a row.
+    func when(_ value: JSONValue?) -> String? { dates.read(value).map { dates.short($0, now: now) } }
+
+    /// SwiftUI needs different ids, and servers repeat them or leave them out.
+    private func unique(_ rows: [WidgetModel.Row]) -> [WidgetModel.Row] {
+        var seen: Set<String> = []
+        return rows.prefix(Self.rowLimit).enumerated().map { index, row in
+            var row = row
+            if row.id.isEmpty || !seen.insert(row.id).inserted {
+                row.id += "#\(index)"
+                seen.insert(row.id)
+            }
+            row.title = clipped(row.title, 200)
+            row.subtitle = row.subtitle.map { clipped($0, 400) }
+            return row
+        }
+    }
+
+    func clipped(_ text: String, _ limit: Int) -> String {
+        text.count <= limit ? text : text.prefix(limit).trimmingCharacters(in: .whitespacesAndNewlines) + "…"
+    }
+}
+
+/// A result, whichever way the server packed it.
+struct Payload {
+    /// The data, from the structured part or from JSON in the text.
+    var json: JSONValue?
+    /// The text, when it is not just the data again.
+    var text: String
+    var images: [ImageAttachment]
+    var links: [(url: String, title: String?)]
+
+    init(_ result: ToolResult) {
+        var texts: [String] = []
+        images = []
+        links = []
+        for part in result.content {
+            switch part {
+            case .text(let text): texts.append(text)
+            case .image(let image): images.append(image)
+            case .link(let url, let title): links.append((url, title))
+            }
+        }
+        text = texts.joined(separator: "\n\n").trimmingCharacters(in: .whitespacesAndNewlines)
+
+        if let structured = result.structured, !structured.isBlank {
+            json = Self.unwrapped(structured)
+        } else if let whole = Self.parsed(text) {
+            json = Self.unwrapped(whole)
+        } else if texts.count > 1 {
+            // One block for each item.
+            let items = texts.compactMap(Self.parsed)
+            if items.count == texts.count { json = .array(items.map(Self.unwrapped)) }
+        }
+        if case .string(let inner)? = json {
+            text = inner.trimmingCharacters(in: .whitespacesAndNewlines)
+            json = nil
+        } else if json != nil, Self.looksLikeJSON(text) {
+            text = ""
+        }
+    }
+
+    private static func looksLikeJSON(_ text: String) -> Bool { text.hasPrefix("{") || text.hasPrefix("[") }
+
+    static func parsed(_ text: String) -> JSONValue? {
+        var text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.hasPrefix("```"), text.hasSuffix("```"), let line = text.firstIndex(where: \.isNewline) {
+            text = String(text[line...].dropLast(3)).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        guard looksLikeJSON(text) else { return nil }
+        return try? JSONValue(parsing: text)
+    }
+
+    /// Takes off envelopes such as `{"result": …}` and `{"success": true, "data": …}`, and JSON inside a string.
+    static func unwrapped(_ value: JSONValue) -> JSONValue {
+        var value = value
+        for _ in 0..<5 {
+            if case .string(let text) = value {
+                guard let inner = parsed(text) else { return value }
+                value = inner
+                continue
+            }
+            guard let object = value.objectValue else { return value }
+            let kept = object.filter { key, value in
+                !value.isNull && !["success", "ok", "error", "jsonrpc"].contains(JSONValue.normalized(key))
+            }
+            guard kept.count == 1, let (key, inner) = kept.first,
+                ["result", "data", "response", "output", "content", "payload", "structuredcontent"]
+                    .contains(JSONValue.normalized(key))
+            else { return value }
+            value = inner
+        }
+        return value
+    }
+}

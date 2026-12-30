@@ -1,0 +1,9 @@
+<meetings_data count="1">
+<meeting id="m1" title="Beta review" date="Jan 20, 2026">
+<known_participants>Marina Alves</known_participants>
+<summary>
+### Decisions
+- Ship on Thursday
+</summary>
+</meeting>
+</meetings_data>
