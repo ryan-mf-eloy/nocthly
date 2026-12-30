@@ -4,7 +4,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p artifacts/logs
 xcodebuild -project Nocthly.xcodeproj -scheme Nocthly -configuration Release \
-  -derivedDataPath build/DerivedData -destination 'generic/platform=macOS' \
+  -derivedDataPath build/DerivedData -destination 'platform=macOS,arch=arm64' \
   -skipMacroValidation -skipPackagePluginValidation build \
   > artifacts/logs/app.log 2>&1
 status=$?

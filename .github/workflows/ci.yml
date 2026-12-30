@@ -14,21 +14,22 @@ permissions:
 
 jobs:
   portable:
-    name: Portable modules (Linux)
+    name: Portable (Linux)
     runs-on: ubuntu-24.04
     container: swift:6.3.3-noble
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - run: apt-get update -qq && apt-get install -y -qq libsqlite3-dev
+      - run: apt-get update -qq && apt-get install -y -qq libsqlite3-dev python3
       - uses: actions/cache@v6
         with:
           path: Packages/NocthlyKit/.build
-          key: linux-${{ hashFiles('Packages/NocthlyKit/Package.resolved') }}
+          key: linux-${{ hashFiles('Packages/NocthlyKit/Package.resolved') }}-${{ github.sha }}
           restore-keys: linux-
       - run: swift test --package-path Packages/NocthlyKit
 
-  macos:
-    name: macOS (${{ matrix.image }})
+  package:
+    name: Package (${{ matrix.image }})
     strategy:
       fail-fast: false
       matrix:
@@ -39,25 +40,37 @@ jobs:
       - uses: actions/checkout@v7
       - uses: actions/cache@v6
         with:
-          path: |
-            Packages/NocthlyKit/.build
-            build/DerivedData/SourcePackages
-          key: ${{ matrix.image }}-${{ hashFiles('Packages/NocthlyKit/Package.resolved') }}
-          restore-keys: ${{ matrix.image }}-
-      - name: Toolchain
-        run: sw_vers; xcodebuild -version; swift --version
-      - name: Build package and tests
+          path: Packages/NocthlyKit/.build
+          key: package-${{ matrix.image }}-${{ hashFiles('Packages/NocthlyKit/Package.resolved') }}-${{ github.sha }}
+          restore-keys: package-${{ matrix.image }}-
+      - run: sw_vers; xcodebuild -version; swift --version
+      - name: Build, test and render the screens
         run: scripts/ci-package.sh
-      - name: Build app
+      - uses: actions/upload-artifact@v7
         if: always()
+        with:
+          name: package-${{ matrix.image }}
+          path: artifacts
+          retention-days: 14
+
+  app:
+    name: App (macos-26)
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: build/DerivedData
+          key: app-${{ hashFiles('Packages/NocthlyKit/Package.resolved') }}-${{ github.sha }}
+          restore-keys: app-
+      - name: Build app
         run: scripts/ci-app.sh
       - name: Capture the running app
-        if: always()
         run: scripts/ci-capture.sh
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: nocthly-${{ matrix.image }}
+          name: app
           path: artifacts
-          if-no-files-found: warn
           retention-days: 14

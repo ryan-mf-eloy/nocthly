@@ -10,3 +10,4 @@ artifacts/
 *.cer
 *.mobileprovision
 .env*
+.claude/worktrees/
