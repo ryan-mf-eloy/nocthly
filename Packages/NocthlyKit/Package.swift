@@ -90,11 +90,17 @@ targets += [
 ]
 #endif
 
+// NOCTHLY_ONLY=NocthlyStore builds one module, its tests and NocthlyCore. Much faster on small machines.
+if let only = Context.environment["NOCTHLY_ONLY"] {
+    let kept = Set(only.split(separator: ",").map(String.init) + ["NocthlyCore"])
+    targets.removeAll { !kept.contains($0.name) && !kept.contains($0.name.replacing("Tests", with: "")) }
+}
+
 let package = Package(
     name: "NocthlyKit",
     platforms: [.macOS(.v26)],
     products: targets.filter { $0.type == .regular }.map { .library(name: $0.name, targets: [$0.name]) }
-        + [.executable(name: "nocthly-bridge", targets: ["nocthly-bridge"])],
+        + targets.filter { $0.name == "nocthly-bridge" }.map { .executable(name: $0.name, targets: [$0.name]) },
     dependencies: dependencies,
     targets: targets
 )

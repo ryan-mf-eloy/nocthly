@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		0180DB375E6B140C80E30605 /* NocthlyMCP in Frameworks */ = {isa = PBXBuildFile; productRef = FFEA42CFBBF459684E37301B /* NocthlyMCP */; };
 		08D609DDF463991BB0720FF5 /* AssistantFeature in Frameworks */ = {isa = PBXBuildFile; productRef = 09A28EB27765BCFB4C268DEE /* AssistantFeature */; };
+		11F0FDCDCA4744F6754743E3 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = FA7C33376D1C695C5A3534F8 /* InfoPlist.xcstrings */; };
 		2CCCDE28A123B71E35719F8E /* NocthlyAudio in Frameworks */ = {isa = PBXBuildFile; productRef = 6BF3BAC046AE4F37F659A8E2 /* NocthlyAudio */; };
 		350CCB7D556B8B5C20471D48 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = F19F97A83165E41CBA1D4511 /* main.swift */; };
 		46C3B5274958ADD62C832D75 /* NocthlyNotch in Frameworks */ = {isa = PBXBuildFile; productRef = 64A31372AE4844489B3A83C0 /* NocthlyNotch */; };
@@ -35,6 +36,7 @@
 		AE30D6FFEA698F692D28EAF9 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		C397FEFAACBF54EE92FF3BF6 /* NocthlyKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = NocthlyKit; path = Packages/NocthlyKit; sourceTree = SOURCE_ROOT; };
 		F19F97A83165E41CBA1D4511 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
+		FA7C33376D1C695C5A3534F8 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -104,6 +106,7 @@
 		EDFCFD9AC27386D2B6AB3CB1 /* Resources */ = {
 			isa = PBXGroup;
 			children = (
+				FA7C33376D1C695C5A3534F8 /* InfoPlist.xcstrings */,
 			);
 			path = Resources;
 			sourceTree = "<group>";
@@ -125,6 +128,7 @@
 			buildConfigurationList = D1CC8080299AD2E8A01508C8 /* Build configuration list for PBXNativeTarget "Nocthly" */;
 			buildPhases = (
 				037A2B017D6E209A7D6E4ED2 /* Sources */,
+				9DB22342A2B1EFA55A5C564D /* Resources */,
 				D7FA598D1B939E00CCEC8746 /* Frameworks */,
 			);
 			buildRules = (
@@ -176,6 +180,7 @@
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				Base,
+				en,
 				"pt-BR",
 			);
 			mainGroup = F3CBE0DF1E83403277F0B3E4;
@@ -192,6 +197,17 @@
 			);
 		};
 /* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		9DB22342A2B1EFA55A5C564D /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				11F0FDCDCA4744F6754743E3 /* InfoPlist.xcstrings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		037A2B017D6E209A7D6E4ED2 /* Sources */ = {

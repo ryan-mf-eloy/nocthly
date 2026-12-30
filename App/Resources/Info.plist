@@ -26,7 +26,17 @@
 	<string>$(MACOSX_DEPLOYMENT_TARGET)</string>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>O Nocthly transcreve o áudio das reuniões que você pedir para acompanhar.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>O Nocthly mostra seus próximos eventos e identifica a reunião em curso.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>MIT License</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>O Nocthly transcreve a sua voz nas reuniões que você pedir para acompanhar.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>O Nocthly cria lembretes a partir das tarefas que você escolher.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>A transcrição acontece no seu Mac.</string>
 </dict>
 </plist>
