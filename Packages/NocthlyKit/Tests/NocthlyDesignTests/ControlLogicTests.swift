@@ -1,0 +1,176 @@
+import Foundation
+import SwiftUI
+import Testing
+@testable import NocthlyDesign
+
+struct SelectionMathTests {
+    @Test func skipsDisabledOptions() {
+        let enabled = [true, false, true]
+        #expect(SelectionMath.next(from: 0, by: 1, enabled: enabled, wraps: false) == 2)
+        #expect(SelectionMath.next(from: 2, by: -1, enabled: enabled, wraps: false) == 0)
+    }
+
+    @Test func stopsOrWrapsAtTheEnds() {
+        let enabled = [true, true, false]
+        #expect(SelectionMath.next(from: 1, by: 1, enabled: enabled, wraps: false) == nil)
+        #expect(SelectionMath.next(from: 1, by: 1, enabled: enabled, wraps: true) == 0)
+        #expect(SelectionMath.next(from: 0, by: -1, enabled: enabled, wraps: true) == 1)
+    }
+
+    @Test func startsFromTheNearestEnd() {
+        #expect(SelectionMath.next(from: nil, by: 1, enabled: [true, true], wraps: false) == 0)
+        #expect(SelectionMath.next(from: nil, by: -1, enabled: [true, true], wraps: false) == 1)
+        #expect(SelectionMath.next(from: nil, by: 1, enabled: [], wraps: true) == nil)
+        #expect(SelectionMath.next(from: 0, by: 1, enabled: [false, false], wraps: true) == nil)
+    }
+}
+
+struct SliderMathTests {
+    @Test func snapsAndClamps() {
+        #expect(SliderMath.value(at: 0.52, in: 0...10, step: 1) == 5)
+        #expect(SliderMath.value(at: 2, in: 0...10, step: nil) == 10)
+        #expect(SliderMath.value(at: -1, in: 5...10, step: nil) == 5)
+        #expect(SliderMath.value(at: 1, in: 0...10, step: 4) == 8)
+        #expect(abs(SliderMath.value(at: 1, in: 0...0.3, step: 0.1) - 0.3) < 0.0001)
+    }
+
+    @Test func convertsBack() {
+        #expect(SliderMath.fraction(of: 7.5, in: 5...10) == 0.5)
+        #expect(SliderMath.fraction(of: 1, in: 1...1) == 0)
+        #expect(SliderMath.fraction(of: 99, in: 0...10) == 1)
+    }
+
+    @Test func arrowKeysMoveOneStep() {
+        #expect(SliderMath.nudged(5, by: 1, in: 0...10, step: 2) == 7)
+        #expect(SliderMath.nudged(0.5, by: -1, in: 0...1, step: nil) == 0.45)
+        #expect(SliderMath.nudged(10, by: 1, in: 0...10, step: 2) == 10)
+        #expect(SliderMath.nudged(8, by: 1, in: 0...10, step: 4) == 8)
+    }
+}
+
+struct TextAreaMathTests {
+    @Test func growsBetweenItsLimits() {
+        #expect(TextAreaMath.height(content: 10, line: 16, lines: 1...4) == 16)
+        #expect(TextAreaMath.height(content: 40.2, line: 16, lines: 1...4) == 41)
+        #expect(TextAreaMath.height(content: 500, line: 16, lines: 1...4) == 64)
+        #expect(TextAreaMath.height(content: 0, line: 16, lines: 3...4) == 48)
+    }
+}
+
+struct ScrollMetricsTests {
+    @Test func fadesOnlyWhereThereIsMore() {
+        let top = ScrollMetrics(offset: 0, content: 300, container: 100)
+        #expect(top.startFade(length: 20) == 0)
+        #expect(top.endFade(length: 20) == 1)
+        let middle = ScrollMetrics(offset: 10, content: 300, container: 100)
+        #expect(middle.startFade(length: 20) == 0.5)
+        let bottom = ScrollMetrics(offset: 200, content: 300, container: 100)
+        #expect(bottom.startFade(length: 20) == 1)
+        #expect(bottom.endFade(length: 20) == 0)
+        let short = ScrollMetrics(offset: 0, content: 80, container: 100)
+        #expect(short.startFade(length: 20) == 0 && short.endFade(length: 20) == 0)
+        #expect(short.thumb == nil)
+        #expect(top.startFade(length: 0) == 0 && top.endFade(length: 0) == 0)
+    }
+
+    @Test func thumbStaysInside() throws {
+        let start = try #require(ScrollMetrics(offset: -40, content: 1000, container: 100).thumb)
+        #expect(start.position == 0)
+        #expect(start.length == 24)
+        let end = try #require(ScrollMetrics(offset: 5000, content: 1000, container: 100).thumb)
+        #expect(end.position == 76)
+        let half = try #require(ScrollMetrics(offset: 50, content: 200, container: 100).thumb)
+        #expect(half.position == 25 && half.length == 50)
+    }
+}
+
+struct PanelPlacementTests {
+    let container = CGSize(width: 400, height: 300)
+    let menu = CGSize(width: 160, height: 100)
+
+    @Test func opensBelowWhenItFits() {
+        let anchor = CGRect(x: 40, y: 20, width: 80, height: 30)
+        let origin = PanelPlacement.origin(anchor: anchor, size: menu, container: container, attachment: .leading)
+        #expect(origin == CGPoint(x: 40, y: 56))
+        let trailing = PanelPlacement.origin(
+            anchor: CGRect(x: 280, y: 20, width: 80, height: 30), size: menu, container: container, attachment: .trailing
+        )
+        #expect(trailing.x == 200)
+    }
+
+    @Test func opensAboveNearTheBottom() {
+        let anchor = CGRect(x: 40, y: 250, width: 80, height: 30)
+        let origin = PanelPlacement.origin(anchor: anchor, size: menu, container: container, attachment: .leading)
+        #expect(origin.y == 144)
+    }
+
+    @Test func neverLeavesThePanel() {
+        for attachment in [PanelAttachment.leading, .center, .trailing] {
+            for x in stride(from: CGFloat(0), through: 380, by: 20) {
+                for y in stride(from: CGFloat(0), through: 280, by: 20) {
+                    let anchor = CGRect(x: x, y: y, width: 20, height: 20)
+                    let height = min(menu.height, PanelPlacement.maximumHeight(anchor: anchor, container: container))
+                    let size = CGSize(width: menu.width, height: height)
+                    let origin = PanelPlacement.origin(anchor: anchor, size: size, container: container, attachment: attachment)
+                    let frame = CGRect(origin: origin, size: size)
+                    #expect(CGRect(origin: .zero, size: container).contains(frame))
+                    #expect(!frame.intersects(anchor))
+                }
+            }
+        }
+    }
+}
+
+struct ShortcutHintTests {
+    @Test(arguments: [
+        ("⌃⌥N", ["⌃", "⌥", "N"]), ("⌘ Return", ["⌘", "Return"]), ("Esc", ["Esc"]), ("⇧⌘F5", ["⇧", "⌘", "F5"]), ("", []),
+    ])
+    func splitsIntoKeys(_ shortcut: String, _ keys: [String]) {
+        #expect(NShortcutHint.split(shortcut) == keys)
+    }
+}
+
+struct WaveformTests {
+    @Test func levelsOfDifferentLengthsAdd() {
+        let one = AnimatableLevels(values: [1, 2])
+        let two = AnimatableLevels(values: [1, 1, 1])
+        #expect((one + two).values == [2, 3, 1])
+        #expect((one - two).values == [0, 1, -1])
+        #expect((AnimatableLevels.zero + one) == one)
+        var scaled = one
+        scaled.scale(by: 0.5)
+        #expect(scaled.values == [0.5, 1])
+        #expect(one.magnitudeSquared == 5)
+    }
+
+    @Test func oneLevelBecomesAGroupOfBars() {
+        let bars = Waveform.spread(1, over: 5)
+        #expect(bars.count == 5)
+        #expect(bars.max() == bars[2])
+        #expect(Waveform.spread(0, over: 5).allSatisfy { $0 == 0 })
+        #expect(Waveform.spread(0.4, over: 1) == [0.4])
+        #expect(Waveform.spread(0.4, over: 0).isEmpty)
+    }
+}
+
+struct ServiceStyleTests {
+    @Test func everyKnownColorIsValidAndWhiteReadsOnIt() throws {
+        for hex in ServiceStyle.catalog.values.map(\.hex) + ServiceStyle.palette {
+            let color = try #require(NColorValue(hex: hex))
+            // The glyph is large and bold, so 3:1 is the rule.
+            #expect(NColorValue(white: 1).contrast(on: color) >= 3, "\(hex)")
+        }
+    }
+
+    @Test func unknownServicesGetAStableInitialAndColor() {
+        let style = ServiceStyle.resolve(id: nil, name: "  acme tools")
+        #expect(style.monogram == "A" && style.symbol == nil)
+        #expect(style == ServiceStyle.resolve(id: "something-new", name: "  acme tools"))
+        #expect(ServiceStyle.color(for: "Acme") == ServiceStyle.color(for: "ACME"))
+        #expect(ServiceStyle.resolve(id: nil, name: "").monogram == "?")
+    }
+
+    @Test func catalogServicesUseTheirOwnGlyph() {
+        #expect(ServiceStyle.resolve(id: "slack", name: "Slack").symbol == "number")
+    }
+}
