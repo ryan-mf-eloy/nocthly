@@ -11,9 +11,11 @@
 | Notas | Tamanho da fonte, pasta espelho |
 | Capturas | Ver spec 09 |
 | Privacidade | Ocultação e autoteste, permissões, ferramentas sempre permitidas, apagar dados |
-| Sobre | Versão, licenças, repositório |
+| Sobre | Versão, licenças, repositório, botão "Procurar atualização" |
 
 Mudanças valem na hora. Chaves são mostradas só como "configurada", nunca em texto.
+
+"Procurar atualização" consulta a página pública de versões do GitHub só quando a pessoa aperta o botão, e leva à página de download. O app não se atualiza sozinho: as janelas de um atualizador pronto (Sparkle) são do sistema e apareceriam em compartilhamentos.
 
 ## Primeiro uso
 

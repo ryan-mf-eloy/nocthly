@@ -16,11 +16,13 @@ Portáveis (compilam e testam no Linux)
 
 Só macOS
   NocthlyDesign     tokens, componentes, rosto, Markdown, widgets
-  NocthlyNotch      painel, geometria, animação, ocultação, atalhos
+  NocthlyNotch      painel, geometria, animação, ocultação
+  NocthlyShortcuts  atalhos globais e o campo que os grava
+  NocthlyAppViews   telas de MCP Apps em WKWebView isolado
   NocthlyEditor     editor Markdown (TextKit 2)
   NocthlyCapture    ScreenCaptureKit, Vision, anotação
   NocthlyAudio      microfone, áudio do sistema, SpeechAnalyzer, detector de chamadas
-  NocthlySystem     Keychain, EventKit, permissões, item de login
+  NocthlySystem     Keychain, EventKit, permissões, item de login, busca de versão nova
   HomeFeature, AssistantFeature, MeetingsFeature, NotesFeature,
   CaptureFeature, ConnectionsFeature, SettingsFeature
   nocthly-snapshots executável: renderiza cada tela em PNG
@@ -30,7 +32,8 @@ Só macOS
 
 - `NocthlyCore` não depende de nada. Todos dependem dele.
 - Módulos de serviço (`Store`, `Agents`, `MCP`, `Meetings`, `Audio`, `Capture`, `System`) não se importam entre si. Falam pelos protocolos do Core.
-- Módulos `*Feature` dependem de `NocthlyCore`, `NocthlyDesign` e, quando preciso, `NocthlyEditor`. Nunca de um módulo de serviço nem de outra feature.
+- Módulos `*Feature` dependem de `NocthlyCore`, `NocthlyDesign` e, quando preciso, `NocthlyEditor`. Nunca de um módulo de serviço nem de outra feature. Duas exceções, pelos tipos que a tela manipula: `CaptureFeature` usa `NocthlyCapture` (documento de anotação e seleção de área) e `SettingsFeature` usa `NocthlyShortcuts`.
+- Uma tela que quer perguntar algo ao assistente usa `services.handoff.ask(_:in:)`.
 - Só `App/` conhece tudo. Ele cria um `AppServices` e entrega às telas.
 
 ## Contrato das telas
