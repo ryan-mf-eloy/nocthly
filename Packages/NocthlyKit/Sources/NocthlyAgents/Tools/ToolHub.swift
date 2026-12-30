@@ -1,0 +1,268 @@
+import Foundation
+import NocthlyCore
+
+/// Where a tool call comes from, which decides what it may do.
+public struct ToolScope: Hashable, Sendable {
+    /// Lets an approval given "once per conversation" be remembered. Without it, such tools ask every time.
+    public var conversationID: UUID?
+    /// Leaves out every tool that changes something, for answers written while a meeting runs.
+    public var isReadOnly: Bool
+
+    public init(conversationID: UUID? = nil, isReadOnly: Bool = false) {
+        self.conversationID = conversationID
+        self.isReadOnly = isReadOnly
+    }
+}
+
+/// Every tool the assistant can use, and the only way to run one: policy, approval, execution, size limit.
+///
+/// `AgentRuntime` runs tools with `run(_:in:)`. The bridge that serves command-line agents uses the hub, or
+/// `scoped(to:)`, as a plain `ToolProvider`. Both paths go through the same checks.
+public final class ToolHub: ToolProvider {
+    /// Longest tool result sent to a model, in characters.
+    public static let resultLimit = 40_000
+
+    private let native: any ToolProvider
+    private let connections: (any ConnectionManaging)?
+    private let approvals: any ApprovalRequesting
+    private let settings: @Sendable () -> AppSettings
+    private let alwaysAllow: @Sendable (ToolDescriptor) async -> Void
+
+    private struct Grant: Hashable { var conversationID: UUID, tool: String }
+    private struct Served { var call: ToolCall, result: ToolResult }
+    private let grants = MutexBox<Set<Grant>>([])
+    private let served = MutexBox<[Served]>([])
+    private let serving = MutexBox<[UUID: ToolScope]>([:])
+
+    /// - Parameters:
+    ///   - connections: the connected services, if any.
+    ///   - alwaysAllow: saves the person's "always allow". It must be visible in `settings` when it returns.
+    public init(
+        native: any ToolProvider, connections: (any ConnectionManaging)? = nil, approvals: any ApprovalRequesting,
+        settings: @escaping @Sendable () -> AppSettings, alwaysAllow: @escaping @Sendable (ToolDescriptor) async -> Void
+    ) {
+        self.native = native
+        self.connections = connections
+        self.approvals = approvals
+        self.settings = settings
+        self.alwaysAllow = alwaysAllow
+    }
+
+    /// Reads and saves "always allow" in the app's settings.
+    public convenience init(
+        native: any ToolProvider, connections: (any ConnectionManaging)? = nil, approvals: any ApprovalRequesting,
+        store: SettingsStore
+    ) {
+        self.init(native: native, connections: connections, approvals: approvals, settings: store.reader) { tool in
+            await MainActor.run {
+                guard !store.settings.ai.alwaysAllowedTools.contains(tool.name) else { return }
+                store.settings.ai.alwaysAllowedTools.append(tool.name)
+            }
+        }
+    }
+
+    // MARK: Offering
+
+    public func tools() async -> [ToolDescriptor] { await tools(in: bridgeScope) }
+
+    /// What a model is offered: every allowed tool, or the native ones plus a search when there are more than 40.
+    public func tools(in scope: ToolScope) async -> [ToolDescriptor] {
+        let catalog = await catalog()
+        func isOffered(_ tool: ToolDescriptor) -> Bool {
+            if case .refuse = verdict(on: tool, in: catalog, scope: scope) { false } else { true }
+        }
+        return ToolSearch.offered(native: catalog.native.filter(isOffered), connected: catalog.connected.filter(isOffered))
+    }
+
+    // MARK: Running
+
+    /// For the bridge, within the scope of the turn the command-line agent is running. The result is marked as
+    /// untrusted text, since it goes straight to a model.
+    public func call(_ call: ToolCall) async throws -> ToolResult { await serve(call, in: bridgeScope) }
+
+    /// The hub limited to one conversation or purpose, for a bridge that serves a single turn.
+    public func scoped(to scope: ToolScope) -> any ToolProvider { ScopedTools(hub: self, scope: scope) }
+
+    /// Runs a call from a model. Problems the model can react to, a denial included, come back as error results.
+    public func run(_ call: ToolCall, in scope: ToolScope) async -> ToolResult {
+        let catalog = await catalog()
+        if call.name == ToolSearch.findName {
+            if let problem = ToolArguments.problem(in: call.arguments, schema: ToolSearch.find.inputSchema) {
+                return .text(problem, callID: call.id, isError: true)
+            }
+            let allowed = catalog.connected.filter {
+                if case .refuse = verdict(on: $0, in: catalog, scope: scope) { false } else { true }
+            }
+            return limited(ToolSearch.answer(to: call, tools: allowed, services: catalog.services.mapValues(\.name)))
+        }
+        guard let (tool, inner) = resolve(call, in: catalog) else {
+            return .text("There is no tool named \"\(Self.target(of: call).name)\".", callID: call.id, isError: true)
+        }
+        if let problem = ToolArguments.problem(in: inner.arguments, schema: tool.inputSchema) {
+            return .text(problem, callID: call.id, isError: true)
+        }
+        switch verdict(on: tool, in: catalog, scope: scope) {
+        case .refuse(let reason):
+            return .text(reason, callID: call.id, isError: true)
+        case .ask:
+            guard await isApproved(tool, inner, in: catalog, scope: scope) else {
+                if Task.isCancelled { return .text("Cancelled.", callID: call.id, isError: true) }
+                return .text("The person did not allow this action. Do not try it again unless they ask.", callID: call.id, isError: true)
+            }
+        case .run:
+            break
+        }
+        return await execute(inner, tool)
+    }
+
+    /// The tool a call reaches and the call it receives, seeing through `use_tool`. `nil` when there is none.
+    public func resolve(_ call: ToolCall) async -> (tool: ToolDescriptor, call: ToolCall)? {
+        if call.name == ToolSearch.findName { return (ToolSearch.find, call) }
+        return resolve(call, in: await catalog())
+    }
+
+    /// Whether the call only reads and asks nothing, so it can run next to others.
+    func runsUnattended(_ call: ToolCall, in scope: ToolScope) async -> Bool {
+        if call.name == ToolSearch.findName { return true }
+        let catalog = await catalog()
+        guard let (tool, _) = resolve(call, in: catalog) else { return true }
+        if case .ask = verdict(on: tool, in: catalog, scope: scope) { return false }
+        return tool.access == .read
+    }
+
+    /// Tells the hub which turn the bridge's calls belong to, until `endServing`.
+    func beginServing(_ scope: ToolScope) -> UUID {
+        let token = UUID()
+        serving.withLock { $0[token] = scope }
+        return token
+    }
+
+    func endServing(_ token: UUID) { serving.withLock { $0[token] = nil } }
+
+    /// With several turns at once, a call cannot be told apart, so the strictest rules win.
+    private var bridgeScope: ToolScope {
+        let scopes = serving.withLock { Array($0.values) }
+        guard scopes.count != 1 else { return scopes[0] }
+        return ToolScope(isReadOnly: scopes.contains(where: \.isReadOnly))
+    }
+
+    /// The full result of a call the bridge served, for a backend that only reports the text it passed on.
+    func servedResult(for call: ToolCall) -> ToolResult? {
+        served.withLock { $0.last { $0.call.name == call.name && $0.call.arguments == call.arguments }?.result }
+    }
+
+    fileprivate func serve(_ call: ToolCall, in scope: ToolScope) async -> ToolResult {
+        let result = await run(call, in: scope)
+        served.withLock { $0 = $0.suffix(31) + [Served(call: call, result: result)] }
+        return UntrustedText.wrap(result, source: Self.target(of: call).name)
+    }
+
+    // MARK: Rules
+
+    private enum Verdict { case run, ask, refuse(String) }
+
+    private func verdict(on tool: ToolDescriptor, in catalog: Catalog, scope: ToolScope) -> Verdict {
+        var policy: ToolPolicy?
+        if case .connection(let id, let toolName) = tool.origin { policy = catalog.services[id]?.policies[toolName] }
+        if policy == .block { return .refuse("The person blocked this tool.") }
+        if scope.isReadOnly, tool.access != .read { return .refuse("Only tools that read can be used here.") }
+        if tool.access == .destructive { return .ask }
+        if policy == .allow || settings().ai.alwaysAllowedTools.contains(tool.name) { return .run }
+        if policy == .ask || tool.access == .write { return .ask }
+        guard tool.origin == .native, NativeTools.askingOncePerConversation.contains(tool.name) else { return .run }
+        guard let id = scope.conversationID else { return .ask }
+        return grants.withLock { $0.contains(Grant(conversationID: id, tool: tool.name)) } ? .run : .ask
+    }
+
+    private func isApproved(_ tool: ToolDescriptor, _ call: ToolCall, in catalog: Catalog, scope: ToolScope) async -> Bool {
+        let request = ApprovalRequest(tool: tool, call: call, destination: destination(of: tool, in: catalog))
+        let decision = await approvals.decide(request)
+        guard !Task.isCancelled else { return false }
+        switch decision {
+        case .deny:
+            return false
+        case .allowAlways where tool.access != .destructive:
+            await alwaysAllow(tool)
+        case .allowOnce, .allowAlways:
+            break
+        }
+        if let id = scope.conversationID, tool.origin == .native, NativeTools.askingOncePerConversation.contains(tool.name) {
+            grants.withLock { _ = $0.insert(Grant(conversationID: id, tool: tool.name)) }
+        }
+        return true
+    }
+
+    private func destination(of tool: ToolDescriptor, in catalog: Catalog) -> String {
+        switch tool.origin {
+        case .native: NativeTools.destination(of: tool.name)
+        case .connection(let id, _): catalog.services[id]?.name ?? L("Conexão", "Connection")
+        }
+    }
+
+    // MARK: Execution
+
+    private func execute(_ call: ToolCall, _ tool: ToolDescriptor) async -> ToolResult {
+        let provider: any ToolProvider = tool.origin == .native ? native : connections ?? native
+        do {
+            try Task.checkCancellation()
+            var result = try await provider.call(call)
+            result.callID = call.id
+            return limited(result)
+        } catch is CancellationError {
+            return .text("Cancelled.", callID: call.id, isError: true)
+        } catch {
+            return .text("The tool failed: \(error.localizedDescription)", callID: call.id, isError: true)
+        }
+    }
+
+    private func limited(_ result: ToolResult) -> ToolResult {
+        var result = result
+        if result.content.isEmpty, let structured = result.structured { result.content = [.text(structured.jsonString)] }
+        var left = Self.resultLimit
+        result.content = result.content.compactMap { item in
+            guard case .text(let text) = item else { return item }
+            guard left > 0 else { return nil }
+            defer { left -= text.count }
+            guard text.count > left else { return item }
+            return .text(text.prefix(left) + "\n[Cut: the result had \(text.count) characters. Ask for something more specific to see the rest.]")
+        }
+        return result
+    }
+
+    // MARK: Catalog
+
+    private struct Catalog {
+        var native: [ToolDescriptor]
+        var connected: [ToolDescriptor]
+        var services: [UUID: ConnectionConfig]
+    }
+
+    private func catalog() async -> Catalog {
+        let own = await native.tools()
+        guard let connections else { return Catalog(native: own, connected: [], services: [:]) }
+        // A server cannot take the name of one of Nocthly's own tools.
+        let taken = Set(own.map(\.name) + [ToolSearch.findName, ToolSearch.useName])
+        let services = Dictionary(await connections.currentStates().map { ($0.id, $0.config) }, uniquingKeysWith: { first, _ in first })
+        let connected = await connections.tools()
+            .filter { !taken.contains($0.name) && $0.origin != .native }
+            .sorted { $0.name < $1.name }
+        return Catalog(native: own, connected: connected, services: services)
+    }
+
+    private static func target(of call: ToolCall) -> ToolCall {
+        guard call.name == ToolSearch.useName else { return call }
+        return ToolCall(id: call.id, name: call.arguments["name"]?.stringValue ?? "", arguments: call.arguments["arguments"] ?? [:])
+    }
+
+    private func resolve(_ call: ToolCall, in catalog: Catalog) -> (tool: ToolDescriptor, call: ToolCall)? {
+        let target = Self.target(of: call)
+        return (catalog.native + catalog.connected).first { $0.name == target.name }.map { ($0, target) }
+    }
+}
+
+private struct ScopedTools: ToolProvider {
+    let hub: ToolHub
+    let scope: ToolScope
+    func tools() async -> [ToolDescriptor] { await hub.tools(in: scope) }
+    func call(_ call: ToolCall) async throws -> ToolResult { await hub.serve(call, in: scope) }
+}

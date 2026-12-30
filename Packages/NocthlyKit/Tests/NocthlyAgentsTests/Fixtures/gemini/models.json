@@ -1,0 +1,33 @@
+{
+  "models": [
+    {
+      "name": "models/gemini-helium",
+      "displayName": "Gemini Helium",
+      "supportedGenerationMethods": [
+        "generateContent",
+        "countTokens"
+      ]
+    },
+    {
+      "name": "models/gemini-3.5-flash-image",
+      "displayName": "Nano Banana",
+      "supportedGenerationMethods": [
+        "generateContent"
+      ]
+    },
+    {
+      "name": "models/gemini-embedding-2",
+      "displayName": "Embedding",
+      "supportedGenerationMethods": [
+        "embedContent"
+      ]
+    },
+    {
+      "name": "models/gemma-4",
+      "displayName": "Gemma",
+      "supportedGenerationMethods": [
+        "generateContent"
+      ]
+    }
+  ]
+}

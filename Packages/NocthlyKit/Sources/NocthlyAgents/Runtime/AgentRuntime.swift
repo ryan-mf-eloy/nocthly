@@ -1,0 +1,90 @@
+import Foundation
+import NocthlyCore
+
+/// The assistant: runs whole turns, with tools and approvals, on whichever provider the router picks.
+public final class AgentRuntime: AssistantService {
+    public typealias WidgetBuilder = @Sendable (ToolCall, ToolDescriptor?, ToolResult) async -> WidgetModel?
+
+    struct Dependencies: Sendable {
+        var conversations: any ConversationsRepository
+        var updates: ConversationUpdates
+        var router: ModelRouter
+        var tools: ToolHub
+        var settings: @Sendable () -> AppSettings
+        var widget: WidgetBuilder
+        var retry: RetryPolicy
+        var now: @Sendable () -> Date
+        /// Context notes of earlier turns, by message. Sending them again unchanged keeps the provider's cache valid.
+        var pastNotes = MutexBox<[UUID: String]>([:])
+    }
+
+    private struct Running { var token: UUID, task: Task<Void, Never> }
+
+    private let dependencies: Dependencies
+    private let running = MutexBox<[UUID: Running]>([:])
+
+    /// - Parameter widget: draws a tool result natively. `nil` results show as plain text.
+    public init(
+        conversations: any ConversationsRepository, router: ModelRouter, tools: ToolHub,
+        settings: @escaping @Sendable () -> AppSettings, widget: @escaping WidgetBuilder,
+        retry: RetryPolicy = RetryPolicy(), now: @escaping @Sendable () -> Date = { Date() }
+    ) {
+        dependencies = Dependencies(
+            conversations: conversations, updates: ConversationUpdates(repository: conversations), router: router, tools: tools,
+            settings: settings, widget: widget, retry: retry, now: now
+        )
+    }
+
+    /// Turns of one conversation run one after the other. Ending the iteration early cancels the turn and keeps
+    /// what was written.
+    public func send(
+        _ text: String, in conversationID: UUID, context: AssistantContext
+    ) -> AsyncThrowingStream<AssistantUpdate, any Error> {
+        let (stream, continuation) = AsyncThrowingStream.makeStream(of: AssistantUpdate.self, throwing: (any Error).self)
+        let token = UUID()
+        let task = running.withLock { running in
+            let previous = running[conversationID]?.task
+            let task = Task { [dependencies, weak self] in
+                await previous?.value
+                do {
+                    try Task.checkCancellation()
+                    let turn = AssistantTurn(dependencies, conversationID: conversationID) { continuation.yield($0) }
+                    try await turn.run(text, context: context)
+                    continuation.finish()
+                } catch is CancellationError {
+                    continuation.yield(.finished(.cancelled))
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+                self?.running.withLock { if $0[conversationID]?.token == token { $0[conversationID] = nil } }
+            }
+            running[conversationID] = Running(token: token, task: task)
+            return task
+        }
+        continuation.onTermination = { _ in task.cancel() }
+        return stream
+    }
+}
+
+/// Changes to a conversation, one at a time, so a title written in the background never undoes another change.
+actor ConversationUpdates {
+    private let repository: any ConversationsRepository
+    private var last: Task<Void, any Error>?
+
+    init(repository: any ConversationsRepository) { self.repository = repository }
+
+    /// Finishes even when the calling task is cancelled. Does nothing when the conversation was deleted.
+    func update(_ id: UUID, _ change: @escaping @Sendable (inout Conversation) -> Void) async throws {
+        let previous = last
+        let task = Task { [repository] in
+            _ = await previous?.result
+            guard var conversation = try await repository.conversation(id: id) else { return }
+            let before = conversation
+            change(&conversation)
+            if conversation != before { try await repository.save(conversation) }
+        }
+        last = task
+        try await task.value
+    }
+}

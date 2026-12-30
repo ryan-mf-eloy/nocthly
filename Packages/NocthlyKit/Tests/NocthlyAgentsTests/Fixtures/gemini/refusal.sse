@@ -1,0 +1,12 @@
+event: interaction.created
+data: {"interaction":{"id":"","status":"in_progress","object":"interaction","model":"gemini-helium"},"event_type":"interaction.created"}
+
+event: interaction.status_update
+data: {"interaction_id":"","status":"in_progress","event_type":"interaction.status_update"}
+
+event: error
+data: {"error":{"message":"The request was blocked.","code":"safety"},"event_type":"error"}
+
+event: done
+data: [DONE]
+
