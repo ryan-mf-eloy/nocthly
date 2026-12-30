@@ -73,6 +73,8 @@ targets:
         LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
         LSApplicationCategoryType: public.app-category.productivity
         NSHumanReadableCopyright: MIT License
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
         NSMicrophoneUsageDescription: O Nocthly transcreve a sua voz nas reuniões que você pedir para acompanhar.
         NSAudioCaptureUsageDescription: O Nocthly transcreve o áudio das reuniões que você pedir para acompanhar.
         NSSpeechRecognitionUsageDescription: A transcrição acontece no seu Mac.

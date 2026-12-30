@@ -6,6 +6,7 @@ import HomeFeature
 import MeetingsFeature
 import NocthlyCore
 import NocthlyDesign
+import NocthlyNotch
 import NotesFeature
 import SettingsFeature
 import SwiftUI
@@ -19,7 +20,7 @@ NSApplication.shared.setActivationPolicy(.accessory)
 NSApplication.shared.appearance = NSAppearance(named: .darkAqua)
 
 func allScenes() -> [SnapshotScene] {
-    HomeScenes.all() + AssistantScenes.all() + MeetingsScenes.all() + NotesScenes.all()
+    DesignScenes.all() + NotchScenes.all() + HomeScenes.all() + AssistantScenes.all() + MeetingsScenes.all() + NotesScenes.all()
         + CaptureScenes.all() + ConnectionsScenes.all() + SettingsScenes.all()
 }
 
