@@ -1,0 +1,376 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		350CCB7D556B8B5C20471D48 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = F19F97A83165E41CBA1D4511 /* main.swift */; };
+		46C3B5274958ADD62C832D75 /* NocthlyNotch in Frameworks */ = {isa = PBXBuildFile; productRef = 64A31372AE4844489B3A83C0 /* NocthlyNotch */; };
+		5069BEACA2A881BDE1C74F1A /* NocthlyDesign in Frameworks */ = {isa = PBXBuildFile; productRef = F58227CF91750B0E1C846CDC /* NocthlyDesign */; };
+		DB8A4A59F417B0C12F8D0A8F /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE30D6FFEA698F692D28EAF9 /* AppDelegate.swift */; };
+		E7F86BBADE1563F7400CBCF6 /* NocthlyCore in Frameworks */ = {isa = PBXBuildFile; productRef = ECF2A522BDA320A53E9F94E8 /* NocthlyCore */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		75759BC795A3B511A0289341 /* Nocthly.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Nocthly.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		AE30D6FFEA698F692D28EAF9 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		C397FEFAACBF54EE92FF3BF6 /* NocthlyKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = NocthlyKit; path = Packages/NocthlyKit; sourceTree = SOURCE_ROOT; };
+		F19F97A83165E41CBA1D4511 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		D7FA598D1B939E00CCEC8746 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E7F86BBADE1563F7400CBCF6 /* NocthlyCore in Frameworks */,
+				5069BEACA2A881BDE1C74F1A /* NocthlyDesign in Frameworks */,
+				46C3B5274958ADD62C832D75 /* NocthlyNotch in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		31E3433F14D276BA917691C8 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				EDFCFD9AC27386D2B6AB3CB1 /* Resources */,
+				40FC3DDCECC625A461AA0B21 /* Sources */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		40FC3DDCECC625A461AA0B21 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				AE30D6FFEA698F692D28EAF9 /* AppDelegate.swift */,
+				F19F97A83165E41CBA1D4511 /* main.swift */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		CEC14D73A5FC86AAA13BA804 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				75759BC795A3B511A0289341 /* Nocthly.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		D130D0ADE1E5839C87FC853D /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				C397FEFAACBF54EE92FF3BF6 /* NocthlyKit */,
+			);
+			path = Packages;
+			sourceTree = "<group>";
+		};
+		EDFCFD9AC27386D2B6AB3CB1 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		F3CBE0DF1E83403277F0B3E4 = {
+			isa = PBXGroup;
+			children = (
+				31E3433F14D276BA917691C8 /* App */,
+				D130D0ADE1E5839C87FC853D /* Packages */,
+				CEC14D73A5FC86AAA13BA804 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		78FAD1E343F384D8F19F1A7E /* Nocthly */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D1CC8080299AD2E8A01508C8 /* Build configuration list for PBXNativeTarget "Nocthly" */;
+			buildPhases = (
+				037A2B017D6E209A7D6E4ED2 /* Sources */,
+				D7FA598D1B939E00CCEC8746 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = Nocthly;
+			packageProductDependencies = (
+				ECF2A522BDA320A53E9F94E8 /* NocthlyCore */,
+				F58227CF91750B0E1C846CDC /* NocthlyDesign */,
+				64A31372AE4844489B3A83C0 /* NocthlyNotch */,
+			);
+			productName = Nocthly;
+			productReference = 75759BC795A3B511A0289341 /* Nocthly.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		4A767AE96AF2ECE80015856A /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					78FAD1E343F384D8F19F1A7E = {
+						ProvisioningStyle = Manual;
+					};
+				};
+			};
+			buildConfigurationList = 4BDFB19C39CBAD1E78B04350 /* Build configuration list for PBXProject "Nocthly" */;
+			developmentRegion = "pt-BR";
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				"pt-BR",
+			);
+			mainGroup = F3CBE0DF1E83403277F0B3E4;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				FBE6F97D63F842995E207C67 /* XCLocalSwiftPackageReference "Packages/NocthlyKit" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = CEC14D73A5FC86AAA13BA804 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				78FAD1E343F384D8F19F1A7E /* Nocthly */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		037A2B017D6E209A7D6E4ED2 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				DB8A4A59F417B0C12F8D0A8F /* AppDelegate.swift in Sources */,
+				350CCB7D556B8B5C20471D48 /* main.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		0AEA8D80E1AD7B772CB887C8 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = App/Resources/Nocthly.entitlements;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_HARDENED_RUNTIME = NO;
+				INFOPLIST_FILE = App/Resources/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.nocthly.Nocthly;
+				SDKROOT = macosx;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_STRICT_CONCURRENCY = complete;
+			};
+			name = Release;
+		};
+		3921ECCDB6FA9F0A4880535B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = App/Resources/Nocthly.entitlements;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_HARDENED_RUNTIME = NO;
+				INFOPLIST_FILE = App/Resources/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = app.nocthly.Nocthly;
+				SDKROOT = macosx;
+				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+				SWIFT_STRICT_CONCURRENCY = complete;
+			};
+			name = Debug;
+		};
+		8DF8EB4871EE5A285241A79C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 0.1.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		A68779BC80A943A18808C4CB /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEAD_CODE_STRIPPING = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 0.1.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		4BDFB19C39CBAD1E78B04350 /* Build configuration list for PBXProject "Nocthly" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A68779BC80A943A18808C4CB /* Debug */,
+				8DF8EB4871EE5A285241A79C /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		D1CC8080299AD2E8A01508C8 /* Build configuration list for PBXNativeTarget "Nocthly" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				3921ECCDB6FA9F0A4880535B /* Debug */,
+				0AEA8D80E1AD7B772CB887C8 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		FBE6F97D63F842995E207C67 /* XCLocalSwiftPackageReference "Packages/NocthlyKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/NocthlyKit;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		64A31372AE4844489B3A83C0 /* NocthlyNotch */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = NocthlyNotch;
+		};
+		ECF2A522BDA320A53E9F94E8 /* NocthlyCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = NocthlyCore;
+		};
+		F58227CF91750B0E1C846CDC /* NocthlyDesign */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = NocthlyDesign;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 4A767AE96AF2ECE80015856A /* Project object */;
+}

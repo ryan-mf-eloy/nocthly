@@ -1,0 +1,63 @@
+name: CI
+on:
+  push:
+    branches: ["main", "claude/**"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  portable:
+    name: Portable modules (Linux)
+    runs-on: ubuntu-24.04
+    container: swift:6.3.3-noble
+    steps:
+      - uses: actions/checkout@v4
+      - run: apt-get update -qq && apt-get install -y -qq libsqlite3-dev
+      - uses: actions/cache@v4
+        with:
+          path: Packages/NocthlyKit/.build
+          key: linux-${{ hashFiles('Packages/NocthlyKit/Package.resolved') }}
+          restore-keys: linux-
+      - run: swift test --package-path Packages/NocthlyKit
+
+  macos:
+    name: macOS (${{ matrix.image }})
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [macos-26, xcode-27]
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            Packages/NocthlyKit/.build
+            build/DerivedData/SourcePackages
+          key: ${{ matrix.image }}-${{ hashFiles('Packages/NocthlyKit/Package.resolved') }}
+          restore-keys: ${{ matrix.image }}-
+      - name: Toolchain
+        run: sw_vers; xcodebuild -version; swift --version
+      - name: Build package and tests
+        run: scripts/ci-package.sh
+      - name: Build app
+        if: always()
+        run: scripts/ci-app.sh
+      - name: Capture the running app
+        if: always()
+        run: scripts/ci-capture.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nocthly-${{ matrix.image }}
+          path: artifacts
+          if-no-files-found: warn
+          retention-days: 14
