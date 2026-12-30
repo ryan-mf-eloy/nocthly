@@ -75,12 +75,18 @@ public struct ToolResult: Codable, Hashable, Sendable {
     /// Machine-readable result, when the tool has one. Widgets are built from it.
     public var structured: JSONValue?
     public var isError: Bool
+    /// Data the server meant for its view only. Never sent to a model.
+    public var meta: JSONValue?
 
-    public init(callID: String, content: [ToolContent], structured: JSONValue? = nil, isError: Bool = false) {
+    public init(
+        callID: String, content: [ToolContent], structured: JSONValue? = nil, isError: Bool = false,
+        meta: JSONValue? = nil
+    ) {
         self.callID = callID
         self.content = content
         self.structured = structured
         self.isError = isError
+        self.meta = meta
     }
 
     public static func text(_ text: String, callID: String, isError: Bool = false) -> ToolResult {

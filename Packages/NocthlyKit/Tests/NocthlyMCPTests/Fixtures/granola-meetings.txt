@@ -1,0 +1,8 @@
+<meetings_data from="2026-01-01" to="2026-01-31" count="2">
+<meeting id="m1" title="Beta &amp; launch" date="2026-01-20T14:00:00Z">
+    <known_participants>
+    Marina Alves (note creator), Theo Brandt
+    </known_participants>
+  </meeting>
+<meeting id="m2" title="1:1" date="Jan 5, 2026 9:00 AM"><known_participants>Theo Brandt</known_participants></meeting>
+</meetings_data>

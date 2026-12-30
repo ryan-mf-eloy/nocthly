@@ -84,9 +84,14 @@ public struct AppResource: Hashable, Sendable {
 }
 
 public protocol ConnectionManaging: ToolProvider {
+    /// The services offered in "add connection".
+    func catalog() -> [CatalogEntry]
+    /// Reads the `mcpServers` JSON other apps use. Saves nothing. The error's description can be shown.
+    func readImport(_ text: String) throws -> ConnectionImport
     func states() -> AsyncStream<[ConnectionState]>
     func currentStates() async -> [ConnectionState]
-    /// Saves the connection and connects when enabled. `secret` goes to the keychain.
+    /// Saves the connection and connects when enabled. `secret` goes to the keychain: `nil` keeps the saved
+    /// one, an empty string deletes it.
     func save(_ config: ConnectionConfig, secret: String?) async throws
     func remove(id: UUID) async throws
     /// Connects, opening the browser to sign in when the server asks for it.
@@ -94,6 +99,7 @@ public protocol ConnectionManaging: ToolProvider {
     func disconnect(id: UUID) async
     /// The view of an MCP App.
     func appResource(uri: String, connectionID: UUID) async throws -> AppResource
-    /// A tool call made by an MCP App view. Refused for tools the server does not expose to apps.
+    /// A tool call made by an MCP App view. Refused for tools the server does not expose to apps. Asks for
+    /// approval itself when the tool needs it, so callers must not ask again.
     func callFromApp(tool: String, arguments: JSONValue, connectionID: UUID) async throws -> ToolResult
 }
