@@ -1,0 +1,21 @@
+event: response.created
+data: {"type":"response.created","sequence_number":1,"response":{"id":"resp_01","object":"response","status":"in_progress","model":"gpt-6.3-astra"}}
+
+event: response.in_progress
+data: {"type":"response.in_progress","sequence_number":2,"response":{"id":"resp_01","object":"response","status":"in_progress","model":"gpt-6.3-astra"}}
+
+event: response.output_item.added
+data: {"type":"response.output_item.added","sequence_number":3,"output_index":0,"item":{"id":"msg_0","type":"message","role":"assistant","phase":"final_answer","status":"in_progress","content":[]}}
+
+event: response.content_part.added
+data: {"type":"response.content_part.added","sequence_number":4,"output_index":0,"item_id":"msg_0","content_index":0,"part":{"type":"output_text","text":""}}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","sequence_number":5,"output_index":0,"item_id":"msg_0","content_index":0,"delta":"Uma resposta que"}
+
+event: response.output_item.done
+data: {"type":"response.output_item.done","sequence_number":6,"output_index":0,"item":{"id":"msg_0","type":"message","role":"assistant","phase":"final_answer","status":"completed","content":[{"type":"output_text","text":"Uma resposta que","annotations":[]}]}}
+
+event: response.incomplete
+data: {"type":"response.incomplete","sequence_number":7,"response":{"id":"resp_01","object":"response","status":"incomplete","model":"gpt-6.3-astra","incomplete_details":{"reason":"max_output_tokens"},"usage":{"input_tokens":120,"input_tokens_details":{"cached_tokens":64},"output_tokens":48,"output_tokens_details":{"reasoning_tokens":16},"total_tokens":168}}}
+
