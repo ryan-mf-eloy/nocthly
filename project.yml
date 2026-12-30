@@ -31,6 +31,38 @@ targets:
         product: NocthlyDesign
       - package: NocthlyKit
         product: NocthlyNotch
+      - package: NocthlyKit
+        product: NocthlyStore
+      - package: NocthlyKit
+        product: NocthlyAgents
+      - package: NocthlyKit
+        product: NocthlyMCP
+      - package: NocthlyKit
+        product: NocthlyMeetings
+      - package: NocthlyKit
+        product: NocthlyDemo
+      - package: NocthlyKit
+        product: NocthlyEditor
+      - package: NocthlyKit
+        product: NocthlyCapture
+      - package: NocthlyKit
+        product: NocthlyAudio
+      - package: NocthlyKit
+        product: NocthlySystem
+      - package: NocthlyKit
+        product: HomeFeature
+      - package: NocthlyKit
+        product: AssistantFeature
+      - package: NocthlyKit
+        product: MeetingsFeature
+      - package: NocthlyKit
+        product: NotesFeature
+      - package: NocthlyKit
+        product: CaptureFeature
+      - package: NocthlyKit
+        product: ConnectionsFeature
+      - package: NocthlyKit
+        product: SettingsFeature
     info:
       path: App/Resources/Info.plist
       properties:

@@ -8,30 +8,93 @@ let strict: [SwiftSetting] = [
 /// UI modules run on the main actor unless a declaration opts out.
 let mainActor: [SwiftSetting] = strict + [.defaultIsolation(MainActor.self)]
 
-var products: [Product] = [
-    .library(name: "NocthlyCore", targets: ["NocthlyCore"]),
+func module(_ name: String, _ dependencies: [Target.Dependency] = [], ui: Bool = false) -> Target {
+    .target(name: name, dependencies: dependencies, swiftSettings: ui ? mainActor : strict)
+}
+
+func tests(_ name: String, _ dependencies: [Target.Dependency] = [], fixtures: Bool = false) -> Target {
+    .testTarget(
+        name: "\(name)Tests",
+        dependencies: [.init(stringLiteral: name)] + dependencies,
+        resources: fixtures ? [.copy("Fixtures")] : [],
+        swiftSettings: strict
+    )
+}
+
+let core: Target.Dependency = "NocthlyCore"
+let design: Target.Dependency = "NocthlyDesign"
+let demo: Target.Dependency = "NocthlyDemo"
+
+var dependencies: [Package.Dependency] = [
+    .package(url: "https://github.com/groue/GRDB.swift.git", from: "7.12.1"),
+    .package(url: "https://github.com/modelcontextprotocol/swift-sdk.git", from: "1.0.0"),
 ]
+
+// MARK: - Portable modules: build and test on Linux too
+
 var targets: [Target] = [
-    .target(name: "NocthlyCore", swiftSettings: strict),
-    .testTarget(name: "NocthlyCoreTests", dependencies: ["NocthlyCore"], swiftSettings: strict),
+    module("NocthlyCore"),
+    module("NocthlyStore", [core, .product(name: "GRDB", package: "GRDB.swift")]),
+    module("NocthlyAgents", [core]),
+    module("NocthlyMCP", [core, .product(name: "MCP", package: "swift-sdk")]),
+    module("NocthlyMeetings", [core]),
+    module("NocthlyDemo", [core]),
+    .executableTarget(name: "nocthly-bridge", swiftSettings: strict),
+
+    tests("NocthlyCore"),
+    tests("NocthlyStore"),
+    tests("NocthlyAgents", fixtures: true),
+    tests("NocthlyMCP", [.product(name: "MCP", package: "swift-sdk")], fixtures: true),
+    tests("NocthlyMeetings"),
 ]
-var dependencies: [Package.Dependency] = []
+
+// MARK: - macOS modules
 
 #if os(macOS)
-products += [
-    .library(name: "NocthlyDesign", targets: ["NocthlyDesign"]),
-    .library(name: "NocthlyNotch", targets: ["NocthlyNotch"]),
+dependencies += [
+    .package(url: "https://github.com/swiftlang/swift-markdown.git", from: "0.9.0"),
+    .package(url: "https://github.com/sindresorhus/KeyboardShortcuts.git", from: "3.1.0"),
+    .package(url: "https://github.com/FluidInference/FluidAudio.git", exact: "0.18.8", traits: ["Diarizer"]),
 ]
+
+let features = [
+    "HomeFeature", "AssistantFeature", "MeetingsFeature", "NotesFeature",
+    "CaptureFeature", "ConnectionsFeature", "SettingsFeature",
+]
+
 targets += [
-    .target(name: "NocthlyDesign", dependencies: ["NocthlyCore"], swiftSettings: mainActor),
-    .target(name: "NocthlyNotch", dependencies: ["NocthlyCore", "NocthlyDesign"], swiftSettings: mainActor),
+    module("NocthlyDesign", [core, .product(name: "Markdown", package: "swift-markdown")], ui: true),
+    module("NocthlyNotch", [core, design, .product(name: "KeyboardShortcuts", package: "KeyboardShortcuts")], ui: true),
+    module("NocthlyEditor", [core, design], ui: true),
+    module("NocthlyCapture", [core]),
+    module("NocthlyAudio", [core, .product(name: "FluidAudio", package: "FluidAudio")]),
+    module("NocthlySystem", [core]),
+]
+targets += features.map { name in
+    var needs = [core, design, demo]
+    if name == "NotesFeature" || name == "MeetingsFeature" { needs.append("NocthlyEditor") }
+    if name == "SettingsFeature" { needs.append(.product(name: "KeyboardShortcuts", package: "KeyboardShortcuts")) }
+    return module(name, needs, ui: true)
+}
+targets += [
+    .executableTarget(
+        name: "nocthly-snapshots",
+        dependencies: [core, design, demo, "NocthlyNotch"] + features.map { .init(stringLiteral: $0) },
+        swiftSettings: mainActor
+    ),
+    tests("NocthlyDesign"),
+    tests("NocthlyNotch"),
+    tests("NocthlyEditor"),
+    tests("NocthlyCapture"),
+    tests("NocthlyAudio"),
 ]
 #endif
 
 let package = Package(
     name: "NocthlyKit",
     platforms: [.macOS(.v26)],
-    products: products,
+    products: targets.filter { $0.type == .regular }.map { .library(name: $0.name, targets: [$0.name]) }
+        + [.executable(name: "nocthly-bridge", targets: ["nocthly-bridge"])],
     dependencies: dependencies,
     targets: targets
 )

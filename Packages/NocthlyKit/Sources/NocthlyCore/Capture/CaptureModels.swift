@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 public enum CaptureTarget: Hashable, Sendable {
     case display(id: UInt32)

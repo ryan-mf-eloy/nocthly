@@ -1,0 +1,63 @@
+import Foundation
+
+/// The meeting being assisted right now, as the UI sees it.
+public struct LiveMeeting: Hashable, Sendable {
+    public enum Status: Hashable, Sendable {
+        case preparing(progress: Double?)
+        case listening
+        /// Writing the summary after the call ended.
+        case finishing
+        case failed(message: String)
+    }
+
+    public var record: MeetingRecord
+    public var status: Status
+    /// Text still being recognised, per source.
+    public var volatile: [AudioSource: String]
+    public var levels: [AudioSource: Float]
+    public var warning: String?
+
+    public init(
+        record: MeetingRecord, status: Status, volatile: [AudioSource: String] = [:],
+        levels: [AudioSource: Float] = [:], warning: String? = nil
+    ) {
+        self.record = record
+        self.status = status
+        self.volatile = volatile
+        self.levels = levels
+        self.warning = warning
+    }
+}
+
+/// Someone called the user in the meeting.
+public struct MeetingMention: Hashable, Sendable {
+    public var meetingID: UUID
+    /// What was asked.
+    public var question: String
+    /// The insight that will hold the suggested answer.
+    public var insight: MeetingInsight
+    public init(meetingID: UUID, question: String, insight: MeetingInsight) {
+        self.meetingID = meetingID
+        self.question = question
+        self.insight = insight
+    }
+}
+
+public protocol MeetingControlling: Sendable {
+    /// Current value first, then every change. `nil` when no meeting is running.
+    func live() -> AsyncStream<LiveMeeting?>
+    /// Emitted when the call is noticed and again when the suggested answer is ready.
+    func mentions() -> AsyncStream<MeetingMention>
+    /// Calls the detector noticed and the user has not answered about yet; `nil` when the call ends.
+    func detected() -> AsyncStream<DetectedMeeting?>
+    /// Starts assisting. The UI must have the user's consent confirmation before calling this.
+    @discardableResult
+    func start(_ meeting: DetectedMeeting?, event: CalendarEvent?) async throws -> UUID
+    func stop() async
+    /// Saves an image of the meeting window, or of the user's own shared screen.
+    func takeShot() async throws
+    /// Answers from the transcript, images and connections of a running or past meeting. Streams the text so far.
+    func ask(_ question: String, about meetingID: UUID) -> AsyncThrowingStream<String, any Error>
+    /// Writes the summary again.
+    func summarize(meetingID: UUID) async throws
+}

@@ -1,0 +1,46 @@
+# 07 · Reuniões
+
+## Fluxo
+
+1. **Detecção.** `MeetingDetector` observa quais processos usam o microfone e as asserções de energia dos navegadores. Ao começar uma chamada: aviso "Reunião no Zoom. Assistir?".
+2. **Consentimento.** Na primeira vez em cada reunião, a pessoa confirma que avisou os participantes. Há um texto pronto em pt e en para copiar. O app nunca começa sozinho.
+3. **Escuta.** Microfone é `me`; o áudio do app da reunião é `others`.
+4. **Ao vivo.** Transcrição, insights e avisos de chamado. Fechado, o notch mostra onda e tempo.
+5. **Fim.** A pessoa encerra ou a chamada acaba. O app gera resumo, decisões e tarefas, e cria uma nota se ligado.
+
+## Áudio
+
+- Outros: `CATapDescription` com os processos do app (principal e auxiliares), dispositivo agregado privado e IOProc fora da thread principal. Sem app definido, todo o sistema menos o Nocthly.
+- Eu: `AVAudioEngine`, sem processamento de voz (ele abaixa o som dos outros apps).
+- Ordem: abrir o microfone, esperar a rota estabilizar, criar o tap. Refazer o tap quando a saída, a taxa ou os processos mudarem.
+- Silêncio total por 10 s com o app tocando áudio indica permissão negada: mostrar aviso com botão para os Ajustes.
+- O áudio é descartado, salvo se a pessoa ligar "guardar áudio".
+
+## Transcrição
+
+- `apple`: um `SpeechAnalyzer` com `SpeechTranscriber` por fonte, resultados voláteis e finais, modelos por `AssetInventory`. Se o idioma não for suportado, `DictationTranscriber`.
+- `multilingual`: FluidAudio, para reuniões que misturam idiomas e para separar falantes. Baixa na primeira vez, com tamanho e licença à vista.
+- Eco: se o mesmo texto aparece em `me` e `others` com menos de 2 s de diferença e semelhança acima de 80%, vale o de `others`.
+
+## Chamado
+
+1. **Filtro barato** em cada trecho de `others`, inclusive volátil: nome e apelidos com tolerância a erro de transcrição (distância de edição proporcional ao tamanho), sem acento e sem diferenciar maiúsculas.
+2. **Confirmação** no trecho final com os 30 s anteriores: "a pessoa foi chamada e espera resposta?". Usa a finalidade `quick`; sem modelo, vale nome junto de pergunta.
+3. **Resposta**: o agente busca em notas, reuniões e conexões, só com ferramentas de leitura, e escreve até 3 frases com as fontes.
+4. **Aviso** no notch com a pergunta e a sugestão. Intervalo mínimo de 20 s entre avisos do mesmo assunto.
+
+Sem nome cadastrado, o recurso fica desligado e a tela explica por quê.
+
+## Insights
+
+A cada 60 s com ao menos 400 caracteres novos, ou no fim: decisões, tarefas com responsável, perguntas em aberto e fatos. O modelo devolve JSON validado e recebe os insights existentes para não repetir. Tarefas vão para Lembretes com um clique.
+
+## Imagens da tela
+
+- Sob demanda, ou automático quando ligado: a janela da reunião, a cada 5 s, guardada só se mudou de verdade (hash perceptual).
+- Se a própria pessoa compartilha a tela, captura o monitor sem o Nocthly.
+- OCR pelo Vision. A imagem entra na linha do tempo e no contexto do agente.
+
+## Perguntar à reunião
+
+Durante e depois: um campo responde com base na transcrição, imagens e conexões, sempre citando o minuto.

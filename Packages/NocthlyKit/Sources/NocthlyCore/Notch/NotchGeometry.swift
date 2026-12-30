@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 /// What a screen tells us about its camera housing, in screen points.
 public struct ScreenMetrics: Equatable, Sendable {

@@ -1,0 +1,303 @@
+import Foundation
+import NocthlyCore
+
+extension AppServices {
+    /// In-memory services with sample data. Nothing leaves the process.
+    /// - Parameter isEmpty: starts without any content, for empty states.
+    @MainActor
+    public static func demo(isEmpty: Bool = false) -> AppServices {
+        let approvals = ApprovalQueue()
+        return AppServices(
+            notes: DemoNotes(isEmpty ? [] : DemoData.notes),
+            conversations: DemoConversations(isEmpty: isEmpty),
+            meetings: DemoMeetings(isEmpty ? [] : [DemoData.record, MeetingRecord(meeting: DemoData.pastMeeting, segments: DemoData.segments, insights: DemoData.insights)]),
+            captures: DemoCaptures(),
+            connections: DemoConnections(isEmpty ? [] : DemoData.connections),
+            assistant: DemoAssistant(),
+            text: DemoText(),
+            backends: [
+                DemoBackend(id: .anthropicAPI, state: .ready(detail: nil)),
+                DemoBackend(id: .openAIAPI, state: .needsKey),
+                DemoBackend(id: .geminiAPI, state: .needsKey),
+                DemoBackend(id: .claudeCLI, state: .ready(detail: "Max")),
+                DemoBackend(id: .codexCLI, state: .needsLogin(command: "codex login")),
+                DemoBackend(id: .antigravityCLI, state: .notInstalled(installHint: "https://antigravity.google")),
+                DemoBackend(id: .appleOnDevice, state: .ready(detail: nil)),
+            ],
+            meetingControl: DemoMeetingControl(live: isEmpty ? nil : DemoData.live),
+            capture: DemoCapture(),
+            calendar: DemoCalendar(isEmpty ? [] : DemoData.events),
+            permissions: DemoPermissions(),
+            secrets: InMemorySecretStore(isEmpty ? [:] : ["anthropicAPI": "demo"]),
+            approvals: approvals,
+            system: DemoSystem()
+        )
+    }
+}
+
+public final class DemoNotes: NotesRepository {
+    private let items: MutexBox<[UUID: Note]>
+    private let broadcaster = ChangeBroadcaster<Void>()
+    public init(_ notes: [Note]) { items = MutexBox(Dictionary(uniqueKeysWithValues: notes.map { ($0.id, $0) })) }
+    public func notes() -> [Note] {
+        items.withLock { Array($0.values) }.sorted { ($0.isPinned ? 1 : 0, $0.updatedAt) > ($1.isPinned ? 1 : 0, $1.updatedAt) }
+    }
+    public func note(id: UUID) -> Note? { items.withLock { $0[id] } }
+    public func save(_ note: Note) { items.withLock { $0[note.id] = note }; broadcaster.send(()) }
+    public func delete(id: UUID) { items.withLock { $0[id] = nil }; broadcaster.send(()) }
+    public func search(_ query: String, limit: Int) -> [NoteSearchHit] {
+        notes().filter { $0.body.localizedCaseInsensitiveContains(query) }.prefix(limit).map { NoteSearchHit(note: $0, snippet: String($0.body.prefix(80))) }
+    }
+    public func changes() -> AsyncStream<Void> { broadcaster.stream() }
+}
+
+public final class DemoConversations: ConversationsRepository {
+    private let items: MutexBox<[UUID: Conversation]>
+    private let stored: MutexBox<[UUID: [ChatMessage]]>
+    private let broadcaster = ChangeBroadcaster<Void>()
+    public init(isEmpty: Bool) {
+        items = MutexBox(isEmpty ? [:] : [DemoData.conversationID: DemoData.conversation])
+        stored = MutexBox(isEmpty ? [:] : [DemoData.conversationID: DemoData.messages])
+    }
+    public func conversations(limit: Int) -> [Conversation] {
+        Array(items.withLock { Array($0.values) }.sorted { $0.updatedAt > $1.updatedAt }.prefix(limit))
+    }
+    public func conversation(id: UUID) -> Conversation? { items.withLock { $0[id] } }
+    public func save(_ conversation: Conversation) { items.withLock { $0[conversation.id] = conversation }; broadcaster.send(()) }
+    public func delete(id: UUID) {
+        items.withLock { $0[id] = nil }
+        stored.withLock { $0[id] = nil }
+        broadcaster.send(())
+    }
+    public func messages(in conversationID: UUID) -> [ChatMessage] { stored.withLock { $0[conversationID] ?? [] } }
+    public func save(_ message: ChatMessage, in conversationID: UUID) {
+        stored.withLock { all in
+            var list = all[conversationID] ?? []
+            if let index = list.firstIndex(where: { $0.id == message.id }) { list[index] = message } else { list.append(message) }
+            all[conversationID] = list
+        }
+        broadcaster.send(())
+    }
+    public func changes() -> AsyncStream<Void> { broadcaster.stream() }
+}
+
+public final class DemoMeetings: MeetingsRepository {
+    private let items: MutexBox<[UUID: MeetingRecord]>
+    private let broadcaster = ChangeBroadcaster<Void>()
+    public init(_ records: [MeetingRecord]) { items = MutexBox(Dictionary(uniqueKeysWithValues: records.map { ($0.meeting.id, $0) })) }
+    public func meetings(limit: Int) -> [Meeting] {
+        Array(items.withLock { $0.values.map(\.meeting) }.sorted { $0.startedAt > $1.startedAt }.prefix(limit))
+    }
+    public func record(id: UUID) -> MeetingRecord? { items.withLock { $0[id] } }
+    public func save(_ meeting: Meeting) {
+        items.withLock { $0[meeting.id, default: MeetingRecord(meeting: meeting)].meeting = meeting }
+        broadcaster.send(())
+    }
+    public func append(_ segments: [TranscriptSegment], to meetingID: UUID) {
+        items.withLock { $0[meetingID]?.segments += segments }
+        broadcaster.send(())
+    }
+    public func save(_ insight: MeetingInsight, in meetingID: UUID) {
+        items.withLock { all in
+            guard var record = all[meetingID] else { return }
+            record.insights.removeAll { $0.id == insight.id }
+            record.insights.append(insight)
+            all[meetingID] = record
+        }
+        broadcaster.send(())
+    }
+    public func save(_ shot: MeetingShot, in meetingID: UUID) { items.withLock { $0[meetingID]?.shots.append(shot) }; broadcaster.send(()) }
+    public func delete(id: UUID) { items.withLock { $0[id] = nil }; broadcaster.send(()) }
+    public func search(_ query: String, limit: Int) -> [(meeting: Meeting, segment: TranscriptSegment)] {
+        let records = items.withLock { Array($0.values) }
+        return Array(records.flatMap { record in
+            record.segments.filter { $0.text.localizedCaseInsensitiveContains(query) }.map { (meeting: record.meeting, segment: $0) }
+        }.prefix(limit))
+    }
+    public func folder(for meetingID: UUID) -> URL { FileManager.default.temporaryDirectory.appending(path: "nocthly-demo/\(meetingID)") }
+    public func changes() -> AsyncStream<Void> { broadcaster.stream() }
+}
+
+public final class DemoCaptures: CapturesRepository {
+    private let items = MutexBox<[CaptureItem]>([])
+    private let broadcaster = ChangeBroadcaster<Void>()
+    public init() {}
+    public func captures(limit: Int) -> [CaptureItem] { Array(items.withLock { $0 }.sorted { $0.createdAt > $1.createdAt }.prefix(limit)) }
+    public func save(_ item: CaptureItem) { items.withLock { list in list.removeAll { $0.id == item.id }; list.append(item) }; broadcaster.send(()) }
+    public func delete(id: UUID, deletingFile: Bool) { items.withLock { $0.removeAll { $0.id == id } }; broadcaster.send(()) }
+    public func changes() -> AsyncStream<Void> { broadcaster.stream() }
+}
+
+public final class DemoConnections: ConnectionManaging {
+    private let items: MutexBox<[ConnectionState]>
+    private let broadcaster = ChangeBroadcaster<[ConnectionState]>()
+    public init(_ states: [ConnectionState]) { items = MutexBox(states) }
+    public func states() -> AsyncStream<[ConnectionState]> { broadcaster.stream(startingWith: items.withLock { $0 }) }
+    public func currentStates() -> [ConnectionState] { items.withLock { $0 } }
+    private func update(_ body: (inout [ConnectionState]) -> Void) {
+        items.withLock { body(&$0) }
+        broadcaster.send(items.withLock { $0 })
+    }
+    public func save(_ config: ConnectionConfig, secret: String?) {
+        update { list in
+            if let index = list.firstIndex(where: { $0.id == config.id }) { list[index].config = config } else { list.append(ConnectionState(config: config, status: .connected(toolCount: 0))) }
+        }
+    }
+    public func remove(id: UUID) { update { $0.removeAll { $0.id == id } } }
+    public func connect(id: UUID) { setStatus(.connected(toolCount: 1), id: id) }
+    public func disconnect(id: UUID) { setStatus(.disconnected, id: id) }
+    private func setStatus(_ status: ConnectionStatus, id: UUID) {
+        update { list in if let index = list.firstIndex(where: { $0.id == id }) { list[index].status = status } }
+    }
+    public func appResource(uri: String, connectionID: UUID) -> AppResource {
+        AppResource(html: "<!doctype html><body style='font:13px -apple-system;color:white'>MCP App</body>")
+    }
+    public func callFromApp(tool: String, arguments: JSONValue, connectionID: UUID) -> ToolResult { .text("ok", callID: "app") }
+    public func tools() -> [ToolDescriptor] { items.withLock { $0.flatMap(\.tools) } }
+    public func call(_ call: ToolCall) -> ToolResult { DemoData.searchResult }
+}
+
+public struct DemoAssistant: AssistantService {
+    public init() {}
+    public func send(_ text: String, in conversationID: UUID, context: AssistantContext) -> AsyncThrowingStream<AssistantUpdate, any Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                let call = ToolCall(id: "call_1", name: "notion_search", arguments: ["query": .string(text)])
+                continuation.yield(.toolStarted(call, DemoData.notionTool))
+                try? await Task.sleep(for: .milliseconds(900))
+                continuation.yield(.toolFinished(DemoData.searchResult, DemoData.listWidget))
+                var message = ChatMessage(role: .assistant, parts: [.text("")], model: ModelRef(backend: .anthropicAPI, model: "claude-opus-5-6"))
+                let words = (DemoData.messages.last?.text ?? "").split(separator: " ", omittingEmptySubsequences: false)
+                for count in 1...max(words.count, 1) where !Task.isCancelled {
+                    message.parts = [.text(words.prefix(count).joined(separator: " "))]
+                    continuation.yield(.message(message))
+                    try? await Task.sleep(for: .milliseconds(24))
+                }
+                continuation.yield(.finished(.endTurn))
+                continuation.finish()
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+}
+
+public struct DemoText: TextGenerating {
+    public init() {}
+    public func generate(system: String, prompt: String, images: [ImageAttachment], purpose: ModelPurpose) -> String {
+        L("Texto gerado de demonstração.", "Generated demo text.")
+    }
+    public func streamText(system: String, prompt: String, images: [ImageAttachment], purpose: ModelPurpose) -> AsyncThrowingStream<String, any Error> {
+        let text = generate(system: system, prompt: prompt, images: images, purpose: purpose)
+        return AsyncThrowingStream { continuation in
+            continuation.yield(text)
+            continuation.finish()
+        }
+    }
+}
+
+public struct DemoBackend: AgentBackend {
+    public let id: BackendID
+    public let state: BackendAvailability
+    public var runsToolLoop: Bool { id.usesSubscription }
+    public init(id: BackendID, state: BackendAvailability) {
+        self.id = id
+        self.state = state
+    }
+    public func availability() -> BackendAvailability { state }
+    public func models() -> [ModelInfo] {
+        ["fast", "smart"].map { ModelInfo(ref: ModelRef(backend: id, model: $0), name: "\(id.displayName) \($0)") }
+    }
+    public func stream(_ request: AgentRequest) -> AsyncThrowingStream<AgentEvent, any Error> {
+        AsyncThrowingStream { continuation in
+            continuation.yield(.textDelta("Demo"))
+            continuation.yield(.completed(.endTurn))
+            continuation.finish()
+        }
+    }
+}
+
+public final class DemoMeetingControl: MeetingControlling {
+    private let current: MutexBox<LiveMeeting?>
+    private let liveBroadcaster = ChangeBroadcaster<LiveMeeting?>()
+    private let mentionBroadcaster = ChangeBroadcaster<MeetingMention>()
+    private let detection: DetectedMeeting?
+    public init(live: LiveMeeting?, detected: DetectedMeeting? = nil) {
+        current = MutexBox(live)
+        detection = detected
+    }
+    public func live() -> AsyncStream<LiveMeeting?> { liveBroadcaster.stream(startingWith: current.withLock { $0 }) }
+    public func mentions() -> AsyncStream<MeetingMention> { mentionBroadcaster.stream() }
+    public func detected() -> AsyncStream<DetectedMeeting?> {
+        AsyncStream { continuation in continuation.yield(detection) }
+    }
+    public func start(_ meeting: DetectedMeeting?, event: CalendarEvent?) -> UUID {
+        current.withLock { $0 = DemoData.live }
+        liveBroadcaster.send(DemoData.live)
+        return DemoData.meetingID
+    }
+    public func stop() {
+        current.withLock { $0 = nil }
+        liveBroadcaster.send(nil)
+    }
+    public func takeShot() {}
+    public func ask(_ question: String, about meetingID: UUID) -> AsyncThrowingStream<String, any Error> {
+        AsyncThrowingStream { continuation in
+            continuation.yield(L("Marina perguntou sobre a taxa de erro aos 23:58.", "Marina asked about the error rate at 23:58."))
+            continuation.finish()
+        }
+    }
+    public func summarize(meetingID: UUID) {}
+}
+
+public struct DemoCapture: CaptureService {
+    public init() {}
+    public func windows() -> [CapturableWindow] {
+        [CapturableWindow(id: 1, title: L("Revisão de lançamento", "Launch review"), appName: "Zoom", bundleID: "us.zoom.xos", frame: CGRect(x: 0, y: 0, width: 1200, height: 800))]
+    }
+    public func screenshot(_ target: CaptureTarget, showsCursor: Bool) throws -> Data { Data() }
+    public func startRecording(_ target: CaptureTarget, settings: AppSettings.Capture) {}
+    public func stopRecording() -> CaptureItem {
+        CaptureItem(kind: .recording, fileURL: URL(fileURLWithPath: "/tmp/demo.mov"), pixelWidth: 1920, pixelHeight: 1080, duration: 12)
+    }
+    public func recordingState() -> AsyncStream<RecordingState> { AsyncStream { $0.yield(.idle) } }
+    public func recognizeText(in imageData: Data) -> String { "" }
+}
+
+public struct DemoCalendar: CalendarService {
+    private let items: [CalendarEvent]
+    public init(_ events: [CalendarEvent]) { items = events }
+    public func events(from start: Date, to end: Date) -> [CalendarEvent] { items }
+    public func changes() -> AsyncStream<Void> { AsyncStream { _ in } }
+    public func addReminder(title: String, notes: String?, due: Date?) {}
+}
+
+public struct DemoPermissions: PermissionsService {
+    public init() {}
+    public func status(of kind: PermissionKind) -> PermissionStatus {
+        switch kind {
+        case .microphone, .calendar: .granted
+        case .systemAudio: .unknown
+        case .screenRecording: .denied
+        case .speechRecognition, .reminders: .notDetermined
+        }
+    }
+    public func request(_ kind: PermissionKind) -> PermissionStatus { .granted }
+    public func openSettings(for kind: PermissionKind) {}
+}
+
+@MainActor
+public final class DemoSystem: SystemActions {
+    public init() {}
+    public func open(_ url: URL) {}
+    public func copyToClipboard(_ text: String) {}
+    public func copyImageToClipboard(_ png: Data) {}
+    public func pickFolder(prompt: String) async -> URL? { nil }
+    public func pickImage() async -> URL? { nil }
+    public func revealInFinder(_ url: URL) {}
+    public func beginScreenshot() {}
+    public func beginRecording() {}
+    public func setLaunchAtLogin(_ enabled: Bool) throws {}
+    public func runStealthProbe() async -> StealthStatus { .hidden }
+    public var stealthStatus: StealthStatus { .hidden }
+    public func quit() {}
+}

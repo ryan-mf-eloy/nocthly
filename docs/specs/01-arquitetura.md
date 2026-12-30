@@ -1,0 +1,61 @@
+# 01 · Arquitetura
+
+Swift 6 com concorrência estrita, SwiftUI para conteúdo e AppKit para janelas, texto e captura. `App/` só monta as peças; tudo mora em `Packages/NocthlyKit`.
+
+## Módulos
+
+```
+Portáveis (compilam e testam no Linux)
+  NocthlyCore       modelos, contratos, estado do notch, ajustes
+  NocthlyStore      SQLite (GRDB) + FTS5
+  NocthlyAgents     provedores, laço do agente, ferramentas nativas
+  NocthlyMCP        conexões, OAuth, catálogo, dados de widgets, host de MCP Apps
+  NocthlyMeetings   coordenação da reunião, detecção de chamado, insights
+  NocthlyDemo       serviços falsos e dados de exemplo
+  nocthly-bridge    executável: liga stdio de um CLI ao app por socket Unix
+
+Só macOS
+  NocthlyDesign     tokens, componentes, rosto, Markdown, widgets
+  NocthlyNotch      painel, geometria, animação, ocultação, atalhos
+  NocthlyEditor     editor Markdown (TextKit 2)
+  NocthlyCapture    ScreenCaptureKit, Vision, anotação
+  NocthlyAudio      microfone, áudio do sistema, SpeechAnalyzer, detector de chamadas
+  NocthlySystem     Keychain, EventKit, permissões, item de login
+  HomeFeature, AssistantFeature, MeetingsFeature, NotesFeature,
+  CaptureFeature, ConnectionsFeature, SettingsFeature
+  nocthly-snapshots executável: renderiza cada tela em PNG
+```
+
+## Regras de dependência
+
+- `NocthlyCore` não depende de nada. Todos dependem dele.
+- Módulos de serviço (`Store`, `Agents`, `MCP`, `Meetings`, `Audio`, `Capture`, `System`) não se importam entre si. Falam pelos protocolos do Core.
+- Módulos `*Feature` dependem de `NocthlyCore`, `NocthlyDesign` e, quando preciso, `NocthlyEditor`. Nunca de um módulo de serviço nem de outra feature.
+- Só `App/` conhece tudo. Ele cria um `AppServices` e entrega às telas.
+
+## Contrato das telas
+
+Cada feature expõe uma raiz `public struct <Nome>RootView: View` com `init(services: AppServices, notch: NotchModel, settings: SettingsStore)`. A tela lê a rota em `notch.state.route` e navega com `notch.send(.open(...))`.
+
+Cada feature também expõe `public enum <Nome>Scenes { public static func all() -> [SnapshotScene] }`, com os estados que importam: vazio, normal, erro e carregando.
+
+## Estado e concorrência
+
+- Módulos de UI usam isolamento padrão no `MainActor`. Serviços são `actor` ou tipos `Sendable`.
+- Fluxos contínuos são `AsyncStream`. Quem consome cancela a `Task`; quem produz trata `onTermination`.
+- Nada de `Task.detached` sem motivo escrito, nem `@unchecked Sendable` sem a razão em comentário.
+
+## Arquivos em disco
+
+`~/Library/Application Support/Nocthly/`: `nocthly.sqlite`, `settings.json`, `Attachments/`, `Meetings/<id>/`, `bridge.sock`. Capturas vão para a pasta escolhida; padrão `~/Pictures/Nocthly`.
+
+## Decisões
+
+| Decisão | Motivo |
+|---|---|
+| macOS 26+ | SpeechAnalyzer e Foundation Models |
+| Sem sandbox, fora da App Store | O sandbox impede executar os CLIs |
+| Textos nos dois idiomas no ponto de uso, `L("Notas", "Notes")` | Impossível esquecer uma tradução, troca sem reiniciar e funciona no Linux |
+| GRDB em vez de SwiftData | FTS5 e testes no Linux |
+| XcodeGen com projeto versionado | Abre direto no Xcode e gera no Linux |
+| Sem código GPL | O projeto é MIT |
