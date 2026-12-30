@@ -1,0 +1,5 @@
+> {"method":"initialize"}
+< {"id":{{id}},"result":{}}
+> {"method":"initialized"}
+> {"method":"account/read"}
+< {"id":{{id}},"result":{"account":null,"requiresOpenaiAuth":true}}

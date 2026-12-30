@@ -1,0 +1,6 @@
+> {"method":"session/new"}
+< {"jsonrpc":"2.0","id":{{id}},"result":{"sessionId":"sess_1"}}
+> {"method":"session/prompt"}
+< {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"sess_1","update":{"sessionUpdate":"tool_call","toolCallId":"c","title":"ls","name":"run_command","kind":"execute","status":"in_progress"}}}
+< {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"sess_1","update":{"sessionUpdate":"tool_call_update","toolCallId":"c","status":"completed"}}}
+...
