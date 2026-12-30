@@ -12,6 +12,7 @@
 		11F0FDCDCA4744F6754743E3 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = FA7C33376D1C695C5A3534F8 /* InfoPlist.xcstrings */; };
 		2CCCDE28A123B71E35719F8E /* NocthlyAudio in Frameworks */ = {isa = PBXBuildFile; productRef = 6BF3BAC046AE4F37F659A8E2 /* NocthlyAudio */; };
 		350CCB7D556B8B5C20471D48 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = F19F97A83165E41CBA1D4511 /* main.swift */; };
+		3949DDE1B9F3B330D760E914 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 51CC87FEB9444C36420476CF /* AppIcon.icon */; };
 		46C3B5274958ADD62C832D75 /* NocthlyNotch in Frameworks */ = {isa = PBXBuildFile; productRef = 64A31372AE4844489B3A83C0 /* NocthlyNotch */; };
 		5069BEACA2A881BDE1C74F1A /* NocthlyDesign in Frameworks */ = {isa = PBXBuildFile; productRef = F58227CF91750B0E1C846CDC /* NocthlyDesign */; };
 		56A4AE8252C4A455D2674281 /* NocthlyStore in Frameworks */ = {isa = PBXBuildFile; productRef = FD8E5762B8CA297F291125D3 /* NocthlyStore */; };
@@ -32,6 +33,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		51CC87FEB9444C36420476CF /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = AppIcon.icon; sourceTree = "<group>"; };
 		75759BC795A3B511A0289341 /* Nocthly.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Nocthly.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		AE30D6FFEA698F692D28EAF9 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		C397FEFAACBF54EE92FF3BF6 /* NocthlyKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = NocthlyKit; path = Packages/NocthlyKit; sourceTree = SOURCE_ROOT; };
@@ -106,6 +108,7 @@
 		EDFCFD9AC27386D2B6AB3CB1 /* Resources */ = {
 			isa = PBXGroup;
 			children = (
+				51CC87FEB9444C36420476CF /* AppIcon.icon */,
 				FA7C33376D1C695C5A3534F8 /* InfoPlist.xcstrings */,
 			);
 			path = Resources;
@@ -203,6 +206,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				3949DDE1B9F3B330D760E914 /* AppIcon.icon in Resources */,
 				11F0FDCDCA4744F6754743E3 /* InfoPlist.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
