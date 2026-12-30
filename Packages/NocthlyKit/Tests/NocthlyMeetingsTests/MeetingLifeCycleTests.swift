@@ -1,0 +1,382 @@
+import Foundation
+import NocthlyCore
+import Testing
+@testable import NocthlyMeetings
+
+struct MeetingLifeCycleTests {
+    @Test func aWholeMeeting() async throws {
+        let studio = Studio()
+        let id = try await studio.begin()
+        #expect(await studio.live?.record.meeting.title == "Revisão de lançamento")
+        #expect(studio.transcriber.requests.first?.appBundleID == "us.zoom.xos")
+        #expect(studio.transcriber.requests.first?.vocabulary.contains("Ryan") == true)
+
+        studio.transcriber.guess(.others, "O vídeo ainda", at: 1)
+        await studio.eventuallyLive("the volatile text") { $0.volatile[.others] == "O vídeo ainda" }
+        await studio.say(.others, "O vídeo ainda não foi gravado, certo?", at: 1)
+        await studio.say(.me, "Eu gravo hoje à tarde, o roteiro está pronto.", at: 5)
+        #expect(await studio.live?.volatile[.others] == nil)
+
+        await studio.clock.advance(by: 1800)
+        await studio.control.stop()
+        // The transcript is stored before the summary exists.
+        #expect(studio.meetings[id]?.segments.count == 2)
+        #expect(studio.meetings[id]?.meeting.endedAt == studio.clock.now())
+        await studio.eventuallyGone()
+
+        let record = try #require(studio.meetings[id])
+        #expect(record.meeting.summary.contains("O time confirmou o lançamento."))
+        #expect(record.insights.map(\.owner) == ["Ryan"])
+        #expect(studio.notes.all.map(\.meetingID) == [id])
+        #expect(studio.notes.all.first?.body.contains("Lançar na quinta") == true)
+        #expect(MeetingJournal.load(from: studio.meetings.folder(for: id)) == nil)
+        #expect(studio.transcriber.cancelled == 1)
+    }
+
+    @Test func noNoteWhenTurnedOff() async throws {
+        let studio = Studio { $0.meetings.createsNote = false }
+        let id = try await studio.begin()
+        await studio.say(.others, "Vamos lançar na quinta.", at: 0)
+        await studio.control.stop()
+        await studio.eventuallyGone()
+        #expect(studio.meetings[id]?.meeting.summary.isEmpty == false)
+        #expect(studio.notes.all.isEmpty)
+    }
+
+    @Test func theCalendarNamesTheMeeting() async throws {
+        let start = ManualClock().now()
+        let event = CalendarEvent(
+            id: "e1", title: "Planejamento do trimestre", start: start.addingTimeInterval(-60), end: start.addingTimeInterval(1800),
+            attendees: ["Marina Alves", "Raiane Lima"], joinURL: URL(string: "https://acme.zoom.us/j/1")
+        )
+        let studio = Studio(calendar: FakeCalendar(items: [event]))
+        let id = try await studio.begin(DetectedMeeting(bundleID: "us.zoom.xos", appName: "Zoom"))
+        let meeting = try #require(await studio.live?.record.meeting)
+        #expect(meeting.title == "Planejamento do trimestre")
+        #expect(meeting.attendees == ["Marina Alves", "Raiane Lima"])
+        #expect(meeting.calendarEventID == "e1")
+        #expect(studio.transcriber.requests.first?.vocabulary.contains("Raiane Lima") == true)
+        await eventually("the title to be stored") { studio.meetings[id]?.meeting.title == "Planejamento do trimestre" }
+        await studio.control.stop()
+    }
+
+    @Test func aForbiddenCalendarIsNoProblem() async throws {
+        let studio = Studio(calendar: FakeCalendar(error: FakeFailure()))
+        try await studio.begin(DetectedMeeting(bundleID: "us.zoom.xos", appName: "Zoom"))
+        #expect(await studio.live?.record.meeting.title.contains("Zoom") == true)
+        await studio.control.stop()
+    }
+
+    @Test func timeStartsWithTheListeningNotWithTheDownload() async throws {
+        let studio = Studio()
+        _ = try await studio.control.start(Studio.zoom, event: nil)
+        await eventually("a transcription") { !studio.transcriber.requests.isEmpty }
+        studio.transcriber.send(.preparing(progress: 0.4))
+        await studio.eventuallyLive("progress") { $0.status == .preparing(progress: 0.4) }
+        await studio.clock.advance(by: 120)
+        studio.transcriber.send(.listening)
+        await studio.eventuallyLive("listening") { $0.status == .listening }
+        #expect(await studio.live?.record.meeting.startedAt == studio.clock.now())
+        await studio.control.stop()
+    }
+
+    @Test func startingTwiceIsOneMeeting() async throws {
+        let studio = Studio()
+        async let first = studio.control.start(Studio.zoom, event: nil)
+        async let second = studio.control.start(Studio.zoom, event: nil)
+        let ids = try await [first, second]
+        #expect(ids[0] == ids[1])
+        #expect(studio.meetings.all.count == 1)
+        await studio.control.stop()
+    }
+
+    // MARK: Levels
+
+    @Test func levelsAreThrottledAndTextIsNot() async throws {
+        let studio = Studio()
+        try await studio.begin()
+        studio.transcriber.send(.level(.others, 0.25))
+        await studio.eventuallyLive("the first level") { $0.levels[.others] == 0.25 }
+        studio.transcriber.send(.level(.others, 0.5))
+        studio.transcriber.send(.level(.others, 0.75))
+        await studio.clock.waitForSleeper(in: 0.1)
+        #expect(await studio.live?.levels[.others] == 0.25)
+        // Text does not wait for the interval.
+        studio.transcriber.guess(.others, "bom dia", at: 0)
+        await studio.eventuallyLive("the text") { $0.volatile[.others] == "bom dia" }
+        studio.transcriber.send(.level(.others, 7))
+        await studio.clock.advance(by: 0.1)
+        await studio.eventuallyLive("the last level") { $0.levels[.others] == 1 }
+        await studio.control.stop()
+    }
+
+    // MARK: Stopping at any moment
+
+    @Test func stoppingDuringPreparationLeavesNothing() async throws {
+        let studio = Studio()
+        let id = try await studio.control.start(Studio.zoom, event: nil)
+        await eventually("a transcription") { !studio.transcriber.requests.isEmpty }
+        studio.transcriber.send(.preparing(progress: 0.1))
+        await studio.control.stop()
+        await studio.eventuallyGone()
+        #expect(studio.meetings[id] == nil)
+        #expect(studio.transcriber.cancelled == 1)
+        #expect(studio.text.requests.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: studio.meetings.folder(for: id).path))
+        // And the next one works.
+        try await studio.begin()
+        await studio.control.stop()
+    }
+
+    @Test func stopWhileTheStartIsStillBeingStored() async throws {
+        for _ in 0..<30 {
+            let studio = Studio()
+            let start = Task { try? await studio.control.start(Studio.zoom, event: nil) }
+            await Task.yield()
+            await studio.control.stop()
+            _ = await start.value
+            await studio.control.stop()
+            await studio.eventuallyGone()
+            #expect(studio.meetings.all.isEmpty)
+        }
+    }
+
+    @Test func stoppingManyTimesFinishesOnce() async throws {
+        let studio = Studio()
+        await studio.control.stop()
+        try await studio.begin()
+        await studio.say(.others, "Vamos lançar na quinta.", at: 0)
+        await withTaskGroup(of: Void.self) { group in for _ in 0..<8 { group.addTask { await studio.control.stop() } } }
+        await studio.eventuallyGone()
+        await studio.control.stop()
+        #expect(studio.notes.all.count == 1)
+        #expect(studio.meetings.all.first?.segments.count == 1)
+    }
+
+    @Test func aMeetingWithoutWordsIsKeptWithoutAskingTheModel() async throws {
+        let studio = Studio()
+        let id = try await studio.begin()
+        await studio.clock.advance(by: 600)
+        await studio.control.stop()
+        await studio.eventuallyGone()
+        #expect(studio.meetings[id]?.meeting.endedAt != nil)
+        #expect(studio.text.requests.isEmpty)
+        #expect(studio.notes.all.isEmpty)
+    }
+
+    @Test func aStartByMistakeLeavesNothing() async throws {
+        let studio = Studio()
+        let id = try await studio.begin()
+        await studio.clock.advance(by: 4)
+        await studio.control.stop()
+        await studio.eventuallyGone()
+        #expect(studio.meetings[id] == nil)
+    }
+
+    @Test func theAudioIsOnlyKeptWhenAsked() async throws {
+        let studio = Studio()
+        try await studio.begin()
+        #expect(studio.transcriber.requests.last?.audioFolder == nil)
+        await studio.control.stop()
+        studio.settings.withLock { $0.meetings.keepsAudio = true }
+        let id = try await studio.begin()
+        #expect(studio.transcriber.requests.last?.audioFolder == studio.meetings.folder(for: id))
+        await studio.control.stop()
+    }
+
+    @Test func theNextMeetingDoesNotWaitForTheSummary() async throws {
+        let gate = MutexBox(false)
+        let studio = Studio(text: FakeText { request in
+            while !gate.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(2)) }
+            return try await Studio.goodModel(request)
+        })
+        let first = try await studio.begin()
+        await studio.say(.others, "Primeira reunião do dia.", at: 0)
+        await studio.control.stop()
+        #expect(await studio.live?.status == .finishing)
+
+        let second = try await studio.control.start(DetectedMeeting(bundleID: "com.microsoft.teams2", appName: "Teams"), event: nil)
+        #expect(second != first)
+        #expect(await studio.live?.record.meeting.id == second)
+        gate.withLock { $0 = true }
+        await eventually("the first summary") { studio.meetings[first]?.meeting.summary.isEmpty == false }
+        #expect(await studio.live?.record.meeting.id == second)
+        await studio.control.stop()
+    }
+
+    // MARK: Failures
+
+    @Test func aFailingModelKeepsTheTranscript() async throws {
+        let studio = Studio(text: FakeText())
+        let id = try await studio.begin()
+        await studio.say(.others, String(repeating: "A gente precisa decidir o preço do plano. ", count: 12), at: 0, for: 20)
+        await studio.say(.me, "Eu prefiro manter como está por enquanto.", at: 40)
+        await studio.say(.others, "Certo, então fica assim mesmo.", at: 58)
+        await studio.clock.waitForSleeper(in: 60)
+        await studio.clock.advance(by: 60)
+        await studio.eventuallyWarns(.noModel)
+
+        await studio.control.stop()
+        await studio.eventuallyFails(.summaryFailed)
+        #expect(studio.meetings[id]?.segments.count == 3)
+        #expect(studio.meetings[id]?.meeting.summary.isEmpty == true)
+        #expect(studio.notes.all.isEmpty)
+        await studio.clock.waitForSleeper(in: 8)
+        await studio.clock.advance(by: 8)
+        await studio.eventuallyGone()
+
+        // The person tries again once a model is there.
+        studio.text.answer(Studio.goodModel)
+        try await studio.control.summarize(meetingID: id)
+        #expect(studio.meetings[id]?.meeting.summary.contains("confirmou o lançamento") == true)
+        #expect(studio.notes.all.count == 1)
+    }
+
+    @Test func stopDismissesAFailedSummary() async throws {
+        let studio = Studio(text: FakeText())
+        try await studio.begin()
+        await studio.say(.others, "Vamos lançar na quinta.", at: 0)
+        await studio.control.stop()
+        await studio.eventuallyFails(.summaryFailed)
+        await studio.control.stop()
+        #expect(await studio.live == nil)
+    }
+
+    @Test func aFailingNoteDoesNotLoseTheSummary() async throws {
+        let studio = Studio()
+        studio.notes.isFailing.withLock { $0 = true }
+        let id = try await studio.begin()
+        await studio.say(.others, "Vamos lançar na quinta.", at: 0)
+        await studio.control.stop()
+        await studio.eventuallyFails(.noteFailed)
+        #expect(studio.meetings[id]?.meeting.summary.isEmpty == false)
+        await studio.control.stop()
+        #expect(await studio.live == nil)
+    }
+
+    @Test func aFailingTranscriberKeepsWhatWasSaidAndCanResume() async throws {
+        let studio = Studio()
+        let id = try await studio.begin()
+        await studio.say(.others, "Primeira parte da conversa.", at: 10)
+        await studio.clock.advance(by: 100)
+        struct NoMicrophone: LocalizedError { var errorDescription: String? { "O microfone sumiu." } }
+        studio.transcriber.fail(NoMicrophone())
+        await studio.eventuallyFails(.transcriber("O microfone sumiu."))
+        #expect(await studio.live?.status == .failed(message: "O microfone sumiu."))
+        #expect(await studio.live?.record.segments.count == 1)
+
+        // Starting again continues the same meeting, with the clock where it is.
+        #expect(try await studio.control.start(Studio.zoom, event: nil) == id)
+        await eventually("a second transcription") { studio.transcriber.requests.count == 2 }
+        studio.transcriber.send(.listening)
+        await studio.say(.others, "Segunda parte, depois da falha.", at: 5)
+        #expect(await studio.live?.record.segments.map(\.start) == [10, 105])
+        #expect(await studio.live?.status == .listening)
+        await studio.control.stop()
+        await studio.eventuallyGone()
+        #expect(studio.meetings[id]?.segments.count == 2)
+        #expect(studio.meetings[id]?.meeting.summary.isEmpty == false)
+    }
+
+    @Test func aTranscriberThatJustEndsIsAFailureToo() async throws {
+        let studio = Studio()
+        try await studio.begin()
+        studio.transcriber.finish()
+        await studio.eventuallyFails(.transcriptionStopped)
+        await studio.control.stop()
+    }
+
+    @Test func warningsOfTheTranscriberComeAndGo() async throws {
+        let studio = Studio()
+        try await studio.begin()
+        studio.transcriber.send(.warning("Sem permissão para o áudio do sistema"))
+        await studio.eventuallyLive("the warning") { $0.warning == "Sem permissão para o áudio do sistema" && $0.status == .listening }
+        studio.transcriber.send(.warning(""))
+        await studio.eventuallyWarns(nil)
+        await studio.control.stop()
+    }
+
+    @Test func aFullDiskIsReportedAndRetried() async throws {
+        let studio = Studio()
+        let id = try await studio.begin()
+        await studio.say(.others, "Dita com o disco cheio.", at: 0)
+        studio.meetings.isFailing = true
+        await studio.say(.me, "Resposta também perdida?", at: 20)
+        await studio.say(.others, "Mais uma frase bem depois.", at: 60)
+        await studio.eventuallyWarns(.storage)
+        studio.meetings.isFailing = false
+        await studio.say(.others, "E agora voltou.", at: 120)
+        await studio.eventuallyWarns(nil)
+        await studio.control.stop()
+        await studio.eventuallyGone()
+        #expect(studio.meetings[id]?.segments.count == 4)
+        #expect(Set(studio.meetings[id]?.segments.map(\.id) ?? []).count == 4)
+    }
+
+    @Test func aStartThatCannotBeStoredFails() async throws {
+        let studio = Studio()
+        studio.meetings.isFailing = true
+        await #expect(throws: FakeFailure.self) { try await studio.control.start(Studio.zoom, event: nil) }
+        #expect(await studio.live == nil)
+        studio.meetings.isFailing = false
+        try await studio.begin()
+        await studio.control.stop()
+    }
+
+    // MARK: Edits from the interface
+
+    @Test func editsMadeWhileRunningAreRespected() async throws {
+        let studio = Studio()
+        let id = try await studio.begin()
+        await studio.say(.others, String(repeating: "Alguém precisa gravar o vídeo ainda hoje. ", count: 12), at: 0, for: 20)
+        await studio.say(.me, "Pode deixar comigo, eu gravo.", at: 40)
+        await studio.say(.others, "Ótimo, obrigado mesmo.", at: 58)
+        await studio.clock.waitForSleeper(in: 60)
+        await studio.clock.advance(by: 60)
+        await eventually("an insight") { studio.meetings[id]?.insights.count == 1 }
+
+        var insight = try #require(studio.meetings[id]?.insights.first)
+        insight.isDone = true
+        try await studio.meetings.save(insight, in: id)
+        var meeting = try #require(studio.meetings[id]?.meeting)
+        meeting.title = "Título da pessoa"
+        try await studio.meetings.save(meeting)
+        await eventually("the edits on screen") {
+            await studio.clock.advance(by: 1)
+            let record = await studio.live?.record
+            return record?.insights.first?.isDone == true && record?.meeting.title == "Título da pessoa"
+        }
+        await studio.control.stop()
+        await studio.eventuallyGone()
+        #expect(studio.meetings[id]?.meeting.title == "Título da pessoa")
+        #expect(studio.meetings[id]?.insights.first?.isDone == true)
+        #expect(studio.notes.all.first?.title == "Título da pessoa")
+    }
+
+    @Test func aMeetingDeletedWhileRunningStaysDeleted() async throws {
+        let studio = Studio()
+        let id = try await studio.begin()
+        await studio.say(.others, "Vamos lançar na quinta.", at: 0)
+        try await studio.meetings.delete(id: id)
+        await studio.control.stop()
+        await studio.eventuallyGone()
+        #expect(studio.meetings.all.isEmpty)
+        #expect(studio.text.requests.isEmpty)
+    }
+
+    @Test func aMeetingDeletedMeanwhileStaysDeleted() async throws {
+        let gate = MutexBox(false)
+        let studio = Studio(text: FakeText { request in
+            while !gate.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(2)) }
+            return try await Studio.goodModel(request)
+        })
+        let id = try await studio.begin()
+        await studio.say(.others, "Vamos lançar na quinta.", at: 0)
+        await studio.control.stop()
+        try await studio.meetings.delete(id: id)
+        gate.withLock { $0 = true }
+        await studio.eventuallyGone()
+        #expect(studio.meetings[id] == nil)
+        #expect(studio.notes.all.isEmpty)
+    }
+}

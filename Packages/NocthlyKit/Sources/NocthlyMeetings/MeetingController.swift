@@ -1,0 +1,233 @@
+import Foundation
+import NocthlyCore
+
+/// Assists one meeting at a time, from the moment a call is noticed until its summary is written.
+///
+/// The transcript is the part that must survive: a failing model, transcriber or disk degrades the meeting but
+/// never ends it, and what was said is kept in a journal until it is in the repository.
+public actor MeetingController: MeetingControlling {
+    let transcriber: any MeetingTranscribing
+    let detector: any MeetingDetecting
+    let meetings: any MeetingsRepository
+    let notes: any NotesRepository
+    let text: any TextGenerating
+    let answerer: MeetingAnswerer
+    let capture: any CaptureService
+    let screenTools: MeetingScreenTools
+    let calendar: any CalendarService
+    let settings: @Sendable () -> AppSettings
+    let clock: any MeetingClock
+
+    private nonisolated let liveState = MutexBox<LiveMeeting?>(nil)
+    private nonisolated let liveBroadcaster = ChangeBroadcaster<LiveMeeting?>()
+    nonisolated let mentionBroadcaster = ChangeBroadcaster<MeetingMention>()
+    nonisolated let calls = CallBoard()
+
+    /// The meeting on screen: running, or still being summarised.
+    var current: MeetingSession?
+    /// Every meeting whose results are being written, the one on screen included.
+    var finishing: [UUID: MeetingSession] = [:]
+    var rewrites: [UUID: Task<Void, any Error>] = [:]
+    var isQuitting = false
+
+    // Detection
+    var detection: Task<Void, Never>?
+    var detectionRun = 0
+    var activeCall: DetectedMeeting?
+    /// The call the user already decided about. It is not announced again.
+    var answeredCall: DetectedMeeting?
+    var answeredCallEndedAt: Date?
+
+    /// Wait after the call ends, in case it was only a dropped connection.
+    static let callEndGrace: Duration = .seconds(15)
+    static let levelInterval: TimeInterval = 0.1
+    static let insightInterval: Duration = .seconds(60)
+    static let insightMinimum = 400
+    static let screenInterval: Duration = .seconds(5)
+
+    /// - Parameters:
+    ///   - settings: `SettingsStore.reader`.
+    ///   - answerer: runs a read-only agent turn. See `MeetingAnswerer`.
+    public init(
+        transcriber: any MeetingTranscribing, detector: any MeetingDetecting, meetings: any MeetingsRepository,
+        notes: any NotesRepository, text: any TextGenerating, capture: any CaptureService,
+        screenTools: MeetingScreenTools, calendar: any CalendarService, settings: @escaping @Sendable () -> AppSettings,
+        clock: any MeetingClock = SystemMeetingClock(), answerer: @escaping MeetingAnswerer
+    ) {
+        self.transcriber = transcriber
+        self.detector = detector
+        self.meetings = meetings
+        self.notes = notes
+        self.text = text
+        self.capture = capture
+        self.screenTools = screenTools
+        self.calendar = calendar
+        self.settings = settings
+        self.clock = clock
+        self.answerer = answerer
+    }
+
+    // MARK: Streams
+
+    public nonisolated func live() -> AsyncStream<LiveMeeting?> {
+        liveBroadcaster.stream(startingWith: liveState.withLock { $0 })
+    }
+
+    public nonisolated func mentions() -> AsyncStream<MeetingMention> { mentionBroadcaster.stream() }
+
+    public nonisolated func detected() -> AsyncStream<DetectedMeeting?> {
+        calls.stream { [weak self] in
+            Task { await self?.updateDetection() }
+        }
+    }
+
+    // MARK: Start
+
+    /// Starts assisting, or resumes the running meeting when its transcription had failed. Returns as soon as the
+    /// meeting exists; what follows is reported by `live()`.
+    ///
+    /// Without a detected call it adopts the one the detector sees, if any, and otherwise listens to all system audio.
+    /// Without an event it looks for one in the calendar.
+    @discardableResult
+    public func start(_ meeting: DetectedMeeting?, event: CalendarEvent?) async throws -> UUID {
+        isQuitting = false
+        let call = meeting ?? activeCall
+        if let session = current {
+            switch session.phase {
+            case .preparing, .listening:
+                return session.id
+            case .failed where call == nil || session.call == nil || session.call?.bundleID == call?.bundleID:
+                beginTranscription(session)
+                return session.id
+            case .failed:
+                await end(session)
+            case .incomplete:
+                session.finishing?.cancel()
+            case .finishing, .finished:
+                // The microphone has to be free first. Its summary goes on in the background.
+                await session.closing?.value
+            }
+        }
+        // Another start may have won while the previous meeting was being closed.
+        if let session = current, session.isRunning { return session.id }
+
+        let preferences = settings()
+        let info = Meeting(
+            title: Self.title(event: event, call: call), appName: call?.appName ?? "", startedAt: clock.now(),
+            attendees: event?.attendees ?? [], calendarEventID: event?.id
+        )
+        let session = MeetingSession(
+            record: MeetingRecord(meeting: info), people: MeetingPeople(settings: preferences, attendees: info.attendees),
+            screen: ScreenWatcher(meetingID: info.id, capture: capture, meetings: meetings, tools: screenTools, clock: clock)
+        )
+        session.call = call
+        session.hasLookedForEvent = event != nil
+        session.didSeeCall = call != nil && call?.bundleID == activeCall?.bundleID
+        let creation = Task { [meetings] in try await meetings.save(info) }
+        session.creation = creation
+        current = session
+        answeredCall = call
+        answeredCallEndedAt = nil
+        publish(session)
+        updateDetection()
+
+        do {
+            try await creation.value
+        } catch {
+            guard session.isRunning else { throw error }
+            session.phase = .finished
+            retire(session)
+            throw error
+        }
+        // Stopped before it began.
+        guard session.isRunning else { throw CancellationError() }
+        beginTranscription(session)
+        return session.id
+    }
+
+    private static func title(event: CalendarEvent?, call: DetectedMeeting?) -> String {
+        for title in [event?.title, call?.title] {
+            let title = SpeechText.tidy(title ?? "")
+            if !title.isEmpty { return title }
+        }
+        guard let app = call?.appName, !app.isEmpty else { return L("Reunião", "Meeting") }
+        return L("Reunião no \(app)", "\(app) meeting")
+    }
+
+    // MARK: Stop
+
+    /// Stops listening. Returns when the transcript is stored; the summary goes on in the background and `live()`
+    /// turns `nil` when it is done. Safe in any state: after the end it dismisses the message about a failure.
+    public func stop() async {
+        guard let session = current else { return }
+        if session.isIncomplete {
+            session.finishing?.cancel()
+            await session.finishing?.value
+        } else {
+            await end(session)
+        }
+    }
+
+    /// For when the app quits: stores the transcript and leaves the summary for `recover()` at the next launch.
+    public func shutdown() async {
+        isQuitting = true
+        detection?.cancel()
+        detection = nil
+        detectionRun += 1
+        for rewrite in rewrites.values { rewrite.cancel() }
+        let open = finishing.values.map { $0 } + (current.map { [$0] } ?? [])
+        for session in open {
+            session.finishing?.cancel()
+            if session.isRunning { await end(session, summarizes: false) }
+            await session.closing?.value
+            await session.finishing?.value
+        }
+    }
+
+    // MARK: Shots
+
+    public func takeShot() async throws {
+        guard let session = current, session.isRunning else { throw MeetingError.noRunningMeeting }
+        try? await session.creation?.value
+        let shot = try await session.screen.captureNow(
+            bundleID: session.call?.bundleID, title: session.call?.title ?? session.record.meeting.title,
+            elapsed: elapsedReader(session)
+        )
+        session.screenProblem = nil
+        add(shot, to: session)
+    }
+
+    func add(_ shot: MeetingShot, to session: MeetingSession) {
+        session.record.shots.append(shot)
+        session.record.shots.sort { $0.time < $1.time }
+        publish(session)
+    }
+
+    // MARK: State
+
+    func elapsed(_ session: MeetingSession) -> TimeInterval {
+        max(0, clock.now().timeIntervalSince(session.record.meeting.startedAt))
+    }
+
+    func elapsedReader(_ session: MeetingSession) -> @Sendable () -> TimeInterval {
+        let start = session.record.meeting.startedAt
+        return { [clock] in max(0, clock.now().timeIntervalSince(start)) }
+    }
+
+    func publish(_ session: MeetingSession) {
+        guard current === session else { return }
+        let live = session.phase == .finished ? nil : session.live
+        liveState.withLock { $0 = live }
+        liveBroadcaster.send(live)
+    }
+
+    /// Takes a finished meeting off the screen.
+    func retire(_ session: MeetingSession) {
+        finishing[session.id] = nil
+        guard current === session else { return }
+        publish(session)
+        current = nil
+        updateDetection()
+        announceCall()
+    }
+}
