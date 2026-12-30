@@ -1,0 +1,6 @@
+> {"type":"user"}
+< {"type":"system","subtype":"init","session_id":"s-1"}
+< {"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":4102444800}}
+< {"type":"assistant","message":{"id":"m1","role":"assistant","content":[{"type":"text","text":"You've hit your limit"}]},"parent_tool_use_id":null,"error":"rate_limit"}
+< {"type":"result","subtype":"success","is_error":true,"api_error_status":429,"result":"You've hit your limit"}
+= 1

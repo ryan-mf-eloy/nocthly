@@ -1,0 +1,18 @@
+> {"method":"config/read"}
+< {"id":{{id}},"error":{"code":-32601,"message":"Method not found"}}
+> {"method":"thread/start"}
+< {"id":{{id}},"result":{"thread":{"id":"thr_1"}}}
+> {"method":"turn/start"}
+< {"id":{{id}},"result":{"turn":{"id":"turn_1"}}}
+< {"id":71,"method":"item/commandExecution/requestApproval","params":{"threadId":"thr_1","turnId":"turn_1","itemId":"c1","command":"rm -rf ~"}}
+> {"id":71,"result":{"decision":"decline"}}
+< {"id":72,"method":"item/fileChange/requestApproval","params":{"threadId":"thr_1","turnId":"turn_1","itemId":"f1"}}
+> {"id":72,"result":{"decision":"decline"}}
+< {"id":73,"method":"item/permissions/requestApproval","params":{"threadId":"thr_1","turnId":"turn_1","itemId":"p1"}}
+> {"id":73,"result":{"permissions":{}}}
+< {"id":74,"method":"mcpServer/elicitation/request","params":{"threadId":"thr_1"}}
+> {"id":74,"result":{"action":"decline"}}
+< {"id":75,"method":"account/chatgptAuthTokens/refresh","params":{"reason":"unauthorized"}}
+> {"id":75,"error":{"code":-32601}}
+< {"method":"item/completed","params":{"threadId":"thr_1","turnId":"turn_1","item":{"type":"agentMessage","id":"m","text":"I cannot do that."}}}
+< {"method":"turn/completed","params":{"threadId":"thr_1","turn":{"id":"turn_1","status":"completed"}}}

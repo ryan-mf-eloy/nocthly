@@ -1,0 +1,2 @@
+> {"method":"session/new"}
+< {"jsonrpc":"2.0","id":{{id}},"result":{"sessionId":"sess_1","modes":{"currentModeId":"auto","availableModes":[{"id":"auto","name":"Auto"}]}}}

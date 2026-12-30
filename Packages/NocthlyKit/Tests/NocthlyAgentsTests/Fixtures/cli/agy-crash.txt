@@ -1,0 +1,6 @@
+> {"method":"session/new"}
+< {"jsonrpc":"2.0","id":{{id}},"result":{"sessionId":"sess_1"}}
+> {"method":"session/prompt"}
+< goroutine 1 [running]:
+! panic: runtime error: index out of range
+= 2

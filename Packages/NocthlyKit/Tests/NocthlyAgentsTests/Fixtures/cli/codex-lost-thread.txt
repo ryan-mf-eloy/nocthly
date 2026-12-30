@@ -1,0 +1,9 @@
+> {"method":"config/read"}
+< {"id":{{id}},"result":{"config":{}}}
+> {"method":"thread/resume","params":{"threadId":"gone","excludeTurns":true}}
+< {"id":{{id}},"error":{"code":-32600,"message":"no rollout found for thread id gone"}}
+> {"method":"thread/start"}
+< {"id":{{id}},"result":{"thread":{"id":"thr_2"}}}
+> {"method":"turn/start","params":{"threadId":"thr_2"}}
+< {"id":{{id}},"result":{"turn":{"id":"turn_1"}}}
+< {"method":"turn/completed","params":{"threadId":"thr_2","turn":{"id":"turn_1","status":"completed"}}}

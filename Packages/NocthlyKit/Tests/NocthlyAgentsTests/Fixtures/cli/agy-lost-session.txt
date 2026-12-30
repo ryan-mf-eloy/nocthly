@@ -1,0 +1,8 @@
+> {"method":"session/resume","params":{"sessionId":"gone"}}
+< {"jsonrpc":"2.0","id":{{id}},"error":{"code":-32002,"message":"Session not found: gone"}}
+> {"method":"session/new"}
+< {"jsonrpc":"2.0","id":{{id}},"result":{"sessionId":"sess_2","modes":{"currentModeId":"auto","availableModes":[{"id":"default","name":"Default"},{"id":"auto","name":"Auto"}]}}}
+> {"method":"session/set_mode","params":{"sessionId":"sess_2","modeId":"default"}}
+< {"jsonrpc":"2.0","id":{{id}},"result":{}}
+> {"method":"session/prompt","params":{"sessionId":"sess_2"}}
+< {"jsonrpc":"2.0","id":{{id}},"result":{"stopReason":"max_tokens"}}

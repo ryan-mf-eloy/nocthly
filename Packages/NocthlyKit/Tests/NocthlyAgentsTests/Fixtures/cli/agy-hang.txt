@@ -1,0 +1,6 @@
+> {"method":"session/new"}
+< {"jsonrpc":"2.0","id":{{id}},"result":{"sessionId":"sess_1"}}
+> {"method":"session/prompt"}
+< {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"sess_1","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Thinking"}}}}
+> {"method":"session/cancel","params":{"sessionId":"sess_1"}}
+< {"jsonrpc":"2.0","id":3,"result":{"stopReason":"cancelled"}}

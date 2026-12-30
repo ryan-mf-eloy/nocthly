@@ -1,0 +1,2 @@
+> {"method":"auth/status"}
+< {"jsonrpc":"2.0","id":{{id}},"result":{"state":"authenticated","accounts":[{"label":"person@example.com"},{"label":"Google AI Pro","active":true}]}}
