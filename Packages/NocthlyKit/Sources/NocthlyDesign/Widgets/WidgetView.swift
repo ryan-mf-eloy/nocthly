@@ -5,17 +5,12 @@ import SwiftUI
 public struct WidgetView: View {
     private let widget: WidgetModel
     private let onOpen: (URL) -> Void
-    private let appView: ((WidgetModel) -> AnyView)?
+    @Environment(\.widgetAppView) private var appView
 
-    /// - Parameters:
-    ///   - onOpen: a click on an item, a link or the "open in" button. Only web and mail addresses arrive here.
-    ///   - appView: draws `.app` contents, since this module has no web view.
-    public init(
-        widget: WidgetModel, onOpen: @escaping (URL) -> Void, appView: ((WidgetModel) -> AnyView)? = nil
-    ) {
+    /// - Parameter onOpen: a click on an item, a link or the "open in" button. Only web and mail addresses arrive here.
+    public init(widget: WidgetModel, onOpen: @escaping (URL) -> Void) {
         self.widget = widget
         self.onOpen = onOpen
-        self.appView = appView
     }
 
     public var body: some View {
@@ -450,6 +445,18 @@ private struct MediaTile: View {
         case .video: L("Vídeo", "Video")
         case .audio: L("Áudio", "Audio")
         }
+    }
+}
+
+private nonisolated struct WidgetAppViewKey: EnvironmentKey {
+    static let defaultValue: (@MainActor (WidgetModel) -> AnyView)? = nil
+}
+
+extension EnvironmentValues {
+    /// Draws `.app` widgets, which need a web view. The app sets it once for every screen.
+    public nonisolated var widgetAppView: (@MainActor (WidgetModel) -> AnyView)? {
+        get { self[WidgetAppViewKey.self] }
+        set { self[WidgetAppViewKey.self] = newValue }
     }
 }
 

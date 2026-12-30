@@ -30,7 +30,11 @@ extension AppServices {
             permissions: DemoPermissions(),
             secrets: InMemorySecretStore(isEmpty ? [:] : ["anthropicAPI": "demo"]),
             approvals: approvals,
-            system: DemoSystem()
+            system: DemoSystem(),
+            noteImages: DemoNoteImages(),
+            eraser: DemoEraser(isEmpty: isEmpty),
+            updates: DemoUpdates(),
+            handoff: AssistantHandoff()
         )
     }
 }
@@ -261,6 +265,38 @@ public struct DemoCapture: CaptureService {
     }
     public func recordingState() -> AsyncStream<RecordingState> { AsyncStream { $0.yield(.idle) } }
     public func recognizeText(in imageData: Data) -> String { "" }
+}
+
+public final class DemoNoteImages: NoteImageStoring {
+    private let files = MutexBox<[String: URL]>([:])
+    public init() {}
+    public func save(_ image: ImageAttachment) throws -> String {
+        let path = "Attachments/\(UUID().uuidString).png"
+        let url = FileManager.default.temporaryDirectory.appending(path: "nocthly-demo/\(path)")
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try image.data.write(to: url)
+        files.withLock { $0[path] = url }
+        return path
+    }
+    public func url(for path: String) -> URL? { files.withLock { $0[path] } }
+}
+
+public struct DemoEraser: DataErasing {
+    private let isEmpty: Bool
+    public init(isEmpty: Bool = false) { self.isEmpty = isEmpty }
+    public func count() -> StoredDataCount {
+        isEmpty ? StoredDataCount() : StoredDataCount(conversations: 12, meetings: 8, notes: 34, captures: 21, connections: 3)
+    }
+    public func erase(_ scope: DataScope) {}
+}
+
+public struct DemoUpdates: UpdateChecking {
+    public init() {}
+    public var currentVersion: String { "0.1.0" }
+    public func newerVersion() -> AppUpdate? {
+        guard let version = AppVersion("0.2.0"), let page = URL(string: "https://example.com/releases") else { return nil }
+        return AppUpdate(version: version, pageURL: page)
+    }
 }
 
 public struct DemoCalendar: CalendarService {

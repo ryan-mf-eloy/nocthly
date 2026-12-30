@@ -22,7 +22,7 @@ public enum MeetingError: LocalizedError, Hashable, Sendable {
 /// Something went wrong without ending the meeting. Kept as a value, so the text follows the interface language.
 enum MeetingProblem: Hashable, Sendable {
     /// Text from the transcriber, already localized.
-    case transcriber(String)
+    case transcriber(MeetingWarning)
     case transcriptionStopped
     case noModel
     case modelBusy
@@ -34,7 +34,7 @@ enum MeetingProblem: Hashable, Sendable {
 
     var message: String {
         switch self {
-        case .transcriber(let message): message
+        case .transcriber(let warning): warning.message
         case .transcriptionStopped:
             L("A transcrição parou. O que já foi dito está salvo.", "Transcription stopped. What was said so far is saved.")
         case .noModel:
@@ -55,6 +55,14 @@ enum MeetingProblem: Hashable, Sendable {
         }
     }
 
+    var warning: MeetingWarning {
+        switch self {
+        case .transcriber(let warning): warning
+        case .screen: MeetingWarning(message, permission: .screenRecording)
+        default: MeetingWarning(message)
+        }
+    }
+
     static func model(_ error: any Error) -> MeetingProblem {
         switch error as? AgentError {
         case .missingKey, .unauthorized, .unavailable: .noModel
@@ -64,7 +72,7 @@ enum MeetingProblem: Hashable, Sendable {
     }
 
     static func transcription(_ error: any Error) -> MeetingProblem {
-        if let message = (error as? any LocalizedError)?.errorDescription, !message.isEmpty { return .transcriber(message) }
+        if let message = (error as? any LocalizedError)?.errorDescription, !message.isEmpty { return .transcriber(MeetingWarning(message)) }
         return .transcriptionStopped
     }
 }

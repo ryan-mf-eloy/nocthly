@@ -17,6 +17,7 @@ public protocol MeetingDetecting: Sendable {
     func meetings() -> AsyncStream<DetectedMeeting?>
 }
 
+/// Times count from the moment the transcriber reported `.listening`.
 public struct TranscriptEvent: Hashable, Sendable {
     public var source: AudioSource
     public var speaker: String?
@@ -70,7 +71,20 @@ public enum TranscriptionUpdate: Hashable, Sendable {
     case transcript(TranscriptEvent)
     /// 0…1 loudness for the compact waveform, at most 15 per second.
     case level(AudioSource, Float)
-    case warning(String)
+    /// Replaces the previous warning. `nil` when nothing is wrong any more.
+    case warning(MeetingWarning?)
+}
+
+/// Something the person should know while the meeting goes on.
+public struct MeetingWarning: Hashable, Sendable {
+    public var message: String
+    /// The permission that fixes it, for a button that opens its settings.
+    public var permission: PermissionKind?
+
+    public init(_ message: String, permission: PermissionKind? = nil) {
+        self.message = message
+        self.permission = permission
+    }
 }
 
 public protocol MeetingTranscribing: Sendable {

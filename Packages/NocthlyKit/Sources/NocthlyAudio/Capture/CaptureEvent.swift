@@ -4,6 +4,7 @@ import NocthlyCore
 enum CaptureEvent: Hashable, Sendable {
     /// The person answered the permission dialog, if there was one.
     case opening
+    /// Audio arrives, for the first time or again.
     case started
     case noInputDevice
     case microphoneStopped
@@ -14,7 +15,12 @@ enum CaptureEvent: Hashable, Sendable {
     case systemAudioStopped
 
     /// `nil` when there is nothing to tell the person.
-    var warning: String? {
+    var warning: MeetingWarning? {
+        guard let message else { return nil }
+        return MeetingWarning(message, permission: self == .onlySilence ? .systemAudio : nil)
+    }
+
+    private var message: String? {
         switch self {
         case .opening, .started: nil
         case .noInputDevice:
@@ -27,8 +33,8 @@ enum CaptureEvent: Hashable, Sendable {
             L("O app da reunião ainda não tocou áudio. Os outros aparecem assim que ele tocar.",
               "The meeting app has not played any audio yet. The others appear as soon as it does.")
         case .onlySilence:
-            L("Só chega silêncio do app da reunião. Se alguém está falando, autorize o Nocthly em Ajustes do Sistema > Privacidade e Segurança > Gravação de Tela e Áudio do Sistema.",
-              "Only silence comes from the meeting app. If someone is speaking, allow Nocthly in System Settings > Privacy & Security > Screen & System Audio Recording.")
+            L("Só chega silêncio do app da reunião. Se alguém está falando, falta autorizar o áudio do sistema.",
+              "Only silence comes from the meeting app. If someone is speaking, system audio still needs your permission.")
         case .systemAudioStopped:
             L("O áudio dos outros participantes parou de chegar. A sua voz continua sendo transcrita.",
               "The other participants' audio stopped arriving. Your voice is still transcribed.")

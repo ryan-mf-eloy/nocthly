@@ -261,7 +261,7 @@ struct MeetingLifeCycleTests {
         await studio.clock.advance(by: 100)
         struct NoMicrophone: LocalizedError { var errorDescription: String? { "O microfone sumiu." } }
         studio.transcriber.fail(NoMicrophone())
-        await studio.eventuallyFails(.transcriber("O microfone sumiu."))
+        await studio.eventuallyFails(.transcriber(MeetingWarning("O microfone sumiu.")))
         #expect(await studio.live?.status == .failed(message: "O microfone sumiu."))
         #expect(await studio.live?.record.segments.count == 1)
 
@@ -286,12 +286,24 @@ struct MeetingLifeCycleTests {
         await studio.control.stop()
     }
 
+    @Test func theLastWordsArriveAfterStopping() async throws {
+        let studio = Studio(lastWords: TranscriptEvent(
+            source: .others, text: "Até quinta, então.", start: 8, end: 10, isFinal: true
+        ))
+        let id = try await studio.begin()
+        await studio.say(.others, "Fechamos o escopo.", at: 1)
+        await studio.control.stop()
+        #expect(studio.meetings[id]?.segments.map(\.text).joined(separator: " ").contains("Até quinta, então.") == true)
+        #expect(studio.meetings[id]?.meeting.endedAt != nil)
+        await studio.eventuallyGone()
+    }
+
     @Test func warningsOfTheTranscriberComeAndGo() async throws {
         let studio = Studio()
         try await studio.begin()
-        studio.transcriber.send(.warning("Sem permissão para o áudio do sistema"))
-        await studio.eventuallyLive("the warning") { $0.warning == "Sem permissão para o áudio do sistema" && $0.status == .listening }
-        studio.transcriber.send(.warning(""))
+        studio.transcriber.send(.warning(MeetingWarning("Sem permissão para o áudio do sistema", permission: .systemAudio)))
+        await studio.eventuallyLive("the warning") { $0.warning?.permission == .systemAudio && $0.status == .listening }
+        studio.transcriber.send(.warning(nil))
         await studio.eventuallyWarns(nil)
         await studio.control.stop()
     }

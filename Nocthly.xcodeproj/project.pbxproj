@@ -7,29 +7,31 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		0180DB375E6B140C80E30605 /* NocthlyMCP in Frameworks */ = {isa = PBXBuildFile; productRef = FFEA42CFBBF459684E37301B /* NocthlyMCP */; };
-		08D609DDF463991BB0720FF5 /* AssistantFeature in Frameworks */ = {isa = PBXBuildFile; productRef = 09A28EB27765BCFB4C268DEE /* AssistantFeature */; };
+		0180DB375E6B140C80E30605 /* NocthlyStore in Frameworks */ = {isa = PBXBuildFile; productRef = FD8E5762B8CA297F291125D3 /* NocthlyStore */; };
+		08D609DDF463991BB0720FF5 /* NocthlySystem in Frameworks */ = {isa = PBXBuildFile; productRef = 7D75507AA7E6ED83960AA16F /* NocthlySystem */; };
 		11F0FDCDCA4744F6754743E3 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = FA7C33376D1C695C5A3534F8 /* InfoPlist.xcstrings */; };
-		2CCCDE28A123B71E35719F8E /* NocthlyAudio in Frameworks */ = {isa = PBXBuildFile; productRef = 6BF3BAC046AE4F37F659A8E2 /* NocthlyAudio */; };
+		2CCCDE28A123B71E35719F8E /* NocthlyEditor in Frameworks */ = {isa = PBXBuildFile; productRef = 649C10DC354739DB1D3DD073 /* NocthlyEditor */; };
 		350CCB7D556B8B5C20471D48 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = F19F97A83165E41CBA1D4511 /* main.swift */; };
 		3949DDE1B9F3B330D760E914 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 51CC87FEB9444C36420476CF /* AppIcon.icon */; };
+		3AD90B6888CC9D893406109E /* SettingsFeature in Frameworks */ = {isa = PBXBuildFile; productRef = C4189DE8EE3D1B2A28E64054 /* SettingsFeature */; };
 		46C3B5274958ADD62C832D75 /* NocthlyNotch in Frameworks */ = {isa = PBXBuildFile; productRef = 64A31372AE4844489B3A83C0 /* NocthlyNotch */; };
 		5069BEACA2A881BDE1C74F1A /* NocthlyDesign in Frameworks */ = {isa = PBXBuildFile; productRef = F58227CF91750B0E1C846CDC /* NocthlyDesign */; };
-		56A4AE8252C4A455D2674281 /* NocthlyStore in Frameworks */ = {isa = PBXBuildFile; productRef = FD8E5762B8CA297F291125D3 /* NocthlyStore */; };
-		5B3BA3355B345AEDA99234CA /* NocthlyDemo in Frameworks */ = {isa = PBXBuildFile; productRef = C0653EB1AE1EA6F6172E25BA /* NocthlyDemo */; };
-		5F28A4486736760498C329F8 /* NocthlySystem in Frameworks */ = {isa = PBXBuildFile; productRef = 7D75507AA7E6ED83960AA16F /* NocthlySystem */; };
-		8ACE88540A4543C033DF5D8E /* NotesFeature in Frameworks */ = {isa = PBXBuildFile; productRef = 7728C933CEE85903B0FD6C47 /* NotesFeature */; };
-		A2F5A08C66F3D1601810E4C8 /* NocthlyAgents in Frameworks */ = {isa = PBXBuildFile; productRef = 9CD03CDBDCFD633BCEA8CA3C /* NocthlyAgents */; };
-		A2FA10E5B6ED9ACE896E8926 /* MeetingsFeature in Frameworks */ = {isa = PBXBuildFile; productRef = 719E485AB16B960A9946FAD0 /* MeetingsFeature */; };
-		A8E5A056612FDD9368C7EC71 /* SettingsFeature in Frameworks */ = {isa = PBXBuildFile; productRef = C4189DE8EE3D1B2A28E64054 /* SettingsFeature */; };
-		B8DECEBA37B69282B3B90179 /* NocthlyMeetings in Frameworks */ = {isa = PBXBuildFile; productRef = B7D8CB6CD82D77ABD3769EA8 /* NocthlyMeetings */; };
-		BB41FEC4F5CBB7316F4CF19D /* CaptureFeature in Frameworks */ = {isa = PBXBuildFile; productRef = 68FF0A90327C5EFD9EB74B1B /* CaptureFeature */; };
+		56A4AE8252C4A455D2674281 /* NocthlyShortcuts in Frameworks */ = {isa = PBXBuildFile; productRef = 82FA3F7F941E1EE1BBC7C468 /* NocthlyShortcuts */; };
+		5B3BA3355B345AEDA99234CA /* NocthlyMCP in Frameworks */ = {isa = PBXBuildFile; productRef = FFEA42CFBBF459684E37301B /* NocthlyMCP */; };
+		5F28A4486736760498C329F8 /* NocthlyCapture in Frameworks */ = {isa = PBXBuildFile; productRef = D2F26D797BCB984AFCA92B46 /* NocthlyCapture */; };
+		6A6A5589F261185F4AEE806C /* ConnectionsFeature in Frameworks */ = {isa = PBXBuildFile; productRef = 68261CE81CB9428BFF8B7D67 /* ConnectionsFeature */; };
+		8ACE88540A4543C033DF5D8E /* AssistantFeature in Frameworks */ = {isa = PBXBuildFile; productRef = 09A28EB27765BCFB4C268DEE /* AssistantFeature */; };
+		A2F5A08C66F3D1601810E4C8 /* NocthlyAppViews in Frameworks */ = {isa = PBXBuildFile; productRef = 1E1B2E1396120E8A637EF4BC /* NocthlyAppViews */; };
+		A2FA10E5B6ED9ACE896E8926 /* HomeFeature in Frameworks */ = {isa = PBXBuildFile; productRef = F63136AB710D3BA8DBD061FC /* HomeFeature */; };
+		A8E5A056612FDD9368C7EC71 /* CaptureFeature in Frameworks */ = {isa = PBXBuildFile; productRef = 68FF0A90327C5EFD9EB74B1B /* CaptureFeature */; };
+		B8DECEBA37B69282B3B90179 /* NocthlyAgents in Frameworks */ = {isa = PBXBuildFile; productRef = 9CD03CDBDCFD633BCEA8CA3C /* NocthlyAgents */; };
+		BB41FEC4F5CBB7316F4CF19D /* MeetingsFeature in Frameworks */ = {isa = PBXBuildFile; productRef = 719E485AB16B960A9946FAD0 /* MeetingsFeature */; };
 		DB8A4A59F417B0C12F8D0A8F /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE30D6FFEA698F692D28EAF9 /* AppDelegate.swift */; };
-		DEA4DE475210C528581BB909 /* HomeFeature in Frameworks */ = {isa = PBXBuildFile; productRef = F63136AB710D3BA8DBD061FC /* HomeFeature */; };
+		DEA4DE475210C528581BB909 /* NocthlyAudio in Frameworks */ = {isa = PBXBuildFile; productRef = 6BF3BAC046AE4F37F659A8E2 /* NocthlyAudio */; };
 		E7F86BBADE1563F7400CBCF6 /* NocthlyCore in Frameworks */ = {isa = PBXBuildFile; productRef = ECF2A522BDA320A53E9F94E8 /* NocthlyCore */; };
-		EDD82D76338F080ED1F489F5 /* NocthlyCapture in Frameworks */ = {isa = PBXBuildFile; productRef = D2F26D797BCB984AFCA92B46 /* NocthlyCapture */; };
-		F074828913D53AEE31DB200B /* NocthlyEditor in Frameworks */ = {isa = PBXBuildFile; productRef = 649C10DC354739DB1D3DD073 /* NocthlyEditor */; };
-		F66936BC06F508D5CAA4ABE9 /* ConnectionsFeature in Frameworks */ = {isa = PBXBuildFile; productRef = 68261CE81CB9428BFF8B7D67 /* ConnectionsFeature */; };
+		EDD82D76338F080ED1F489F5 /* NocthlyDemo in Frameworks */ = {isa = PBXBuildFile; productRef = C0653EB1AE1EA6F6172E25BA /* NocthlyDemo */; };
+		F074828913D53AEE31DB200B /* NocthlyMeetings in Frameworks */ = {isa = PBXBuildFile; productRef = B7D8CB6CD82D77ABD3769EA8 /* NocthlyMeetings */; };
+		F66936BC06F508D5CAA4ABE9 /* NotesFeature in Frameworks */ = {isa = PBXBuildFile; productRef = 7728C933CEE85903B0FD6C47 /* NotesFeature */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -49,22 +51,24 @@
 				E7F86BBADE1563F7400CBCF6 /* NocthlyCore in Frameworks */,
 				5069BEACA2A881BDE1C74F1A /* NocthlyDesign in Frameworks */,
 				46C3B5274958ADD62C832D75 /* NocthlyNotch in Frameworks */,
-				56A4AE8252C4A455D2674281 /* NocthlyStore in Frameworks */,
-				A2F5A08C66F3D1601810E4C8 /* NocthlyAgents in Frameworks */,
-				0180DB375E6B140C80E30605 /* NocthlyMCP in Frameworks */,
-				B8DECEBA37B69282B3B90179 /* NocthlyMeetings in Frameworks */,
-				5B3BA3355B345AEDA99234CA /* NocthlyDemo in Frameworks */,
-				F074828913D53AEE31DB200B /* NocthlyEditor in Frameworks */,
-				EDD82D76338F080ED1F489F5 /* NocthlyCapture in Frameworks */,
-				2CCCDE28A123B71E35719F8E /* NocthlyAudio in Frameworks */,
-				5F28A4486736760498C329F8 /* NocthlySystem in Frameworks */,
-				DEA4DE475210C528581BB909 /* HomeFeature in Frameworks */,
-				08D609DDF463991BB0720FF5 /* AssistantFeature in Frameworks */,
-				A2FA10E5B6ED9ACE896E8926 /* MeetingsFeature in Frameworks */,
-				8ACE88540A4543C033DF5D8E /* NotesFeature in Frameworks */,
-				BB41FEC4F5CBB7316F4CF19D /* CaptureFeature in Frameworks */,
-				F66936BC06F508D5CAA4ABE9 /* ConnectionsFeature in Frameworks */,
-				A8E5A056612FDD9368C7EC71 /* SettingsFeature in Frameworks */,
+				56A4AE8252C4A455D2674281 /* NocthlyShortcuts in Frameworks */,
+				A2F5A08C66F3D1601810E4C8 /* NocthlyAppViews in Frameworks */,
+				0180DB375E6B140C80E30605 /* NocthlyStore in Frameworks */,
+				B8DECEBA37B69282B3B90179 /* NocthlyAgents in Frameworks */,
+				5B3BA3355B345AEDA99234CA /* NocthlyMCP in Frameworks */,
+				F074828913D53AEE31DB200B /* NocthlyMeetings in Frameworks */,
+				EDD82D76338F080ED1F489F5 /* NocthlyDemo in Frameworks */,
+				2CCCDE28A123B71E35719F8E /* NocthlyEditor in Frameworks */,
+				5F28A4486736760498C329F8 /* NocthlyCapture in Frameworks */,
+				DEA4DE475210C528581BB909 /* NocthlyAudio in Frameworks */,
+				08D609DDF463991BB0720FF5 /* NocthlySystem in Frameworks */,
+				A2FA10E5B6ED9ACE896E8926 /* HomeFeature in Frameworks */,
+				8ACE88540A4543C033DF5D8E /* AssistantFeature in Frameworks */,
+				BB41FEC4F5CBB7316F4CF19D /* MeetingsFeature in Frameworks */,
+				F66936BC06F508D5CAA4ABE9 /* NotesFeature in Frameworks */,
+				A8E5A056612FDD9368C7EC71 /* CaptureFeature in Frameworks */,
+				6A6A5589F261185F4AEE806C /* ConnectionsFeature in Frameworks */,
+				3AD90B6888CC9D893406109E /* SettingsFeature in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -143,6 +147,8 @@
 				ECF2A522BDA320A53E9F94E8 /* NocthlyCore */,
 				F58227CF91750B0E1C846CDC /* NocthlyDesign */,
 				64A31372AE4844489B3A83C0 /* NocthlyNotch */,
+				82FA3F7F941E1EE1BBC7C468 /* NocthlyShortcuts */,
+				1E1B2E1396120E8A637EF4BC /* NocthlyAppViews */,
 				FD8E5762B8CA297F291125D3 /* NocthlyStore */,
 				9CD03CDBDCFD633BCEA8CA3C /* NocthlyAgents */,
 				FFEA42CFBBF459684E37301B /* NocthlyMCP */,
@@ -430,6 +436,10 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = AssistantFeature;
 		};
+		1E1B2E1396120E8A637EF4BC /* NocthlyAppViews */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = NocthlyAppViews;
+		};
 		649C10DC354739DB1D3DD073 /* NocthlyEditor */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = NocthlyEditor;
@@ -461,6 +471,10 @@
 		7D75507AA7E6ED83960AA16F /* NocthlySystem */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = NocthlySystem;
+		};
+		82FA3F7F941E1EE1BBC7C468 /* NocthlyShortcuts */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = NocthlyShortcuts;
 		};
 		9CD03CDBDCFD633BCEA8CA3C /* NocthlyAgents */ = {
 			isa = XCSwiftPackageProductDependency;

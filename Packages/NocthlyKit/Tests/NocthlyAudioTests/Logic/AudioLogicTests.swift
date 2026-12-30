@@ -226,21 +226,23 @@ struct MakeupGainTests {
 struct TapWatchTests {
     @Test func tenSecondsOfZerosWarnOnce() {
         var watch = SilenceWatch()
-        for _ in 0..<9 { #expect(watch.observe(heardSound: false, isAppPlaying: true, elapsed: 1) == false) }
-        #expect(watch.observe(heardSound: false, isAppPlaying: true, elapsed: 1) == true)
-        #expect(watch.observe(heardSound: false, isAppPlaying: true, elapsed: 60) == false)
+        for _ in 0..<9 { #expect(watch.observe(heardSound: false, isAppPlaying: true, elapsed: 1) == .none) }
+        #expect(watch.observe(heardSound: false, isAppPlaying: true, elapsed: 1) == .onlySilence)
+        #expect(watch.observe(heardSound: false, isAppPlaying: true, elapsed: 60) == .none)
+        #expect(watch.observe(heardSound: true, isAppPlaying: true, elapsed: 1) == .soundAfterAll)
+        #expect(watch.observe(heardSound: true, isAppPlaying: true, elapsed: 1) == .none)
     }
 
     @Test func quietAppDoesNotCount() {
         var watch = SilenceWatch()
-        #expect(watch.observe(heardSound: false, isAppPlaying: false, elapsed: 60) == false)
-        #expect(watch.observe(heardSound: false, isAppPlaying: true, elapsed: 9) == false)
+        #expect(watch.observe(heardSound: false, isAppPlaying: false, elapsed: 60) == .none)
+        #expect(watch.observe(heardSound: false, isAppPlaying: true, elapsed: 9) == .none)
     }
 
     @Test func soundProvesThePermission() {
         var watch = SilenceWatch()
-        #expect(watch.observe(heardSound: true, isAppPlaying: true, elapsed: 1) == false)
-        #expect(watch.observe(heardSound: false, isAppPlaying: true, elapsed: 60) == false)
+        #expect(watch.observe(heardSound: true, isAppPlaying: true, elapsed: 1) == .none)
+        #expect(watch.observe(heardSound: false, isAppPlaying: true, elapsed: 60) == .none)
     }
 
     @Test func stalledDeviceIsRebuiltThreeTimes() {

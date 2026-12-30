@@ -43,6 +43,21 @@ final class FakeTranscriber: MeetingTranscribing {
     }
 }
 
+/// Still has something to deliver when the meeting ends.
+struct FinishingTranscriber: TranscriptionFinishing {
+    let base: FakeTranscriber
+    let lastWords: TranscriptEvent
+
+    func transcribe(_ request: TranscriptionRequest) -> AsyncThrowingStream<TranscriptionUpdate, any Error> {
+        base.transcribe(request)
+    }
+
+    func finish() async {
+        base.send(.transcript(lastWords))
+        base.finish()
+    }
+}
+
 final class FakeDetector: MeetingDetecting {
     private let continuations = MutexBox<[UUID: AsyncStream<DetectedMeeting?>.Continuation]>([:])
     private let opened = MutexBox(0)

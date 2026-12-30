@@ -1,6 +1,6 @@
 import AppKit
-import KeyboardShortcuts
 import NocthlyCore
+import NocthlyDesign
 import SwiftUI
 
 /// Puts the notch on a screen and keeps it in step with the model: size, focus, clicks, shortcuts, screens.
@@ -407,6 +407,6 @@ public final class NotchController: NSObject {
     /// Esc cancels an accent or a Japanese word being composed, and a shortcut being recorded takes any key.
     private func needsEveryKey(_ responder: NSResponder?) -> Bool {
         if let input = responder as? any NSTextInputClient, input.hasMarkedText() { return true }
-        return (responder as? NSTextView)?.delegate is KeyboardShortcuts.RecorderCocoa
+        return responder is any TakesEveryKey
     }
 }

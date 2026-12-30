@@ -40,6 +40,8 @@ final class MeetingSession {
     var offset: TimeInterval = 0
     var hasListened = false
     var isAnchored = false
+    /// The meeting ended and the transcriber is delivering its last words.
+    var isDraining = false
     /// Which transcription is the current one; a retry starts another.
     var run = 0
     /// Settled paragraphs already in the repository.
@@ -104,13 +106,13 @@ final class MeetingSession {
         return LiveMeeting(
             record: record, status: status, volatile: isRunning ? assembler.volatile : [:],
             levels: isRunning ? levels : [:],
-            warning: (storageProblem ?? transcriberProblem ?? modelProblem ?? screenProblem)?.message
+            warning: (storageProblem ?? transcriberProblem ?? modelProblem ?? screenProblem)?.warning
         )
     }
 
     /// Stops everything that listens or thinks. Storing goes on.
-    func stopWork() {
-        transcription?.cancel()
+    func stopWork(keepingTranscription: Bool = false) {
+        if !keepingTranscription { transcription?.cancel() }
         for loop in loops { loop.cancel() }
         loops = []
         mentionCheck?.cancel()

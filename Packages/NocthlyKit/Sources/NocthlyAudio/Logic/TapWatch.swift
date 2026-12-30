@@ -2,20 +2,27 @@ import Foundation
 
 /// Notices a tap that has only ever delivered zeros. macOS reports a missing permission in no other way.
 struct SilenceWatch: Sendable {
+    enum Change: Equatable { case none, onlySilence, soundAfterAll }
+
     static let limit: TimeInterval = 10
 
     private var silence: TimeInterval = 0
+    private var hasWarned = false
     private var isDone = false
 
-    /// - Returns: `true` once, when the warning is due.
-    mutating func observe(heardSound: Bool, isAppPlaying: Bool, elapsed: TimeInterval) -> Bool {
-        guard !isDone else { return false }
+    /// Each change is returned once.
+    mutating func observe(heardSound: Bool, isAppPlaying: Bool, elapsed: TimeInterval) -> Change {
+        guard !isDone else { return .none }
         // Sound proves the permission, so later silence is only silence.
-        if heardSound { isDone = true; return false }
+        if heardSound {
+            isDone = true
+            return hasWarned ? .soundAfterAll : .none
+        }
+        guard !hasWarned else { return .none }
         if isAppPlaying { silence += elapsed }
-        guard silence >= Self.limit else { return false }
-        isDone = true
-        return true
+        guard silence >= Self.limit else { return .none }
+        hasWarned = true
+        return .onlySilence
     }
 }
 

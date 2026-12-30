@@ -17,13 +17,18 @@ public struct AppServices: Sendable {
     public var secrets: any SecretStore
     public var approvals: any ApprovalQueueing
     public var system: any SystemActions
+    public var noteImages: any NoteImageStoring
+    public var eraser: any DataErasing
+    public var updates: any UpdateChecking
+    public var handoff: AssistantHandoff
 
     public init(
         notes: any NotesRepository, conversations: any ConversationsRepository, meetings: any MeetingsRepository,
         captures: any CapturesRepository, connections: any ConnectionManaging, assistant: any AssistantService,
         text: any TextGenerating, backends: [any AgentBackend], meetingControl: any MeetingControlling,
         capture: any CaptureService, calendar: any CalendarService, permissions: any PermissionsService,
-        secrets: any SecretStore, approvals: any ApprovalQueueing, system: any SystemActions
+        secrets: any SecretStore, approvals: any ApprovalQueueing, system: any SystemActions,
+        noteImages: any NoteImageStoring, eraser: any DataErasing, updates: any UpdateChecking, handoff: AssistantHandoff
     ) {
         self.notes = notes
         self.conversations = conversations
@@ -40,6 +45,10 @@ public struct AppServices: Sendable {
         self.secrets = secrets
         self.approvals = approvals
         self.system = system
+        self.noteImages = noteImages
+        self.eraser = eraser
+        self.updates = updates
+        self.handoff = handoff
     }
 }
 

@@ -89,8 +89,10 @@ actor SystemAudioTap {
                 let isPlaying = planner.isPlaying(processes)
                 let isDelivering = ring.deliveries != deliveries
                 deliveries = ring.deliveries
-                if silence.observe(heardSound: ring.hasSound, isAppPlaying: isPlaying, elapsed: elapsed) {
-                    report(.onlySilence)
+                switch silence.observe(heardSound: ring.hasSound, isAppPlaying: isPlaying, elapsed: elapsed) {
+                case .none: break
+                case .onlySilence: report(.onlySilence)
+                case .soundAfterAll: report(.started)
                 }
                 switch stall.observe(delivered: isDelivering, isAppPlaying: isPlaying, elapsed: elapsed) {
                 case .none: continue

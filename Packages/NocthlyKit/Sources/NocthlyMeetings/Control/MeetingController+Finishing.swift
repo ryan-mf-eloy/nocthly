@@ -15,10 +15,12 @@ extension MeetingController {
             await session.closing?.value
             return
         }
+        let wasListening = session.phase == .listening
         session.phase = .finishing
         session.record.meeting.endedAt = time ?? clock.now()
         finishing[session.id] = session
-        session.stopWork()
+        session.isDraining = wasListening && transcriber is any TranscriptionFinishing
+        session.stopWork(keepingTranscription: session.isDraining)
         publish(session)
         updateDetection()
 
@@ -37,6 +39,7 @@ extension MeetingController {
     }
 
     private func close(_ session: MeetingSession) async {
+        await drain(session)
         await session.transcription?.value
         try? await session.creation?.value
         session.assembler.finish()

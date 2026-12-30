@@ -32,6 +32,10 @@ targets:
       - package: NocthlyKit
         product: NocthlyNotch
       - package: NocthlyKit
+        product: NocthlyShortcuts
+      - package: NocthlyKit
+        product: NocthlyAppViews
+      - package: NocthlyKit
         product: NocthlyStore
       - package: NocthlyKit
         product: NocthlyAgents

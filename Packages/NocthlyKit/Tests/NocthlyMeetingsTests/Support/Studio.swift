@@ -27,7 +27,7 @@ final class Studio: Sendable {
 
     init(
         records: [MeetingRecord] = [], calendar: FakeCalendar = FakeCalendar(), text: FakeText = FakeText(Studio.goodModel),
-        meetings: FakeMeetings? = nil, configure: (inout AppSettings) -> Void = { _ in },
+        meetings: FakeMeetings? = nil, lastWords: TranscriptEvent? = nil, configure: (inout AppSettings) -> Void = { _ in },
         answerer: @escaping MeetingAnswerer = { _, _ in MeetingAnswer(text: "Ficou em 0,8%.", sources: ["Notion: Métricas"]) }
     ) {
         var settings = AppSettings()
@@ -40,8 +40,13 @@ final class Studio: Sendable {
         self.answers = answers
         self.text = text
         self.meetings = meetings ?? FakeMeetings(records)
+        let heard: any MeetingTranscribing = if let lastWords {
+            FinishingTranscriber(base: transcriber, lastWords: lastWords)
+        } else {
+            transcriber
+        }
         control = MeetingController(
-            transcriber: transcriber, detector: detector, meetings: self.meetings, notes: notes, text: text, capture: capture,
+            transcriber: heard, detector: detector, meetings: self.meetings, notes: notes, text: text, capture: capture,
             screenTools: FakeScreen.tools, calendar: calendar, settings: { box.withLock { $0 } }, clock: clock,
             answerer: { request, partial in
                 answers.withLock { $0.append(request) }

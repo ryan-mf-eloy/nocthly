@@ -15,11 +15,11 @@ public struct LiveMeeting: Hashable, Sendable {
     /// Text still being recognised, per source.
     public var volatile: [AudioSource: String]
     public var levels: [AudioSource: Float]
-    public var warning: String?
+    public var warning: MeetingWarning?
 
     public init(
         record: MeetingRecord, status: Status, volatile: [AudioSource: String] = [:],
-        levels: [AudioSource: Float] = [:], warning: String? = nil
+        levels: [AudioSource: Float] = [:], warning: MeetingWarning? = nil
     ) {
         self.record = record
         self.status = status

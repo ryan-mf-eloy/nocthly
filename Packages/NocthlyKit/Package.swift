@@ -64,7 +64,9 @@ let features = [
 
 targets += [
     module("NocthlyDesign", [core, .product(name: "Markdown", package: "swift-markdown")], ui: true),
-    module("NocthlyNotch", [core, design, .product(name: "KeyboardShortcuts", package: "KeyboardShortcuts")], ui: true),
+    module("NocthlyNotch", [core, design], ui: true),
+    module("NocthlyShortcuts", [core, design, .product(name: "KeyboardShortcuts", package: "KeyboardShortcuts")], ui: true),
+    module("NocthlyAppViews", [core, design, "NocthlyMCP"], ui: true),
     module("NocthlyEditor", [core, design], ui: true),
     module("NocthlyCapture", [core]),
     module("NocthlyAudio", [core, .product(name: "FluidAudio", package: "FluidAudio")]),
@@ -73,7 +75,9 @@ targets += [
 targets += features.map { name in
     var needs = [core, design, demo]
     if name == "NotesFeature" || name == "MeetingsFeature" { needs.append("NocthlyEditor") }
-    if name == "SettingsFeature" { needs.append(.product(name: "KeyboardShortcuts", package: "KeyboardShortcuts")) }
+    // The picker and the editor work directly on the capture types.
+    if name == "CaptureFeature" { needs.append("NocthlyCapture") }
+    if name == "SettingsFeature" { needs += ["NocthlyShortcuts", .product(name: "KeyboardShortcuts", package: "KeyboardShortcuts")] }
     return module(name, needs, ui: true)
 }
 targets += [
@@ -84,10 +88,13 @@ targets += [
     ),
     tests("NocthlyDesign"),
     tests("NocthlyNotch"),
+    tests("NocthlyShortcuts", [.product(name: "KeyboardShortcuts", package: "KeyboardShortcuts")]),
+    tests("NocthlyAppViews", ["NocthlyMCP"]),
     tests("NocthlyEditor"),
     tests("NocthlyCapture"),
     tests("NocthlyAudio"),
 ]
+targets += features.map { tests($0, [demo]) }
 #endif
 
 // NOCTHLY_ONLY=NocthlyStore builds one module, its tests and NocthlyCore. Much faster on small machines.

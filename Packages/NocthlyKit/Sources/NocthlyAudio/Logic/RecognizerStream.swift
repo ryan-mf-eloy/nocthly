@@ -105,8 +105,8 @@ struct RecognizerStream {
         } catch {
             self.speakers = nil
             guard !Task.isCancelled else { return }
-            emit(.warning(L("Não foi possível separar os falantes. A transcrição continua sem os nomes.",
-                            "Speakers could not be told apart. The transcript goes on without names.")))
+            emit(.warning(MeetingWarning(L("Não foi possível separar os falantes. A transcrição continua sem os nomes.",
+                                           "Speakers could not be told apart. The transcript goes on without names."))))
         }
     }
 

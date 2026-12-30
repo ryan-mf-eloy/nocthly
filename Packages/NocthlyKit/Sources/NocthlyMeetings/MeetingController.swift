@@ -40,6 +40,8 @@ public actor MeetingController: MeetingControlling {
 
     /// Wait after the call ends, in case it was only a dropped connection.
     static let callEndGrace: Duration = .seconds(15)
+    /// Longest wait for what was still being recognised when the meeting ended.
+    static let lastWordsLimit: Duration = .seconds(6)
     static let levelInterval: TimeInterval = 0.1
     static let insightInterval: Duration = .seconds(60)
     static let insightMinimum = 400

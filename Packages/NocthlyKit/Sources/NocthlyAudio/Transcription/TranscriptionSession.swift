@@ -3,6 +3,10 @@ import NocthlyCore
 
 /// One meeting being transcribed, from the model download to the last word.
 actor TranscriptionSession {
+    private enum WarningOrigin: Hashable {
+        case capture(AudioSource), engine(AudioSource), storage
+    }
+
     private struct Source {
         var id: AudioSource
         var ring = SampleRing()
@@ -20,6 +24,8 @@ actor TranscriptionSession {
     /// The meeting starts when the person starts it, also when a model has to be downloaded first.
     private let clock: MeetingClock
     private let emit: @Sendable (TranscriptionUpdate) -> Void
+    /// Seconds between the creation of the session and `.listening`, which is zero for everybody else.
+    private let listeningOffset: MutexBox<TimeInterval>
     /// The microphone goes first, but a slow one does not hold the others back for longer than this.
     private let microphoneLead: Duration
     /// Wait before an engine that failed is tried again.
@@ -31,7 +37,8 @@ actor TranscriptionSession {
     private var preparation: Task<Void, any Error>?
     private var isListening = false
     private var isStopping = false
-    private var warnedAboutStorage = false
+    /// What is wrong now, oldest first. The last one is on screen.
+    private var warnings: [(origin: WarningOrigin, warning: MeetingWarning)] = []
     private var microphoneReady: CheckedContinuation<Void, Never>?
     private var isMicrophoneSettled = false
 
@@ -46,7 +53,15 @@ actor TranscriptionSession {
         self.clock = clock
         self.microphoneLead = microphoneLead
         self.retryDelay = retryDelay
-        self.emit = emit
+        let offset = MutexBox<TimeInterval>(0)
+        listeningOffset = offset
+        self.emit = { update in
+            guard case .transcript(var event) = update else { return emit(update) }
+            let zero = offset.withLock { $0 }
+            event.start = max(0, event.start - zero)
+            event.end = max(event.start, event.end - zero)
+            emit(.transcript(event))
+        }
     }
 
     /// Returns after `stop()` and throws when nothing can be heard or transcribed.
@@ -117,10 +132,15 @@ actor TranscriptionSession {
     }
 
     private func warnAboutStorage() {
-        guard !warnedAboutStorage else { return }
-        warnedAboutStorage = true
-        emit(.warning(L("Não foi possível guardar o áudio. A transcrição continua.",
-                        "The audio could not be saved. The transcript goes on.")))
+        warn(MeetingWarning(L("Não foi possível guardar o áudio. A transcrição continua.",
+                              "The audio could not be saved. The transcript goes on.")), about: .storage)
+    }
+
+    private func warn(_ warning: MeetingWarning?, about origin: WarningOrigin) {
+        let shown = warnings.last?.warning
+        warnings.removeAll { $0.origin == origin }
+        if let warning { warnings.append((origin, warning)) }
+        if warnings.last?.warning != shown { emit(.warning(warnings.last?.warning)) }
     }
 
     // MARK: - Capture
@@ -168,9 +188,10 @@ actor TranscriptionSession {
         }
         if event == .started, !isListening {
             isListening = true
+            listeningOffset.withLock { $0 = clock.seconds(atHostTime: MeetingClock.hostTime) }
             emit(.listening)
         }
-        if let warning = event.warning { emit(.warning(warning)) }
+        if event != .opening { warn(event.warning, about: .capture(id)) }
     }
 
     /// Counts from the moment the microphone is being opened: the permission dialog may take as long as it wants.
@@ -182,24 +203,30 @@ actor TranscriptionSession {
     }
 
     private func captureFailed(_ id: AudioSource, _ error: any Error) async {
-        let message = switch id {
+        let warning = switch id {
         case .me where error is CaptureFailure:
-            L("Sem acesso ao microfone, só os outros são transcritos. Autorize em Ajustes do Sistema > Privacidade e Segurança > Microfone.",
-              "Without access to the microphone, only the others are transcribed. Allow it in System Settings > Privacy & Security > Microphone.")
+            MeetingWarning(
+                L("Sem acesso ao microfone, só os outros são transcritos.",
+                  "Without access to the microphone, only the others are transcribed."),
+                permission: .microphone
+            )
         case .me:
-            L("Não foi possível abrir o microfone. Os outros continuam sendo transcritos.",
-              "The microphone could not be opened. The others are still transcribed.")
+            MeetingWarning(L("Não foi possível abrir o microfone. Os outros continuam sendo transcritos.",
+                             "The microphone could not be opened. The others are still transcribed."))
         case .others:
-            L("Não foi possível ouvir o áudio do sistema. Autorize o Nocthly em Ajustes do Sistema > Privacidade e Segurança > Gravação de Tela e Áudio do Sistema.",
-              "The system audio could not be heard. Allow Nocthly in System Settings > Privacy & Security > Screen & System Audio Recording.")
+            MeetingWarning(
+                L("Não foi possível ouvir o áudio do sistema. Só a sua voz é transcrita.",
+                  "The system audio could not be heard. Only your voice is transcribed."),
+                permission: .systemAudio
+            )
         }
-        await fail(id, message)
+        await fail(id, warning)
     }
 
     /// One source ends; the other goes on. When both are gone, `run()` throws instead of warning.
-    private func fail(_ id: AudioSource, _ message: String) async {
+    private func fail(_ id: AudioSource, _ warning: MeetingWarning) async {
         guard failed.insert(id).inserted else { return }
-        if failed.count < AudioSource.allCases.count { emit(.warning(message)) }
+        if failed.count < AudioSource.allCases.count { warn(warning, about: .capture(id)) }
         if id == .me { settleMicrophone() }
         sources[id]?.capture?.cancel()
         await sources[id]?.pipeline.finish()
@@ -211,7 +238,13 @@ actor TranscriptionSession {
         var failure: (any Error)?
         for attempt in 1...Self.attempts {
             do {
-                try await engine.transcribe(chunks, from: id, emit: emit)
+                try await engine.transcribe(chunks, from: id) { [emit] update in
+                    if case .warning(let warning) = update {
+                        Task { await self.warn(warning, about: .engine(id)) }
+                    } else {
+                        emit(update)
+                    }
+                }
                 return
             } catch {
                 guard !Task.isCancelled, !isStopping else { return }
@@ -226,6 +259,6 @@ actor TranscriptionSession {
         case .others:
             L("A transcrição dos outros parou. A sua voz continua.", "Transcribing the others stopped. Your voice goes on.")
         }
-        await fail(id, message)
+        await fail(id, MeetingWarning(message))
     }
 }

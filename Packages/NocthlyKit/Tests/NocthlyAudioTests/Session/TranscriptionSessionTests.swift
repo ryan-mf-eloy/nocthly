@@ -113,8 +113,8 @@ private extension [TranscriptionUpdate] {
     var events: [TranscriptEvent] {
         compactMap { if case .transcript(let event) = $0 { event } else { nil } }
     }
-    var warnings: [String] {
-        compactMap { if case .warning(let text) = $0 { text } else { nil } }
+    var warnings: [MeetingWarning] {
+        compactMap { if case .warning(let warning) = $0 { warning } else { nil } }
     }
     func guesses(_ source: NocthlyCore.AudioSource) -> Int { events.filter { $0.source == source && !$0.isFinal }.count }
 }
@@ -256,6 +256,23 @@ struct TranscriptionSessionTests {
         await #expect(throws: CancellationError.self) { try await meeting.task.value }
         while capture.closed.withLock({ $0.count }) < 2 { await Task.yield() }
         #expect(capture.closed.withLock { $0 } == [.me, .others])
+    }
+
+    @Test func aWarningGoesAwayWhenItsCauseDoes() async throws {
+        let capture = FakeCapture { source, ring, report in
+            report(.started)
+            if source == .others {
+                report(.onlySilence)
+                report(.started)
+            }
+            FakeCapture.play(into: ring)
+            await FakeCapture.untilCancelled()
+        }
+        let meeting = Meeting(capture)
+        let updates = await meeting.collect { update, _ in
+            if update == .warning(nil) { await meeting.session.stop() }
+        }
+        #expect(updates.warnings == [CaptureEvent.onlySilence.warning])
     }
 
     @Test func eventsBecomeWarningsForThePerson() async throws {

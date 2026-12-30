@@ -30,6 +30,11 @@ extension MeetingController {
         }
         do {
             for try await update in transcriber.transcribe(request) {
+                if session.isDraining {
+                    guard !Task.isCancelled else { return }
+                    if case .transcript(let event) = update { hearLastWords(event, in: session) }
+                    continue
+                }
                 guard isCurrent(run, of: session) else { return }
                 handle(update, in: session)
             }
@@ -73,8 +78,8 @@ extension MeetingController {
         case .level(let source, let level):
             session.levels[source] = level.isFinite ? min(max(level, 0), 1) : 0
             publishLevels(session)
-        case .warning(let message):
-            session.transcriberProblem = message.isEmpty ? nil : .transcriber(message)
+        case .warning(let warning):
+            session.transcriberProblem = warning.map(MeetingProblem.transcriber)
             publish(session)
         }
     }
@@ -107,6 +112,28 @@ extension MeetingController {
         if event.isFinal { persistTranscript(session) }
         publish(session)
         listenForMentions(event, in: session)
+    }
+
+    /// What was still being recognised when the meeting ended.
+    private func hearLastWords(_ event: TranscriptEvent, in session: MeetingSession) {
+        var event = event
+        event.start += session.offset
+        event.end += session.offset
+        session.assembler.apply(event)
+        session.record.segments = session.assembler.segments
+        publish(session)
+    }
+
+    /// Lets the transcriber finish its sentence, for a few seconds at most.
+    func drain(_ session: MeetingSession) async {
+        defer {
+            session.isDraining = false
+            session.transcription?.cancel()
+        }
+        guard session.isDraining, let transcriber = transcriber as? any TranscriptionFinishing else { return }
+        try? await withDeadline(Self.lastWordsLimit, clock: clock) {
+            await transcriber.finish()
+        }
     }
 
     /// Levels move many times per second; the interface needs ten at most, and always the last one.
