@@ -1,0 +1,150 @@
+import Foundation
+import GRDB
+import NocthlyCore
+
+/// The app's SQLite file, plus the folders for files that belong to its records.
+public final class NocthlyDatabase: Sendable {
+    enum Area: CaseIterable, Sendable { case notes, conversations, meetings, captures }
+
+    public static let fileName = "nocthly.sqlite"
+
+    /// Holds the database, `Meetings/` and `Attachments/`.
+    public let folder: URL
+    let writer: any DatabaseWriter
+    private let broadcasters = Dictionary(uniqueKeysWithValues: Area.allCases.map { ($0, ChangeBroadcaster<Void>()) })
+
+    /// Opens or creates `nocthly.sqlite` in `folder`, readable only by the current user.
+    public convenience init(folder: URL) throws {
+        try Self.makePrivateFolder(folder)
+        let path = folder.appending(path: Self.fileName).path
+        try self.init(writer: DatabasePool(path: path, configuration: Self.configuration), folder: folder)
+    }
+
+    /// Nothing is written to disk except meeting images and attachments, which go to `folder`.
+    public static func inMemory(folder: URL? = nil) throws -> NocthlyDatabase {
+        let folder = folder ?? FileManager.default.temporaryDirectory.appending(path: "nocthly-\(UUID().uuidString)")
+        return try NocthlyDatabase(writer: DatabaseQueue(configuration: configuration), folder: folder)
+    }
+
+    /// Opens the database. A file SQLite cannot read is renamed and replaced by an empty one, so the app still starts.
+    /// - Returns: also the renamed file, when that happened.
+    public static func openReplacingDamaged(folder: URL) throws -> (database: NocthlyDatabase, damagedFile: URL?) {
+        do {
+            return (try NocthlyDatabase(folder: folder), nil)
+        } catch let error as DatabaseError where [.SQLITE_CORRUPT, .SQLITE_NOTADB].contains(error.resultCode) {
+            let name = "damaged-\(Int(Date().timeIntervalSince1970))-\(fileName)"
+            for suffix in ["", "-wal", "-shm"] {
+                let source = folder.appending(path: fileName + suffix)
+                guard FileManager.default.fileExists(atPath: source.path) else { continue }
+                try FileManager.default.moveItem(at: source, to: folder.appending(path: name + suffix))
+            }
+            return (try NocthlyDatabase(folder: folder), folder.appending(path: name))
+        }
+    }
+
+    private init(writer: any DatabaseWriter, folder: URL) throws {
+        let migrator = Schema.migrator
+        if try writer.read(migrator.hasBeenSuperseded) { throw StoreError.newerVersion }
+        try migrator.migrate(writer)
+        self.writer = writer
+        self.folder = folder
+    }
+
+    private static var configuration: Configuration {
+        var configuration = Configuration()
+        configuration.label = "app.nocthly.store"
+        configuration.busyMode = .timeout(5)
+        configuration.maximumReaderCount = 3
+        configuration.prepareDatabase { db in
+            // Deleted conversations and transcripts must not stay readable in the file.
+            try db.execute(sql: "PRAGMA secure_delete = ON")
+        }
+        return configuration
+    }
+
+    // MARK: Access
+
+    func read<T: Sendable>(_ value: @escaping @Sendable (Database) throws -> T) async throws -> T {
+        try await writer.read(value)
+    }
+
+    /// Runs one transaction and tells listeners when it changed something.
+    /// It finishes even when the calling task is cancelled: closing a screen must not lose its last save.
+    @discardableResult
+    func write<T: Sendable>(_ areas: Set<Area>, _ updates: @escaping @Sendable (Database) throws -> T) async throws -> T {
+        let (value, changed) = try await Task { [writer] in
+            try await writer.write { db in
+                let before = db.totalChangesCount
+                let value = try updates(db)
+                return (value, db.totalChangesCount != before)
+            }
+        }.value
+        if changed {
+            for area in areas { broadcasters[area]?.send(()) }
+        }
+        return value
+    }
+
+    func changes(in area: Area) -> AsyncStream<Void> {
+        broadcasters[area]?.stream() ?? AsyncStream { $0.finish() }
+    }
+
+    // MARK: Files
+
+    var meetingsFolder: URL { folder.appending(path: "Meetings") }
+
+    static func makePrivateFolder(_ url: URL) throws {
+        let permissions: [FileAttributeKey: Any] = [.posixPermissions: 0o700]
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true, attributes: permissions)
+        try FileManager.default.setAttributes(permissions, ofItemAtPath: url.path)
+    }
+
+    /// Removes attachments and meeting folders that no record refers to. Meant to run once per launch.
+    /// - Parameter age: younger files are kept, because what refers to them may not be saved yet, or may be restored by undo.
+    /// - Returns: how many were removed.
+    @discardableResult
+    public func removeOrphanedFiles(olderThan age: TimeInterval = 86_400) async throws -> Int {
+        try await NoteAttachments(database: self).removeOrphans(olderThan: age)
+            + MeetingStore(database: self).removeOrphanedFolders(olderThan: age)
+    }
+}
+
+extension FileManager {
+    /// Visible items directly inside `folder` that were last modified more than `age` seconds ago.
+    func items(in folder: URL, olderThan age: TimeInterval) -> [URL] {
+        let names = (try? contentsOfDirectory(atPath: folder.path)) ?? []
+        let limit = Date(timeIntervalSinceNow: -age)
+        return names.filter { !$0.hasPrefix(".") }.map { folder.appending(path: $0) }.filter { url in
+            guard let modified = (try? attributesOfItem(atPath: url.path))?[.modificationDate] as? Date else { return false }
+            return modified <= limit
+        }
+    }
+
+    func removeItemIfPresent(at url: URL) throws {
+        do {
+            try removeItem(at: url)
+        } catch let error as CocoaError where error.code == .fileNoSuchFile {
+            // Already gone.
+        }
+    }
+}
+
+// MARK: - Columns
+
+extension Date {
+    init(stored seconds: Double) { self.init(timeIntervalSinceReferenceDate: seconds) }
+    var stored: Double { timeIntervalSinceReferenceDate }
+}
+
+/// Values kept as JSON text in a column.
+enum JSONColumn {
+    static func encode(_ value: some Encodable) throws -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        return String(decoding: try encoder.encode(value), as: UTF8.self)
+    }
+
+    static func decode<T: Decodable>(_ type: T.Type = T.self, from text: String) throws -> T {
+        try JSONDecoder().decode(type, from: Data(text.utf8))
+    }
+}

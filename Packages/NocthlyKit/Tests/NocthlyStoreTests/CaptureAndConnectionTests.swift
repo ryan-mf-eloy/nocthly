@@ -1,0 +1,55 @@
+import Foundation
+import NocthlyCore
+import Testing
+@testable import NocthlyStore
+
+struct CaptureStoreTests {
+    @Test func savesOrdersAndForgets() async throws {
+        let folder = try TemporaryFolder()
+        let store = try CaptureStore(database: .inMemory(folder: folder.url))
+        try folder.write("a", to: "Captura 1 #1.png")
+        try folder.write("b", to: "b.mov")
+        var image = CaptureItem(kind: .screenshot, fileURL: URL(fileURLWithPath: folder.url.path + "/Captura 1 #1.png"), createdAt: .day(1), pixelWidth: 10, pixelHeight: 20)
+        let video = CaptureItem(kind: .recording, fileURL: URL(fileURLWithPath: folder.url.path + "/b.mov"), createdAt: .day(2), pixelWidth: 1, pixelHeight: 2, duration: 3.5)
+        try await store.save(image)
+        try await store.save(video)
+        image.recognizedText = "texto"
+        try await store.save(image)
+        #expect(try await store.captures(limit: 5) == [video, image])
+
+        let changes = store.changes()
+        try await store.delete(id: video.id, deletingFile: false)
+        #expect(await receivesChange(changes))
+        #expect(folder.exists("b.mov"))
+        try await store.delete(id: image.id, deletingFile: true)
+        #expect(!folder.exists("Captura 1 #1.png"))
+        #expect(try await store.captures(limit: 5).isEmpty)
+
+        // Already deleted by hand.
+        try FileManager.default.removeItem(at: video.fileURL)
+        try await store.save(video)
+        try await store.delete(id: video.id, deletingFile: true)
+        #expect(try await store.captures(limit: 5).isEmpty)
+    }
+}
+
+struct ConnectionStoreTests {
+    @Test func savesEveryKind() async throws {
+        let store = try ConnectionStore(database: .inMemory())
+        let url = try #require(URL(string: "https://mcp.notion.com/mcp?a=1"))
+        var all = [
+            ConnectionConfig(name: "Notion", catalogID: "notion", transport: .http(url: url), auth: .oauth, policies: ["search": .allow, "delete": .block]),
+            ConnectionConfig(name: "Local", transport: .stdio(command: "npx", arguments: ["-y", "x"], environment: ["A": "1"]), isEnabled: false),
+            ConnectionConfig(name: "Própria", transport: .http(url: url), auth: .oauthClient(clientID: "c", scopes: ["r"])),
+            ConnectionConfig(name: "Token", transport: .http(url: url), auth: .header(name: "X-Key", prefix: "")),
+        ]
+        for connection in all { try await store.save(connection) }
+        #expect(try await store.connections() == all)
+
+        all[0].name = "Notion (trabalho)"
+        try await store.save(all[0])
+        #expect(try await store.connections() == all)
+        try await store.delete(id: all[1].id)
+        #expect(try await store.connections().map(\.name) == ["Notion (trabalho)", "Própria", "Token"])
+    }
+}
