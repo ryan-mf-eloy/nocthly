@@ -88,7 +88,7 @@ final class WebAppPage: NSObject, AppPage {
         menuWatch = nil
         webView.navigationDelegate = nil
         webView.uiDelegate = nil
-        webView.closeAllMediaPresentations()
+        webView.closeAllMediaPresentations(completionHandler: nil)
         webView.stopLoading()
         let content = webView.configuration.userContentController
         content.removeAllUserScripts()

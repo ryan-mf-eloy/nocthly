@@ -192,7 +192,9 @@ final class AppSession {
             switch effect {
             case .send(let message): run(MCPAppPage.deliveryScript(for: message), in: visit)
             case .openLink(let url, let request): put(.link(url), request: request, in: visit)
-            case .sendMessage(let text, let request): put(.message(text), request: request, in: visit)
+            case .sendMessage(let text, let request):
+                let message = Question.message(AppPolicy.visible(text))
+                if message == .message("") { answer(message, request: request, false, in: visit) } else { put(message, request: request, in: visit) }
             case .callTool(let name, let arguments, let request): call(name, arguments, request, in: visit)
             case .updateModelContext(let text): visit.modelContext = text
             case .resize(_, let height):

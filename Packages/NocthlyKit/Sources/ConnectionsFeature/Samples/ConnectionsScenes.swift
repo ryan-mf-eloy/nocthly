@@ -53,6 +53,11 @@ public enum ConnectionsScenes {
                 model.custom.address = "https://mcp.exemplo.com.br/mcp"
                 model.custom.signIn = .key
             },
+            scene("custom-oauth", SampleConnections()) { model in
+                model.openCustom(.web)
+                model.custom.address = "https://mcp.exemplo.com.br/mcp"
+                model.custom.clientID = "nocthly-ana"
+            },
             scene("custom-command", SampleConnections()) { model in
                 model.openCustom(.command)
                 model.custom.command = "npx -y @modelcontextprotocol/server-filesystem ~/Documents"

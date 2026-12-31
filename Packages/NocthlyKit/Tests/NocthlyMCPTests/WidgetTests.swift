@@ -112,6 +112,7 @@ extension WidgetModel {
         #expect(list.rows[0].subtitle == "Theo Brandt · Thanks, it's signed" && list.rows[0].trailing == when("2026-01-22T13:10:00Z"))
         #expect(list.rows[1].subtitle == "news@example.com · News")
         let thread = try #require(try fromText("gmail", "gmail-thread.json"))
+        #expect(widget("gmail", tool: "search_threads", structured: ["resultCountEstimate": "0"]) == nil)
         #expect(thread.isThread && thread.title == "Contract" && thread.rows.map(\.title) == ["Marina Alves", "Theo Brandt"])
     }
 
@@ -127,6 +128,10 @@ extension WidgetModel {
         let slots = widget("google-calendar", structured: ["timeSlots": [["start": "2026-01-23T12:00:00-03:00", "end": "2026-01-23T13:00:00-03:00"]]])
         #expect(slots?.rows.count == 1 && slots?.rows[0].title.contains("–") == true)
         #expect(widget("google-calendar", structured: ["events": []]) == nil)
+        // A free day still comes with the calendar it was looked for in, with or without the empty list.
+        let empty: JSONValue = ["summary": "ana@example.com", "timeZone": "America/Sao_Paulo", "accessRole": "owner", "events": []]
+        #expect(widget("google-calendar", tool: "list_events", structured: empty) == nil)
+        #expect(widget("google-calendar", tool: "list_events", structured: ["summary": "ana@example.com", "accessRole": "owner"]) == nil)
     }
 
     @Test func drive() throws {

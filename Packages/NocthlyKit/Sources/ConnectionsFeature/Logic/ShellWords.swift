@@ -30,7 +30,10 @@ nonisolated struct ShellWords: Equatable {
         var quote: Character?
         var isEscaped = false
         for character in line {
-            if isEscaped {
+            if isEscaped, character.isNewline {
+                // The command goes on in the next line, as in most instructions.
+                isEscaped = false
+            } else if isEscaped {
                 // Inside double quotes the backslash only escapes what matters there.
                 if quote == "\"", character != "\"", character != "\\" { word = (word ?? "") + "\\" }
                 word = (word ?? "") + String(character)

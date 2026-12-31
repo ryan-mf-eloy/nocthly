@@ -44,8 +44,6 @@ final class ConnectionsModel {
     private(set) var question = Question.remove
     var isAsking = false
 
-    /// Groups the tools were first seen in, by connection.
-    @ObservationIgnored private var knownAccess: [UUID: [String: ToolAccess]] = [:]
     /// Changes on their way to the disk. They win over what the stream says until they get there.
     @ObservationIgnored private var unsaved: [UUID: (config: ConnectionConfig, count: Int)] = [:]
     @ObservationIgnored private var saving: Task<Void, Never>?
@@ -72,14 +70,6 @@ final class ConnectionsModel {
             var state = state
             state.config = pending.config
             return state
-        }
-        for state in new {
-            for tool in state.tools {
-                let key = ToolPolicies.key(tool)
-                if knownAccess[state.id]?[key] == nil {
-                    knownAccess[state.id, default: [:]][key] = ToolPolicies.access(of: tool, in: state.config)
-                }
-            }
         }
         if case .detail(let id) = page, state(id) == nil { go(to: .list, back: true) }
         setup?.follow(state(setup?.connectionID))
@@ -341,12 +331,10 @@ final class ConnectionsModel {
         change(id) { $0.name = name }
     }
 
-    func setEnabled(_ isEnabled: Bool, _ id: UUID) { change(id) { $0.isEnabled = isEnabled } }
-
-    /// For the switch of a connection. `Binding(get:set:)` here crashes the compiler of Xcode 26.
+    /// For a switch. Swift 6.3 crashes on the isolated closures of `Binding(get:set:)`.
     subscript(isEnabled id: UUID) -> Bool {
         get { state(id)?.config.isEnabled ?? false }
-        set { setEnabled(newValue, id) }
+        set { change(id) { $0.isEnabled = newValue } }
     }
 
     func reconnect(_ id: UUID) {
@@ -407,10 +395,6 @@ final class ConnectionsModel {
     }
 
     // MARK: Tools
-
-    func groups(_ state: ConnectionState, matching search: String) -> [ToolPolicies.Group] {
-        ToolPolicies.groups(state.tools, in: state.config, known: knownAccess[state.id] ?? [:], matching: search)
-    }
 
     func policy(_ tool: ToolDescriptor, in config: ConnectionConfig) -> ToolPolicy {
         ToolPolicies.current(tool, in: config, alwaysAllowed: settings.settings.ai.alwaysAllowedTools)

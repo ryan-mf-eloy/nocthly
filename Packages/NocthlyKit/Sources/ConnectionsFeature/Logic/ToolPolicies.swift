@@ -14,26 +14,15 @@ nonisolated enum ToolPolicies {
         if case .connection(_, let name) = tool.origin { name } else { tool.name }
     }
 
-    /// The group of a tool.
-    ///
-    /// The access that arrives here already has the person's decision in it: an allowed tool looks like one that only
-    /// reads. What the server said about it is no longer known, so it is shown among those that make changes, which
-    /// is never too optimistic.
-    static func access(of tool: ToolDescriptor, in config: ConnectionConfig) -> ToolAccess {
-        tool.access == .read && config.policies[key(tool)] == .allow ? .write : tool.access
-    }
-
-    /// - Parameter known: groups seen earlier in this visit, so a tool does not jump when its policy changes.
-    static func groups(
-        _ tools: [ToolDescriptor], in config: ConnectionConfig, known: [String: ToolAccess] = [:], matching search: String = ""
-    ) -> [Group] {
+    /// By what the server says each one does, so a tool stays where it is when the person decides about it.
+    static func groups(_ tools: [ToolDescriptor], matching search: String = "") -> [Group] {
         let words = search.split(separator: " ")
         let found = tools.filter { tool in
             words.allSatisfy { word in
                 [tool.title, tool.description, key(tool)].contains { $0.localizedStandardContains(word) }
             }
         }
-        let byAccess = Dictionary(grouping: found) { known[key($0)] ?? access(of: $0, in: config) }
+        let byAccess = Dictionary(grouping: found) { $0.declaredAccess ?? $0.access }
         return [ToolAccess.read, .write, .destructive].compactMap { access in
             guard let tools = byAccess[access], !tools.isEmpty else { return nil }
             return Group(access: access, tools: tools.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending })

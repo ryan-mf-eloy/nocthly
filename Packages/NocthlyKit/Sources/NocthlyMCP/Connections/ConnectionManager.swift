@@ -27,6 +27,8 @@ public actor ConnectionManager: ConnectionManaging {
         /// Happens when the current try ends, one way or the other.
         var settled = Once()
         var needsSignIn = false
+        /// Where the current run keeps its tokens.
+        var tokens: SecretTokenStorage?
         /// It failed for a reason that may be gone by now.
         var mayRecover = false
         var listing = 0
@@ -185,7 +187,7 @@ public actor ConnectionManager: ConnectionManaging {
                 let descriptor = ToolDescriptor(
                     name: name, title: tool.title, description: tool.description, inputSchema: tool.inputSchema,
                     access: access ?? tool.annotated, origin: .connection(id: id, toolName: tool.name),
-                    appResourceURI: tool.appResourceURI
+                    appResourceURI: tool.appResourceURI, declaredAccess: tool.annotated
                 )
                 descriptors.append(descriptor)
                 named.append(NamedTool(connectionID: id, tool: tool, descriptor: descriptor, isBlocked: access == nil))
@@ -219,7 +221,10 @@ public actor ConnectionManager: ConnectionManaging {
         let hasOtherSignIn = hasMoved || old.map { $0.auth != config.auth } ?? false
         let secret = secret?.trimmingCharacters(in: .whitespacesAndNewlines)
         do {
-            if hasOtherSignIn { try secrets.setSecret(nil, for: SecretKey.tokens(id)) }
+            if hasOtherSignIn {
+                await entries[id]?.tokens?.close()
+                try secrets.setSecret(nil, for: SecretKey.tokens(id))
+            }
             if hasMoved {
                 try secrets.setSecret(nil, for: SecretKey.certificate(id))
                 try secrets.setSecret(nil, for: SecretKey.secret(id))
@@ -253,10 +258,12 @@ public actor ConnectionManager: ConnectionManaging {
         try await load()
         try await repository.delete(id: id)
         let run = end(id, status: .disconnected)
+        let tokens = entries[id]?.tokens
         entries[id] = nil
         order.removeAll { $0 == id }
         publish()
-        // The run may still be saving a token. What it leaves would outlive the connection.
+        // What the run or a call still saves would outlive the connection.
+        await tokens?.close()
         await run?.value
         var failure: (any Error)?
         for key in SecretKey.all(id) {
@@ -429,11 +436,13 @@ public actor ConnectionManager: ConnectionManaging {
                 all[pair.key] = pair.value == Self.hiddenValue ? stored[pair.key] : pair.value
             }
         }
+        let tokens = SecretTokenStorage(secrets: secrets, connectionID: id)
+        entries[id]?.tokens = tokens
         var signsInFirst = entry.needsSignIn
         if case .oauthClient = config.auth { signsInFirst = true }
         return LinkRequest(
             config: config, secret: try secrets.secret(for: SecretKey.secret(id)), environment: environment,
-            tokens: SecretTokenStorage(secrets: secrets, connectionID: id), isInteractive: isInteractive,
+            tokens: tokens, isInteractive: isInteractive,
             signsInFirst: signsInFirst, openURL: openURL,
             onWaiting: { [weak self] isWaiting in
                 await self?.signingIn(id, generation: generation, isWaiting: isWaiting)
@@ -497,7 +506,7 @@ public actor ConnectionManager: ConnectionManaging {
         named.filter { !$0.isBlocked && $0.tool.isVisibleToModel }.map(\.descriptor)
     }
 
-    /// Runs a tool of a server. Ask for approval first when its access is not `read`.
+    /// Runs a tool of a server. Ask for approval first when its access is not `read`, unless the person allowed it.
     public func call(_ call: ToolCall) async throws -> ToolResult {
         guard let tool = named.first(where: { $0.descriptor.name == call.name && $0.tool.isVisibleToModel }) else {
             return .text(describe(ConnectionError.toolUnavailable(call.name)), callID: call.id, isError: true)
@@ -585,7 +594,7 @@ public actor ConnectionManager: ConnectionManaging {
         else { throw ConnectionError.toolUnavailable(tool) }
         guard !found.isBlocked else { throw ConnectionError.toolBlocked(tool) }
         let callID = UUID().uuidString
-        if found.descriptor.access != .read {
+        if asksFirst(found) {
             let call = ToolCall(id: callID, name: found.descriptor.name, arguments: arguments)
             let decision = await approvals.decide(ApprovalRequest(
                 tool: found.descriptor, call: call, destination: entries[connectionID]?.config.name ?? ""
@@ -601,6 +610,14 @@ public actor ConnectionManager: ConnectionManaging {
             }
         }
         return try await run(tool, arguments: arguments, connectionID: connectionID, callID: callID)
+    }
+
+    private func asksFirst(_ tool: NamedTool) -> Bool {
+        switch tool.descriptor.access {
+        case .read: false
+        case .write: entries[tool.connectionID]?.config.policies[tool.tool.name] != .allow
+        case .destructive: true
+        }
     }
 
     private func allow(_ tool: String, of id: UUID) async throws {

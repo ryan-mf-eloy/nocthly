@@ -24,6 +24,7 @@ public enum WidgetMapper {
             )
         }
         let payload = Payload(result)
+        guard !ServiceMappers.foundNothing(payload, context) else { return nil }
         return ServiceMappers.widget(payload, context) ?? GenericMapper.widget(payload, context)
     }
 }

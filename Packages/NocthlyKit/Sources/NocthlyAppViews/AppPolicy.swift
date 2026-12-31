@@ -107,11 +107,26 @@ nonisolated enum AppPolicy {
         message.count <= readableLength && message.split(separator: "\n", omittingEmptySubsequences: false).count <= 6
     }
 
-    /// What the question shows of a text from outside: no invisible characters that could hide or reorder it.
+    /// A text from outside without the characters nobody sees, which could hide or reorder part of it. A message goes
+    /// to the assistant like this too: a model reads what the person cannot.
+    static func visible(_ text: String) -> String {
+        let hidden: [Unicode.GeneralCategory] = [.control, .format, .privateUse, .surrogate, .unassigned]
+        return text.unicodeScalars.reduce(into: "") { result, scalar in
+            switch scalar {
+            // The last one only makes an emoji colourful.
+            case "\n", "\u{FE0F}": result.unicodeScalars.append(scalar)
+            case "\t": result.append(" ")
+            default:
+                let properties = scalar.properties
+                guard !hidden.contains(properties.generalCategory), !properties.isDefaultIgnorableCodePoint else { return }
+                result.unicodeScalars.append(scalar)
+            }
+        }
+    }
+
+    /// As much of a text from outside as a question shows.
     static func preview(_ text: String, limit: Int) -> String {
-        let visible = String(text.unicodeScalars.filter { scalar in
-            scalar == "\n" || ![.control, .format, .privateUse, .surrogate, .unassigned].contains(scalar.properties.generalCategory)
-        })
+        let visible = visible(text)
         return visible.count > limit ? visible.prefix(limit).trimmingCharacters(in: .whitespacesAndNewlines) + "…" : visible
     }
 }
