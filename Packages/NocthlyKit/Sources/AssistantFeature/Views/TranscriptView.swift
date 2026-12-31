@@ -79,7 +79,7 @@ private struct TurnView: View {
         VStack(alignment: .leading, spacing: NTheme.Space.m) {
             if turn.canAskAgain { QuestionBubble(turn: turn, onEdit: isLast && thread.canEdit ? edit : nil) }
             ForEach(sections) { section in
-                SectionView(section: section, isLive: isLive && section.id == sections.last?.id, system: session.services.system)
+                SectionView(section: section, isLive: isLive && section.id == sections.last?.id, services: session.services)
                     .transition(.opacity)
             }
             if isLive, sections.isEmpty { ThinkingLine().transition(.opacity) }
@@ -162,11 +162,13 @@ private struct SectionView: View {
     let section: Turn.Section
     /// More of it may still come.
     let isLive: Bool
-    let system: any SystemActions
+    let services: AppServices
+
+    private var system: any SystemActions { services.system }
 
     var body: some View {
         switch section.content {
-        case .work(let work): WorkView(work: work, isLive: isLive, onOpen: system.open)
+        case .work(let work): WorkView(work: work, isLive: isLive, onOpen: system.open, memories: services.memories)
         case .answer(let text): MarkdownView(text, isStreaming: isLive, onCopy: system.copyToClipboard, onOpen: system.open)
         }
     }

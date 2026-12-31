@@ -84,6 +84,19 @@ public struct MemoryChange: Codable, Hashable, Sendable {
 
     public var structured: JSONValue? { (try? JSONValue(encoding: self)).map { ["memoryChange": $0] } }
 
+    /// What became of it, for the line that offers to take it back.
+    public enum State: Hashable, Sendable {
+        case stands, undone
+        /// The person changed it by hand since, and that is worth more.
+        case changed
+    }
+
+    public func state(among memories: [Memory]) -> State {
+        let id = (after ?? before)?.id, current = memories.first { $0.id == id }?.text
+        if current == after?.text { return .stands }
+        return current == before?.text || current == nil ? .undone : .changed
+    }
+
     /// Leaves the memories as they were.
     public func undo(in memories: any MemoryRepository) async throws {
         if let before { return try await memories.save(before) }

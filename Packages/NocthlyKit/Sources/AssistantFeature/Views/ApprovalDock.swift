@@ -135,7 +135,7 @@ struct ApprovalDock: View {
                 Text(L("Não dá para desfazer", "This cannot be undone")).nText(.caption, NTheme.danger)
             } else {
                 NMenu(icon: "ellipsis", label: L("Mais opções", "More options"), items: [
-                    NMenuItem(L("Sempre permitir", "Always allow"), symbol: "checkmark.shield", detail: L("Não pergunta mais por esta ação", "Stops asking for this action")) {
+                    NMenuItem(always.title, symbol: "checkmark.shield", detail: always.detail) {
                         answer(.allowAlways)
                     },
                 ], alignment: .leading)
@@ -148,6 +148,11 @@ struct ApprovalDock: View {
             NButton(ApprovalText.verb(for: request), kind: isDestructive ? .danger : .primary) { answer(.allowOnce) }
                 .keyboardShortcut(isDestructive ? nil : KeyboardShortcut(.return, modifiers: .command))
         }
+    }
+
+    private var always: (title: String, detail: String) {
+        MemoryText(request).map { _ in MemoryText.always }
+            ?? (L("Sempre permitir", "Always allow"), L("Não pergunta mais por esta ação", "Stops asking for this action"))
     }
 
     /// Someone who was writing has the keys in the sentence, not here.

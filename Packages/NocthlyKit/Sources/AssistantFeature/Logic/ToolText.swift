@@ -21,6 +21,9 @@ nonisolated enum ToolText {
         case "calendar_events": L("Ver agenda", "See calendar")
         case "reminder_create": L("Criar lembrete", "Create reminder")
         case "screen_capture": L("Ver a tela", "See the screen")
+        case "knowledge_search": L("Buscar no conhecimento", "Search knowledge")
+        case "memory_save": L("Lembrar", "Remember")
+        case "memory_forget": L("Esquecer", "Forget")
         default: nil
         }
     }
@@ -112,6 +115,9 @@ nonisolated enum ToolText {
         case "end", "end_time": L("Fim", "End")
         case "amount": L("Valor", "Amount")
         case "notes": L("Notas", "Notes")
+        case "replaces": L("No lugar de", "In place of")
+        case "everywhere": L("Vale para tudo", "For everything")
+        case "private": L("Íntimo", "Private")
         default: nil
         }
     }

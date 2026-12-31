@@ -99,6 +99,9 @@ nonisolated enum ActionText {
         case "calendar_events": return L("Vendo a agenda", "Looking at your calendar")
         case "reminder_create": return L("Criando o lembrete", "Creating the reminder")
         case "screen_capture": return L("Olhando a tela", "Looking at the screen")
+        case "knowledge_search": return L("Buscando nos seus arquivos", "Searching your files")
+        case "memory_save": return L("Guardando na memória", "Keeping it in memory")
+        case "memory_forget": return L("Esquecendo", "Forgetting")
         default: break
         }
         let service = tool.service.name
@@ -117,6 +120,7 @@ nonisolated enum ActionText {
 nonisolated enum ApprovalText {
     /// "Enviar em #lançamento?", "Apagar página no Notion?", or only "Criar nota?" for what stays in Nocthly.
     static func question(for request: ApprovalRequest) -> String {
+        if let memory = MemoryText(request) { return memory.question }
         if let target = target(of: request), let verb = ActionVerb(toolName: request.tool.name) {
             return target.isPlace ? L("\(verb.name) em \(target.name)?", "\(verb.name) to \(target.name)?") : L("\(verb.name) para \(target.name)?", "\(verb.name) to \(target.name)?")
         }
@@ -127,7 +131,8 @@ nonisolated enum ApprovalText {
     /// For the button that allows it. Whatever has to ask is more than a look, so a name that only speaks of reading
     /// is not repeated.
     static func verb(for request: ApprovalRequest) -> String {
-        switch ActionVerb(toolName: request.tool.name) {
+        if let memory = MemoryText(request) { return memory.verb }
+        return switch ActionVerb(toolName: request.tool.name) {
         case .read, .search, nil: L("Permitir", "Allow")
         case let verb?: verb.name
         }
@@ -150,6 +155,7 @@ nonisolated enum ApprovalText {
     ///   - undrawn: what the drawing leaves out. `nil` when there is no drawing.
     ///   - noteTitle: of the note that `note(changedBy:)` found, in place of its number.
     static func fields(of request: ApprovalRequest, undrawn: [String]?, noteTitle: String? = nil) -> [ToolText.Field] {
+        if let memory = MemoryText(request) { return memory.fields }
         let target = target(of: request)?.key, changesNote = note(changedBy: request) != nil
         return ToolText.fields(of: request.call.arguments, schema: request.tool.inputSchema).filter { field in
             guard let undrawn, !field.key.isEmpty else { return field.key != target }

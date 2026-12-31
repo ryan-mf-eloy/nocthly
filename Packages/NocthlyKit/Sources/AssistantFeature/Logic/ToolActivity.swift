@@ -31,6 +31,9 @@ nonisolated struct ToolActivity: Hashable, Identifiable, Sendable {
 
     var isActive: Bool { state == .running || state == .waiting }
 
+    /// What it did to what the assistant remembers.
+    var memoryChange: MemoryChange? { result.flatMap(MemoryChange.init) }
+
     /// The one argument that tells this call from another: a search, a title, an address.
     var detail: String? { ToolText.mainValue(of: arguments) }
 
@@ -98,6 +101,8 @@ nonisolated struct ToolCatalog: Sendable {
         case "calendar": ToolService(name: L("Calendário", "Calendar"), iconID: "calendar")
         case "reminder": ToolService(name: L("Lembretes", "Reminders"), iconID: "reminders")
         case "screen": ToolService(name: L("Tela", "Screen"), iconID: "captures")
+        case "knowledge": ToolService(name: L("Conhecimento", "Knowledge"), iconID: "knowledge")
+        case "memory": ToolService(name: L("Memória", "Memory"), iconID: "memory")
         // From a service that is no longer connected.
         default: ToolService(name: ToolText.humanized(String(name.prefix { $0 != "_" })))
         }

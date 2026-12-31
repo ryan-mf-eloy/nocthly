@@ -57,6 +57,14 @@ final class ProjectModel {
     }
 
     var glance: ProjectGlance { ProjectGlance(items) }
+    /// There are terms, memories or knowledge that only count here. They go with it.
+    private(set) var isKnown = false
+
+    /// What becomes of everything when it is deleted.
+    var farewell: String {
+        isKnown ? glance.farewell + " " + L("Só some o que o assistente sabe dele.", "Only what the assistant knows about it goes away.") : glance.farewell
+    }
+
     var isInUse: Bool { desk.current?.id == id }
 
     /// Those of the kind that was chosen, as long as there are any.
@@ -86,10 +94,17 @@ final class ProjectModel {
             if let kind, glance[kind] == 0 { self.kind = nil }
             adopt(project)
             phase = .loaded
+            isKnown = await knowsSomething()
         } catch {
             // What is on screen stays: it is still true enough to work with.
             if !Task.isCancelled, phase != .loaded { phase = .failed }
         }
+    }
+
+    private func knowsSomething() async -> Bool {
+        if (try? await services.glossary?.terms(in: id))?.contains(where: { $0.projectID == id }) == true { return true }
+        if (try? await services.memories?.memories(in: id))?.contains(where: { $0.projectID == id }) == true { return true }
+        return (try? await services.knowledge?.sources(in: id))?.contains { $0.projectID == id } == true
     }
 
     private func adopt(_ project: Project) {
@@ -118,7 +133,7 @@ final class ProjectModel {
 
     func setArchived(_ isArchived: Bool) async throws { try await change { $0.isArchived = isArchived } }
 
-    /// Its things stay in the app, without a project.
+    /// Its things stay in the app, without a project. What the assistant knew only about it does not.
     func delete() async throws {
         saving?.cancel()
         saved = context

@@ -213,9 +213,16 @@ public final class AssistantSession {
 
     /// The assistant's screen is open, on this conversation.
     func show(_ conversation: UUID?) {
+        if !isOnScreen { lookAtKnowledge() }
         isOnScreen = true
         approvals.forEach { notch.send(.dismissPeek(id: $0.id)) }
         if let conversation { markSeen(conversation) }
+    }
+
+    /// What the person gave to look things up in may have changed on the disk. A question may be next.
+    private func lookAtKnowledge() {
+        guard let knowledge = services.knowledge else { return }
+        Task { await knowledge.refresh() }
     }
 
     func hide() {

@@ -32,7 +32,7 @@ struct ProjectPageView: View {
         }
         .nConfirm(
             isPresented: $model[shows: .deletion], title: L("Apagar \(model.project?.name ?? "")?", "Delete \(model.project?.name ?? "")?"),
-            message: model.glance.farewell, confirmTitle: L("Apagar projeto", "Delete project"), isDestructive: true
+            message: model.farewell, confirmTitle: L("Apagar projeto", "Delete project"), isDestructive: true
         ) { attempt { try await model.delete() } }
     }
 
