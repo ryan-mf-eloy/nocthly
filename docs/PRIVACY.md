@@ -40,23 +40,23 @@ These requests carry nothing of yours, but whoever receives them sees your IP ad
 - the list of models of your AI service;
 - the speech models, from Apple or, with the multilingual engine, from Hugging Face;
 - pictures in the results of a connected service;
-- the cover of a song, from Spotify, only when macOS closes the usual way to read what plays;
+- the cover of a song, from Spotify, only when Spotify itself is asked what plays, because the usual way does not say or you chose official ways only;
 - the releases page on GitHub, only when you press "Check for updates".
 
 Meeting audio is transcribed on your Mac and never leaves it. Each AI service and each connection handles what it receives under its own terms.
 
 ## What macOS asks
 
-Microphone, system audio, screen recording, calendars, reminders, a drive, what other apps copy and, in one case, control of Music or Spotify. Each one is asked when you use what needs it, none is required, and System Settings > Privacy & Security takes it back.
+Microphone, system audio, screen recording, calendars, reminders, a drive, what other apps copy and, in one case, control of Music, Spotify, TV, QuickTime Player or VLC. Each one is asked when you use what needs it, none is required, and System Settings > Privacy & Security takes it back.
 
 ## Taking your data with you
 
-There is no single export button.
+**Settings > Privacy > Export everything** writes meetings, notes, conversations, copied items and projects to a new folder where you choose, in Markdown and JSON. Your AI keys never go. There are other ways too:
 
 - **Meetings:** each one that ends becomes a folder with notes, transcript and pictures, in Markdown and PNG, unless you turn it off in Settings > Storage.
 - **Notes:** choose a folder in Settings > Notes and they are kept there as Markdown.
 - **Captures:** they are already ordinary files.
-- **Everything:** quit Nocthly and copy `~/Library/Application Support/Nocthly`. The database is SQLite, which many programs open.
+- **The database itself:** quit Nocthly and copy `~/Library/Application Support/Nocthly`. The database is SQLite, which many programs open.
 
 ## Erasing
 

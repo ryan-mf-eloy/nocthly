@@ -40,23 +40,23 @@ Estes pedidos não levam nada seu, mas quem os recebe vê o seu endereço IP, co
 - a lista de modelos do seu serviço de IA;
 - os modelos de fala, da Apple ou, com o motor multilíngue, da Hugging Face;
 - as imagens nos resultados de um serviço conectado;
-- a capa de uma música, do Spotify, só quando o macOS fecha o caminho comum para ler o que toca;
+- a capa de uma música, do Spotify, só quando o app pergunta ao próprio Spotify o que toca, porque o caminho comum não diz ou você escolheu só os oficiais;
 - a página de versões no GitHub, só quando você aperta "Procurar atualização".
 
 O áudio das reuniões é transcrito no seu Mac e nunca sai dele. Cada serviço de IA e cada conexão trata o que recebe conforme os próprios termos.
 
 ## O que o macOS pergunta
 
-Microfone, áudio do sistema, gravação de tela, calendários, lembretes, um drive, o que outros apps copiam e, em um caso, o controle do Música ou do Spotify. Cada permissão é pedida quando você usa o que precisa dela, nenhuma é obrigatória, e Ajustes do Sistema > Privacidade e Segurança a retira.
+Microfone, áudio do sistema, gravação de tela, calendários, lembretes, um drive, o que outros apps copiam e, em um caso, o controle do Música, do Spotify, do TV, do QuickTime Player ou do VLC. Cada permissão é pedida quando você usa o que precisa dela, nenhuma é obrigatória, e Ajustes do Sistema > Privacidade e Segurança a retira.
 
 ## Levar os seus dados
 
-Não há um botão único para exportar.
+**Ajustes > Privacidade > Exportar tudo** escreve reuniões, notas, conversas, itens copiados e projetos em uma pasta nova, onde você escolher, em Markdown e JSON. As suas chaves de IA nunca vão. Há outros caminhos:
 
 - **Reuniões:** cada uma que termina vira uma pasta com notas, transcrição e imagens, em Markdown e PNG, a não ser que você desligue em Ajustes > Onde guardar.
 - **Notas:** escolha uma pasta em Ajustes > Notas e elas ficam lá em Markdown.
 - **Capturas:** já são arquivos comuns.
-- **Tudo:** encerre o Nocthly e copie `~/Library/Application Support/Nocthly`. O banco é SQLite, que muitos programas abrem.
+- **O próprio banco de dados:** encerre o Nocthly e copie `~/Library/Application Support/Nocthly`. O banco é SQLite, que muitos programas abrem.
 
 ## Apagar
 
