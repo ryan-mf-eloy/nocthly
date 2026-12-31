@@ -95,9 +95,9 @@ struct NotchStateTests {
         func height(_ message: String) -> CGFloat {
             NotchLayout.size(for: .peek(Peek(symbol: "x", title: "x", message: message)), notch: CGSize(width: 190, height: 32)).height
         }
-        #expect(height("One line.") == height(String(repeating: "word ", count: 14)))
-        #expect(height(String(repeating: "word ", count: 40)) > height("One line."))
-        #expect(height(String(repeating: "word ", count: 4000)) < 260)
+        #expect(height("One line.") > height(""))
+        #expect(height(String(repeating: "word ", count: 16)) > height("One line."))
+        #expect(height(String(repeating: "word ", count: 4000)) < 200, "there is a limit")
     }
 }
 

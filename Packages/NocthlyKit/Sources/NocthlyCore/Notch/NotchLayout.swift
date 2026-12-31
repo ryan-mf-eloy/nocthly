@@ -39,19 +39,22 @@ public enum NotchLayout {
 
     private static func size(of peek: Peek, notch: CGSize) -> CGSize {
         let lines = lines(of: peek)
+        let title = CGFloat(lines.title) * 18
+        let message = CGFloat(lines.message) * (peek.leadsWithMessage ? 19 : 15)
         return CGSize(
-            width: max(380, notch.width + 160),
-            height: notch.height + 52 + CGFloat(lines.title - 1) * 16
-                + (peek.message.isEmpty ? 0 : 36 + CGFloat(max(lines.message - 2, 0)) * 14)
-                + (peek.actions.isEmpty ? 0 : 40)
+            width: max(peek.leadsWithMessage ? 480 : 400, notch.width + 200),
+            height: notch.height + 8 + max(title + message + (message > 0 ? 3 : 0), 28) + (peek.actions.isEmpty ? 0 : 40) + 18
         )
     }
 
     /// Lines that the texts of a notice may take. Counted from the characters, on the generous side, because the
     /// notch gets its size before the text is laid out.
     public static func lines(of peek: Peek) -> (title: Int, message: Int) {
-        func lines(_ text: String, perLine: Int, limit: Int) -> Int { min(max((text.count + perLine - 1) / perLine, 1), limit) }
-        return (lines(peek.title, perLine: 32, limit: 2), lines(peek.message, perLine: 38, limit: 7))
+        func lines(_ text: String, perLine: Int, limit: Int) -> Int { min((text.count + perLine - 1) / perLine, limit) }
+        return (
+            max(lines(peek.title, perLine: peek.leadsWithMessage ? 50 : 34, limit: 2), 1),
+            lines(peek.message, perLine: 42, limit: peek.leadsWithMessage ? 7 : 3)
+        )
     }
 
     public static let compactEarWidth: CGFloat = 64

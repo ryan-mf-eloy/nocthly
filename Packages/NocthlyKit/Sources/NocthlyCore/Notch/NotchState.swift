@@ -87,8 +87,12 @@ public struct Peek: Hashable, Identifiable, Sendable {
 
     public var id: UUID
     public var symbol: String
+    /// Catalog id or `BackendID` whose mark is shown instead of the symbol.
+    public var service: String?
     public var title: String
     public var message: String
+    /// The message is what matters, such as an answer to say out loud, and the title only says where it comes from.
+    public var leadsWithMessage: Bool
     public var actions: [Action]
     /// Opened when the message itself is clicked.
     public var route: NotchRoute?
@@ -96,13 +100,15 @@ public struct Peek: Hashable, Identifiable, Sendable {
     public var duration: TimeInterval?
 
     public init(
-        id: UUID = UUID(), symbol: String, title: String, message: String = "",
-        actions: [Action] = [], route: NotchRoute? = nil, duration: TimeInterval? = 6
+        id: UUID = UUID(), symbol: String, service: String? = nil, title: String, message: String = "",
+        leadsWithMessage: Bool = false, actions: [Action] = [], route: NotchRoute? = nil, duration: TimeInterval? = 6
     ) {
         self.id = id
         self.symbol = symbol
+        self.service = service
         self.title = title
         self.message = message
+        self.leadsWithMessage = leadsWithMessage
         self.actions = actions
         self.route = route
         self.duration = duration

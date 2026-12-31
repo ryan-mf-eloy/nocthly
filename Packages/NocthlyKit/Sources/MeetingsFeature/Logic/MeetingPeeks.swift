@@ -42,7 +42,7 @@ public nonisolated enum MeetingPeeks {
         return Peek(
             id: answer.isEmpty && !mention.isUnanswered ? waitingID(of: mention) : mention.insight.id, symbol: "person.wave.2.fill",
             title: question.isEmpty ? L("Chamaram você", "You were called") : question,
-            message: answer.isEmpty ? waiting : answer,
+            message: answer.isEmpty ? waiting : answer, leadsWithMessage: !answer.isEmpty,
             actions: answer.isEmpty
                 ? [open]
                 : [Peek.Action(id: ActionID.copyAnswer, title: L("Copiar resposta", "Copy answer"), isPrimary: true), open],

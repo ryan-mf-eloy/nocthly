@@ -278,7 +278,7 @@ private struct FloatingPresence: ViewModifier {
 
 extension AnyTransition {
     /// How what floats comes and goes.
-    static var floating: AnyTransition {
+    public static var floating: AnyTransition {
         .modifier(active: FloatingPresence(isIn: false), identity: FloatingPresence(isIn: true))
     }
 }

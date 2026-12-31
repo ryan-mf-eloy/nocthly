@@ -9,25 +9,13 @@ struct PeekView: View {
     let onOpen: @MainActor () -> Void
     let onAction: @MainActor (Peek.Action) -> Void
     let onDismiss: @MainActor () -> Void
+    @State private var hasArrived = false
 
     var body: some View {
-        let lines = NotchLayout.lines(of: peek)
-        VStack(alignment: .leading, spacing: NTheme.Space.s) {
+        VStack(alignment: .leading, spacing: NTheme.Space.m) {
             HStack(alignment: .top, spacing: NTheme.Space.m) {
-                Image(systemName: peek.symbol)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(NTheme.textPrimary)
-                    .frame(width: 32, height: 32)
-                    .background(NTheme.surfaceActive, in: Circle())
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(peek.title).font(NTheme.Fonts.label).foregroundStyle(NTheme.textPrimary).lineLimit(lines.title)
-                    if !peek.message.isEmpty {
-                        Text(peek.message).font(NTheme.Fonts.caption).foregroundStyle(NTheme.textSecondary)
-                            .lineLimit(max(lines.message, 2))
-                    }
-                }
-                .frame(minHeight: 32)
+                mark.frame(width: 20, height: 28)
+                texts.frame(minHeight: 28)
                 Spacer(minLength: 0)
                 NIconButton("xmark", label: L("Dispensar", "Dismiss"), action: onDismiss)
             }
@@ -39,14 +27,45 @@ struct PeekView: View {
                         NButton(action.title, kind: action.isPrimary ? .primary : .secondary, size: .small) { onAction(action) }
                     }
                 }
-                .padding(.leading, 32 + NTheme.Space.m)
+                .padding(.leading, 20 + NTheme.Space.m)
             }
         }
-        .padding(.horizontal, NTheme.Space.xl)
-        .padding(.vertical, NTheme.Space.s)
+        .padding(.leading, NTheme.Space.xxl)
+        .padding(.trailing, NTheme.Space.m)
+        .padding(.top, NTheme.Space.s)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(peek.title)
-        .onAppear { AccessibilityNotification.Announcement("\(peek.title). \(peek.message)").post() }
+        .onAppear {
+            hasArrived = true
+            AccessibilityNotification.Announcement("\(peek.title). \(peek.message)").post()
+        }
+    }
+
+    @ViewBuilder private var mark: some View {
+        if let service = peek.service {
+            ServiceIcon(id: service, name: service, size: 20).accessibilityHidden(true)
+        } else {
+            Image(systemName: peek.symbol)
+                .font(NTheme.Fonts.symbol(16))
+                .foregroundStyle(peek.leadsWithMessage ? NTheme.accentText : NTheme.textPrimary)
+                .symbolEffect(.bounce, value: hasArrived)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private var texts: some View {
+        let lines = NotchLayout.lines(of: peek)
+        return VStack(alignment: .leading, spacing: 3) {
+            Text(peek.title)
+                .nText(peek.leadsWithMessage ? .caption : .title, peek.leadsWithMessage ? NTheme.textSecondary : NTheme.textPrimary)
+                .lineLimit(lines.title)
+            if !peek.message.isEmpty {
+                Text(peek.message)
+                    .nText(peek.leadsWithMessage ? .reading : .caption, peek.leadsWithMessage ? NTheme.textPrimary : NTheme.textSecondary)
+                    .lineSpacing(peek.leadsWithMessage ? 2 : 1)
+                    .lineLimit(max(lines.message, 1))
+            }
+        }
     }
 }

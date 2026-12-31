@@ -65,11 +65,12 @@ private struct PanelNotice: View {
                 let size = NotchLayout.size(for: .peek(peek), notch: .zero)
                 context.notice(peek)
                     .frame(width: size.width, height: size.height)
-                    .floatingSurface(cornerRadius: NTheme.Radius.card)
+                    .floatingSurface(cornerRadius: NTheme.Radius.popover)
+                    .shadow(color: .black.opacity(0.5), radius: 24, y: 8)
                     .onHover { notch.holdNotice($0) }
                     .onDisappear { notch.holdNotice(false) }
                     .id(peek.id)
-                    .transition(.opacity)
+                    .transition(.floating.combined(with: .offset(y: -16)))
             }
         }
         .padding(.top, notch.notchSize.height + NTheme.Space.s)

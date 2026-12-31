@@ -35,6 +35,7 @@ public enum ShellScenes {
                 "A migração está prevista para a primeira quinzena de março. Os relatórios de vendas vão antes, e o financeiro só depois do fechamento do mês. O plano está na nota “Migração”.",
                 "The migration is planned for the first half of March. The sales reports go first, and finance only after the month is closed. The plan is in the note “Migration”."
             ),
+            leadsWithMessage: true,
             actions: [
                 .init(id: "copy", title: L("Copiar resposta", "Copy answer"), isPrimary: true),
                 .init(id: "open", title: L("Ver na reunião", "See in meeting")),
@@ -45,7 +46,7 @@ public enum ShellScenes {
 
     private static var approval: Peek {
         Peek(
-            symbol: "hand.raised", title: L("Deixar o Linear criar uma tarefa?", "Let Linear create an issue?"),
+            symbol: "hand.raised", service: "linear", title: L("Deixar o Linear criar uma tarefa?", "Let Linear create an issue?"),
             message: L("Revisar o contrato com o jurídico", "Review the contract with legal"),
             actions: [
                 .init(id: "review", title: L("Revisar", "Review"), isPrimary: true), .init(id: "deny", title: L("Negar", "Deny")),

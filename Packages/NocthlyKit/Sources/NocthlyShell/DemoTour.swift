@@ -39,7 +39,7 @@ public final class DemoTour {
             }),
             ("closed", close),
             ("peek", { $0.notch.send(.show(Peek(
-                symbol: "video.fill", title: L("Chamada no Zoom", "Zoom call"),
+                symbol: "video", service: "zoom", title: L("Chamada no Zoom", "Zoom call"),
                 message: L("Quer que eu acompanhe e anote?", "Should I follow along and take notes?"),
                 actions: [
                     .init(id: "assist", title: L("Acompanhar", "Follow along"), isPrimary: true),
