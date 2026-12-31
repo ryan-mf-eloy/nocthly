@@ -22,6 +22,16 @@ public enum MeetingsScenes {
             scene("meetings-search-empty", Stage()) { $0.list.query = L("orçamento", "budget") },
             scene("meetings-empty", Stage(records: [], events: [], permissions: [.calendar: .notDetermined])),
             scene("meetings-error", Stage(isUnreadable: true)),
+            // The empty title of a meeting over a written one, to compare where they stand.
+            SnapshotScene("meetings-title-keyboard", size: CGSize(width: 360, height: 100)) {
+                VStack(alignment: .leading, spacing: NTheme.Space.s) {
+                    EditableTitle(title: "", showsField: true) { _ in }
+                    EditableTitle(title: L("Título da reunião", "Meeting title")) { _ in }
+                }
+                .padding(NTheme.Space.l)
+                .keyboardInFirstField()
+                .nocthlyEnvironment()
+            },
         ]
     }
 

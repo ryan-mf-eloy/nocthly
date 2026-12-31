@@ -57,6 +57,8 @@ struct MinuteButton: View {
 struct EditableTitle: View {
     let title: String
     var style = NTextStyle.heading
+    /// A picture of the field, empty, which otherwise takes a click.
+    var showsField = false
     let onCommit: @MainActor (String) -> Void
     @State private var draft = ""
     @State private var isEditing = false
@@ -65,7 +67,7 @@ struct EditableTitle: View {
 
     var body: some View {
         ZStack(alignment: .leading) {
-            if isEditing { field } else { text }
+            if isEditing || showsField { field } else { text }
         }
         .frame(minHeight: NTheme.minimumTarget)
         // The click that starts the editing is also the one that asks for the keyboard.
@@ -73,10 +75,8 @@ struct EditableTitle: View {
     }
 
     private var field: some View {
-        TextField(L("Título da reunião", "Meeting title"), text: $draft)
-            .textFieldStyle(.plain)
+        NLineField(L("Título da reunião", "Meeting title"), text: $draft, focus: $isFocused)
             .nText(style, NTheme.textPrimary)
-            .focused($isFocused)
             .onSubmit {
                 commit()
                 returnKeyboard()

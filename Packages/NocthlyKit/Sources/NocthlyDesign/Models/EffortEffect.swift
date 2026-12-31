@@ -75,6 +75,19 @@ public nonisolated struct EffortEffect: Hashable, Sendable {
         return value - value.rounded(.down)
     }
 
+    /// How lit a pixel of the mosaic is, from 0 to 1. Each one has its own pace.
+    static func beat(_ column: Int, _ row: Int, time: TimeInterval) -> Double {
+        let chance = chance(column, row)
+        return 0.5 + 0.5 * sin(time * (0.8 + 1.8 * chance) + chance * 40)
+    }
+
+    /// How lit a dot of the sky around the moon is, from 0 to 1. Few of them are stars.
+    static func star(_ column: Int, _ row: Int, x: Double, time: TimeInterval) -> Double {
+        guard x > 0.28, chance(column, row) > 0.955 else { return 0 }
+        let twinkle = 0.5 + 0.5 * sin(time * (1 + 2 * chance(column, row, 2)) + Double(column))
+        return min((x - 0.28) / 0.45, 1) * (0.25 + 0.5 * twinkle)
+    }
+
     /// How lit a point of the band is, from 0 to 1.
     /// - Parameters:
     ///   - x: 0 at the left end, 1 at the right.
@@ -154,8 +167,7 @@ private nonisolated struct EffortDrawing {
             let base = max((x - 0.34) * 1.3, 0) * reveal(x)
             guard base > 0 else { continue }
             for row in 0...Int(size.height / side) {
-                let chance = EffortEffect.chance(column, row)
-                let beat = 0.5 + 0.5 * sin(time * (0.8 + 1.8 * chance) + chance * 40)
+                let beat = EffortEffect.beat(column, row, time: time)
                 let color = EffortEffect.chance(column, row, 1) > 0.82 ? warm : light
                 let place = CGPoint(x: CGFloat(column) * side + 0.5, y: CGFloat(row) * side + 0.5)
                 // Quieter around the face, or it would be lost among them.
@@ -199,10 +211,7 @@ private nonisolated struct EffortDrawing {
                 var value = shown * EffortEffect.light(
                     effect.pattern, x: x, point: CGPoint(x: place.x - center.x, y: place.y - center.y), time: time
                 )
-                if effect.pattern == .moon, value < 0.05, EffortEffect.chance(column, row) > 0.955 {
-                    let twinkle = 0.5 + 0.5 * sin(time * (1 + 2 * EffortEffect.chance(column, row, 2)) + Double(column))
-                    value = shown * min((x - 0.28) / 0.45, 1) * (0.25 + 0.5 * twinkle)
-                }
+                if effect.pattern == .moon, value < 0.05 { value = max(value, shown * EffortEffect.star(column, row, x: x, time: time)) }
                 let radius = 1.75 * CGFloat(value)
                 guard radius > 0.2 else { continue }
                 graphics.fill(
