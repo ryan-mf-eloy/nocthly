@@ -5,7 +5,7 @@ import Observation
 import SwiftUI
 
 /// What a toolbar button, a shortcut or the slash menu can do to the text.
-public enum EditorCommand: Hashable, Sendable {
+public nonisolated enum EditorCommand: Hashable, Sendable {
     /// 1 to 3; 0 turns the line back into plain text.
     case heading(Int)
     case bold, italic, strikethrough, code
@@ -18,7 +18,7 @@ public enum EditorCommand: Hashable, Sendable {
 }
 
 /// Formats at the caret, to light up toolbar buttons.
-public struct EditorFormats: Hashable, Sendable {
+public nonisolated struct EditorFormats: Hashable, Sendable {
     public var heading: Int?
     public var isBold = false
     public var isItalic = false
@@ -33,7 +33,7 @@ public struct EditorFormats: Hashable, Sendable {
 }
 
 /// Something `[[` can link to.
-public struct EditorLinkSuggestion: Hashable, Identifiable, Sendable {
+public nonisolated struct EditorLinkSuggestion: Hashable, Identifiable, Sendable {
     public var id: UUID
     public var title: String
     public var detail: String
@@ -44,14 +44,14 @@ public struct EditorLinkSuggestion: Hashable, Identifiable, Sendable {
     }
 }
 
-public enum EditorLinkTarget: Hashable, Sendable {
+public nonisolated enum EditorLinkTarget: Hashable, Sendable {
     case web(URL)
     /// The title inside `[[…]]`.
     case note(title: String)
 }
 
 /// An extra entry of the slash menu, e.g. an AI action.
-public struct EditorSlashAction: Hashable, Identifiable, Sendable {
+public nonisolated struct EditorSlashAction: Hashable, Identifiable, Sendable {
     public var id: String
     public var title: String
     public var symbol: String
@@ -119,10 +119,21 @@ public struct MarkdownEditor: View {
     private let placeholder: String
     private let isEditable: Bool
     private let hooks: EditorHooks
+    private let staging: EditorStaging?
+    @State private var model = EditorModel()
 
     public init(
         text: Binding<String>, controller: EditorController, fontSize: CGFloat = 15, placeholder: String = "",
         isEditable: Bool = true, hooks: EditorHooks = EditorHooks()
+    ) {
+        self.init(
+            text: text, controller: controller, fontSize: fontSize, placeholder: placeholder, isEditable: isEditable, hooks: hooks, staging: nil
+        )
+    }
+
+    init(
+        text: Binding<String>, controller: EditorController, fontSize: CGFloat = 15, placeholder: String = "",
+        isEditable: Bool = true, hooks: EditorHooks = EditorHooks(), staging: EditorStaging?
     ) {
         _text = text
         self.controller = controller
@@ -130,9 +141,38 @@ public struct MarkdownEditor: View {
         self.placeholder = placeholder
         self.isEditable = isEditable
         self.hooks = hooks
+        self.staging = staging
     }
 
     public var body: some View {
-        TextEditor(text: $text).font(.system(size: fontSize)).disabled(!isEditable)
+        VStack(spacing: 0) {
+            if model.isFinding {
+                EditorFindBar(model: model, isEditable: isEditable).transition(.move(edge: .top).combined(with: .opacity))
+            }
+            surface
+                .overlay(alignment: .topLeading) { if text.isEmpty { hint } }
+                .mask { EditorEdgeMask(model: model) }
+                .overlay(alignment: .topTrailing) { EditorScrollThumb(model: model) }
+                .overlay { EditorPopupLayer(model: model) }
+        }
+        .nAnimation(.control, value: model.isFinding)
+    }
+
+    private var surface: some View {
+        EditorSurface(
+            text: $text, model: model, controller: controller, fontSize: fontSize, placeholder: placeholder,
+            isEditable: isEditable, hooks: hooks, staging: staging
+        )
+    }
+
+    private var hint: some View {
+        Text(placeholder)
+            .font(.system(size: fontSize))
+            .foregroundStyle(NTheme.textTertiary)
+            // Where the first letter will be.
+            .padding(.horizontal, 4)
+            .padding(.vertical, 8)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
