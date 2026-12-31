@@ -186,6 +186,8 @@ enum PasswordWord {
         // What services call their customers, orders and requests. It says who, and opens nothing.
         "cus_", "pi_", "ch_", "pm_", "price_", "prod_", "sub_", "in_", "evt_", "acct_", "txn_", "seti_", "user_", "org_", "team_", "prj_", "dpl_",
         "msg_", "asst_", "thread_", "run_", "req_", "resp_", "chatcmpl-", "call_", "toolu_",
+        // The public half of an SSH key, which is made to be handed out: ed25519, ecdsa, and both of a security key.
+        "aaaac3nza", "aaaae2vjz", "aaaagnnrl", "aaaainnrl",
     ]
 
     /// maria@example.com:Summer2026!, as lists of accounts are written.
