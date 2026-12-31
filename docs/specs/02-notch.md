@@ -18,7 +18,7 @@
 |---|---|
 | `disguised` | Exatamente o notch. Em telas sem notch, nada é desenhado |
 | `compact` | O notch alarga para os lados: ícone ou onda à esquerda, tempo à direita |
-| `peek` | Cartão curto com título, texto e até 3 ações |
+| `peek` | Cartão curto com título, texto e até 3 ações. Com `Peek.picture`, a própria imagem e as ações como ícones |
 | `expanded` | Painel da rota atual |
 
 As regras de transição são puras e vivem em `NotchState`. A camada de janela só envia eventos e anima até `phase`.
@@ -52,7 +52,7 @@ Com o painel aberto, dois dedos no trackpad:
 |---|---|
 | Para os lados | Próxima aba ou anterior. Numa tela de detalhe, para a direita volta |
 | Para cima | Fecha. Num aviso, dispensa |
-| Pinça | Fecha |
+| Pinça | Fecha. Sobre uma imagem que se amplia (`TakesFingers`), é dela |
 
 O conteúdo acompanha os dedos, o trackpad dá um toque quando já é o bastante, e soltar antes disso desfaz. Uma lista que rola naquela direção fica com o gesto. O primeiro uso não fecha por gesto. A lógica é pura (`PanelSwipe`), e `NScreen` registra sozinho a volta de cada tela de detalhe.
 

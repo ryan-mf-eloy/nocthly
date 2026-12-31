@@ -476,7 +476,7 @@ public final class NotchController: NSObject {
 
     private func handlePinch(_ event: NSEvent) -> NSEvent? {
         if event.phase == .began {
-            guard canClose else { return event }
+            guard canClose, window?.panel.contentView?.zooms(at: event.locationInWindow) != true else { return event }
             gesture = .pinch(PanelPinch())
         }
         guard case .pinch(var pinch) = gesture else { return event }

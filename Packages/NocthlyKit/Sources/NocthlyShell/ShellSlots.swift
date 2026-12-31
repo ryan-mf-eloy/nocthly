@@ -21,13 +21,22 @@ extension ShellContext {
         )
     }
 
-    func notice(_ peek: Peek) -> PeekView {
-        PeekView(
-            peek: peek,
-            onOpen: { open(peek) },
-            onAction: { notch.choose($0, on: peek) },
-            onDismiss: { notch.send(.dismissPeek(id: peek.id)) }
-        )
+    @ViewBuilder func notice(_ peek: Peek) -> some View {
+        if peek.picture == nil {
+            PeekView(
+                peek: peek,
+                onOpen: { open(peek) },
+                onAction: { notch.choose($0, on: peek) },
+                onDismiss: { notch.send(.dismissPeek(id: peek.id)) }
+            )
+        } else {
+            CaptureNotice(
+                peek: peek,
+                onOpen: { open(peek) },
+                onAction: { notch.choose($0, on: peek) },
+                onDismiss: { notch.send(.dismissPeek(id: peek.id)) }
+            )
+        }
     }
 
     private func open(_ peek: Peek) {

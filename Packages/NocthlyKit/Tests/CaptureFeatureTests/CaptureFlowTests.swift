@@ -22,10 +22,12 @@ import Testing
         let copied = MutexBox<[URL]>([])
         let pauses = MutexBox<[Duration]>([])
         let drafts = CaptureDrafts()
+        let defaults = UserDefaults(suiteName: "capture-flow-\(UUID().uuidString)") ?? .standard
         let flow: CaptureFlow
 
         init(screen: PermissionStatus = .granted, repository: (any CapturesRepository)? = nil, holdsPauses: Bool = false) {
             capture = FakeCapture(folder: folder.url)
+            settings.settings.storage.folder = folder.url
             permissions = FakePermissions(screen: screen)
             var services = AppServices.demo()
             services.capture = capture
@@ -39,8 +41,8 @@ import Testing
                 while holdsPauses, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(5)) }
             }
             let copied = copied
-            dependencies.copyFile = { url in copied.withLock { $0.append(url) } }
-            dependencies.defaults = UserDefaults(suiteName: "capture-flow-\(UUID().uuidString)") ?? .standard
+            dependencies.copyFiles = { urls in copied.withLock { $0 += urls } }
+            dependencies.defaults = defaults
             dependencies.drafts = drafts
             dependencies.clipboard = system.makeClipboard()
             flow = CaptureFlow(services: services, settings: settings, notch: notch, stage: stage, dependencies: dependencies)
@@ -80,50 +82,78 @@ import Testing
 
     // MARK: Screenshot
 
-    @Test func areaScreenshotIsSavedCopiedAndOpenedInTheEditor() async throws {
+    @Test func aScreenshotIsSavedCopiedAndShown() async throws {
         let bench = Bench()
-        bench.flow.beginScreenshot()
-        try await bench.drawArea()
-
-        #expect(await eventually { !bench.stage.editors.isEmpty && !bench.system.images.isEmpty })
-        #expect(bench.capture.state.withLock(\.stills).contains(Self.area))
-        #expect(!bench.stage.showsOverlays)
-        #expect(bench.flow.phase == .idle)
-        let item = try #require(bench.captures.captures(limit: 10).first)
-        #expect(CaptureStore.exists(item.fileURL))
-        #expect(bench.stage.editors == [item.id])
-        #expect(bench.peek == nil, "the editor is the confirmation")
-    }
-
-    @Test func withoutTheEditorANoticeTellsWhatHappened() async throws {
-        let bench = Bench()
-        bench.settings.settings.capture.opensEditor = false
         bench.flow.beginScreenshot()
         try await bench.drawArea()
 
         #expect(await eventually { bench.peek != nil })
+        #expect(bench.capture.state.withLock(\.stills).contains(Self.area))
+        #expect(!bench.stage.showsOverlays)
+        #expect(bench.flow.phase == .idle)
+        #expect(bench.system.images.count == 1)
         #expect(bench.stage.editors.isEmpty)
-        #expect(bench.actions == [.open, .reveal])
         let item = try #require(bench.captures.captures(limit: 10).first)
+        #expect(CaptureStore.exists(item.fileURL))
+        #expect(bench.peek?.picture?.url == item.fileURL)
         #expect(bench.peek?.route == .captures(capture: item.id))
-        try bench.press(.reveal)
-        #expect(bench.system.revealed == [item.fileURL])
+        #expect(bench.actions == [.open, .text, .ask])
+        #expect(bench.peek?.actions.allSatisfy { $0.symbol != nil } == true)
         try bench.press(.open)
         #expect(bench.stage.editors == [item.id])
     }
 
+    @Test func whoPrefersTheEditorGetsItInstead() async throws {
+        let bench = Bench()
+        bench.settings.settings.capture.opensEditor = true
+        bench.flow.beginScreenshot()
+        try await bench.drawArea()
+        #expect(await eventually { !bench.stage.editors.isEmpty && !bench.system.images.isEmpty })
+        #expect(bench.peek == nil, "the editor is the confirmation")
+    }
+
     @Test func copyIsOfferedWhenItWasNotAutomatic() async throws {
         let bench = Bench()
-        bench.settings.settings.capture.opensEditor = false
         bench.settings.settings.capture.copiesToClipboard = false
         bench.flow.beginScreenshot()
         try await bench.drawArea()
 
         #expect(await eventually { bench.peek != nil })
         #expect(bench.system.images.isEmpty)
-        #expect(bench.actions == [.open, .copy, .reveal])
+        #expect(bench.actions == [.copy, .open, .text, .ask])
         try bench.press(.copy)
         #expect(await eventually { bench.system.images.count == 1 })
+    }
+
+    @Test func theTextGoesStraightToTheClipboard() async throws {
+        let bench = Bench()
+        bench.capture.state.withLock { $0.text = "Fatura de maio\nTotal 14.150" }
+        bench.flow.beginScreenshot()
+        try await bench.drawArea()
+        #expect(await eventually { bench.peek != nil })
+        try bench.press(.text)
+        #expect(await eventually { !bench.system.texts.isEmpty })
+        #expect(bench.system.texts == ["Fatura de maio\nTotal 14.150"])
+        #expect(await eventually { bench.peek?.message == "Fatura de maio Total 14.150" })
+    }
+
+    @Test func theNoticeHandsTheImageToTheAssistant() async throws {
+        let bench = Bench()
+        bench.flow.beginScreenshot()
+        try await bench.drawArea()
+        #expect(await eventually { bench.peek != nil })
+        try bench.press(.ask)
+        #expect(await eventually { bench.notch.state.route == .assistant(conversation: nil) && bench.notch.state.isExpanded })
+    }
+
+    @Test func theLastWayToCaptureIsRemembered() async throws {
+        let bench = Bench()
+        #expect(CaptureStart.last(in: bench.defaults) == nil)
+        bench.flow.beginScreenshot(.screen)
+        try await bench.choosing().confirm()
+        #expect(CaptureStart.last(in: bench.defaults) == .screen)
+        #expect(CaptureStart.ordered(last: .screen) == [.screen, .area, .window, .record])
+        #expect(bench.defaults.integer(forKey: RegionPickerModel.capturesKey) == 1)
     }
 
     @Test func windowAndScreenModes() async throws {
@@ -160,14 +190,23 @@ import Testing
         #expect(bench.captures.captures(limit: 10).isEmpty)
     }
 
-    @Test func thePanelComesBackAfterAScreenshotWithoutTheEditor() async throws {
+    @Test func thePanelComesBackAfterAScreenshot() async throws {
         let bench = Bench()
-        bench.settings.settings.capture.opensEditor = false
         bench.notch.send(.open(.assistant(conversation: nil)))
         bench.flow.beginScreenshot()
         try await bench.drawArea()
-        #expect(await eventually { bench.notch.state.isExpanded })
+        #expect(await eventually { bench.notch.state.isExpanded && bench.peek != nil })
         #expect(bench.notch.state.route == .assistant(conversation: nil))
+        #expect(bench.notch.state.notice?.picture != nil, "the notice drops inside the panel")
+    }
+
+    @Test func theLibraryShowsTheNewPictureByItself() async throws {
+        let bench = Bench()
+        bench.notch.send(.open(.captures(capture: nil)))
+        bench.flow.beginScreenshot()
+        try await bench.drawArea()
+        #expect(await eventually { bench.notch.state.isExpanded && bench.system.images.count == 1 })
+        #expect(bench.flow.phase == .idle)
         #expect(bench.peek == nil)
     }
 
@@ -229,7 +268,24 @@ import Testing
         #expect(await eventually { bench.peek != nil })
         let item = try #require(bench.captures.captures(limit: 1).first)
         #expect(item.fileURL.deletingLastPathComponent().lastPathComponent == bench.folder.url.lastPathComponent)
-        #expect(bench.actions == [.reveal, .dismiss])
+        #expect(bench.actions == [.reveal])
+    }
+
+    @Test func capturesGoToTheGeneralFolderUnlessTheyHaveTheirOwn() async throws {
+        let bench = Bench()
+        let general = TemporaryFolder(), own = TemporaryFolder()
+        bench.settings.settings.storage.folder = general.url
+        bench.flow.beginScreenshot()
+        try await bench.drawArea()
+        #expect(await eventually { bench.captures.captures(limit: 9).count == 1 })
+        #expect(bench.captures.captures(limit: 1).first?.fileURL.path.contains(general.url.lastPathComponent) == true)
+        #expect(await eventually { bench.flow.phase == .idle })
+
+        bench.settings.settings.capture.folder = own.url
+        bench.flow.beginScreenshot()
+        try await bench.drawArea()
+        #expect(await eventually { bench.captures.captures(limit: 9).count == 2 })
+        #expect(bench.captures.captures(limit: 9).contains { $0.fileURL.deletingLastPathComponent().lastPathComponent == own.url.lastPathComponent })
     }
 
     @Test func aMissingFolderDoesNotReopenThePanelLater() async throws {
@@ -238,6 +294,7 @@ import Testing
         let file = bench.folder.url.appending(path: "not-a-folder")
         try Data().write(to: file)
         bench.settings.settings.capture.folder = file.appending(path: "inside")
+        bench.settings.settings.capture.opensEditor = true
         bench.flow.beginScreenshot()
         try await bench.drawArea()
         #expect(await eventually { bench.peek != nil })
@@ -279,9 +336,9 @@ import Testing
         let bench = Bench(repository: FailingCaptures())
         bench.flow.beginScreenshot()
         try await bench.drawArea()
-        #expect(await eventually { !bench.stage.editors.isEmpty })
-        let files = try FileManager.default.contentsOfDirectory(atPath: bench.folder.url.path(percentEncoded: false))
-        #expect(files.count == 1)
+        #expect(await eventually { bench.peek?.picture != nil })
+        let files = try FileManager.default.subpathsOfDirectory(atPath: bench.folder.url.path(percentEncoded: false))
+        #expect(files.count { $0.hasSuffix(".png") } == 1)
     }
 
     @Test func theWordsArriveLater() async throws {
@@ -302,7 +359,7 @@ import Testing
         #expect(await eventually { bench.peek != nil })
         #expect(bench.stage.overlays == 0)
         #expect(bench.flow.phase == .idle)
-        #expect(bench.actions == [.allowScreen, .dismiss])
+        #expect(bench.actions == [.allowScreen])
         guard case .peek = bench.notch.state.phase else {
             Issue.record("the notice must not hide behind the panel")
             return
@@ -551,6 +608,7 @@ import Testing
 
     @Test func aClosedWindowLeavesADraft() async throws {
         let bench = Bench()
+        bench.settings.settings.capture.opensEditor = true
         bench.flow.beginScreenshot()
         try await bench.drawArea()
         #expect(await eventually { !bench.stage.editors.isEmpty })
@@ -564,15 +622,32 @@ import Testing
         bench.flow.editorWindowClosed(id)
         #expect(bench.flow.editors.isEmpty)
         #expect(bench.drafts.contains(id))
+        #expect(bench.flow.unsavedEditors == 1, "a draft is lost by quitting too")
+        bench.flow.reviewDrafts()
+        #expect(bench.notch.state.phase == .expanded(.captures(capture: id)))
+    }
+
+    @Test func doneInTheWindowSaysThatTheImageIsReady() async throws {
+        let bench = Bench()
+        let item = try bench.folder.screenshot()
+        bench.flow.openEditor(for: item)
+        let editor = try #require(bench.flow.editors[item.id])
+        await editor.load()
+        await editor.finish()
+        #expect(bench.stage.editors.isEmpty)
+        #expect(bench.system.images.count == 1)
+        #expect(bench.peek?.picture?.url == item.fileURL)
+        #expect(bench.actions == [.text, .ask])
     }
 
     @Test func closingFromTheEditorClosesTheWindow() async throws {
         let bench = Bench()
+        bench.settings.settings.capture.opensEditor = true
         bench.flow.beginScreenshot()
         try await bench.drawArea()
         #expect(await eventually { !bench.stage.editors.isEmpty })
         let id = try #require(bench.stage.editors.first)
-        bench.flow.editors[id]?.requestClose()
+        bench.flow.editors[id]?.close()
         #expect(bench.stage.editors.isEmpty)
         #expect(bench.flow.editors.isEmpty)
     }
@@ -590,13 +665,14 @@ import Testing
         editor.keepDraft()
         #expect(bench.drafts.contains(item.id))
         editor.undo()
-        editor.requestClose()
+        editor.close()
         #expect(bench.stage.editors.isEmpty)
         #expect(!bench.drafts.contains(item.id))
     }
 
     @Test func savingABlurDoesNotLeaveTheOriginalOnTheClipboard() async throws {
         let bench = Bench()
+        bench.settings.settings.capture.opensEditor = true
         bench.flow.beginScreenshot()
         try await bench.drawArea()
         #expect(await eventually { bench.system.images.count == 1 && !bench.stage.editors.isEmpty })

@@ -4,6 +4,7 @@ import NocthlyCore
 import NocthlyDesign
 import SwiftUI
 
+/// The library: every capture as a picture, newest first.
 struct CaptureHistoryView: View {
     @Bindable var model: CaptureHistoryModel
     let services: AppServices
@@ -12,168 +13,168 @@ struct CaptureHistoryView: View {
     @State private var isSearchFocused = false
     @FocusState private var isGridFocused: Bool
     @Environment(CaptureFlow.self) private var flow: CaptureFlow?
+    @Environment(\.nHasKeyboard) private var hasKeyboard
 
     var body: some View {
-        VStack(spacing: NTheme.Space.m) {
-            header
-            VStack(spacing: NTheme.Space.m) {
-                bar
-                if model.needsPermission { permission }
-            }
-            .padding(.horizontal, NTheme.Space.xl)
+        NScreen(notch, title: model.filter == .all ? L("Capturas", "Captures") : model.filter.title, back: back) {
+            CaptureHeader(model: model, isSearchFocused: $isSearchFocused, onStart: start, onStop: stop, menu: menu)
+        } content: {
             content
+                .overlay(alignment: .bottom) { PickedBar(model: model).padding(.bottom, NTheme.Space.l) }
         }
         .nToast($model.toast)
         .nConfirm(
-            isPresented: $model.isAskingToDelete,
-            title: L("Apagar o arquivo?", "Delete the file?"),
-            message: L("Ele sai do histórico e do seu Mac. Não dá para desfazer.", "It leaves the history and your Mac. This cannot be undone."),
+            isPresented: $model.isAskingToDelete, title: deleteTitle,
+            message: L("Sai do seu Mac. Não dá para desfazer.", "It leaves your Mac. This cannot be undone."),
             confirmTitle: L("Apagar", "Delete"), isDestructive: true
         ) {
-            guard let item = model.deleting else { return }
-            model.deleting = nil
-            Task { await model.deleteFile(of: item) }
+            let items = model.deleting
+            model.deleting = []
+            Task { await model.deleteFiles(of: items) }
         }
-        .onChange(of: model.deleting) { _, item in if item == nil { isGridFocused = true } }
+        .nConfirm(
+            isPresented: $model.isAskingToPickFolder,
+            title: L("Abrir a janela de arquivos?", "Open the file window?"),
+            message: L("Ela é do macOS e aparece se você estiver compartilhando a tela.", "It belongs to macOS and shows if you are sharing your screen."),
+            confirmTitle: L("Abrir", "Open")
+        ) {
+            model.isAskingToPickFolder = false
+            Task { await model.pickFolder() }
+        }
+        .onChange(of: model.isAskingToDelete) { _, isAsking in if !isAsking { isGridFocused = true } }
+        .onAppear { notch.fitPanel(height: height) }
+        .onChange(of: height) { notch.fitPanel(height: height) }
+    }
+
+    private var deleteTitle: String {
+        model.deleting.count > 1 ? L("Apagar \(model.deleting.count) arquivos?", "Delete \(model.deleting.count) files?")
+            : L("Apagar o arquivo?", "Delete the file?")
     }
 
     // MARK: Header
 
-    private var header: some View {
-        NPanelHeader(notch) {
-            Text(L("Capturas", "Captures")).font(NTheme.Fonts.title).accessibilityAddTraits(.isHeader)
-        } trailing: {
-            NIconButton("folder", label: L("Abrir a pasta das capturas", "Open the captures folder")) {
-                model.openFolder(of: settings.settings.capture)
-            }
-            NIconButton("gearshape", label: L("Ajustes de captura", "Capture settings")) { notch.send(.open(.settings(.capture))) }
-        }
-        .padding(.leading, NTheme.Space.xl)
-        .padding(.trailing, NTheme.Space.l)
+    /// Only the images or only the videos is a place one comes back from.
+    private var back: NBack? {
+        model.filter == .all ? nil : NBack(L("Capturas", "Captures")) { [model] in model.filter = .all }
     }
 
-    private var bar: some View {
-        HStack(spacing: NTheme.Space.s) {
-            NSegmented(
-                CaptureHistoryModel.Filter.allCases.map { NOption($0, $0.title) }, selection: $model.filter,
-                label: L("Mostrar", "Show")
-            )
-            .fixedSize()
-            NSearchField(L("Buscar no texto", "Search the text"), text: $model.query, isFocused: $isSearchFocused) { step in
-                guard step > 0 else { return }
-                if model.selectedID == nil { model.move(.down) }
-                isSearchFocused = false
-                isGridFocused = true
-            }
-            recordButton.fixedSize()
-            NButton(L("Capturar", "Capture"), symbol: "camera.viewfinder", kind: .primary) { capture() }.fixedSize()
-        }
-    }
-
-    @ViewBuilder private var recordButton: some View {
-        switch model.recording {
-        case .idle:
-            NButton(L("Gravar", "Record"), symbol: "video") { record() }
-        case .recording(let start):
-            Button { stop() } label: {
-                HStack(spacing: 6) {
-                    RoundedRectangle(cornerRadius: 2.5, style: .continuous).fill(.white).frame(width: 9, height: 9)
-                    Text(timerInterval: CaptureText.elapsed(since: start), countsDown: false).font(NTheme.Fonts.number(13)).foregroundStyle(.white)
-                }
-                .padding(.horizontal, 14)
-                .frame(minHeight: 32)
-                .background(Color.recording, in: Capsule())
-                .contentShape(Capsule())
-            }
-            .buttonStyle(FadingPress())
-            .accessibilityLabel(L("Parar gravação", "Stop recording"))
-        case .finishing:
-            NButton(L("Salvando", "Saving"), isLoading: true) {}
-        }
-    }
-
-    private var permission: some View {
-        NBanner(
-            L("Falta liberar a Gravação de Tela", "Screen Recording is not allowed yet"),
-            message: L("O macOS só deixa capturar depois disso.", "macOS needs it to capture anything."),
-            kind: .warning, actionTitle: L("Abrir Ajustes", "Open Settings")
-        ) { Task { await model.requestPermission() } }
+    private var menu: [NMenuItem] {
+        CaptureHistoryModel.Filter.allCases.map { filter in
+            NMenuItem(filter.title, symbol: filter.symbol, isSelected: model.filter == filter) { model.filter = filter }
+        } + [
+            .separator,
+            NMenuItem(L("Abrir a pasta", "Open the folder"), symbol: "folder") { model.openFolder(of: settings.settings) },
+            NMenuItem(L("Ajustes", "Settings"), symbol: "slider.horizontal.3") { notch.send(.open(.settings(.capture))) },
+        ]
     }
 
     // MARK: Content
 
     @ViewBuilder private var content: some View {
         switch model.phase {
-        case .loading: CaptureGridPlaceholder()
+        case .loading: LateSpinner(label: L("Carregando as capturas", "Loading the captures"))
         case .failed(let message):
             NEmptyState(
-                L("Não deu para abrir o histórico", "The history could not be opened"), message: message,
+                L("Não deu para abrir as capturas", "The captures could not be opened"), message: message,
                 symbol: "exclamationmark.triangle", actionTitle: L("Tentar de novo", "Try again")
             ) { Task { await model.retry() } }
-        case .loaded where model.items.isEmpty:
-            NEmptyState(
-                L("Nada capturado ainda", "Nothing captured yet"),
-                message: L("Capture uma área, uma janela ou a tela toda. Tudo aparece aqui, pronto para anotar.",
-                           "Capture an area, a window or the whole screen. Everything shows up here, ready to mark up."),
-                symbol: "camera.viewfinder"
-            )
+        case .loaded where model.items.isEmpty && model.needsPermission: CapturePermission(model: model, isAlone: true)
+        case .loaded where model.items.isEmpty: CaptureWays { start(CaptureStart(.screenshot, $0)) }
         case .loaded where model.days.isEmpty: nothingFound
-        case .loaded: grid
+        case .loaded:
+            VStack(spacing: 0) {
+                if model.needsPermission {
+                    CapturePermission(model: model, isAlone: false).padding(.horizontal, NTheme.Space.inset).padding(.top, NTheme.Space.xs)
+                }
+                mosaic
+            }
         }
     }
 
     @ViewBuilder private var nothingFound: some View {
         if model.isSearching {
             NEmptyState(
-                L("Nada com “\(model.query)”", "Nothing with “\(model.query)”"),
-                message: L("A busca olha o texto que aparece nas imagens.", "Search looks at the text inside your images."),
-                symbol: "text.magnifyingglass", actionTitle: L("Limpar busca", "Clear search")
+                L("Nada com “\(model.query)”", "Nothing with “\(model.query)”"), symbol: "text.magnifyingglass",
+                actionTitle: L("Limpar busca", "Clear search")
             ) { model.query = "" }
-        } else if model.filter == .videos {
-            NEmptyState(L("Nenhum vídeo ainda", "No videos yet"), symbol: "video")
         } else {
-            NEmptyState(L("Nenhuma imagem ainda", "No images yet"), symbol: "photo")
+            NEmptyState(
+                model.filter == .videos ? L("Nenhum vídeo ainda", "No videos yet") : L("Nenhuma imagem ainda", "No images yet"),
+                symbol: model.filter.symbol, actionTitle: L("Mostrar tudo", "Show all")
+            ) { model.filter = .all }
         }
     }
 
-    private var grid: some View {
+    private static let captionHeight: CGFloat = 20
+    private static func captionTop(isFirst: Bool) -> CGFloat { isFirst ? NTheme.Space.s : NTheme.Space.m }
+
+    /// As tall as what there is to see, with room for a menu.
+    private var height: CGFloat? {
+        guard model.phase == .loaded else { return nil }
+        if model.items.isEmpty { return model.needsPermission ? 230 : 250 }
+        guard !model.days.isEmpty else { return nil }
+        let usual = NotchLayout.size(for: .captures(capture: nil)).height
+        var height = notch.notchSize.height + NTheme.Space.xs + NTheme.Space.xl + (model.needsPermission ? 40 : 0)
+        for (index, day) in model.days.enumerated() {
+            height += Self.captionTop(isFirst: index == 0) + Self.captionHeight + Mosaic.spacing
+            for row in day.rows { height += row.height + Mosaic.spacing }
+            if height >= usual { return nil }
+        }
+        return max(height, 300)
+    }
+
+    private var mosaic: some View {
         ScrollViewReader { proxy in
             NScroll {
-                LazyVStack(alignment: .leading, spacing: NTheme.Space.l) {
+                LazyVStack(alignment: .leading, spacing: Mosaic.spacing) {
                     ForEach(model.days) { day in
-                        VStack(alignment: .leading, spacing: NTheme.Space.s) {
-                            NSectionHeader(CaptureText.day(day.id))
-                            LazyVGrid(columns: Self.columns, alignment: .leading, spacing: NTheme.Space.m) {
-                                ForEach(day.items) { item in cell(item).id(item.id) }
-                            }
+                        Text(CaptureText.day(day.id)).nText(.caption, NTheme.textSecondary)
+                            .frame(height: Self.captionHeight)
+                            .padding(.top, Self.captionTop(isFirst: day.id == model.days.first?.id))
+                            .accessibilityAddTraits(.isHeader)
+                        ForEach(day.rows) { row in
+                            HStack(spacing: Mosaic.spacing) { ForEach(row.tiles) { tile($0, height: row.height) } }
                         }
                     }
                 }
-                .padding(.horizontal, NTheme.Space.xl)
-                .padding(.bottom, NTheme.Space.xl)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, NTheme.Space.inset)
+                .padding(.bottom, model.isPicking ? 64 : NTheme.Space.xl)
+                .background { Color.clear.contentShape(Rectangle()).onTapGesture { rest() } }
             }
-            .onChange(of: model.selectedID) { _, id in if let id, isGridFocused { proxy.scrollTo(id) } }
+            .onChange(of: model.selectedID) { _, id in
+                guard let id, isGridFocused, hasKeyboard, let row = row(of: id) else { return }
+                proxy.scrollTo(row)
+            }
         }
         .focusable()
         .focused($isGridFocused)
         .focusEffectDisabled()
         .onKeyPress(phases: [.down, .repeat]) { press in handle(press) }
         .onAppear { isGridFocused = true }
-        .accessibilityLabel(L("Histórico de capturas", "Capture history"))
+        .accessibilityLabel(L("Capturas", "Captures"))
     }
 
-    private static let columns = Array(
-        repeating: GridItem(.flexible(), spacing: NTheme.Space.m, alignment: .top), count: CaptureHistoryModel.columns
-    )
-
-    private func cell(_ item: CaptureItem) -> some View {
-        CaptureCell(
-            item: item, model: model, isSelected: isGridFocused && model.selectedID == item.id,
-            onOpen: { open(item) }, onOpenWindow: windowOpener(item)
+    private func tile(_ tile: CaptureHistoryModel.Tile, height: CGFloat) -> some View {
+        CaptureTile(
+            item: tile.item, size: CGSize(width: tile.width, height: height), model: model,
+            isCurrent: isGridFocused && hasKeyboard && model.selectedID == tile.id,
+            onOpen: { open(tile.item) }, onOpenWindow: windowOpener(tile.item)
         )
     }
 
+    private func row(of id: UUID) -> UUID? {
+        for day in model.days { if let row = day.rows.first(where: { $0.tiles.contains { $0.id == id } }) { return row.id } }
+        return nil
+    }
+
     // MARK: Actions
+
+    /// A click on nothing ends what was going on.
+    private func rest() {
+        model.endPicking()
+        if model.query.isEmpty { isSearchFocused = false }
+    }
 
     private func open(_ item: CaptureItem) {
         model.selectedID = item.id
@@ -188,36 +189,59 @@ struct CaptureHistoryView: View {
         }
     }
 
-    private func capture() { if let flow { flow.beginScreenshot() } else { services.system.beginScreenshot() } }
-    private func record() { if let flow { flow.beginRecording() } else { services.system.beginRecording() } }
+    private func start(_ start: CaptureStart) {
+        switch (start, flow) {
+        case (.area, let flow?): flow.beginScreenshot(.area)
+        case (.window, let flow?): flow.beginScreenshot(.window)
+        case (.screen, let flow?): flow.beginScreenshot(.screen)
+        case (.record, let flow?): flow.beginRecording()
+        case (.record, nil): services.system.beginRecording()
+        case (_, nil): services.system.beginScreenshot()
+        }
+    }
+
     private func stop() { if let flow { flow.stopRecording() } else { Task { await model.stopRecording() } } }
 
     private func handle(_ press: KeyPress) -> KeyPress.Result {
-        guard model.deleting == nil else { return .ignored }
-        if press.modifiers == .command {
-            guard let item = model.selected else { return .ignored }
+        guard !model.isAskingToDelete, !model.isAskingToPickFolder else { return .ignored }
+        if press.modifiers.contains(.command) {
             switch press.key {
-            case "c": Task { await model.copy(item) }
-            case .delete, "\u{7F}": model.deleting = item
+            case "a": model.pickAll()
+            case "c": Task { await copy() }
+            case .delete, "\u{7F}":
+                let items = chosen
+                guard !items.isEmpty else { return .ignored }
+                model.deleting = items
             default: return .ignored
             }
             return .handled
         }
+        let extends = press.modifiers.contains(.shift)
         switch press.key {
-        case .leftArrow: model.move(.left)
-        case .rightArrow: model.move(.right)
-        case .downArrow: model.move(.down)
-        case .upArrow: model.move(.up)
+        case .leftArrow: model.move(.left, extending: extends)
+        case .rightArrow: model.move(.right, extending: extends)
+        case .downArrow: model.move(.down, extending: extends)
+        case .upArrow: model.move(.up, extending: extends)
         case .return, .space:
             guard let item = model.selected else { return .ignored }
             open(item)
         case .delete, "\u{7F}":
-            guard let item = model.selected else { return .ignored }
-            Task { await model.remove(item) }
+            if model.isPicking {
+                model.deleting = model.pickedItems
+            } else if let item = model.selected {
+                Task { await model.remove(item) }
+            } else { return .ignored }
         case "/": isSearchFocused = true
+        case .escape where model.isPicking: model.endPicking()
         case .escape where model.isSearching: model.query = ""
         default: return .ignored
         }
         return .handled
+    }
+
+    private var chosen: [CaptureItem] { model.isPicking ? model.pickedItems : model.selected.map { [$0] } ?? [] }
+
+    private func copy() async {
+        if model.isPicking { await model.copyPicked() } else if let item = model.selected { await model.copy(item) }
     }
 }

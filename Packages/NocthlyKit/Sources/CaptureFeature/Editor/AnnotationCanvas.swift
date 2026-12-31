@@ -1,6 +1,7 @@
 import AppKit
 import NocthlyCapture
 import NocthlyCore
+import NocthlyDesign
 import SwiftUI
 
 /// The image being edited.
@@ -15,7 +16,7 @@ struct AnnotationCanvas: NSViewRepresentable {
 ///
 /// It keeps a copy of what it drew last. Comparing it with the model tells which part to redraw, so that a drag
 /// repaints the mark and not a 5K image.
-final class AnnotationCanvasView: NSView, NSTextViewDelegate {
+final class AnnotationCanvasView: NSView, NSTextViewDelegate, TakesFingers {
     private struct Drawn {
         var document: AnnotationDocument
         var viewport: EditorViewport
@@ -31,8 +32,10 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
     /// Where the last drag event was, while a drag moves the image.
     private var panPoint: CGPoint?
 
-    private static let gripSide: CGFloat = 9
-    private static let accent = CGColor(srgbRed: 0x8B / 255, green: 0x7C / 255, blue: 1, alpha: 1)
+    private static let gripSide: CGFloat = 10
+    private static let white = CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
+    /// Under white lines, so that they show on a white image too.
+    private static let shade = CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.4)
 
     init(model: AnnotationEditorModel) {
         self.model = model
@@ -118,7 +121,7 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         context.clip(to: dirtyRect)
         renderer.draw(drawn.document, in: context, rect: frame, visibleRect: viewport.visible, hiding: drawn.hidden)
         // Dark captures would otherwise melt into the panel.
-        context.setStrokeColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.12))
+        context.setStrokeColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.13))
         context.stroke(frame.insetBy(dx: -0.5, dy: -0.5), width: 1)
         if let crop = drawn.crop {
             drawCrop(viewport.toView(crop), image: frame, in: context)
@@ -131,7 +134,9 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         let isLine = annotation.kind == .arrow || annotation.kind == .line
         if !isLine {
             let outline = viewport.toView(annotation.bounds)
-            context.setStrokeColor(Self.accent)
+            context.setStrokeColor(Self.shade)
+            context.stroke(outline, width: 2.5)
+            context.setStrokeColor(Self.white)
             context.stroke(outline, width: 1)
         }
         for handle in annotation.handles {
@@ -142,12 +147,10 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
     private func drawGrip(at point: CGPoint, in context: CGContext) {
         let side = Self.gripSide
         let circle = CGRect(x: point.x - side / 2, y: point.y - side / 2, width: side, height: side)
-        context.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.35))
+        context.setFillColor(Self.shade)
         context.fillEllipse(in: circle.insetBy(dx: -1, dy: -1))
-        context.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1))
+        context.setFillColor(Self.white)
         context.fillEllipse(in: circle)
-        context.setFillColor(Self.accent)
-        context.fillEllipse(in: circle.insetBy(dx: 2, dy: 2))
     }
 
     private func drawCrop(_ rect: CGRect, image: CGRect, in context: CGContext) {
@@ -217,6 +220,8 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate {
         if panPoint != nil { panPoint = nil } else { model.pointerUp() }
         updateCursor(at: point(of: event))
     }
+
+    var movesWithFingers: Bool { model.viewport.canPan }
 
     override func scrollWheel(with event: NSEvent) {
         let unit: CGFloat = event.hasPreciseScrollingDeltas ? 1 : 12

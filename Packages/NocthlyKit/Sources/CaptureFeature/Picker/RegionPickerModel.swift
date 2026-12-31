@@ -40,6 +40,10 @@ final class RegionPickerModel {
     var isPointerOnBar = false
     /// Pictures of the displays taken as the overlay came up, for the magnifier.
     private(set) var stills: [UInt32: CapturedImage] = [:]
+    /// How loud the microphone is, while the strip shows it. `nil` without permission to listen.
+    private(set) var microphoneLevel: Float?
+    /// Words of help over the strip, until the person has captured a few times.
+    let showsHints: Bool
     /// Seconds before a recording starts, or none.
     var countsDown: Bool { didSet { defaults.set(countsDown, forKey: Self.countdownKey) } }
 
@@ -47,13 +51,17 @@ final class RegionPickerModel {
     @ObservationIgnored var onCancel: () -> Void = {}
     @ObservationIgnored private let settings: SettingsStore
     @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let microphone: (() -> AsyncStream<Float>)?
 
+    static let capturesKey = "capture.taken"
+    static let hintedCaptures = 3
     static let countdownKey = "capture.recordingCountsDown"
     static let magnifierRadius = 8
 
     init(
         displays: [CaptureDisplay], windows: [CapturableWindow], mode: CaptureMode, purpose: CapturePurpose,
-        pointer: CGPoint, canRecord: Bool = true, settings: SettingsStore, defaults: UserDefaults = .standard
+        pointer: CGPoint, canRecord: Bool = true, settings: SettingsStore, defaults: UserDefaults = .standard,
+        microphone: (() -> AsyncStream<Float>)? = nil
     ) {
         self.displays = displays
         self.windows = windows
@@ -62,6 +70,8 @@ final class RegionPickerModel {
         self.canRecord = canRecord
         self.settings = settings
         self.defaults = defaults
+        self.microphone = microphone
+        showsHints = defaults.integer(forKey: Self.capturesKey) < Self.hintedCaptures
         countsDown = defaults.bool(forKey: Self.countdownKey)
         selection = RegionSelection(displays: displays, windows: windows, mode: mode == .window ? .window : .region, pointer: pointer)
     }
@@ -74,17 +84,6 @@ final class RegionPickerModel {
     var recordsSystemAudio: Bool {
         get { settings.settings.capture.recordsSystemAudio }
         set { settings.settings.capture.recordsSystemAudio = newValue }
-    }
-
-    /// The same choices, for the controls of the bar.
-    var chosenMode: CaptureMode {
-        get { mode }
-        set { choose(newValue) }
-    }
-
-    var chosenPurpose: CapturePurpose {
-        get { purpose }
-        set { choose(newValue) }
     }
 
     // MARK: Drawing
@@ -141,7 +140,27 @@ final class RegionPickerModel {
     /// Only an area that waits for an answer needs a button.
     var showsConfirm: Bool { mode == .area && isAdjusting && selection.target != nil }
 
+    /// The red button. A window is recorded by clicking it, so there the button waits.
+    var canStart: Bool { mode == .screen || showsConfirm }
+
+    // MARK: Microphone
+
+    var wantsMicrophoneLevel: Bool { step == .choosing && purpose == .recording && recordsMicrophone }
+
+    /// Runs with the strip and ends with it, or when the voice is left out.
+    func followMicrophone() async {
+        guard wantsMicrophoneLevel, let microphone else { return microphoneLevel = nil }
+        for await level in microphone() { microphoneLevel = level }
+        microphoneLevel = nil
+    }
+
     // MARK: Steps
+
+    /// One capture more, and one less to need the hints.
+    func learn() {
+        let taken = defaults.integer(forKey: Self.capturesKey)
+        if taken < Self.hintedCaptures { defaults.set(taken + 1, forKey: Self.capturesKey) }
+    }
 
     func showStill(_ image: CapturedImage, of display: UInt32) { stills[display] = image }
 

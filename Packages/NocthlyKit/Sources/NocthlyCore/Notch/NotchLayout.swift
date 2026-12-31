@@ -37,7 +37,11 @@ public enum NotchLayout {
         }
     }
 
+    /// The height of the picture in a notice that has one.
+    public static let noticePicture: CGFloat = 108
+
     private static func size(of peek: Peek, notch: CGSize) -> CGSize {
+        if peek.picture != nil { return CGSize(width: max(380, notch.width + 190), height: notch.height + 8 + noticePicture + 16) }
         let lines = lines(of: peek)
         let title = CGFloat(lines.title) * 17
         let message = CGFloat(lines.message) * (peek.leadsWithMessage ? 18 : 15)

@@ -3,11 +3,16 @@ import NocthlyCore
 import NocthlyDesign
 import SwiftUI
 
-/// The captures screen: the history, or one capture open in the panel.
+/// The captures screen: the library, or one capture open in the panel.
 ///
 /// Put the app's `CaptureFlow` in the environment to open captures in a window and to stop recordings the same way
 /// everywhere. Without it the screen uses `SystemActions` and `CaptureService`.
 public struct CaptureRootView: View {
+    private enum Page: Hashable {
+        case library
+        case capture(UUID)
+    }
+
     private let services: AppServices
     private let notch: NotchModel
     private let settings: SettingsStore
@@ -25,21 +30,20 @@ public struct CaptureRootView: View {
     }
 
     public var body: some View {
-        ZStack {
-            if case .captures(let id?) = notch.state.route {
-                CaptureDetail(id: id, services: services, notch: notch, settings: settings, known: history.items.first { $0.id == id })
-                    .id(id)
-                    .transition(.opacity)
-            } else {
-                CaptureHistoryView(model: history, services: services, notch: notch, settings: settings)
-                    .transition(.opacity)
+        NPages(page, depth: page == .library ? 0 : 1) { page in
+            switch page {
+            case .library: CaptureHistoryView(model: history, services: services, notch: notch, settings: settings)
+            case .capture(let id): CaptureDetail(id: id, services: services, notch: notch, settings: settings, history: history)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .nAnimation(.route, value: notch.state.route)
         .task { await history.follow() }
         .task { await history.followRecording() }
         .task { await history.checkPermission() }
+    }
+
+    private var page: Page {
+        if case .captures(let id?) = notch.state.route { .capture(id) } else { .library }
     }
 }
 
@@ -56,29 +60,30 @@ private struct CaptureDetail: View {
     let services: AppServices
     let notch: NotchModel
     let settings: SettingsStore
-    let known: CaptureItem?
+    let history: CaptureHistoryModel
     @State private var content = Content.searching
     @Environment(CaptureFlow.self) private var flow: CaptureFlow?
 
     var body: some View {
         ZStack {
             switch content {
-            case .searching: NSpinner(size: 20)
+            case .searching: NScreen(notch, back: back) { LateSpinner(label: L("Abrindo a captura", "Opening the capture")) }
             case .image(let model):
-                AnnotationEditorView(model: model, placement: .panel(notchHeight: notch.notchSize.height), onOpenWindow: openWindow(model))
+                AnnotationEditorView(model: model, placement: .panel, onOpenWindow: openWindow(model))
                     .onDisappear { model.keepDraft() }
-            case .video(let model):
-                RecordingDetailView(model: model, notchHeight: notch.notchSize.height, onBack: goBack)
+            case .video(let model): RecordingDetailView(model: model, notch: notch)
             case .missing:
-                NEmptyState(
-                    L("Esta captura não está mais no histórico", "This capture is no longer in the history"),
-                    symbol: "photo.on.rectangle.angled", actionTitle: L("Ver capturas", "See captures"), action: goBack
-                )
+                NScreen(notch, back: back) {
+                    NEmptyState(
+                        L("Esta captura não está mais aqui", "This capture is no longer here"), symbol: "photo.on.rectangle.angled",
+                        actionTitle: L("Ver capturas", "See captures"), action: goBack
+                    )
+                }
             }
         }
         .task {
             guard case .searching = content else { return }
-            var item = known
+            var item = history.items.first { $0.id == id }
             if item == nil {
                 item = (try? await services.captures.captures(limit: CaptureHistoryModel.limit))?.first { $0.id == id }
             }
@@ -93,16 +98,30 @@ private struct CaptureDetail: View {
     }
 
     private func open(_ item: CaptureItem) -> Content {
+        let preview = history.thumbnails.ready(item, side: CaptureTile.side)
         switch item.kind {
-        case .recording: return .video(RecordingDetailModel(item: item, services: services, notch: notch))
-        case .screenshot:
-            let model = AnnotationEditorModel(item: item, services: services, settings: settings, notch: notch)
+        case .recording:
+            let model = RecordingDetailModel(item: item, services: services, notch: notch, preview: preview)
+            model.onDone = { [history] in finish(L("Corte salvo", "Cut saved"), in: history) }
             model.onClose = goBack
+            return .video(model)
+        case .screenshot:
+            let model = AnnotationEditorModel(item: item, services: services, settings: settings, notch: notch, preview: preview)
+            model.onClose = goBack
+            model.onDone = { [history] in finish(L("Copiada e salva", "Copied and saved"), in: history) }
             return .image(model)
         }
     }
 
+    private var back: NBack { NBack(L("Capturas", "Captures"), action: goBack) }
+
     private func goBack() { notch.send(.open(.captures(capture: nil))) }
+
+    private func finish(_ message: String, in history: CaptureHistoryModel) {
+        history.toast = NToastItem(message, symbol: "checkmark", duration: 2.5)
+        goBack()
+        notch.returnKeyboard()
+    }
 
     private func openWindow(_ model: AnnotationEditorModel) -> (@MainActor () -> Void)? {
         guard let flow else { return nil }

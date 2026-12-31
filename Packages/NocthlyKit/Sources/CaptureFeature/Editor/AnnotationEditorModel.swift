@@ -25,13 +25,13 @@ final class AnnotationEditorModel {
         var style: AnnotationStyle
     }
 
-    nonisolated enum Work: Hashable, Sendable { case copying, saving, sending, attaching }
+    nonisolated enum Work: Hashable, Sendable { case finishing, copying, saving, sending, attaching }
 
-    nonisolated enum TextPreview: Hashable, Sendable {
+    /// The words of the image, on their way or read.
+    nonisolated enum FoundText: Hashable, Sendable {
         case reading
-        /// The words are in `foundText`, where the person can fix them.
-        case found
-        case failed(String)
+        /// On the clipboard already.
+        case found(String)
     }
 
     private enum Interaction {
@@ -58,15 +58,14 @@ final class AnnotationEditorModel {
     private(set) var onDisk = EditorContent()
     /// What closing would not lose: the file, or a copy of it.
     private(set) var safe = EditorContent()
-    /// For what is drawn next.
-    private(set) var style = AnnotationStyle()
-    private(set) var highlighterStyle = AnnotationStyle(color: .yellow)
+    /// For what is drawn next, where it was chosen in this editor.
+    private var styles: [Annotation.Kind: AnnotationStyle] = [:]
+    /// A small picture to look at while the file is read.
+    let preview: CGImage?
 
     var work: Work?
-    var preview: TextPreview?
-    var foundText = ""
+    var text: FoundText?
     var toast: NToastItem?
-    var isConfirmingClose = false
     var recentNotes: [Note] = []
 
     let services: AppServices
@@ -75,8 +74,11 @@ final class AnnotationEditorModel {
     let copier: CaptureCopier
     let files: CaptureFiles
     @ObservationIgnored let drafts: CaptureDrafts
-    /// Closes the window, or goes back to the history.
+    @ObservationIgnored let memory: EditorMemory
+    /// Closes the window, or goes back to the library.
     @ObservationIgnored var onClose: () -> Void = {}
+    /// The same, with the image copied and saved.
+    @ObservationIgnored var onDone: () -> Void = {}
     /// Redraws the canvas; it finds out by itself what changed.
     @ObservationIgnored var onRedraw: () -> Void = {}
     /// Gives the keyboard back to the canvas after a menu or a question took it.
@@ -87,14 +89,20 @@ final class AnnotationEditorModel {
     @ObservationIgnored private var image: CapturedImage?
     @ObservationIgnored private var interaction: Interaction?
     @ObservationIgnored private var toolBeforeCrop: EditorTool = .select
+    @ObservationIgnored private var insets = EditorViewport.Insets()
+    /// The document that the file shows, when it is not the bare image.
+    @ObservationIgnored private var saved: AnnotationDocument?
 
     /// - Parameter image: the capture just taken; without it the file is read.
     init(
         item: CaptureItem, image: CapturedImage? = nil, services: AppServices, settings: SettingsStore,
-        notch: NotchModel, drafts: CaptureDrafts = .shared, copier: CaptureCopier? = nil
+        notch: NotchModel, preview: CGImage? = nil, drafts: CaptureDrafts = .shared, memory: EditorMemory = .shared,
+        copier: CaptureCopier? = nil
     ) {
         self.item = item
         self.image = image
+        self.preview = preview
+        self.memory = memory
         self.services = services
         self.settings = settings
         self.notch = notch
@@ -131,10 +139,11 @@ final class AnnotationEditorModel {
             document = draft.document
             onDisk = draft.onDisk
             safe = draft.onDisk
+            saved = draft.saved
         }
-        style = .standard(scale: scale)
-        highlighterStyle = .standard(scale: scale, color: .yellow)
-        viewport = EditorViewport(visible: document.visibleRect, imageScale: scale)
+        let container = viewport.container
+        viewport = EditorViewport(visible: document.visibleRect, imageScale: scale, insets: insets)
+        viewport.resize(to: container)
         phase = .ready
         onRedraw()
     }
@@ -157,9 +166,11 @@ final class AnnotationEditorModel {
         return typing.text != Self.text(of: before) || typing.style != before.style
     }
 
-    func fileChanged(to content: EditorContent) {
-        onDisk = content
-        madeSafe(content)
+    /// The file shows this document now.
+    func fileChanged(to document: AnnotationDocument) {
+        saved = document
+        onDisk = EditorContent(document)
+        madeSafe(onDisk)
     }
 
     func madeSafe(_ content: EditorContent) {
@@ -175,22 +186,34 @@ final class AnnotationEditorModel {
         var document = document
         document.select(nil)
         drafts.keep(
-            CaptureDrafts.Draft(document: document, onDisk: onDisk, original: onDisk == EditorContent() ? nil : renderer),
+            CaptureDrafts.Draft(document: document, onDisk: onDisk, saved: saved, original: onDisk == EditorContent() ? nil : renderer),
             for: item.id
         )
     }
 
-    func requestClose() {
-        commitPending()
-        if isDirty { isConfirmingClose = true } else { onClose() }
+    /// Leaves without asking: what was not saved waits in a draft, and the library marks the capture.
+    func close() {
+        keepDraft()
+        onClose()
     }
 
-    /// The file keeps what was saved last.
-    func discardAndClose() {
+    /// Back to what the file shows, with a way to regret it.
+    func discard() {
+        guard phase == .ready, isDirty, let renderer else { return }
+        commitPending()
+        let before = document
+        document = saved ?? renderer.newDocument()
+        document.select(nil)
+        viewport.show(document.visibleRect)
         drafts.remove(item.id)
-        typing = nil
-        safe = content
-        onClose()
+        onRedraw()
+        toast = NToastItem(L("Alterações descartadas", "Changes discarded"), duration: 6) { [weak self] in self?.restore(before) }
+    }
+
+    private func restore(_ document: AnnotationDocument) {
+        self.document = document
+        viewport.show(document.visibleRect)
+        onRedraw()
     }
 
     /// Finishes what is half done, so that what leaves the editor is what is on screen.
@@ -235,8 +258,14 @@ final class AnnotationEditorModel {
             document.select(nil)
         }
         self.tool = tool
+        memory.keep(tool)
         onRedraw()
     }
+
+    /// The button of a group brings the variant used last.
+    func choose(group: EditorToolGroup) { choose(shown(group)) }
+
+    func shown(_ group: EditorToolGroup) -> EditorTool { tool.group == group ? tool : memory.tool(of: group) }
 
     /// The kind whose style the toolbar shows: the selection's, or what would be drawn next.
     var styledKind: Annotation.Kind? {
@@ -247,8 +276,10 @@ final class AnnotationEditorModel {
     var currentStyle: AnnotationStyle {
         if let typing { return typing.style }
         if let selected = document.selected { return selected.style }
-        return tool == .highlighter ? highlighterStyle : style
+        return style(for: styledKind ?? .arrow)
     }
+
+    func style(for kind: Annotation.Kind) -> AnnotationStyle { styles[kind] ?? memory.style(for: kind, scale: scale) }
 
     func setColor(_ color: AnnotationColor) { restyle { $0.color = color } }
 
@@ -277,7 +308,10 @@ final class AnnotationEditorModel {
                 AnnotationRenderer.fitText(in: &document)
             }
         }
-        if kind == .highlighter { change(&highlighterStyle) } else { change(&style) }
+        var next = style(for: kind)
+        change(&next)
+        styles[kind] = next
+        memory.keep(next, for: kind, scale: scale)
         onRedraw()
     }
 
@@ -308,11 +342,21 @@ final class AnnotationEditorModel {
             document.beginGesture()
             return true
         }
+        if clicks == 2, let hit = document.annotation(at: point, tolerance: reach), document[hit]?.kind == .text {
+            startTyping(in: hit)
+            return true
+        }
+        // What was just drawn can be put in its place without changing tools.
+        if tool != .select, tool != .text, let selected = document.selected, selected.contains(point, tolerance: reach) {
+            interaction = .moving(selected.id, from: point)
+            document.beginGesture()
+            return true
+        }
         if tool == .select || tool == .text {
             let hit = document.annotation(at: point, tolerance: reach)
             if let hit, tool == .select || document[hit]?.kind == .text {
                 document.select(hit)
-                if document[hit]?.kind == .text, tool == .text || clicks == 2 {
+                if document[hit]?.kind == .text, tool == .text {
                     startTyping(in: hit)
                 } else {
                     interaction = .moving(hit, from: point)
@@ -322,13 +366,13 @@ final class AnnotationEditorModel {
                 return true
             }
             document.select(nil)
-            if tool == .text { typing = TextEditing(id: nil, origin: textOrigin(at: point), text: "", style: style) }
+            if tool == .text { typing = TextEditing(id: nil, origin: textOrigin(at: point), text: "", style: style(for: .text)) }
             onRedraw()
             return tool == .text
         }
         guard let kind = tool.kind else { return true }
         interaction = .drawing
-        let style = tool == .highlighter ? highlighterStyle : style
+        let style = style(for: kind)
         change { $0.beginDrawing(kind, at: point, style: style) }
         return true
     }
@@ -441,7 +485,7 @@ final class AnnotationEditorModel {
 
     /// Text goes where the pointer is, with the line centred on it.
     private func textOrigin(at point: CGPoint) -> CGPoint {
-        CGPoint(x: point.x, y: point.y - AnnotationRenderer.textSize("A", style: style).height / 2)
+        CGPoint(x: point.x, y: point.y - AnnotationRenderer.textSize("A", style: style(for: .text)).height / 2)
     }
 
     private func startTyping(in id: UUID) {
@@ -544,6 +588,13 @@ final class AnnotationEditorModel {
 
     // MARK: View
 
+    /// Where the image may go: the tools float below it.
+    func place(_ insets: EditorViewport.Insets) {
+        self.insets = insets
+        viewport.place(insets)
+        onRedraw()
+    }
+
     func resize(to size: CGSize) {
         viewport.resize(to: size)
         onRedraw()
@@ -578,23 +629,23 @@ final class AnnotationEditorModel {
 
     /// - Returns: false when the key means nothing here and may be of use to someone else.
     func perform(_ command: EditorCommand) -> Bool {
-        // A question is on screen: it has its own keys.
-        guard !isConfirmingClose else { return false }
         guard phase == .ready else {
-            if command == .close { requestClose() }
+            if command == .close { close() }
             return command == .close
         }
         switch command {
         case .tool(let tool): choose(tool)
         case .color(let index):
-            if styledKind?.hasColor == true, AnnotationColor.palette.indices.contains(index) { setColor(AnnotationColor.palette[index]) }
+            if styledKind?.hasColor == true, EditorPalette.colors.indices.contains(index) { setColor(EditorPalette.colors[index]) }
         case .thinner: shiftWeight(by: -1)
         case .thicker: shiftWeight(by: 1)
         case .toggleFill: toggleFill()
         case .delete: deleteSelection()
         case .duplicate: duplicateSelection()
-        case .bringForward: arrange(.forward)
-        case .sendBackward: arrange(.backward)
+        case .bringForward, .sendBackward:
+            // Without a mark to move, ⌘[ is the way back.
+            guard document.selectedID != nil else { return false }
+            arrange(command == .bringForward ? .forward : .backward)
         case .bringToFront: arrange(.front)
         case .sendToBack: arrange(.back)
         case .nudge(let dx, let dy): return nudge(dx: dx, dy: dy)
@@ -608,7 +659,7 @@ final class AnnotationEditorModel {
         case .zoomToFit: zoomToFit()
         case .confirm: return confirm()
         case .escape: return escape()
-        case .close: requestClose()
+        case .close: close()
         }
         return true
     }
@@ -623,15 +674,15 @@ final class AnnotationEditorModel {
         return true
     }
 
-    /// One step back at a time: what is being done, the text on show, the selection, and then the editor.
+    /// One step back at a time: what is being done, the text on show, the selection. The next one is of the panel.
     private func escape() -> Bool {
         if typing != nil {
             finishTyping()
             return true
         }
         if cancelInteraction() { return true }
-        if preview != nil {
-            closePreview()
+        if text != nil {
+            text = nil
             return true
         }
         if cropDraft != nil {
@@ -643,9 +694,7 @@ final class AnnotationEditorModel {
             onRedraw()
             return true
         }
-        guard isDirty else { return false }
-        requestClose()
-        return true
+        return false
     }
 
     func run(_ body: @escaping (AnnotationEditorModel) async -> Void) {

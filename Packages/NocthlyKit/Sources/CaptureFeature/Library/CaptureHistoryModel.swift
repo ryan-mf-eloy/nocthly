@@ -24,6 +24,14 @@ final class CaptureHistoryModel {
             }
         }
 
+        var symbol: String {
+            switch self {
+            case .all: "square.grid.2x2"
+            case .images: "photo"
+            case .videos: "video"
+            }
+        }
+
         func accepts(_ item: CaptureItem) -> Bool {
             switch self {
             case .all: true
@@ -37,11 +45,27 @@ final class CaptureHistoryModel {
         /// Midnight.
         var id: Date
         var items: [CaptureItem]
+        /// How the items are laid out.
+        fileprivate(set) var rows: [Row] = []
+    }
+
+    struct Row: Identifiable, Hashable {
+        /// Of the first picture.
+        var id: UUID
+        var tiles: [Tile]
+        var height: CGFloat
+    }
+
+    struct Tile: Identifiable, Hashable {
+        var item: CaptureItem
+        var width: CGFloat
+        var id: UUID { item.id }
     }
 
     /// Enough for years of use; older ones stay in the folder.
     static let limit = 10_000
-    static let columns = 4
+    /// What the rows fill: the panel without its margins.
+    static let width = NotchLayout.panelWidth - NTheme.Space.inset * 2
 
     private(set) var phase: Phase = .loading
     private(set) var items: [CaptureItem] = [] { didSet { arrange() } }
@@ -49,37 +73,52 @@ final class CaptureHistoryModel {
     var query = "" { didSet { if query != oldValue { arrange() } } }
     /// What is on screen, newest first.
     private(set) var days: [Day] = []
+    /// Where the keyboard is.
     var selectedID: UUID?
+    /// Chosen together, to copy, save or delete them at once.
+    private(set) var picked: Set<UUID> = []
+    /// Where a choice with Shift counts from.
+    @ObservationIgnored private var anchor: UUID?
     /// Grows with every reload, for pictures of files that changed under the same name.
     private(set) var revision = 0
     private(set) var permission: PermissionStatus = .unknown
     private(set) var recording: RecordingState = .idle
     private(set) var isStopping = false
-    /// A capture whose file is about to be deleted, waiting for an answer.
-    var deleting: CaptureItem?
+    private(set) var starts = CaptureStart.allCases
+    /// Captures whose files are about to be deleted, waiting for an answer.
+    var deleting: [CaptureItem] = []
     var isAskingToDelete: Bool {
-        get { deleting != nil }
-        set { if !newValue { deleting = nil } }
+        get { !deleting.isEmpty }
+        set { if !newValue { deleting = [] } }
     }
+    /// The window of macOS that chooses a folder would show in a call, so it asks first.
+    var isAskingToPickFolder = false
     var toast: NToastItem?
 
     let thumbnails: ThumbnailStore
     let drafts: CaptureDrafts
+    /// Where in each picture the words searched for are.
+    let words: WordFinder
     private let services: AppServices
     private let copier: CaptureCopier
     private let calendar: Calendar
+    private let defaults: UserDefaults
     /// What the search reads of each capture. Preparing it is the slow part, so it happens once and off the main thread.
     @ObservationIgnored private var texts: [UUID: SearchText] = [:]
 
     init(
         services: AppServices, thumbnails: ThumbnailStore = .shared, drafts: CaptureDrafts = .shared,
-        copier: CaptureCopier? = nil, calendar: Calendar = .current
+        words: WordFinder = .shared, copier: CaptureCopier? = nil, calendar: Calendar = .current,
+        defaults: UserDefaults = .standard
     ) {
         self.services = services
         self.thumbnails = thumbnails
         self.drafts = drafts
+        self.words = words
         self.copier = copier ?? CaptureCopier(system: services.system)
         self.calendar = calendar
+        self.defaults = defaults
+        starts = CaptureStart.ordered(last: CaptureStart.last(in: defaults))
     }
 
     // MARK: Loading
@@ -96,6 +135,7 @@ final class CaptureHistoryModel {
             let items = try await services.captures.captures(limit: Self.limit)
             guard !Task.isCancelled else { return }
             revision += 1
+            starts = CaptureStart.ordered(last: CaptureStart.last(in: defaults))
             self.items = items
             phase = .loaded
             texts = await SearchText.of(items, known: texts)
@@ -122,6 +162,14 @@ final class CaptureHistoryModel {
 
     var needsPermission: Bool { permission == .denied || permission == .notDetermined }
 
+    /// The person is in System Settings now. The screen goes on by itself when they allow it.
+    func waitForPermission() async {
+        while needsPermission, !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(1))
+            await checkPermission()
+        }
+    }
+
     // MARK: Filtering
 
     private func arrange() {
@@ -146,8 +194,19 @@ final class CaptureHistoryModel {
                 days.append(Day(id: day.range.lowerBound, items: [item]))
             }
         }
+        for index in days.indices { days[index].rows = Self.rows(of: days[index].items) }
         self.days = days
+        if !picked.isEmpty { picked.formIntersection(days.lazy.flatMap(\.items).map(\.id)) }
         if let selectedID, !days.contains(where: { $0.items.contains { $0.id == selectedID } }) { self.selectedID = nil }
+    }
+
+    private static func rows(of items: [CaptureItem]) -> [Row] {
+        Mosaic.rows(items.map(Mosaic.ratio), width: width).map { row in
+            Row(
+                id: items[row.items.lowerBound].id, tiles: zip(items[row.items], row.widths).map { Tile(item: $0, width: $1) },
+                height: row.height
+            )
+        }
     }
 
     var isSearching: Bool { !query.allSatisfy(\.isWhitespace) }
@@ -157,23 +216,66 @@ final class CaptureHistoryModel {
 
     enum Direction { case left, right, up, down }
 
-    /// Moves over the grid as it looks: each day begins a new row.
-    func move(_ direction: Direction) {
-        let rows = days.flatMap { day in
-            stride(from: 0, to: day.items.count, by: Self.columns).map { day.items[$0..<min($0 + Self.columns, day.items.count)].map(\.id) }
-        }
-        guard let first = rows.first?.first else { return }
-        guard let selectedID, let row = rows.firstIndex(where: { $0.contains(selectedID) }), let column = rows[row].firstIndex(of: selectedID) else {
-            self.selectedID = first
+    /// Moves over the mosaic as it looks: up and down go to the picture that is closest to the middle of this one.
+    /// - Parameter extending: Shift, to choose everything on the way.
+    func move(_ direction: Direction, extending: Bool = false) {
+        let rows = days.flatMap(\.rows)
+        guard let first = rows.first?.tiles.first else { return }
+        guard let selectedID, let row = rows.firstIndex(where: { $0.tiles.contains { $0.id == selectedID } }),
+              let column = rows[row].tiles.firstIndex(where: { $0.id == selectedID })
+        else {
+            selectedID = first.id
             return
         }
-        switch direction {
-        case .left: self.selectedID = column > 0 ? rows[row][column - 1] : row > 0 ? rows[row - 1].last : selectedID
+        let next: UUID? = switch direction {
+        case .left: column > 0 ? rows[row].tiles[column - 1].id : row > 0 ? rows[row - 1].tiles.last?.id : nil
         case .right:
-            self.selectedID = column + 1 < rows[row].count ? rows[row][column + 1] : row + 1 < rows.count ? rows[row + 1].first : selectedID
-        case .up: if row > 0 { self.selectedID = rows[row - 1][min(column, rows[row - 1].count - 1)] }
-        case .down: if row + 1 < rows.count { self.selectedID = rows[row + 1][min(column, rows[row + 1].count - 1)] }
+            column + 1 < rows[row].tiles.count ? rows[row].tiles[column + 1].id : row + 1 < rows.count ? rows[row + 1].id : nil
+        case .up: row > 0 ? Self.closest(to: Self.middle(of: column, in: rows[row]), in: rows[row - 1]) : nil
+        case .down: row + 1 < rows.count ? Self.closest(to: Self.middle(of: column, in: rows[row]), in: rows[row + 1]) : nil
         }
+        guard let next else { return }
+        if extending, picked.isEmpty { pick(selectedID) }
+        self.selectedID = next
+        if extending { pick(through: next) }
+    }
+
+    private static func middle(of column: Int, in row: Row) -> CGFloat {
+        row.tiles[..<column].reduce(0) { $0 + $1.width + Mosaic.spacing } + row.tiles[column].width / 2
+    }
+
+    private static func closest(to x: CGFloat, in row: Row) -> UUID? {
+        row.tiles.indices.min { abs(middle(of: $0, in: row) - x) < abs(middle(of: $1, in: row) - x) }.map { row.tiles[$0].id }
+    }
+
+    // MARK: Choosing several
+
+    var isPicking: Bool { !picked.isEmpty }
+
+    /// In the order of the screen.
+    var pickedItems: [CaptureItem] { days.flatMap(\.items).filter { picked.contains($0.id) } }
+
+    /// Adds a capture to the choice, or takes it out.
+    func pick(_ id: UUID) {
+        if picked.remove(id) == nil { picked.insert(id) }
+        anchor = id
+        selectedID = id
+    }
+
+    /// Everything from the last one chosen to this one.
+    func pick(through id: UUID) {
+        let shown = days.flatMap(\.items).map(\.id)
+        guard let end = shown.firstIndex(of: id) else { return }
+        guard let anchor, let start = shown.firstIndex(of: anchor) else { return pick(id) }
+        picked = Set(shown[min(start, end)...max(start, end)])
+        selectedID = id
+    }
+
+    func pickAll() { picked = Set(days.lazy.flatMap(\.items).map(\.id)) }
+
+    func endPicking() {
+        picked = []
+        anchor = nil
     }
 
     // MARK: Actions
@@ -181,8 +283,40 @@ final class CaptureHistoryModel {
     func copy(_ item: CaptureItem) async {
         do {
             try await copier.copy(item)
-            let message = item.kind == .screenshot ? L("Imagem copiada", "Image copied") : L("Vídeo copiado", "Video copied")
-            toast = NToastItem(message, symbol: "checkmark")
+            toast = NToastItem(item.kind == .screenshot ? L("Copiada", "Copied") : L("Vídeo copiado", "Video copied"), symbol: "checkmark")
+        } catch { fail(error) }
+    }
+
+    func copyPicked() async {
+        let items = pickedItems
+        if let item = items.first, items.count == 1 {
+            await copy(item)
+        } else {
+            let files = items.map(\.fileURL).filter(CaptureStore.exists)
+            guard !files.isEmpty else { return fail(CaptureFileError.missing) }
+            copier.copyFiles(files)
+            toast = NToastItem(L("\(files.count) copiadas", "\(files.count) copied"), symbol: "checkmark")
+        }
+        endPicking()
+    }
+
+    /// Copies of the chosen captures in another folder.
+    func savePicked() async {
+        if await services.meetingControl.isInCall() { isAskingToPickFolder = true } else { await pickFolder() }
+    }
+
+    func pickFolder() async {
+        let items = pickedItems
+        guard !items.isEmpty, let folder = await services.system.pickFolder(prompt: L("Salvar aqui", "Save here")) else { return }
+        do {
+            let copies = try await CaptureStore.copy(items.map(\.fileURL), to: folder)
+            let system = services.system
+            toast = NToastItem(
+                copies.count == 1 ? L("Salva em \(folder.lastPathComponent)", "Saved to \(folder.lastPathComponent)")
+                    : L("\(copies.count) salvas em \(folder.lastPathComponent)", "\(copies.count) saved to \(folder.lastPathComponent)"),
+                symbol: "checkmark", actionTitle: L("Mostrar", "Show"), duration: 6
+            ) { if let first = copies.first { system.revealInFinder(first) } }
+            endPicking()
         } catch { fail(error) }
     }
 
@@ -197,7 +331,7 @@ final class CaptureHistoryModel {
         do {
             try await services.captures.delete(id: item.id, deletingFile: false)
             let services = services
-            let message = L("Saiu do histórico. O arquivo continua na pasta.", "Removed from the history. The file is still in its folder.")
+            let message = L("Fora da lista. O arquivo ficou na pasta.", "Off the list. The file is still in its folder.")
             toast = NToastItem(message, duration: 6) {
                 Task { try? await services.captures.save(item) }
             }
@@ -205,12 +339,16 @@ final class CaptureHistoryModel {
     }
 
     /// Cannot be undone: ask first, with `deleting`.
-    func deleteFile(of item: CaptureItem) async {
-        selectNeighbour(of: item)
+    func deleteFiles(of items: [CaptureItem]) async {
+        guard let first = items.first else { return }
+        if items.count == 1 { selectNeighbour(of: first) } else { endPicking() }
         do {
-            try await services.captures.delete(id: item.id, deletingFile: true)
-            drafts.remove(item.id)
-            toast = NToastItem(L("Arquivo apagado", "File deleted"), symbol: "trash")
+            for item in items {
+                try await services.captures.delete(id: item.id, deletingFile: true)
+                drafts.remove(item.id)
+            }
+            picked.subtract(items.map(\.id))
+            toast = NToastItem(items.count == 1 ? L("Apagada", "Deleted") : L("\(items.count) apagadas", "\(items.count) deleted"), symbol: "trash")
         } catch { fail(error) }
     }
 
@@ -232,9 +370,9 @@ final class CaptureHistoryModel {
         } catch { fail(error) }
     }
 
-    func openFolder(of settings: AppSettings.Capture) {
+    func openFolder(of settings: AppSettings) {
         let files = (services.capture as? any DetailedCaptureService)?.files ?? CaptureFiles()
-        do { services.system.open(try files.folder(for: settings)) } catch { fail(error) }
+        do { services.system.open(try files.folder(for: settings.captureWithFolder)) } catch { fail(error) }
     }
 
     private func fail(_ error: any Error) {

@@ -81,11 +81,28 @@ public struct Peek: Hashable, Identifiable, Sendable {
     public struct Action: Hashable, Identifiable, Sendable {
         public var id: String
         public var title: String
+        /// Shown alone, with the title as its name, in a notice that leads with a picture.
+        public var symbol: String?
         public var isPrimary: Bool
-        public init(id: String, title: String, isPrimary: Bool = false) {
+        public init(id: String, title: String, symbol: String? = nil, isPrimary: Bool = false) {
             self.id = id
             self.title = title
+            self.symbol = symbol
             self.isPrimary = isPrimary
+        }
+    }
+
+    /// A file that speaks for itself, such as the capture that was just taken.
+    public struct Picture: Hashable, Sendable {
+        public var url: URL
+        /// Width over height.
+        public var ratio: Double
+        /// Of a video.
+        public var duration: TimeInterval?
+        public init(url: URL, ratio: Double, duration: TimeInterval? = nil) {
+            self.url = url
+            self.ratio = ratio
+            self.duration = duration
         }
     }
 
@@ -93,6 +110,8 @@ public struct Peek: Hashable, Identifiable, Sendable {
     public var symbol: String
     /// Catalog id or `BackendID` whose mark is shown instead of the symbol.
     public var service: String?
+    /// Shown large instead of the symbol, with the actions beside it.
+    public var picture: Picture?
     public var title: String
     public var message: String
     /// The message is what matters, such as an answer to say out loud, and the title only says where it comes from.
@@ -104,12 +123,13 @@ public struct Peek: Hashable, Identifiable, Sendable {
     public var duration: TimeInterval?
 
     public init(
-        id: UUID = UUID(), symbol: String, service: String? = nil, title: String, message: String = "",
+        id: UUID = UUID(), symbol: String, service: String? = nil, picture: Picture? = nil, title: String, message: String = "",
         leadsWithMessage: Bool = false, actions: [Action] = [], route: NotchRoute? = nil, duration: TimeInterval? = 6
     ) {
         self.id = id
         self.symbol = symbol
         self.service = service
+        self.picture = picture
         self.title = title
         self.message = message
         self.leadsWithMessage = leadsWithMessage

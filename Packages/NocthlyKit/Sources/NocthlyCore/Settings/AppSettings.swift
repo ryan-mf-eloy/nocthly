@@ -84,7 +84,8 @@ public struct AppSettings: Codable, Hashable, Sendable {
         /// A folder of their own for the captures.
         @Defaulted<NilDefault<URL>> public var folder: URL?
         @Defaulted<FirstCaseDefault<ImageFormat>> public var imageFormat: ImageFormat
-        @Defaulted<TrueDefault> public var opensEditor: Bool
+        /// Off, a notice shows the capture with a button to edit it.
+        @Defaulted<FalseDefault> public var opensEditor: Bool
         @Defaulted<TrueDefault> public var copiesToClipboard: Bool
         @Defaulted<FalseDefault> public var showsCursorInScreenshots: Bool
         @Defaulted<FirstCaseDefault<Quality>> public var recordingQuality: Quality

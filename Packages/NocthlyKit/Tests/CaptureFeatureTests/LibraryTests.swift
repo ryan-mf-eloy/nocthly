@@ -112,6 +112,86 @@ import Testing
     }
 }
 
+@Suite struct MosaicTests {
+    private let width: CGFloat = 632
+
+    @Test(arguments: [
+        [1.6, 1.78, 0.9, 2.26, 1.6, 1.33], [1.6], [1.6, 1.6, 1.6], Array(repeating: 0.9, count: 23), Array(repeating: 2.6, count: 5), [2.6, 0.9, 0.9, 2.6],
+    ] as [[CGFloat]])
+    func everyPictureHasAPlaceAndFullRowsReachTheEdges(ratios: [CGFloat]) {
+        let rows = Mosaic.rows(ratios, width: width)
+        #expect(rows.flatMap { Array($0.items) } == Array(ratios.indices))
+        for row in rows {
+            let total = row.widths.reduce(0, +) + Mosaic.spacing * CGFloat(row.widths.count - 1)
+            #expect(row.widths.count == row.items.count)
+            #expect(total <= width + 0.001)
+            if row != rows.last { #expect(abs(total - width) < 0.001) }
+            #expect((80...210).contains(row.height), "large enough to recognise, and never one that fills the panel")
+        }
+    }
+
+    @Test func aFewPicturesKeepTheirSize() throws {
+        let row = try #require(Mosaic.rows([1.6, 1.6], width: width).first)
+        #expect(row.height == Mosaic.height)
+        #expect(row.widths == [211, 211])
+        #expect(Mosaic.rows([], width: width).isEmpty)
+    }
+
+    @Test func extremeShapesAreCut() {
+        func item(_ width: Int, _ height: Int) -> CaptureItem {
+            CaptureItem(kind: .screenshot, fileURL: URL(filePath: "/a.png"), pixelWidth: width, pixelHeight: height)
+        }
+        #expect(Mosaic.ratio(of: item(4000, 40)) == Mosaic.ratios.upperBound)
+        #expect(Mosaic.ratio(of: item(100, 3000)) == Mosaic.ratios.lowerBound)
+        #expect(Mosaic.ratio(of: item(0, 0)) == 1.6)
+    }
+}
+
+@MainActor
+@Suite struct WordFinderTests {
+    private func item(_ name: String, text: String = "Fatura 2041", kind: CaptureItem.Kind = .screenshot) -> CaptureItem {
+        CaptureItem(kind: kind, fileURL: URL(filePath: "/captures/\(name).png"), pixelWidth: 10, pixelHeight: 10, recognizedText: text)
+    }
+
+    private nonisolated static let box = CGRect(x: 0.1, y: 0.2, width: 0.3, height: 0.05)
+
+    @Test func theMatchIsFoundWithoutCaseOrAccents() async {
+        let finder = WordFinder { _ in [FoundWord(text: "Reunião", box: Self.box), FoundWord(text: "ontem", box: .zero)] }
+        #expect(await finder.places(of: "reuniao", in: item("a")) == [Self.box])
+        #expect(await finder.places(of: "passaporte", in: item("a")).isEmpty)
+        #expect(await finder.places(of: "  ", in: item("a")).isEmpty)
+    }
+
+    @Test func eachPictureIsReadOnceAndOneAtATime() async {
+        let state = MutexBox((reads: 0, now: 0, most: 0))
+        let finder = WordFinder { _ in
+            state.withLock { $0.reads += 1; $0.now += 1; $0.most = max($0.most, $0.now) }
+            try? await Task.sleep(for: .milliseconds(5))
+            state.withLock { $0.now -= 1 }
+            return [FoundWord(text: "Fatura", box: Self.box)]
+        }
+        await withTaskGroup(of: Void.self) { group in
+            for index in 0..<12 {
+                let item = item("\(index % 3)")
+                group.addTask { #expect(await finder.places(of: "fat", in: item) == [Self.box]) }
+            }
+        }
+        #expect(state.withLock(\.reads) == 3)
+        #expect(state.withLock(\.most) == 1)
+    }
+
+    @Test func videosAndPicturesWithoutTextAreNotRead() async {
+        let reads = MutexBox(0)
+        let finder = WordFinder { _ in
+            reads.withLock { $0 += 1 }
+            return []
+        }
+        _ = await finder.places(of: "fatura", in: item("a", text: ""))
+        _ = await finder.places(of: "fatura", in: item("b", kind: .recording))
+        #expect(reads.withLock { $0 } == 0)
+    }
+}
+
 @MainActor
 @Suite struct CaptureHistoryModelTests {
     private static var calendar: Calendar {
@@ -127,13 +207,22 @@ import Testing
         )
     }
 
-    private func model(_ items: [CaptureItem], repository: (any CapturesRepository)? = nil, system: FakeSystem = FakeSystem()) async -> (CaptureHistoryModel, DemoCaptures) {
+    private func model(
+        _ items: [CaptureItem], repository: (any CapturesRepository)? = nil, system: FakeSystem = FakeSystem(), copied: MutexBox<[URL]> = MutexBox([]),
+        isInCall: Bool = false
+    ) async -> (CaptureHistoryModel, DemoCaptures) {
         let captures = DemoCaptures()
         items.forEach { captures.save($0) }
         var services = AppServices.demo()
         services.captures = repository ?? captures
         services.system = system
-        let model = CaptureHistoryModel(services: services, thumbnails: ThumbnailStore(), drafts: CaptureDrafts(), calendar: Self.calendar)
+        services.meetingControl = FakeCall(isRunning: isInCall)
+        var copier = CaptureCopier(system: system, clipboard: system.makeClipboard())
+        copier.copyFiles = { urls in copied.withLock { $0 = urls } }
+        let model = CaptureHistoryModel(
+            services: services, thumbnails: ThumbnailStore(), drafts: CaptureDrafts(), words: WordFinder { _ in [] }, copier: copier,
+            calendar: Self.calendar, defaults: UserDefaults(suiteName: "capture-library-\(UUID().uuidString)") ?? .standard
+        )
         await model.load()
         return (model, captures)
     }
@@ -189,29 +278,109 @@ import Testing
     }
 
     @Test func theArrowsFollowTheRowsOnScreen() async {
-        // Six in the first day make rows of four and two; the second day starts another.
+        // Six squares in the first day make rows of five and one; the second day starts another.
         let items = (0..<6).map { item("a\($0)", day: 3, hour: 20 - $0) } + [item("b0", day: 1, hour: 10), item("b1", day: 1, hour: 9)]
         let (model, _) = await model(items)
+        #expect(model.days.map { $0.rows.map(\.tiles.count) } == [[5, 1], [2]])
         func name() -> String? { model.selected?.fileURL.lastPathComponent }
         model.move(.down)
         #expect(name() == "a0")
-        model.move(.right)
-        model.move(.right)
-        model.move(.right)
+        for _ in 0..<3 { model.move(.right) }
         #expect(name() == "a3")
-        model.move(.right)
-        #expect(name() == "a4")
+        model.move(.down)
+        #expect(name() == "a5", "the closest one below")
         model.move(.left)
+        #expect(name() == "a4")
+        model.move(.right)
         model.move(.down)
-        #expect(name() == "a5", "the shorter row ends before")
-        model.move(.down)
-        #expect(name() == "b1")
+        #expect(name() == "b0")
         model.move(.down)
         model.move(.right)
-        #expect(name() == "b1")
+        model.move(.right)
+        #expect(name() == "b1", "nothing comes after")
         model.move(.up)
         model.move(.up)
-        #expect(name() == "a1")
+        #expect(name() == "a0")
+    }
+
+    @Test func severalAreChosenAndCopiedInTheOrderOfTheScreen() async throws {
+        let folder = TemporaryFolder()
+        let shots = try (0..<4).map { index in
+            var item = try folder.screenshot()
+            item.createdAt = Date(timeIntervalSince1970: TimeInterval(100_000 - index))
+            return item
+        }
+        let copied = MutexBox<[URL]>([])
+        let (model, _) = await model(shots, copied: copied)
+        model.pick(shots[3].id)
+        model.pick(shots[1].id)
+        #expect(model.isPicking)
+        model.pick(shots[3].id)
+        #expect(model.pickedItems == [shots[1]])
+        model.pick(shots[1].id)
+        #expect(!model.isPicking)
+
+        model.pick(shots[2].id)
+        model.pick(through: shots[0].id)
+        #expect(model.pickedItems == Array(shots[0...2]), "Shift takes everything in between")
+        await model.copyPicked()
+        #expect(copied.withLock { $0 } == shots[0...2].map(\.fileURL))
+        #expect(!model.isPicking, "it is done")
+        #expect(model.toast != nil)
+    }
+
+    @Test func theChoiceForgetsWhatASearchHides() async {
+        let items = [item("a", day: 3), item("b", day: 2, kind: .recording)]
+        let (model, _) = await model(items)
+        model.pickAll()
+        #expect(model.picked.count == 2)
+        model.filter = .videos
+        #expect(model.pickedItems == [items[1]])
+        model.filter = .all
+        #expect(model.picked.count == 1, "nothing hidden is deleted later by surprise")
+    }
+
+    @Test func severalAreSavedElsewhereWithoutReplacingAnything() async throws {
+        let (folder, target) = (TemporaryFolder(), TemporaryFolder())
+        let shots = [try folder.screenshot(), try folder.screenshot()]
+        let system = FakeSystem()
+        system.folder = target.url
+        let (model, _) = await model(shots, system: system)
+        for _ in 0..<2 {
+            model.pickAll()
+            await model.savePicked()
+        }
+        #expect(!model.isPicking)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: target.url.path(percentEncoded: false)).count == 4)
+        #expect(shots.allSatisfy { CaptureStore.exists($0.fileURL) })
+        model.toast?.action?()
+        #expect(system.revealed.count == 1)
+    }
+
+    @Test func theWindowOfMacOSAsksFirstDuringACall() async throws {
+        let (folder, target) = (TemporaryFolder(), TemporaryFolder())
+        let shot = try folder.screenshot()
+        let system = FakeSystem()
+        system.folder = target.url
+        let (model, _) = await model([shot], system: system, isInCall: true)
+        model.pick(shot.id)
+        await model.savePicked()
+        #expect(model.isAskingToPickFolder)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: target.url.path(percentEncoded: false)).isEmpty)
+        await model.pickFolder()
+        #expect(try FileManager.default.contentsOfDirectory(atPath: target.url.path(percentEncoded: false)).count == 1)
+    }
+
+    @Test func severalAreDeletedAtOnce() async {
+        let items = [item("a", day: 3), item("b", day: 2), item("c", day: 1)]
+        let (model, captures) = await model(items)
+        model.pick(items[0].id)
+        model.pick(items[2].id)
+        model.deleting = model.pickedItems
+        #expect(model.isAskingToDelete)
+        await model.deleteFiles(of: model.deleting)
+        #expect(captures.captures(limit: 9) == [items[1]])
+        #expect(!model.isPicking)
     }
 
     @Test func removingCanBeUndoneAndSelectsTheNext() async throws {

@@ -25,11 +25,13 @@ public final class CaptureFlow {
     /// What the flow cannot do by itself in a test.
     struct Dependencies {
         var pause: @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) }
-        var copyFile: ((URL) -> Void)?
+        var copyFiles: (([URL]) -> Void)?
         var clipboard = CaptureClipboard.shared
         var defaults: UserDefaults = .standard
         var files: CaptureFiles?
         var drafts = CaptureDrafts.shared
+        /// How loud the microphone is, for the strip. Without it the strip shows no level.
+        var microphone: (() -> AsyncStream<Float>)?
     }
 
     /// Where the panel was before it made room for the capture.
@@ -53,6 +55,7 @@ public final class CaptureFlow {
     @ObservationIgnored private let stage: any CaptureStage
     @ObservationIgnored private let dependencies: Dependencies
     @ObservationIgnored private let copier: CaptureCopier
+    @ObservationIgnored private let memory: EditorMemory
     @ObservationIgnored private var listeners: [Task<Void, Never>] = []
     @ObservationIgnored private var screenObserver: (any NSObjectProtocol)?
     /// Identifies the capture in course. Work that comes back after it changed has nothing to do any more.
@@ -68,7 +71,7 @@ public final class CaptureFlow {
     @ObservationIgnored private var subjects: [(peek: UUID, item: CaptureItem)] = []
 
     public convenience init(services: AppServices, settings: SettingsStore, notch: NotchModel, stage: any CaptureStage) {
-        self.init(services: services, settings: settings, notch: notch, stage: stage, dependencies: Dependencies())
+        self.init(services: services, settings: settings, notch: notch, stage: stage, dependencies: Dependencies(microphone: { MicrophoneMeter.levels() }))
     }
 
     init(services: AppServices, settings: SettingsStore, notch: NotchModel, stage: any CaptureStage, dependencies: Dependencies) {
@@ -78,8 +81,9 @@ public final class CaptureFlow {
         self.stage = stage
         self.dependencies = dependencies
         var copier = CaptureCopier(system: services.system, clipboard: dependencies.clipboard)
-        if let copyFile = dependencies.copyFile { copier.copyFile = copyFile }
+        if let copyFiles = dependencies.copyFiles { copier.copyFiles = copyFiles }
         self.copier = copier
+        memory = EditorMemory(defaults: dependencies.defaults)
     }
 
     // MARK: Life
@@ -132,8 +136,10 @@ public final class CaptureFlow {
 
     public var isRecording: Bool { recording != .idle }
 
-    /// Editor windows whose changes were not saved.
-    public var unsavedEditors: Int { editors.values.count(where: \.isDirty) }
+    /// Captures with changes that are not in their files: in an open window, or left in a draft.
+    public var unsavedEditors: Int {
+        dependencies.drafts.ids.subtracting(editors.keys).count + editors.values.count(where: \.isDirty)
+    }
 
     // MARK: Starting
 
@@ -198,7 +204,7 @@ public final class CaptureFlow {
         }
         let picker = RegionPickerModel(
             displays: displays, windows: windows, mode: mode, purpose: purpose, pointer: stage.pointer,
-            canRecord: !isRecording, settings: settings, defaults: dependencies.defaults
+            canRecord: !isRecording, settings: settings, defaults: dependencies.defaults, microphone: dependencies.microphone
         )
         picker.onConfirm = { [weak self] in self?.confirmed($0) }
         picker.onCancel = { [weak self] in self?.cancel() }
@@ -277,6 +283,9 @@ public final class CaptureFlow {
 
     private func confirmed(_ target: CaptureTarget) {
         guard phase == .choosing, let picker, let session else { return }
+        // Next time it comes first.
+        CaptureStart(picker.purpose, picker.mode).remember(in: dependencies.defaults)
+        picker.learn()
         switch picker.purpose {
         case .screenshot:
             phase = .capturing
@@ -313,7 +322,7 @@ public final class CaptureFlow {
 
     /// Saves first: whatever fails next, the picture is safe.
     private func keep(_ image: CapturedImage) async {
-        let capture = settings.settings.capture
+        let capture = settings.settings.captureWithFolder
         let saved: CaptureStore.Saved
         do {
             saved = try await CaptureStore.save(image, settings: capture, files: files)
@@ -341,12 +350,15 @@ public final class CaptureFlow {
             show(CapturePeeks.savedElsewhere(item), about: item)
         } else if capture.opensEditor {
             panel = nil
-        } else if panel != nil {
-            restorePanel()
         } else {
+            restorePanel()
+            // The library shows the new picture by itself.
+            guard !isLibraryOpen else { return }
             show(CapturePeeks.screenshot(item, isOnClipboard: capture.copiesToClipboard && png != nil), about: item)
         }
     }
+
+    private var isLibraryOpen: Bool { notch.state.isExpanded && notch.state.route.tab == .captures }
 
     /// Makes the capture findable by its words. Skipped when the file changed meanwhile: the text could be
     /// something the person has just hidden with a blur.
@@ -377,7 +389,7 @@ public final class CaptureFlow {
         self.picker = nil
         // The panel stays closed: it would only be in the way of what is being shown.
         panel = nil
-        await startRecording(target, settings: settings.settings.capture)
+        await startRecording(target, settings: settings.settings.captureWithFolder)
         finishSession()
     }
 
@@ -398,7 +410,7 @@ public final class CaptureFlow {
         guard phase == .idle, !isRecording, let lastTarget else { return }
         settings.settings.capture.recordsMicrophone = false
         phase = .capturing
-        let capture = settings.settings.capture
+        let capture = settings.settings.captureWithFolder
         work = Task { [weak self] in
             await self?.startRecording(lastTarget, settings: capture)
             self?.finishSession()
@@ -424,7 +436,7 @@ public final class CaptureFlow {
         do {
             let item = try await services.capture.stopRecording()
             // The history on screen shows the new video by itself.
-            guard await add(item), !(notch.state.isExpanded && notch.state.route.tab == .captures) else { return }
+            guard await add(item), !isLibraryOpen else { return }
             show(CapturePeeks.recording(item), about: item)
         } catch CaptureError.notRecording {
             // It ended by itself a moment before, and the interruption tells about it.
@@ -461,9 +473,15 @@ public final class CaptureFlow {
 
     private func openEditor(_ item: CaptureItem, image: CapturedImage?) {
         let model = editors[item.id] ?? AnnotationEditorModel(
-            item: item, image: image, services: services, settings: settings, notch: notch, drafts: dependencies.drafts, copier: copier
+            item: item, image: image, services: services, settings: settings, notch: notch, drafts: dependencies.drafts, memory: memory,
+            copier: copier
         )
         model.onClose = { [weak self] in self?.closeEditor(item.id) }
+        model.onDone = { [weak self, weak model] in
+            self?.closeEditor(item.id)
+            // The person is back in their app, and sees that the image is ready to be pasted.
+            if let item = model?.item { self?.show(CapturePeeks.edited(item), about: item) }
+        }
         editors[item.id] = model
         let points = CGSize(
             width: CGFloat(item.pixelWidth) / (image?.scale ?? 2), height: CGFloat(item.pixelHeight) / (image?.scale ?? 2)
@@ -478,6 +496,13 @@ public final class CaptureFlow {
                     .nocthlyEnvironment(reducesMotion: settings.settings.appearance.reducesMotion)
             )
         ))
+    }
+
+    /// Shows the changes left behind in the panel, before the app quits and they are lost. The library marks them.
+    public func reviewDrafts() {
+        let waiting = dependencies.drafts.ids.subtracting(editors.keys)
+        guard let first = waiting.first else { return }
+        notch.send(.open(.captures(capture: waiting.count == 1 ? first : nil)))
     }
 
     private func closeEditor(_ id: UUID) {
@@ -515,6 +540,10 @@ public final class CaptureFlow {
             Task { [notch, copier] in
                 do { try await copier.copy(item) } catch { notch.send(.show(CapturePeeks.notCopied(error))) }
             }
+        case .text:
+            if let item { Task { await copyText(of: item) } }
+        case .ask:
+            if let item { Task { await askAssistant(about: item) } }
         case .reveal:
             if let item { services.system.revealInFinder(item.fileURL) }
         case .allowScreen:
@@ -522,9 +551,24 @@ public final class CaptureFlow {
         case .allowMicrophone:
             Task { [services] in _ = await services.permissions.request(.microphone) }
         case .recordWithoutMicrophone: recordWithoutMicrophone()
-        case .dismiss: break
         }
         return true
+    }
+
+    private func copyText(of item: CaptureItem) async {
+        do {
+            let png = try await CaptureStore.png(CaptureStore.load(item.fileURL))
+            let text = try await services.capture.recognizeText(in: png).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !text.isEmpty { services.system.copyToClipboard(text) }
+            notch.send(.show(CapturePeeks.text(text, of: item)))
+        } catch { notch.send(.show(CapturePeeks.notCopied(error))) }
+    }
+
+    private func askAssistant(about item: CaptureItem) async {
+        do {
+            let attachment = try await EditorOutput.attachment(CaptureStore.load(item.fileURL))
+            services.handoff.ask(AssistantDraft(context: AssistantContext(images: [attachment])), in: notch)
+        } catch { notch.send(.show(CapturePeeks.notOpened(error))) }
     }
 
     // MARK: Capture service

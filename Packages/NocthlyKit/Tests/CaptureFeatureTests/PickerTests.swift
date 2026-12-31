@@ -30,6 +30,16 @@ import Testing
     }
 }
 
+@Suite struct MicrophoneMeterTests {
+    @Test func decibelsBecomeALevel() {
+        #expect(MicrophoneMeter.level(decibels: -.infinity) == 0)
+        #expect(MicrophoneMeter.level(decibels: -120) == 0)
+        #expect(MicrophoneMeter.level(decibels: 0) == 1)
+        let speech = MicrophoneMeter.level(decibels: -28)
+        #expect((0.3...0.8).contains(speech))
+    }
+}
+
 @Suite struct PickerLayoutTests {
     private let size = CGSize(width: 1000, height: 600)
 
@@ -269,5 +279,51 @@ import Testing
         #expect(!bench.model.showsBar)
         bench.model.press(.cancel)
         #expect(bench.cancels == 1)
+    }
+
+    @Test func theRedButtonWaitsForSomethingToRecord() {
+        let bench = Bench(.area, .recording)
+        #expect(!bench.model.canStart)
+        bench.drag(CGPoint(x: 100, y: 300), CGPoint(x: 300, y: 450))
+        #expect(bench.model.canStart)
+        bench.model.choose(CaptureMode.window)
+        #expect(!bench.model.canStart, "a click on the window records it")
+        bench.model.choose(CaptureMode.screen)
+        #expect(bench.model.canStart)
+    }
+
+    @Test func theHintsLeaveAfterAFewCaptures() {
+        let defaults = UserDefaults(suiteName: "picker-\(UUID().uuidString)") ?? .standard
+        func picker() -> RegionPickerModel {
+            RegionPickerModel(
+                displays: [Self.main], windows: [], mode: .area, purpose: .screenshot, pointer: .zero, settings: SettingsStore(fileURL: nil), defaults: defaults
+            )
+        }
+        for _ in 0..<RegionPickerModel.hintedCaptures {
+            #expect(picker().showsHints)
+            picker().learn()
+        }
+        #expect(!picker().showsHints)
+    }
+
+    @Test func theLevelShowsOnlyWhileTheVoiceIsWanted() async {
+        let settings = SettingsStore(fileURL: nil)
+        settings.settings.capture.recordsMicrophone = true
+        let model = RegionPickerModel(
+            displays: [Self.main], windows: [], mode: .area, purpose: .screenshot, pointer: .zero, settings: settings,
+            defaults: UserDefaults(suiteName: "picker-\(UUID().uuidString)") ?? .standard,
+            microphone: { AsyncStream { $0.yield(0.5) } }
+        )
+        #expect(!model.wantsMicrophoneLevel, "a screenshot does not listen")
+        await model.followMicrophone()
+        #expect(model.microphoneLevel == nil)
+        model.choose(CapturePurpose.recording)
+        let listening = Task { await model.followMicrophone() }
+        #expect(await eventually { model.microphoneLevel == 0.5 })
+        model.recordsMicrophone = false
+        #expect(!model.wantsMicrophoneLevel)
+        listening.cancel()
+        await listening.value
+        #expect(model.microphoneLevel == nil)
     }
 }

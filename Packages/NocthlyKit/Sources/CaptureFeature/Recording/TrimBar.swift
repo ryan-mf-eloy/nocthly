@@ -5,8 +5,10 @@ import SwiftUI
 /// Frames of the video with a grip at each end. What is outside the grips is left out of the cut.
 struct TrimBar: View {
     let model: RecordingDetailModel
+    /// The end being moved, whose time shows above it.
+    @State private var moving: Bool?
     private static let height: CGFloat = 44
-    private static let grip: CGFloat = 14
+    private static let grip: CGFloat = 12
 
     var body: some View {
         GeometryReader { geometry in
@@ -21,10 +23,36 @@ struct TrimBar: View {
                 playhead.offset(x: Self.grip + model.trim.x(of: model.position, width: width) - 1)
                 handle(isStart: true, x: start, width: width)
                 handle(isStart: false, x: end + Self.grip, width: width)
+                if let moving { bubble(at: moving ? start + Self.grip / 2 : end + Self.grip * 1.5, isStart: moving) }
+                if let progress = model.progress { written(progress, from: start, width: end - start) }
             }
             .coordinateSpace(.named(Self.space))
+            .nAnimation(.press, value: moving)
         }
         .frame(height: Self.height)
+    }
+
+    private func bubble(at x: CGFloat, isStart: Bool) -> some View {
+        Text(CaptureText.preciseDuration(isStart ? model.trim.start : model.trim.end))
+            .font(NTheme.Fonts.number(11)).foregroundStyle(NTheme.textPrimary)
+            .padding(.horizontal, NTheme.Space.s)
+            .frame(height: 22)
+            .floatingSurface(cornerRadius: 11)
+            .fixedSize()
+            .frame(width: 0)
+            .offset(x: x, y: -28)
+            .allowsHitTesting(false)
+            .transition(.opacity)
+            .accessibilityHidden(true)
+    }
+
+    /// How much of the cut is in its file.
+    private func written(_ progress: Double, from start: CGFloat, width: CGFloat) -> some View {
+        Capsule().fill(NTheme.textPrimary)
+            .frame(width: max(2, width * progress), height: 2)
+            .offset(x: start + Self.grip, y: Self.height + 4)
+            .nAnimation(.control, value: progress)
+            .accessibilityHidden(true)
     }
 
     private static let space = "trim"
@@ -58,37 +86,46 @@ struct TrimBar: View {
     }
 
     private func shade(from start: CGFloat, to end: CGFloat) -> some View {
-        Rectangle().fill(NTheme.panel.opacity(0.66)).frame(width: max(0, end - start), height: Self.height)
+        Rectangle().fill(NTheme.panel.opacity(0.7)).frame(width: max(0, end - start), height: Self.height)
             .offset(x: start).allowsHitTesting(false)
     }
 
     private func frame(width: CGFloat) -> some View {
-        RoundedRectangle(cornerRadius: 8, style: .continuous)
-            .strokeBorder(model.trim.isTrimmed ? NTheme.textPrimary : NTheme.textPrimary.opacity(0.3), lineWidth: 2)
+        RoundedRectangle(cornerRadius: NTheme.Radius.small, style: .continuous)
+            .strokeBorder(NTheme.textPrimary.opacity(model.trim.isTrimmed ? 1 : 0.5), lineWidth: 2)
             .frame(width: max(0, width) + Self.grip * 2, height: Self.height)
             .allowsHitTesting(false)
     }
 
     private var playhead: some View {
-        Capsule().fill(NTheme.accent).frame(width: 3, height: Self.height + 8).offset(y: -4)
+        Capsule().fill(NTheme.textPrimary).frame(width: 2, height: Self.height + 8).offset(y: -4)
             .shadow(color: .black.opacity(0.6), radius: 2)
             .allowsHitTesting(false)
     }
 
     private func handle(isStart: Bool, x: CGFloat, width: CGFloat) -> some View {
         let isActive = model.trim.isTrimmed
-        return RoundedRectangle(cornerRadius: 6, style: .continuous)
-            .fill(isActive ? NTheme.textPrimary : NTheme.textPrimary.opacity(0.42))
-            .overlay { Capsule().fill(.black.opacity(0.55)).frame(width: 2.5, height: 14) }
+        return UnevenRoundedRectangle(
+            topLeadingRadius: isStart ? NTheme.Radius.small : 0, bottomLeadingRadius: isStart ? NTheme.Radius.small : 0,
+            bottomTrailingRadius: isStart ? 0 : NTheme.Radius.small, topTrailingRadius: isStart ? 0 : NTheme.Radius.small, style: .continuous
+        )
+            .fill(NTheme.textPrimary.opacity(isActive || moving == isStart ? 1 : 0.5))
+            .overlay { Capsule().fill(NTheme.textOnLight.opacity(0.6)).frame(width: 2, height: 14) }
             .frame(width: Self.grip, height: Self.height)
             // Easier to grab than it looks.
-            .padding(.horizontal, 6)
+            .padding(.horizontal, 8)
             .contentShape(Rectangle())
-            .offset(x: x - 6)
+            .offset(x: x - 8)
             .gesture(
                 DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.space))
-                    .onChanged { move(isStart, to: $0.location.x, width: width, isPrecise: false) }
-                    .onEnded { move(isStart, to: $0.location.x, width: width, isPrecise: true) }
+                    .onChanged {
+                        moving = isStart
+                        move(isStart, to: $0.location.x, width: width, isPrecise: false)
+                    }
+                    .onEnded {
+                        moving = nil
+                        move(isStart, to: $0.location.x, width: width, isPrecise: true)
+                    }
             )
             .accessibilityElement()
             .accessibilityLabel(isStart ? L("Início do corte", "Start of the cut") : L("Fim do corte", "End of the cut"))

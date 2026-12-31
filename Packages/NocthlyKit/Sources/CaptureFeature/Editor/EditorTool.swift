@@ -2,7 +2,7 @@ import CoreGraphics
 import NocthlyCapture
 import NocthlyCore
 
-/// The tools of the editor, in the order of the toolbar.
+/// The tools of the editor.
 nonisolated enum EditorTool: String, CaseIterable, Hashable, Sendable {
     case select, arrow, line, rectangle, ellipse, freehand, highlighter, text, step, blur, pixelate, crop
 
@@ -78,6 +78,27 @@ nonisolated enum EditorTool: String, CaseIterable, Hashable, Sendable {
     var leavesSelected: Bool { self != .freehand && self != .highlighter }
 }
 
+/// One button of the strip: a tool, or tools that are variants of one another.
+nonisolated enum EditorToolGroup: String, CaseIterable, Hashable, Sendable {
+    case select, arrow, shape, text, step, blur, crop
+
+    var tools: [EditorTool] {
+        switch self {
+        case .select: [.select]
+        case .arrow: [.arrow, .line, .freehand, .highlighter]
+        case .shape: [.rectangle, .ellipse]
+        case .text: [.text]
+        case .step: [.step]
+        case .blur: [.blur, .pixelate]
+        case .crop: [.crop]
+        }
+    }
+}
+
+extension EditorTool {
+    nonisolated var group: EditorToolGroup { EditorToolGroup.allCases.first { $0.tools.contains(self) } ?? .select }
+}
+
 extension Annotation.Kind {
     nonisolated var title: String {
         switch self {
@@ -145,12 +166,11 @@ nonisolated enum EditorWeight: Int, CaseIterable, Hashable, Sendable {
     }
 }
 
-extension AnnotationColor {
-    /// Names for VoiceOver and tooltips, in the order of `palette`.
-    nonisolated static var names: [String] {
-        [
-            L("Vermelho", "Red"), L("Laranja", "Orange"), L("Amarelo", "Yellow"), L("Verde", "Green"),
-            L("Azul", "Blue"), L("Roxo", "Purple"), L("Branco", "White"), L("Preto", "Black"),
-        ]
+/// The colours on offer: enough to tell things apart, few enough to be seen at once.
+nonisolated enum EditorPalette {
+    static let colors: [AnnotationColor] = [.red, .yellow, .green, .blue, .white, .black]
+
+    static var names: [String] {
+        [L("Vermelho", "Red"), L("Amarelo", "Yellow"), L("Verde", "Green"), L("Azul", "Blue"), L("Branco", "White"), L("Preto", "Black")]
     }
 }
