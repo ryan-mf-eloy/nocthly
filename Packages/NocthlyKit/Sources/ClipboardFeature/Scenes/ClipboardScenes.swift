@@ -19,9 +19,9 @@ public enum ClipboardScenes {
                 await model.copy(clip)
             },
             scene("clipboard-keyboard", isWriting: true) { model in (0..<5).forEach { _ in model.move(.right) } },
-            scene("clipboard-search", isWriting: true) { $0.query = L("marina", "marina") },
+            scene("clipboard-search", height: 316, isWriting: true) { $0.query = L("marina", "marina") },
             scene("clipboard-no-results", height: 250, isWriting: true) { $0.query = L("passaporte", "passport") },
-            scene("clipboard-links", height: 300) { $0.kind = .link },
+            scene("clipboard-links", height: 316) { $0.kind = .link },
             scene("clipboard-few", ClipSamples.some([ClipSamples.link, ClipSamples.color, ClipSamples.picture, ClipSamples.mailText]), height: 280) { _ in },
             scene("clipboard-undo") { model in
                 guard let clip = model.plan[ClipSamples.color]?.clip else { return }
