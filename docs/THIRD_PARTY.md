@@ -9,6 +9,8 @@
 | [KeyboardShortcuts](https://github.com/sindresorhus/KeyboardShortcuts) | MIT | Atalhos globais |
 | [FluidAudio](https://github.com/FluidInference/FluidAudio) | Apache-2.0 | Transcrição multilíngue e falantes; inclui fastcluster (BSD-2-Clause) e VBx (Apache-2.0) |
 
+O [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter) (BSD-3-Clause) lê o que toca em qualquer app. Não é um pacote: o código da versão 0.9.1 fica em `Vendor/mediaremote-adapter`, sem mudanças, e vai dentro do app como um framework e um script.
+
 O pacote MCP traz junto swift-nio, swift-crypto, swift-log e outros pacotes da Apple (Apache-2.0) e Yams (MIT).
 
 O FluidAudio entra só com o trait `Diarizer`. O trait `TTS`, ligado por padrão, traz um dicionário sob GPL-3.0: não ligue.

@@ -45,6 +45,10 @@ texts() {
     printf '\n%s\n%s\n%s\n\n' "$line" "$name" "$line"
     cat "$file"; echo
   done
+  for file in "$root"/Vendor/*/LICENSE; do
+    printf '\n%s\n%s\n%s\n\n' "$line" "$(basename "$(dirname "$file")")" "$line"
+    cat "$file"; echo
+  done
 } > "$work.txt"
 mv "$work.txt" "$out"
 echo "wrote ${out#"$root"/}"
