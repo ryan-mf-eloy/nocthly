@@ -275,7 +275,7 @@ public final class NotchController: NSObject {
 
     @objc private func screensChanged(_ notification: Notification) {
         let hadScreen = geometry != nil
-        if place(isOpening: false) || !hadScreen { presentation.cut(to: model.state.phase) }
+        if place(isOpening: false) || !hadScreen { presentation.cut(to: model.state.phase, panelHeight: model.panelHeight) }
         if plan.isVisible {
             // Spaces and display changes can leave the panel behind other windows.
             updateWindow()
@@ -460,7 +460,7 @@ public final class NotchController: NSObject {
                 for event in waiting { window?.panel.sendEvent(event) }
                 return event
             case .slide(let offset): presentation.slide(to: offset)
-            case .lift(let distance): presentation.lift(to: distance)
+            case .lift(let distance): if floatingNotice == nil { presentation.lift(to: distance) }
             }
             gesture = .swipe(swipe, waiting: waiting)
             if swipe.goal != before { tick() }
@@ -468,7 +468,9 @@ public final class NotchController: NSObject {
                 let goal = event.phase == .ended ? swipe.goal : nil
                 // A tap of two fingers, or a movement too small to be one: the views may still want it.
                 if answer == .wait { for event in waiting { window?.panel.sendEvent(event) } }
-                finishGesture(goal)
+                let notice = goal == .close ? floatingNotice : nil
+                finishGesture(notice == nil ? goal : nil)
+                if let notice { model.send(.dismissPeek(id: notice)) }
             }
             return nil
         }
@@ -496,23 +498,25 @@ public final class NotchController: NSObject {
         switch goal {
         case .close:
             if case .peek(let peek) = model.state.phase { model.send(.dismissPeek(id: peek.id)) } else { model.send(.close) }
-        case .previous:
-            if model.back != nil {
-                settle(after: presentation.letGo())
-                model.goBack()
-            } else if let tab = tab(-1) {
-                model.send(.open(NotchRoute(tab: tab)))
-            }
-        case .next:
-            if let tab = tab(1) { model.send(.open(NotchRoute(tab: tab))) }
+        case .previous where model.back != nil:
+            settle(after: presentation.letGo())
+            model.goBack()
+        case .previous, .next:
+            // What was there when the fingers came may be gone.
+            guard let tab = tab(goal == .next ? 1 : -1) else { return settle(after: presentation.letGo()) }
+            model.send(.open(NotchRoute(tab: tab)))
         }
-        gesture = .done
     }
 
-    /// The phase changed under the fingers, e.g. by a shortcut.
+    /// The notice in the open panel that the pointer is over. Two fingers up send it away, and not the panel.
+    private var floatingNotice: UUID? { model.state.phase.isExpanded ? model.state.heldNotice : nil }
+
+    /// The phase changed under the fingers, e.g. by a shortcut. What they held goes back to its place.
     private func endGesture() {
         switch gesture {
-        case .swipe, .pinch: gesture = .done
+        case .swipe, .pinch:
+            gesture = .done
+            _ = presentation.letGo()
         case .none, .left, .done: break
         }
     }
@@ -542,7 +546,7 @@ public final class NotchController: NSObject {
         ground.scrollsSideways = content.scrolls(.horizontal, at: point)
         // The strip beside the camera closes the panel over any screen.
         let isInHeader = content.bounds.height - point.y < (geometry?.size.height ?? 0) + NTheme.Space.s
-        ground.scrollsVertically = !isInHeader && content.scrolls(.vertical, at: point)
+        ground.scrollsVertically = !isInHeader && floatingNotice == nil && content.scrolls(.vertical, at: point)
         return ground
     }
 

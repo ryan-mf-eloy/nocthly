@@ -148,6 +148,8 @@ public struct NSearchField: View {
         HStack(spacing: isOpen ? NTheme.Space.xs : 0) {
             NIconButton("magnifyingglass", label: isOpen ? "" : placeholder) { isFocused = true }
                 .allowsHitTesting(!isOpen)
+                // Only a drawing once the field is there, and one without a name.
+                .accessibilityHidden(isOpen)
             TextField(placeholder, text: $text, prompt: fieldPrompt(placeholder))
                 .textFieldStyle(.plain)
                 .autocorrectionDisabled()

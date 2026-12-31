@@ -111,16 +111,17 @@ final class NotchPresentation {
     func settle() { isSettled = true }
 
     /// Jumps to a phase. Whatever was moving is gone in the same frame.
-    func cut(to phase: NotchPhase) {
+    /// - Parameter panelHeight: the height the open screen asked for. It asks once, so it would not ask again.
+    func cut(to phase: NotchPhase, panelHeight: CGFloat? = nil) {
         var transaction = Transaction(animation: nil)
         transaction.disablesAnimations = true
         withTransaction(transaction) {
             stage += 1
             self.phase = phase
-            panelHeight = nil
+            self.panelHeight = panelHeight
             slides = [:]
             lift = 0
-            metrics = NotchMetrics(phase: phase, notch: notchSize, isPhysical: hasPhysicalNotch)
+            metrics = restingMetrics
             isSettled = true
         }
     }

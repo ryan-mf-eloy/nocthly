@@ -296,6 +296,8 @@ public final class StealthWindow: NSObject, NSWindowDelegate {
         let content = old.contentView
         old.contentView = nil
         new.contentView = content
+        // The keyboard goes from one to the other, and nobody lost it.
+        old.delegate = nil
         new.delegate = self
         panel = new
         if old.isVisible {

@@ -121,10 +121,21 @@ struct StatefulButton<Label: View, Surface: View>: View {
 }
 
 extension View {
-    /// The keyboard focus ring, for a control of your own.
+    /// The keyboard focus ring, for a control of your own. Never drawn while the keyboard is with the app in front: it
+    /// would promise that Return works here.
     public func focusRing(_ isVisible: Bool, in shape: some InsettableShape) -> some View {
-        overlay {
-            if isVisible {
+        modifier(FocusRing(isVisible: isVisible, shape: shape))
+    }
+}
+
+private struct FocusRing<Outline: InsettableShape>: ViewModifier {
+    @Environment(\.nHasKeyboard) private var hasKeyboard
+    let isVisible: Bool
+    let shape: Outline
+
+    func body(content: Content) -> some View {
+        content.overlay {
+            if isVisible, hasKeyboard {
                 shape.stroke(NTheme.textPrimary.opacity(0.7), lineWidth: 1.5).padding(-2.5).allowsHitTesting(false)
             }
         }

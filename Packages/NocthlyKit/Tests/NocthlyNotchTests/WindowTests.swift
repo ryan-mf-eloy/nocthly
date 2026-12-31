@@ -89,6 +89,18 @@ struct WindowTests {
         window.close()
     }
 
+    @Test func rebuildingThePanelIsNotLosingTheKeyboard() {
+        let factory = StealthWindowFactory(hidesFromCapture: true)
+        let window = factory.makeNotchWindow(frame: frame)
+        window.panel.acceptsKey = true
+        window.show(takingKeyboard: true)
+        defer { window.close() }
+        var losses = 0
+        window.onKeyboardLost = { losses += 1 }
+        factory.setHidesFromCapture(false)
+        #expect(losses == 0)
+    }
+
     @Test func onlyAPlaceToWriteAsksForTheKeyboard() {
         let view = NSView(frame: CGRect(x: 0, y: 0, width: 300, height: 200))
         let field = NSTextField(frame: CGRect(x: 0, y: 0, width: 100, height: 20))
@@ -217,6 +229,17 @@ struct NotchPresentationTests {
         #expect(presentation.stage == 1)
         #expect(presentation.isSettled)
         #expect(presentation.metrics.width == 185)
+    }
+
+    @Test func anotherDisplayKeepsTheHeightTheScreenAskedFor() {
+        let presentation = NotchPresentation()
+        _ = presentation.show(.expanded(.connections))
+        _ = presentation.fit(220)
+        presentation.cut(to: .expanded(.connections), panelHeight: 220)
+        #expect(presentation.panelHeight == 220)
+        #expect(presentation.metrics.height == 220)
+        presentation.cut(to: .disguised)
+        #expect(presentation.panelHeight == nil)
     }
 
     @Test func reducedMotionCrossfadesOnlyWhenTheShapeChanges() {

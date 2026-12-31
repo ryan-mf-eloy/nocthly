@@ -115,7 +115,8 @@ public final class NotchModel {
         var next = state
         body(&next)
         // Whoever observes the state draws again on every write.
-        guard next != state else { return }
+        // The clock runs all the same: a notice shown again as it was starts its time over.
+        guard next != state else { return runClock() }
         let previous = state.phase, keyboard = state.keyboard
         state = next
         if panelHeight != nil, !previous.isSameScreen(as: next.phase) { panelHeight = nil }

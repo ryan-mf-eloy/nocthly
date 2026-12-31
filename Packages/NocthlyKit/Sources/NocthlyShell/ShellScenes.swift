@@ -67,8 +67,10 @@ public enum ShellScenes {
         if case .expanded(let route) = phase { foundation.notch.send(.open(route)) }
         let shell = Shell(foundation, services: .demo())
         if let notice { foundation.notch.send(.show(notice)) }
-        if let question { Task { _ = await foundation.confirmCertificate(question) } }
         foundation.notch.notchSize = NotchScenes.sampleNotch
-        return NotchScenes.scene(name, phase, height: height, slots: shell.context.slots)
+        var scene = NotchScenes.scene(name, phase, height: height, slots: shell.context.slots)
+        // Asked once the scene is on: the scenes are all made before the first is drawn, and an old question expires.
+        if let question { scene.view = AnyView(scene.view.task { _ = await foundation.confirmCertificate(question) }) }
+        return scene
     }
 }

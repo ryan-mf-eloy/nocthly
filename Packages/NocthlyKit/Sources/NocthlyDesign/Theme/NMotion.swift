@@ -46,8 +46,6 @@ public nonisolated enum NMotion: CaseIterable, Sendable {
         reduced ? Self.fade : .spring(response: response, dampingFraction: damping)
     }
 
-    /// Content comes in this long after the shape starts to grow.
-    public static let contentDelay: TimeInterval = 0.06
     public static let staggerStep: TimeInterval = 0.018
     public static let staggerLimit = 8
 
@@ -66,11 +64,6 @@ extension View {
     /// Brings list items in one after another. Apply it to each item with its position.
     public func staggeredAppear(index: Int) -> some View {
         modifier(StaggeredAppear(index: index))
-    }
-
-    /// How panel content comes in and goes: opacity, blur 8 → 0 and scale 0.97 → 1, after the shape.
-    public func contentReveal(isVisible: Bool) -> some View {
-        modifier(ContentReveal(isVisible: isVisible))
     }
 }
 
@@ -102,25 +95,5 @@ public struct StaggeredAppear: ViewModifier {
                     isShown = true
                 }
             }
-    }
-}
-
-private struct ContentReveal: ViewModifier {
-    @Environment(\.nocthlyReduceMotion) private var reduceMotion
-    let isVisible: Bool
-
-    func body(content: Content) -> some View {
-        content
-            .opacity(isVisible ? 1 : 0)
-            .blur(radius: isVisible || reduceMotion ? 0 : 8)
-            .scaleEffect(isVisible || reduceMotion ? 1 : 0.97, anchor: .top)
-            .animation(animation, value: isVisible)
-    }
-
-    private var animation: Animation {
-        if reduceMotion { return NMotion.fade }
-        return isVisible
-            ? NMotion.open.animation().delay(NMotion.contentDelay)
-            : .easeOut(duration: 0.12)
     }
 }

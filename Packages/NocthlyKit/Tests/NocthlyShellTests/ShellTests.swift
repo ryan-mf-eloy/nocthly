@@ -8,7 +8,22 @@ import Observation
 import SwiftUI
 import Testing
 @testable import CaptureFeature
+@testable import NocthlyDesign
 @testable import NocthlyShell
+
+@MainActor @Suite struct NavigationBarTests {
+    /// The bar is its own layer, and nothing in a layer is drawn outside it: without room the names cover the icons.
+    @Test func theNameOfAnIconShowsBelowTheIcons() {
+        let bar = CGSize(width: 360, height: NTheme.minimumTarget + 8), bubble = CGSize(width: 80, height: 25)
+        let icon = CGRect(x: 120, y: 4, width: 32, height: NTheme.minimumTarget)
+        let place = PanelPlacement.origin(
+            anchor: icon, size: bubble, container: CGSize(width: bar.width, height: bar.height + NavigationBar.roomForNames),
+            attachment: .center
+        )
+        #expect(place.y >= icon.maxY)
+        #expect(place.x + bubble.width / 2 == icon.midX)
+    }
+}
 
 @MainActor @Suite struct ActivityTests {
     private func activity(_ status: LiveMeeting.Status) -> LiveActivity? {
