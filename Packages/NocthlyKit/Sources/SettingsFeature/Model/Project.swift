@@ -1,0 +1,24 @@
+import Foundation
+
+/// Facts about the project shown in About.
+nonisolated enum Project {
+    static let repository = URL(string: "https://github.com/ryan-mf-eloy/nocthly")
+    static let license = URL(string: "https://github.com/ryan-mf-eloy/nocthly/blob/main/LICENSE")
+}
+
+/// The packages of docs/THIRD_PARTY.md and the speech models that one of them downloads.
+nonisolated struct ThirdParty: Identifiable, Sendable {
+    var name: String
+    var license: String
+    var url: URL?
+    var id: String { name }
+
+    static let all: [ThirdParty] = [
+        ThirdParty(name: "GRDB.swift", license: "MIT", url: URL(string: "https://github.com/groue/GRDB.swift")),
+        ThirdParty(name: "MCP Swift SDK", license: "Apache-2.0, MIT", url: URL(string: "https://github.com/modelcontextprotocol/swift-sdk")),
+        ThirdParty(name: "swift-markdown", license: "Apache-2.0", url: URL(string: "https://github.com/swiftlang/swift-markdown")),
+        ThirdParty(name: "KeyboardShortcuts", license: "MIT", url: URL(string: "https://github.com/sindresorhus/KeyboardShortcuts")),
+        ThirdParty(name: "FluidAudio", license: "Apache-2.0", url: URL(string: "https://github.com/FluidInference/FluidAudio")),
+        ThirdParty(name: "NVIDIA Nemotron", license: "OpenMDW-1.1", url: URL(string: "https://huggingface.co/nvidia")),
+    ]
+}

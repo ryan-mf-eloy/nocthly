@@ -5,7 +5,7 @@ import NocthlyCore
 public nonisolated enum Hotkey: String, CaseIterable, Sendable {
     case toggle, panic, screenshot, record, quickNote
 
-    /// What the settings screen binds its recorder to.
+    /// The name the shortcut is stored under. To read or change it, use `HotkeyStore`.
     public var name: KeyboardShortcuts.Name {
         switch self {
         case .toggle: .toggle
@@ -37,20 +37,28 @@ public nonisolated extension KeyboardShortcuts.Name {
 
 /// Connects the global shortcuts to what they do. They work with any app in front and need no permission.
 public final class HotkeyCenter {
-    public init() {}
+    private let store: HotkeyStore
+
+    public init() { store = .shared }
+
+    init(store: HotkeyStore) { self.store = store }
 
     /// Runs `action` when the shortcut is pressed. Replaces a previous action.
+    ///
+    /// Nothing runs while a screen rehearses the shortcut, so the first run can test it without closing the panel.
     public func on(_ hotkey: Hotkey, perform action: @escaping () -> Void) {
         KeyboardShortcuts.removeHandler(for: hotkey.name)
-        KeyboardShortcuts.onKeyDown(for: hotkey.name, action: action)
+        KeyboardShortcuts.onKeyDown(for: hotkey.name) { [store] in
+            if !store.isRehearsing(hotkey) { action() }
+        }
     }
 
     /// Goes back to the default shortcut, even if the person had removed it.
-    public func reset(_ hotkey: Hotkey) { KeyboardShortcuts.reset(hotkey.name) }
+    public func reset(_ hotkey: Hotkey) { store.reset(hotkey) }
 
-    public func resetAll() { KeyboardShortcuts.reset(Hotkey.allCases.map(\.name)) }
+    public func resetAll() { store.resetAll() }
 
-    /// Turns every shortcut off or on again, e.g. while the first run asks for a new one.
+    /// Turns every shortcut off or on again.
     public var isEnabled: Bool {
         get { KeyboardShortcuts.isEnabled }
         set { KeyboardShortcuts.isEnabled = newValue }
