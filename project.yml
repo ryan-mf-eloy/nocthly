@@ -51,6 +51,8 @@ targets:
         product: NocthlyClipboard
       - package: NocthlyKit
         product: NocthlyMedia
+      - package: NocthlyKit
+        product: NocthlyFiles
       # Speaks MCP for the command-line apps. It has to live inside the bundle.
       - target: nocthly-bridge
         embed: true
