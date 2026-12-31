@@ -17,6 +17,7 @@ nonisolated struct ThirdParty: Identifiable, Sendable {
         ThirdParty(name: "GRDB.swift", license: "MIT", url: URL(string: "https://github.com/groue/GRDB.swift")),
         ThirdParty(name: "MCP Swift SDK", license: "Apache-2.0, MIT", url: URL(string: "https://github.com/modelcontextprotocol/swift-sdk")),
         ThirdParty(name: "swift-markdown", license: "Apache-2.0", url: URL(string: "https://github.com/swiftlang/swift-markdown")),
+        ThirdParty(name: "swift-cmark", license: "BSD-2-Clause, MIT", url: URL(string: "https://github.com/swiftlang/swift-cmark")),
         ThirdParty(name: "KeyboardShortcuts", license: "MIT", url: URL(string: "https://github.com/sindresorhus/KeyboardShortcuts")),
         ThirdParty(name: "FluidAudio", license: "Apache-2.0", url: URL(string: "https://github.com/FluidInference/FluidAudio")),
         ThirdParty(name: "NVIDIA Nemotron", license: "OpenMDW-1.1", url: URL(string: "https://huggingface.co/nvidia")),
