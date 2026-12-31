@@ -78,10 +78,10 @@ Cada fala vai para o banco assim que fica pronta, e o que ainda não é final fi
 
 ## Guardar por quanto tempo, apagar e levar
 
-- **Prazo** (`meetings.keepsDays`, 0 = para sempre, de fábrica). Reuniões terminadas há mais dias somem com transcrição e imagens, como se a pessoa as apagasse. As notas e o que está na pasta da pessoa ficam. É visto a cada passada do `MeetingExporter` (ao abrir, quando uma reunião muda, quando o Mac acorda), sem relógio.
+- **Prazo** (`meetings.keepsDays`, 0 = para sempre, de fábrica). Reuniões terminadas há mais dias somem com transcrição e imagens, como se a pessoa as apagasse. As notas e o que está na pasta da pessoa ficam. É visto a cada passada do `MeetingExporter` (ao abrir, quando uma reunião muda, quando o Mac acorda), sem relógio. A passada escreve antes de apagar, e uma reunião que a pasta ainda não aceitou (drive desligado) espera por ela.
 - **Apagado é apagado.** O índice de busca do SQLite guarda as palavras do que foi apagado até se refazer. Por isso ele é refeito a cada reunião ou nota apagada, e uma vez nos bancos antigos. A opção `secure-delete` do FTS5 faria isso sozinha, mas os autores ainda corrigiam resultados errados nela em novembro de 2026. Custo medido: 0,4 s com 5 mil notas, 0,5 s com 60 mil falas, 3 s com 300 mil, fora da tela. Palavras trocadas em uma nota que continua existindo ficam no índice até a próxima apagada.
 - **Fechar o app** no tempo de desfazer termina de apagar (`MeetingsDesk.finishWork`).
-- **Exportar tudo** (`DataExporter`): uma pasta nova no lugar escolhido, com Markdown e imagens para ler e JSON completo de reuniões, notas, conversas, copiados, projetos, capturas e conexões. Sem chaves, e sem endereço nem comando das conexões. Se falhar, não sobra nada.
+- **Exportar tudo** (`DataExporter`): uma pasta nova no lugar escolhido, com Markdown e imagens para ler e JSON completo de reuniões, notas, conversas, copiados, projetos, capturas e conexões. Sem chaves, e sem endereço nem comando das conexões. Enquanto escreve, a pasta se chama "(incompleto)", e é assim que fica se o app fechar no meio. Se falhar, não sobra nada.
 
 ## Pasta e projeto
 

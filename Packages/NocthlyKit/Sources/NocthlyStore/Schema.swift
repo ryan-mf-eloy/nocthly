@@ -3,6 +3,9 @@ import GRDB
 
 /// Released migrations never change. Add a new one instead.
 enum Schema {
+    /// The last migration that the code depends on. Those after it only clean up.
+    static let required = "2"
+
     static var migrator: DatabaseMigrator {
         var migrator = DatabaseMigrator()
         migrator.registerMigration("1") { try $0.execute(sql: version1) }

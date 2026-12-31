@@ -144,7 +144,8 @@ struct ClipboardView: View {
             case .paused: ClipLine(symbol: "pause.circle", text: pausedText, actionTitle: L("Voltar a guardar", "Resume")) { model.resume() }
             case .blocked:
                 ClipLine(
-                    symbol: "hand.raised", text: L("O macOS está bloqueando", "macOS is blocking this"), actionTitle: L("Abrir Ajustes do Sistema", "Open System Settings")
+                    symbol: "hand.raised", text: L("O macOS está bloqueando", "macOS is blocking this"),
+                    detail: L("Permita sempre o Nocthly", "Always allow Nocthly"), actionTitle: L("Abrir Ajustes do Sistema", "Open System Settings")
                 ) { model.services.clipboard.openSettings() }
             case .off:
                 ClipLine(symbol: "circle.dashed", text: L("Nada novo é guardado", "Nothing new is saved"), actionTitle: L("Ligar", "Turn on")) { model.turnOn() }

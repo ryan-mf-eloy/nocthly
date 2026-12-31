@@ -10,6 +10,8 @@ public struct ClipStore: ClipsRepository {
     /// Bigger than this goes to a file, so that lists and searches stay quick.
     static let inlineLimit = 32 * 1024
     static let imageName = "image"
+    /// A text that is shown with at least this many bytes may be only the beginning of the one that was copied.
+    static let shortenedLength = 50_000
     /// Everything but the content, which is only read to be pasted.
     static let columns = "id, kind, text, title, sourceID, sourceName, copiedAt, isPinned, hasFormatting, pixelWidth, pixelHeight, byteCount"
 
@@ -207,7 +209,7 @@ public struct ClipStore: ClipsRepository {
             // The text of a long one is only its beginning.
             let whole = payload.items.lazy.flatMap(\.representations).first { $0.type == "public.utf8-plain-text" }?.data
             let text = Data(clip.text.utf8)
-            hash.add(whole.flatMap { $0.count > text.count && text.count >= 50_000 ? $0 : nil } ?? text)
+            hash.add(whole.flatMap { $0.count > text.count && text.count >= shortenedLength ? $0 : nil } ?? text)
         }
         return "\(clip.kind.rawValue) \(hash.value)"
     }

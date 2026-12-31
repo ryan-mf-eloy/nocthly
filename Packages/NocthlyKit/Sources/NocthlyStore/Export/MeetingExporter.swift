@@ -130,7 +130,6 @@ public actor MeetingExporter {
     private func runPass() async throws -> Report {
         var report = Report()
         let settings = settings()
-        await removeExpired(after: settings.meetings.keepsDays)
         let (states, projects) = try await states()
         let isFirst = manifest == nil && !FileManager.default.fileExists(atPath: manifestFile.path)
         // Somebody who already has a folder of meetings lost the list, and goes on from there.
@@ -145,6 +144,7 @@ public actor MeetingExporter {
         let manifest = loadManifest()
         guard settings.storage.keepsMeetings else {
             watcher?.watch([])
+            await removeExpired(after: settings.meetings.keepsDays)
             return report
         }
 
@@ -165,6 +165,7 @@ public actor MeetingExporter {
             let isUpToDate = folders.allSatisfy { id, folder in projects[id].map { !folder.isOutdated(for: MeetingLibrary.baseName(for: $0)) } ?? false }
             if !isUpToDate { work[root] = Work() }
         }
+        let due = Set((new + work.values.flatMap(\.written)).map(\.id))
         if !new.isEmpty {
             let general = settings.storage.folder ?? usualFolder
             do {
@@ -179,13 +180,18 @@ public actor MeetingExporter {
         }
         // Costs nothing while nothing changes, and only exists while something waits.
         watcher?.watch(Set(report.missing.map { FolderAccess.nearestExisting(to: URL(filePath: $0)).path }))
+        // Last, and without those the folder did not take yet: the person was told that what is there stays.
+        let written = loadManifest().meetings
+        let waiting = states.filter { state in due.contains(state.id) && written[state.key]?.stamp != state.stamp }
+        await removeExpired(after: settings.meetings.keepsDays, besides: Set(waiting.map(\.id)))
         return report
     }
 
     /// Here because a pass is made at launch, when a meeting changes and when the Mac wakes up, so no clock is needed.
-    private func removeExpired(after days: Int) async {
+    private func removeExpired(after days: Int, besides kept: Set<UUID> = []) async {
         guard days > 0 else { return }
-        _ = try? await MeetingStore(database: database).removeExpired(endedBefore: now().addingTimeInterval(-Double(days) * 86_400))
+        let limit = now().addingTimeInterval(-Double(days) * 86_400)
+        _ = try? await MeetingStore(database: database).removeExpired(endedBefore: limit, besides: kept)
     }
 
     private func carryOut(_ work: Work, in root: URL, projects: [String: String], userName: String, _ report: inout Report) async {

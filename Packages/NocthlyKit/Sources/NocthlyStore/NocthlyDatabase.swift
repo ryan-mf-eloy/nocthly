@@ -61,7 +61,13 @@ public final class NocthlyDatabase: Sendable {
             try db.execute(sql: "PRAGMA synchronous = FULL")
             try db.execute(sql: "PRAGMA fullfsync = ON")
         }
-        try migrator.migrate(writer)
+        do {
+            try migrator.migrate(writer)
+        } catch {
+            // Nothing needs the last one to work, so a full disk or a damaged index is no reason to keep the person out, or to
+            // put all they have aside. It is tried again the next time.
+            guard try writer.read(migrator.appliedMigrations).contains(Schema.required) else { throw error }
+        }
         self.writer = writer
         self.folder = folder
     }

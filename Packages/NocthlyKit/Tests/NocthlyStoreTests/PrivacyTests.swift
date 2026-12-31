@@ -65,6 +65,27 @@ struct PrivacyTests {
         #expect(try await NoteStore(database: new).search("guardada", in: nil, limit: 5).count == 1)
     }
 
+    /// The migration only cleans, so one that cannot end keeps nobody out and puts nothing aside.
+    @Test func aCleaningThatFailsDoesNotCloseTheDatabase() async throws {
+        let folder = try TemporaryFolder()
+        do {
+            let old = try DatabaseQueue(path: folder.url.appending(path: NocthlyDatabase.fileName).path)
+            try Schema.migrator.migrate(old, upTo: "2")
+            try await old.write { db in
+                try db.execute(sql: """
+                    INSERT INTO note (id, isPinned, createdAt, updatedAt, body, title, text, links) VALUES (?, 0, 0, 0, 'guardada', '', 'guardada', '');
+                    DROP TABLE segment_search
+                    """, arguments: [UUID()])
+            }
+            try old.close()
+        }
+        let opened = try NocthlyDatabase.openReplacingDamaged(folder: folder.url)
+        #expect(opened.damagedFile == nil)
+        #expect(try await NoteStore(database: opened.database).search("guardada", in: nil, limit: 5).count == 1)
+        // It is still to be done.
+        #expect(try await opened.database.read(Schema.migrator.appliedMigrations) == ["1", "2"])
+    }
+
     // MARK: A Mac that goes off
 
     /// The two files as they are while the meeting runs are what a crash leaves.
@@ -114,6 +135,27 @@ struct PrivacyTests {
         #expect(!FileManager.default.fileExists(atPath: image.path))
         let kept = try await notes.note(id: note.id)
         #expect(kept != nil && kept?.meetingID == nil)
+    }
+
+    /// "The files in your folder stay": first they have to be there.
+    @Test func aMeetingOnlyLeavesAfterItsFolderIsWritten() async throws {
+        let home = try TemporaryFolder(), settings = MutexBox(AppSettings()), meetings = MeetingStore(database: database)
+        let drive = home.url.appending(path: "Drive")
+        // The folder is not there: a file has its name.
+        try home.write("x", to: "Drive")
+        settings.withLock {
+            $0.storage.folder = drive
+            $0.meetings.keepsDays = 30
+        }
+        try await meetings.save(Meeting(title: "Velha", appName: "Zoom", startedAt: .day(1), endedAt: .day(1.1), summary: "Texto"))
+        let exporter = MeetingExporter(database: database, now: { .day(100) }) { settings.withLock { $0 } }
+        #expect(try await exporter.sync().written == 0)
+        #expect(try await meetings.meetings(in: nil, limit: 9).count == 1)
+
+        try FileManager.default.removeItem(at: drive)
+        #expect(try await exporter.sync().written == 1)
+        #expect(home.files.contains { $0.hasPrefix("Drive/") && $0.contains("Velha") })
+        #expect(try await meetings.meetings(in: nil, limit: 9).isEmpty)
     }
 
     // MARK: What is written by itself
@@ -187,6 +229,30 @@ struct PrivacyTests {
         // Never over the last one.
         #expect(try await exporter.export(to: home.url) != folder)
         #expect(try home.read("meu.txt") == "meu")
+    }
+
+    @Test func aLongTextThatWasCopiedGoesWhole() async throws {
+        let home = try TemporaryFolder(), whole = String(repeating: "a", count: 60_000) + "fim"
+        let payload = ClipPayload(items: [.init(representations: [.init(type: "public.utf8-plain-text", data: Data(whole.utf8))])])
+        let clip = try await ClipStore(database: database).save(Clip(kind: .text, text: String(whole.prefix(50_000))), payload: payload)
+        _ = try await DataExporter(database: database) { AppSettings() }.export(to: home.url)
+        let file = try #require(home.files.first { $0.hasSuffix("\(clip.id.uuidString).txt") })
+        #expect(try home.read(file) == whole)
+    }
+
+    /// The app can be closed in the middle, and half of it with the name of the whole would be believed.
+    @Test func anExportSaysSoWhileItIsNotWhole() async throws {
+        let home = try TemporaryFolder(), during = MutexBox<[String]>([])
+        try await NoteStore(database: database).save(Note(body: "Uma"))
+        let exporter = DataExporter(database: database, now: { .day(2) }) {
+            during.withLock { $0 = (try? FileManager.default.contentsOfDirectory(atPath: home.url.path)) ?? [] }
+            return AppSettings()
+        }
+        let folder = try await exporter.export(to: home.url)
+        let after = try FileManager.default.contentsOfDirectory(atPath: home.url.path)
+        #expect(after == [folder.lastPathComponent])
+        #expect(during.withLock { $0 } != after && during.withLock { $0.count } == 1)
+        #expect(FileManager.default.fileExists(atPath: folder.appending(path: "\(L("Notas", "Notes"))/Uma.md").path))
     }
 
     @Test func anExportThatFailsLeavesNothingBehind() async throws {

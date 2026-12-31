@@ -170,7 +170,7 @@ struct SecretShapeTests {
         "Rev. 2026.1234", "12.345.678.901", "+55 21 98765 4321", "2026-01-01  2026-01-02", "1000  2000  3000  4000", "1111  2222  3333  4444",
         "4000 4000 4000 4000", "4000.4000.4000.4000", "fetchOrdersByUserId3", "handleClick2", "Password2FAView", "ResetPassword2", "Bemvindo",
         "user: admin", "user: admin\nroles", "root:x:0:0:root:/root:/bin/bash", "username: admin\npassword: (vazio)", "admin\nadmin2\nadmin3",
-        "ana@exemplo.com: gato", "ana@exemplo.com:Ana", "git@github.com:ana2024/loja2024.git", "rsync a ana@host:backup2024",
+        "src/libFLAC/*", "cpan/IPC-Cmd/*", "ana@exemplo.com: gato", "ana@exemplo.com:Ana", "git@github.com:ana2024/loja2024.git", "rsync a ana@host:backup2024",
     ]
 
     @Test(arguments: everyday) func keeps(_ text: String) {
