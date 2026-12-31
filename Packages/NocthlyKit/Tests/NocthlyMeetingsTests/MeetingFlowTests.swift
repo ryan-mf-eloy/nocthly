@@ -466,6 +466,23 @@ struct MentionFlowTests {
         await studio.control.stop()
     }
 
+    /// Going on as if it had moved, it would answer from a project it is not in, and go back by itself at the end.
+    @Test func aMoveThatCouldNotBeSavedDoesNotStayOnScreen() async throws {
+        let first = UUID(), second = UUID()
+        let studio = Studio()
+        let id = try await studio.begin(project: first)
+        await eventually("the stored meeting") { studio.meetings[id]?.meeting.projectID == first }
+        studio.meetings.isFailing = true
+        await studio.control.setProject(second)
+        await studio.eventuallyWarns(.storage)
+        await studio.eventuallyLive("the project it is in") { $0.record.meeting.projectID == first }
+        studio.meetings.isFailing = false
+        await studio.control.setProject(second)
+        await eventually("the move") { studio.meetings[id]?.meeting.projectID == second }
+        #expect(await studio.live?.record.meeting.projectID == second)
+        await studio.control.stop()
+    }
+
     @Test func stoppingCancelsTheAnswer() async throws {
         let cancelled = MutexBox(false)
         let studio = Studio(answerer: { _, _ in

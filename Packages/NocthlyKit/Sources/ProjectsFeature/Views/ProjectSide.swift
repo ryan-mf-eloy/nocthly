@@ -10,12 +10,13 @@ struct ProjectSide: View {
     var body: some View {
         VStack(alignment: .leading, spacing: NTheme.Space.m) {
             // One line, always at the same height: there is room below it for the list, whatever the length of the context.
-            NSectionHeader(L("Conexões", "Connections")) { connections }
+            header(L("Conexões", "Connections")) { connections }
             VStack(alignment: .leading, spacing: NTheme.Space.xs) {
-                NSectionHeader(L("Contexto", "Context")) {
+                header(L("Contexto", "Context")) {
                     if model.isUnsaved {
                         PlainButton { Task { await model.saveContext() } } label: { isHovered in
                             Text(L("Não foi salvo. Tentar de novo", "Not saved. Try again")).nText(.caption, isHovered ? NTheme.textPrimary : NTheme.warning)
+                                .lineLimit(1)
                         }
                         .transition(.opacity)
                     }
@@ -24,6 +25,15 @@ struct ProjectSide: View {
             }
         }
         .nAnimation(.control, value: model.isUnsaved)
+    }
+
+    /// All the room beside the title goes to what is there. The space inside a section header takes half of it, which is not
+    /// enough in a column this narrow: "2 de 3" was cut.
+    private func header(_ title: String, @ViewBuilder trailing: () -> some View) -> some View {
+        HStack(spacing: 0) {
+            NSectionHeader(title).fixedSize()
+            trailing().frame(maxWidth: .infinity, alignment: .trailing)
+        }
     }
 
     private var context: some View {
@@ -52,7 +62,7 @@ struct ProjectSide: View {
                 .padding(.trailing, -NTheme.Space.s)
         } else {
             PlainButton { showsConnections.toggle() } label: { isHovered in
-                HStack(spacing: NTheme.Space.s) {
+                HStack(spacing: 6) {
                     if !model.allowed.isEmpty { marks }
                     Text(summary).nText(.body, isHovered || showsConnections ? NTheme.textPrimary : NTheme.textSecondary).lineLimit(1)
                         .contentTransition(.opacity)
@@ -81,7 +91,7 @@ struct ProjectSide: View {
 
     private var summary: String {
         let allowed = model.allowed
-        if model.usesEveryConnection { return L("Todas", "All of them") }
+        if model.usesEveryConnection { return L("Todas", "All") }
         if allowed.isEmpty { return L("Nenhuma", "None") }
         if allowed.count == 1 { return allowed[0].name }
         return L("\(allowed.count) de \(model.connections.count)", "\(allowed.count) of \(model.connections.count)")
@@ -104,7 +114,7 @@ private struct ConnectionChoice: View {
         }
         .padding(.horizontal, NTheme.Space.l)
         .padding(.vertical, NTheme.Space.s)
-        .frame(width: 284)
+        .frame(width: 292)
     }
 
     /// Half of one more says there is something below.

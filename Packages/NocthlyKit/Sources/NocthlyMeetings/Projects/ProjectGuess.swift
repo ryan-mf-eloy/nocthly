@@ -2,28 +2,45 @@ import Foundation
 import NocthlyCore
 
 /// The project of a new meeting, told by the ones before it.
-enum ProjectGuess {
+struct ProjectGuess {
     struct Clue {
         var title: String
         var eventID: String?
         var attendees: [String]
     }
 
-    /// - Parameter past: most recent first.
-    /// - Returns: `nil` when nothing says, or when the last meeting of the same kind had no project.
-    static func project(for clue: Clue, past: [Meeting]) -> UUID? {
-        if let series = clue.eventID.map(series),
-           let last = past.first(where: { $0.calendarEventID.map(Self.series) == series }) { return last.projectID }
+    /// What a past meeting says. Taking it from the texts is the slow part, and a calendar asks about many events at once.
+    private struct Lesson {
+        var series: Substring?
+        var title: [String]?
+        var people: Set<String>
+        var project: UUID?
+    }
 
-        if let title = distinctive(clue.title) {
-            let projects = past.lazy.filter { distinctive($0.title) == title }.prefix(5).map(\.projectID)
+    private let lessons: [Lesson]
+
+    /// - Parameter past: most recent first.
+    init(past: [Meeting]) {
+        lessons = past.map {
+            Lesson(
+                series: $0.calendarEventID.map(Self.series), title: Self.distinctive($0.title), people: Self.people($0.attendees), project: $0.projectID
+            )
+        }
+    }
+
+    /// - Returns: `nil` when nothing says, or when the last meeting of the same kind had no project.
+    func project(for clue: Clue) -> UUID? {
+        if let series = clue.eventID.map(Self.series), let last = lessons.first(where: { $0.series == series }) { return last.project }
+
+        if let title = Self.distinctive(clue.title) {
+            let projects = lessons.lazy.filter { $0.title == title }.prefix(5).map(\.project)
             // A name that is used in more than one project, such as "Weekly", says nothing. The people may.
             if let first = projects.first, projects.allSatisfy({ $0 == first }) { return first }
         }
 
-        let people = people(clue.attendees)
+        let people = Self.people(clue.attendees)
         guard people.count > 1 else { return nil }
-        let projects = past.lazy.filter { Self.people($0.attendees) == people }.prefix(5).map(\.projectID)
+        let projects = lessons.lazy.filter { $0.people == people }.prefix(5).map(\.project)
         guard projects.count > 1, let first = projects.first, projects.allSatisfy({ $0 == first }) else { return nil }
         return first
     }
