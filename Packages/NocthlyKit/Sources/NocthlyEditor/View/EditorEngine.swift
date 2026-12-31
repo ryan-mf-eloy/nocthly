@@ -74,6 +74,8 @@ final class EditorEngine: NSObject {
     private var stripTask: Task<Void, Never>?
     private var tickTask: Task<Void, Never>?
     private var heightTask: Task<Void, Never>?
+    /// An edit scrolls to the caret at once, but no further than the text view goes, which grows only afterwards.
+    private var revealsCaret = false
 
     init(model: EditorModel) {
         self.model = model
@@ -192,6 +194,7 @@ final class EditorEngine: NSObject {
         replace(edit)
         textView.didChangeText()
         select(edit.selection, reveals: reveals)
+        revealsCaret = reveals
         return true
     }
 
@@ -318,6 +321,8 @@ final class EditorEngine: NSObject {
     /// note would then open with its end cut off, and would not scroll until something in it changed.
     private func growToText() {
         guard container.size.width > 0 else { return }
+        let reveals = revealsCaret
+        revealsCaret = false
         // Without this, what was not drawn yet counts as a guess. In a very long text the guess is good enough.
         if document.count < 40_000 { layout.ensureLayout(for: layout.documentRange) }
         var end: CGFloat = 0
@@ -329,6 +334,7 @@ final class EditorEngine: NSObject {
         let height = (end + textView.textContainerInset.height * 2).rounded(.up)
         guard scrollView.textHeight != height else { return }
         scrollView.textHeight = height
+        if reveals { textView.scrollRangeToVisible(textView.selectedRange()) }
         scrolled()
     }
 
@@ -353,6 +359,7 @@ final class EditorEngine: NSObject {
         updateStrip()
         if marking != nil { placeMarking() }
         publish()
+        revealsCaret = true
         growSoon()
     }
 

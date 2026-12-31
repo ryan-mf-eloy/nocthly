@@ -25,6 +25,66 @@ import Testing
     }
 }
 
+/// The question about a certificate had its buttons outside of the panel on a screen with little in it.
+@MainActor @Suite struct QuestionRoomTests {
+    private let notch = NotchModel()
+    private let room: QuestionRoom
+
+    init() {
+        room = QuestionRoom(notch: notch)
+        notch.send(.open(.connections))
+    }
+
+    @Test func aShortScreenGrowsForTheQuestionAndGoesBack() {
+        notch.fitPanel(height: 216)
+        room.update(isAsking: true)
+        #expect(notch.panelHeight == QuestionRoom.height)
+        // The change of height is a reason to look again.
+        room.update(isAsking: true)
+        room.update(isAsking: false)
+        #expect(notch.panelHeight == 216)
+    }
+
+    @Test func aTallScreenStaysAsItIs() {
+        room.update(isAsking: true)
+        #expect(notch.panelHeight == nil)
+        notch.fitPanel(height: 500)
+        room.update(isAsking: true)
+        room.update(isAsking: false)
+        #expect(notch.panelHeight == 500)
+    }
+
+    @Test func theScreenMayAskForAnotherHeightMeanwhile() {
+        notch.fitPanel(height: 216)
+        room.update(isAsking: true)
+        notch.fitPanel(height: 250)
+        room.update(isAsking: true)
+        #expect(notch.panelHeight == QuestionRoom.height)
+        room.update(isAsking: false)
+        #expect(notch.panelHeight == 250)
+    }
+
+    @Test func eachScreenGetsItsOwnHeightBack() {
+        notch.fitPanel(height: 216)
+        room.update(isAsking: true)
+        notch.send(.open(.home))
+        room.update(isAsking: true)
+        #expect(notch.panelHeight == QuestionRoom.height)
+        room.update(isAsking: false)
+        #expect(notch.panelHeight == nil)
+    }
+
+    @Test func aPanelThatClosesKeepsNothing() {
+        notch.fitPanel(height: 216)
+        room.update(isAsking: true)
+        notch.send(.close)
+        room.update(isAsking: true)
+        notch.send(.open(.connections))
+        room.update(isAsking: false)
+        #expect(notch.panelHeight == nil)
+    }
+}
+
 @MainActor @Suite struct ActivityTests {
     private func activity(_ status: LiveMeeting.Status) -> LiveActivity? {
         var live = DemoData.live

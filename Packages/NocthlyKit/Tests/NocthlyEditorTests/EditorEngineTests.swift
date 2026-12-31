@@ -360,6 +360,21 @@ struct EditorEngineTests {
         #expect(bench.view.frame.height >= height)
     }
 
+    /// What the assistant adds to the end of a note was below what is in sight, with its buttons over other text.
+    @Test func whatIsAddedAtTheEndIsInSight() async throws {
+        let lines = String(repeating: "linha\n", count: 60)
+        let bench = Bench(lines)
+        for _ in 0..<200 where bench.view.frame.height < 1_000 { try await Task.sleep(for: .milliseconds(10)) }
+        let end = bench.text.utf16.count, new = Array(lines.utf16)
+        bench.engine.apply(TextEdit(end..<end, new, selection: end + new.count..<end + new.count))
+        let clip = bench.engine.scrollView.contentView
+        for _ in 0..<300 where bench.view.frame.height < 2_000 || clip.bounds.maxY < bench.view.frame.height - 60 {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(bench.view.frame.height >= 2_000)
+        #expect(clip.bounds.maxY >= bench.view.frame.height - 60)
+    }
+
     @Test func aNoteThatBecomesNarrowIsStillWhole() async throws {
         let bench = Bench(String(repeating: "palavra ", count: 2_000))
         for _ in 0..<200 where bench.view.frame.height < 1_000 { try await Task.sleep(for: .milliseconds(10)) }

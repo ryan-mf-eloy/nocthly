@@ -20,6 +20,7 @@ struct ShellContext {
     let notch: NotchModel
     let settings: SettingsStore
     let certificates: CertificateDesk
+    let questionRoom: QuestionRoom
     let assistant: AssistantSession
     let captures: CaptureFlow
     let widgetAppView: @MainActor (WidgetModel) -> AnyView
@@ -41,6 +42,7 @@ struct PanelView: View, nonisolated Equatable {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay(alignment: .top) { PanelNotice(context: context) }
             .certificateQuestion(context.certificates)
+            .modifier(RoomForQuestion(context: context))
             .environment(\.widgetAppView, context.widgetAppView)
             .environment(context.captures)
             .environment(\.captureKeys, captureKeys)
@@ -53,6 +55,50 @@ struct PanelView: View, nonisolated Equatable {
     private var captureKeys: CaptureKeys {
         let store = HotkeyStore.shared
         return CaptureKeys(area: store.keys(for: .screenshot).joined(), record: store.keys(for: .record).joined())
+    }
+}
+
+/// Keeps the open panel tall enough for a question over it. A screen may be shorter than the question, whose buttons would
+/// then be outside of the panel.
+final class QuestionRoom {
+    /// The question about a certificate, clear of the header above it, whose middle is behind the camera housing.
+    static let height: CGFloat = 420
+
+    private let notch: NotchModel
+    /// What the screen had asked for, while the panel is taller than that.
+    private var screenHeight: CGFloat??
+
+    init(notch: NotchModel) { self.notch = notch }
+
+    /// To call when a question comes or goes, and when the panel gets another screen or another height.
+    func update(isAsking: Bool) {
+        guard case .expanded(let route) = notch.state.phase else { return screenHeight = nil }
+        let isHeld = screenHeight != nil && notch.panelHeight == Self.height
+        if isAsking {
+            guard !isHeld else { return }
+            let isShort = (notch.panelHeight ?? NotchLayout.size(for: route).height) < Self.height
+            screenHeight = isShort ? .some(notch.panelHeight) : nil
+            if isShort { notch.fitPanel(height: Self.height) }
+        } else if let height = screenHeight {
+            screenHeight = nil
+            if isHeld { notch.fitPanel(height: height) }
+        }
+    }
+}
+
+private struct RoomForQuestion: ViewModifier {
+    private struct Moment: Equatable {
+        var isAsking: Bool
+        var route: NotchRoute?
+        var height: CGFloat?
+    }
+
+    let context: ShellContext
+
+    func body(content: Content) -> some View {
+        let notch = context.notch
+        let now = Moment(isAsking: context.certificates.question != nil, route: notch.state.route, height: notch.panelHeight)
+        content.onChange(of: now, initial: true) { context.questionRoom.update(isAsking: now.isAsking) }
     }
 }
 
