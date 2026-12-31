@@ -791,10 +791,33 @@ public actor ConnectionManager: ConnectionManaging {
 
     /// The widget for a result, or `nil` when it has nothing worth showing.
     public nonisolated func widget(for call: ToolCall, tool: ToolDescriptor, result: ToolResult) -> WidgetModel? {
-        let configs = snapshot.withLock { $0.map(\.config) }
-        guard case .connection(let id, _) = tool.origin, let config = configs.first(where: { $0.id == id }) else { return nil }
-        var widget = WidgetMapper.widget(call: call, tool: tool, result: result, connection: config)
-        widget?.account = ServiceAccounts(configs, catalog: ConnectionCatalog.entries).label(of: id)
+        guard case .connection(let id, _) = tool.origin, let state = snapshot.withLock({ states in states.first { $0.id == id } }) else { return nil }
+        var widget = WidgetMapper.widget(call: call, tool: tool, result: result, connection: state.config, tools: state.usableTools)
+        widget?.account = accountLabel(of: id)
         return widget
+    }
+
+    /// Whose it is, while the service has more than one.
+    private nonisolated func accountLabel(of id: UUID) -> String? {
+        ServiceAccounts(snapshot.withLock { $0.map(\.config) }, catalog: ConnectionCatalog.entries).label(of: id)
+    }
+
+    /// The action with what its question brought. See `WidgetActing.prepare`.
+    public nonisolated func completed(_ action: WidgetAction, with result: ToolResult) throws -> WidgetAction {
+        try ActionReplies.completed(action, with: result, service: state(of: action).config.name)
+    }
+
+    /// The thing after an action, when the service told. Throws when it did not do it.
+    public nonisolated func outcome(of action: WidgetAction, _ result: ToolResult) throws -> WidgetModel? {
+        let state = try state(of: action)
+        let tool = state.tools.first { $0.origin == .connection(id: action.connectionID, toolName: action.tool) }
+        var widget = try ActionReplies.outcome(of: action, result, tool: tool, connection: state.config)
+        widget?.account = accountLabel(of: action.connectionID)
+        return widget
+    }
+
+    private nonisolated func state(of action: WidgetAction) throws -> ConnectionState {
+        guard let state = snapshot.withLock({ states in states.first { $0.id == action.connectionID } }) else { throw WidgetActionError.unavailable }
+        return state
     }
 }

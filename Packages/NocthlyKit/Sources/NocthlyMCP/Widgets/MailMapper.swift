@@ -5,9 +5,22 @@ import NocthlyCore
 enum MailMapper {
     static func gmail(_ payload: Payload, _ context: WidgetContext) -> WidgetModel? {
         guard let json = payload.json else { return nil }
-        if let threads = json.items("threads", "drafts", "results") { return context.list(threads.compactMap { row(ofThread: $0, context) }, place: context.place(nil)) }
+        if let threads = json.items("threads", "drafts", "results") {
+            let areThreads = json.items("threads") != nil
+            return context.list(threads.compactMap { item in
+                guard var row = row(ofThread: item, context) else { return nil }
+                if areThreads { context.mark(&row, as: Things.mail(thread: item["id"]?.stringValue, messages: nil, context)) }
+                return row
+            }, place: context.place(nil))
+        }
         if let messages = json.items("messages") { return conversation(messages, json, context) }
-        return page(json.find("message", "draft") ?? json, context)
+        let message = json.find("message", "draft") ?? json
+        var made = page(message, context)
+        if json.find("draft") == nil, var row = made?.about {
+            context.mark(&row, as: Things.mail(thread: message["threadId"]?.stringValue, messages: nil, context))
+            made?.about = row
+        }
+        return made
     }
 
     /// From any service, when most of `items` have a subject and somebody who sent them.
@@ -28,6 +41,7 @@ enum MailMapper {
     }
 
     private static func conversation(_ messages: [JSONValue], _ json: JSONValue, _ context: WidgetContext) -> WidgetModel? {
+        let all = messages
         let messages = messages.suffix(WidgetContext.rowLimit)
         // Together they are as long as one document.
         let limit = max(400, min(6000, WidgetContext.documentLimit / max(messages.count, 1)))
@@ -38,7 +52,13 @@ enum MailMapper {
             row.subtitle = context.clipped(text, 400)
             return row
         }
-        return context.thread(rows, title: messages.first?.text("subject"), url: GenericMapper.page(json), place: "")
+        var made = context.thread(rows, title: messages.first?.text("subject"), url: GenericMapper.page(json), place: "")
+        if let thing = Things.mail(thread: json["id"]?.stringValue, messages: all, context), let title = made?.title {
+            var about = WidgetModel.Row(id: thing.id, title: title, url: made?.openURL)
+            context.mark(&about, as: thing)
+            made?.about = about
+        }
+        return made
     }
 
     /// A conversation as one row: the first subject, the last message.

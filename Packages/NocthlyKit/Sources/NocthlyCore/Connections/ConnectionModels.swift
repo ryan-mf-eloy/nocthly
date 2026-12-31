@@ -73,6 +73,16 @@ public struct ConnectionState: Hashable, Identifiable, Sendable {
     }
 }
 
+extension ConnectionState {
+    /// The tools that work now: none while it is off or away, and never one that the person blocked.
+    public var usableTools: [ToolDescriptor] {
+        guard config.isEnabled, case .connected = status else { return [] }
+        return tools.filter { tool in
+            if case .connection(_, let name) = tool.origin { config.policies[name] != .block } else { false }
+        }
+    }
+}
+
 /// A tool of a connection that runs without asking, because the person chose so.
 public struct AllowedTool: Hashable, Identifiable, Sendable {
     public var connection: ConnectionConfig

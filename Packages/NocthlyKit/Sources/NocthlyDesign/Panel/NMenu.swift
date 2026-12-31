@@ -17,6 +17,7 @@ public struct NMenuItem {
     let isSelected: Bool
     let isDestructive: Bool
     let isEnabled: Bool
+    let startsWriting: Bool
     let action: @MainActor () -> Void
 
     /// - Parameters:
@@ -24,14 +25,15 @@ public struct NMenuItem {
     ///   - detail: second line.
     ///   - shortcut: shown on the right, e.g. "⌘K". It is only a hint.
     ///   - isSelected: shows a check mark.
+    ///   - startsWriting: it opens a place to write in, so a click on it lends the keyboard.
     public init(
         _ title: String, symbol: String? = nil, service: String? = nil, detail: String? = nil, shortcut: String? = nil,
-        isSelected: Bool = false, isDestructive: Bool = false, isEnabled: Bool = true,
+        isSelected: Bool = false, isDestructive: Bool = false, isEnabled: Bool = true, startsWriting: Bool = false,
         action: @escaping @MainActor () -> Void
     ) {
         self.init(
             kind: .item, title: title, symbol: symbol, service: service, detail: detail, shortcut: shortcut,
-            isSelected: isSelected, isDestructive: isDestructive, isEnabled: isEnabled, action: action
+            isSelected: isSelected, isDestructive: isDestructive, isEnabled: isEnabled, startsWriting: startsWriting, action: action
         )
     }
 
@@ -52,7 +54,7 @@ public struct NMenuItem {
 
     private init(
         kind: Kind, title: String, symbol: String? = nil, service: String? = nil, project: Project?? = nil, detail: String? = nil, shortcut: String? = nil,
-        isSelected: Bool = false, isDestructive: Bool = false, isEnabled: Bool = true,
+        isSelected: Bool = false, isDestructive: Bool = false, isEnabled: Bool = true, startsWriting: Bool = false,
         action: @escaping @MainActor () -> Void = {}
     ) {
         self.kind = kind
@@ -65,6 +67,7 @@ public struct NMenuItem {
         self.isSelected = isSelected
         self.isDestructive = isDestructive
         self.isEnabled = isEnabled
+        self.startsWriting = startsWriting
         self.action = action
     }
 
@@ -359,6 +362,7 @@ struct MenuList: View {
                 MenuLine(item: item, isHighlighted: navigator.highlighted == index)
             }
             .buttonStyle(PlainPressStyle())
+            .background { if item.startsWriting { Color.clear.keyboardZone() } }
             .disabled(!item.isEnabled)
             .focusable(false)
             .onHover { hovering in

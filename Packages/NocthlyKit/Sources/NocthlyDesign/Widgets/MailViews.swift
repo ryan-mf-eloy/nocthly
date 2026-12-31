@@ -11,7 +11,7 @@ struct MailList: View {
         let format = WidgetFormat(now: fixedNow ?? Date())
         GrowingList(rows) { row, _, _ in
             if let mail = row.mail {
-                LinkRow(url: row.url, label: spoken(row, mail, format), alignment: .top, padding: 8, onOpen: onOpen) {
+                ActionRow(row: row, label: spoken(row, mail, format), alignment: .top, padding: 8, inset: MailRow.textStart, onOpen: onOpen) {
                     MailRow(row: row, mail: mail, format: format)
                 }
             }
@@ -32,10 +32,12 @@ private struct MailRow: View {
     let row: WidgetModel.Row
     let mail: WidgetModel.Mail
     let format: WidgetFormat
+    private static let side: CGFloat = 28
+    static let textStart = side + NTheme.Space.m
 
     var body: some View {
         HStack(alignment: .top, spacing: NTheme.Space.m) {
-            PersonMark(name: mail.sender, imageURL: row.imageURL, needsClick: row.imageNeedsClick, side: 28).padding(.top, 2)
+            PersonMark(name: mail.sender, imageURL: row.imageURL, needsClick: row.imageNeedsClick, side: Self.side).padding(.top, 2)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(mail.sender).nText(.label, mail.isUnread ? NTheme.textPrimary : NTheme.textSecondary).lineLimit(1)
@@ -61,13 +63,16 @@ private struct MailRow: View {
 struct MailPage: View {
     let subject: String
     let rows: [WidgetModel.Row]
+    /// The whole conversation, which is what can be answered or put away.
+    let about: WidgetModel.Row?
     let onOpen: (URL) -> Void
     @Environment(\.nFixedNow) private var fixedNow
     @State private var open: Set<Int>
 
-    init(subject: String, rows: [WidgetModel.Row], onOpen: @escaping (URL) -> Void) {
+    init(subject: String, rows: [WidgetModel.Row], about: WidgetModel.Row?, onOpen: @escaping (URL) -> Void) {
         self.subject = subject
         self.rows = rows
+        self.about = about
         self.onOpen = onOpen
         _open = State(initialValue: [rows.count - 1])
     }
@@ -79,6 +84,7 @@ struct MailPage: View {
                 .nText(.heading, NTheme.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
+            if let about { ActionPanel(row: about, onOpen: onOpen) }
             ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
                 if let mail = row.mail {
                     MailMessage(

@@ -83,6 +83,8 @@ private struct MessageText: View {
     let people: [String]
     let onOpen: (URL) -> Void
     @State private var isHovered = false
+    @Environment(\.widgetDesk) private var desk
+    @Environment(\.nWidgetSource) private var source
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -106,19 +108,45 @@ private struct MessageText: View {
                 }
                 .padding(.bottom, 2)
             }
+            // Buttons under every message would be more than the messages: the way in is under the pointer.
+            if let place, desk?.drafts[place] != nil || desk?.lastDeed(at: place) != nil {
+                ActionPanel(row: row, onOpen: onOpen).padding(.vertical, 2)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay(alignment: .topTrailing) {
-            if let url = row.url, LinkPolicy.allows(url) {
-                NIconButton("arrow.up.right", label: L("Abrir mensagem", "Open message")) { onOpen(url) }
-                    .background(NTheme.panel, in: Circle())
-                    .opacity(isHovered ? 1 : 0)
-                    .offset(y: -8)
+            HStack(spacing: 0) {
+                if let reply {
+                    NIconButton(WidgetActionText.symbol(reply.kind), label: label(reply)) { open(reply) }.keyboardZone(reply.startsWriting)
+                }
+                if let url = row.url, LinkPolicy.allows(url) {
+                    NIconButton("arrow.up.right", label: L("Abrir mensagem", "Open message")) { onOpen(url) }
+                }
             }
+            .background(NTheme.panel, in: Capsule())
+            .opacity(isHovered ? 1 : 0)
+            .offset(y: -8)
         }
         .contentShape(Rectangle())
         .onHover { isHovered = $0 }
+        // Without a pointer there is no other way to it.
+        .accessibilityActions { if let reply { Button(label(reply)) { open(reply) } } }
         .animation(NMotion.hover, value: isHovered)
+        .nAnimation(.route, value: place.flatMap { desk?.drafts[$0]?.action.id })
+    }
+
+    private var place: WidgetDesk.Place? { row.thing.map(source.place) }
+
+    /// Until it was opened or done, which then shows below.
+    private var reply: WidgetAction? {
+        guard let desk, let place, desk.drafts[place] == nil, desk.lastDeed(at: place) == nil else { return nil }
+        return desk.actions(row.openActions).first
+    }
+
+    private func label(_ action: WidgetAction) -> String { WidgetActionText.label(action.kind, serviceID: source.serviceID) }
+
+    private func open(_ action: WidgetAction) {
+        if let place { desk?.open(action, at: place, title: row.title, serviceID: source.serviceID) }
     }
 }
 

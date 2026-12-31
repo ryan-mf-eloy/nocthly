@@ -30,6 +30,7 @@ struct ConversationView: View {
         }
         .nFileDrop(showsTarget: showsDrop) { if thread.phase == .ready { session.attacher.add($0, to: thread) } }
         .environment(\.widgetProject, thread.projectID)
+        .environment(\.widgetDesk, thread.widgets)
         .nAnimation(.route, value: approvals.first?.id)
         .task { await thread.load() }
     }

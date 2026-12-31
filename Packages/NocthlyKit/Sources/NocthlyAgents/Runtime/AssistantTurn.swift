@@ -16,6 +16,8 @@ final class AssistantTurn {
     private var messages: [ChatMessage] = []
     private var questionID = UUID()
     private var notes = ""
+    /// Read once: what is done on the widgets while this turn runs goes with the next question.
+    private var deeds: [WidgetDeed] = []
     private var usage = TokenUsage()
     private var draft: AnswerDraft
     private var hasAnswered = false
@@ -114,6 +116,7 @@ final class AssistantTurn {
         let repository = dependencies.conversations, id = conversationID, date = dependencies.now()
         let existing = try await repository.conversation(id: id)
         messages = try await repository.messages(in: id)
+        deeds = await dependencies.deeds(id)
         let title = provisionalTitle(text.isEmpty ? context.files.first?.name ?? "" : text, now: existing?.title ?? "")
         provisionalTitle = title
         dependencies.provisionalTitles.withLock { [conversationID] in $0[conversationID] = title }
@@ -236,8 +239,10 @@ final class AssistantTurn {
 
     private func described(_ message: ChatMessage) -> ChatMessage {
         let kept = message.id == questionID ? notes : dependencies.pastNotes.withLock { $0[message.id] } ?? ""
+        let before = messages.last { $0.role == .user && $0.createdAt < message.createdAt }?.createdAt ?? .distantPast
+        let done = WidgetDeed.note(deeds.filter { $0.date > before && $0.date <= message.createdAt })
         let pieces = message.files.map { files.pieces[$0.id] ?? FileDelivery.Piece(text: $0.mention) }
-        let sections = [SystemPrompt.timestamp(message.createdAt), kept] + pieces.map(\.text) + [message.text]
+        let sections = [SystemPrompt.timestamp(message.createdAt), done, kept] + pieces.map(\.text) + [message.text]
         // Whole files first, then pictures, then words: the order the services ask for.
         let originals = message.files.filter { files.pieces[$0.id]?.isOriginal == true }.map(MessagePart.file)
         let images = message.parts.filter { if case .image = $0 { true } else { false } } + pieces.flatMap(\.images).map(MessagePart.image)

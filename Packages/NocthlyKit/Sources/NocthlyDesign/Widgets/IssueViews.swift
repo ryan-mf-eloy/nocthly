@@ -92,8 +92,8 @@ struct IssueList: View {
         )
         GrowingList(rows) { row, _, isFollowed in
             if let issue = row.issue {
-                LinkRow(
-                    url: row.url, label: IssueStyle.spoken(row, issue, format), showsDivider: isFollowed, onOpen: onOpen
+                ActionRow(
+                    row: row, label: IssueStyle.spoken(row, issue, format), showsDivider: isFollowed, inset: columns.titleStart, onOpen: onOpen
                 ) {
                     IssueRow(title: row.title, issue: issue, serviceID: serviceID, columns: columns, format: format)
                 }
@@ -106,6 +106,9 @@ struct IssueList: View {
 private struct IssueColumns {
     var hasPriority: Bool
     var keyWidth: CGFloat
+    static let spacing: CGFloat = 10
+
+    var titleStart: CGFloat { (hasPriority ? 14 + Self.spacing : 0) + (keyWidth > 0 ? keyWidth + Self.spacing : 0) + 14 + Self.spacing }
 }
 
 private struct IssueRow: View {
@@ -116,7 +119,7 @@ private struct IssueRow: View {
     let format: WidgetFormat
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: IssueColumns.spacing) {
             if columns.hasPriority { PriorityBars(level: issue.priority ?? 0) }
             if columns.keyWidth > 0 {
                 Text(issue.key ?? "")
@@ -146,7 +149,7 @@ private struct IssueRow: View {
         }
     }
 
-    private var isOver: Bool { [.done, .merged, .cancelled].contains(issue.state) }
+    private var isOver: Bool { !issue.isOpen }
 }
 
 /// One issue as a small page: what it is, how it is going, and its text.
@@ -168,6 +171,7 @@ struct IssuePage: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
             IssueFacts(issue: issue, serviceID: serviceID, format: format)
+            ActionPanel(row: row, onOpen: onOpen)
             if !markdown.allSatisfy(\.isWhitespace) {
                 Collapsible(limit: 150) { MarkdownView(markdown, onOpen: onOpen) }.padding(.top, 2)
             }

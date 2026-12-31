@@ -1,5 +1,6 @@
 import Foundation
 import NocthlyCore
+import NocthlyDesign
 import Observation
 
 /// One conversation: what is shown, what is being written, and the turn that runs. It lives longer than the screen,
@@ -25,6 +26,9 @@ final class AssistantThread: Identifiable {
         var desk: ProjectDesk
         /// Rebuilds the widgets of a stored conversation.
         var widget: AssistantSession.WidgetBuilder?
+        /// Without it the widgets only show.
+        var actions: (any WidgetActing)?
+        var live: LiveTools
         var now: () -> Date
         /// How long the runtime may take to save what was written before a stop.
         var settling: Duration
@@ -45,6 +49,8 @@ final class AssistantThread: Identifiable {
     var draft = ComposerDraft()
     /// The question was sent while a file was still coming in, and goes by itself when that is over.
     private(set) var isWaitingForFiles = false
+    /// What goes on with the actions of its widgets.
+    let widgets: WidgetDesk?
 
     @ObservationIgnored var onStart: (AssistantThread) -> Void = { _ in }
     @ObservationIgnored var onToolStart: () -> Void = {}
@@ -74,6 +80,8 @@ final class AssistantThread: Identifiable {
         self.dependencies = dependencies
         phase = isNew ? .ready : .loading
         reach = isNew ? .inUse : .own(nil)
+        widgets = dependencies.actions.map { WidgetDesk($0, conversationID: id) }
+        widgets?.allows = { [weak self] in self?.allows($0) ?? false }
     }
 
     // MARK: Project
@@ -122,6 +130,7 @@ final class AssistantThread: Identifiable {
             let conversation = try await dependencies.conversations.conversation(id: id)
             await refreshCatalog()
             let past = await activities(in: stored)
+            await widgets?.load()
             // Another view may have read it in the meantime.
             guard phase == .loading, !Task.isCancelled else { return }
             guard let conversation else {
@@ -174,6 +183,7 @@ final class AssistantThread: Identifiable {
         messages = []
         tools = [:]
         turns = []
+        widgets?.clear()
         outcome = nil
         replaced = nil
         lastContext = AssistantContext()
@@ -181,6 +191,27 @@ final class AssistantThread: Identifiable {
 
     private func refreshCatalog() async {
         catalog = ToolCatalog(states: await dependencies.connections.currentStates(), entries: dependencies.connections.catalog())
+    }
+
+    /// The connections have other tools now. A result can only be drawn with the tool it came from, and what can be done with
+    /// it depends on the others.
+    func redrawWidgets() async {
+        guard phase == .ready, !tools.isEmpty, let build = dependencies.widget else { return }
+        await refreshCatalog()
+        for (id, tool) in tools {
+            guard !tool.isActive, let result = tool.result else { continue }
+            let call = ToolCall(id: id, name: tool.name, arguments: tool.arguments)
+            // One that is gone takes nothing from the screen.
+            guard let widget = await build(call, catalog.tool(named: tool.name), result), tools[id]?.result == result,
+                  var drawn = catalog.activity(for: call)
+            else { continue }
+            drawn.finish(with: result, widget: widget)
+            tools[id] = drawn
+        }
+        for turn in Turn.turns(messages, tools: tools).dropLast() {
+            if let index = turns.firstIndex(where: { $0.id == turn.id }), turns[index] != turn { turns[index] = turn }
+        }
+        redrawLastTurn()
     }
 
     private func activities(in messages: [ChatMessage]) async -> [String: ToolActivity] {
@@ -387,6 +418,22 @@ final class AssistantThread: Identifiable {
         if turns.last?.id != turn.id { turns.append(turn) } else if turns.last != turn { turns[turns.count - 1] = turn }
         let progress = currentProgress
         if self.progress != progress { self.progress = progress }
+    }
+
+    // MARK: Actions of the widgets
+
+    /// Whether the connection has the tool now and the project of the conversation has the connection. Asked again when it runs.
+    private func allows(_ action: WidgetAction) -> Bool {
+        guard dependencies.live.has(action.tool, of: action.connectionID) else { return false }
+        guard let projectID else { return true }
+        guard let project = dependencies.desk.project(projectID) else { return false }
+        return project.connections?.contains(action.connectionID) ?? true
+    }
+
+    /// The action of a widget that is waiting for this answer.
+    func widgetAction(waitingFor request: ApprovalRequest) -> WidgetActionDraft? {
+        guard case .connection(let id, let tool) = request.tool.origin else { return nil }
+        return widgets?.draft(sending: request.call.arguments, to: tool, of: id)
     }
 
     // MARK: Approvals
