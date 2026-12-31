@@ -297,22 +297,26 @@ private struct SignView: View {
 
 // MARK: - The catalogue
 
-private struct CatalogGrid: View {
+struct CatalogGrid: View {
     let model: ConnectionsModel
     let logos: Namespace.ID
     let cursor: ListItem?
 
-    static func columns(_ count: Int) -> Int { count > 8 ? 5 : max(count, 7) }
+    /// As few rows as the width allows, with about as many services in the last one as in the others.
+    static func columns(_ count: Int) -> Int {
+        let rows = (count + 7) / 8
+        return rows < 2 ? max(count, 7) : (count + rows - 1) / rows
+    }
 
     var body: some View {
-        let offered = model.offered
+        let offered = model.offered, columns = Self.columns(offered.count)
         if !offered.isEmpty {
             if hasRows {
                 NSectionHeader(L("Adicionar", "Add")).padding(.top, NTheme.Space.l).padding(.bottom, NTheme.Space.xs)
             }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: Self.columns(offered.count)), spacing: NTheme.Space.xs) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: columns), spacing: NTheme.Space.xs) {
                 ForEach(offered) { entry in
-                    ServiceCell(model: model, entry: entry, size: offered.count > 8 ? 30 : 26, isSelected: cursor == .service(entry.id), logos: logos)
+                    ServiceCell(model: model, entry: entry, size: columns < 7 ? 30 : 26, isSelected: cursor == .service(entry.id), logos: logos)
                         .id(ListItem.service(entry.id))
                         .transition(.opacity)
                 }

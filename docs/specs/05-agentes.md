@@ -23,7 +23,7 @@ Todos implementam `AgentBackend` e emitem os mesmos `AgentEvent`.
 - Processos nascem em uma pasta de trabalho vazia do app, com ambiente mínimo e `PATH` do shell de login. São encerrados quando a tarefa é cancelada e quando o app fecha.
 - Procura do binário: `PATH` do shell de login, `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin`.
 
-Claude: `claude -p --input-format stream-json --output-format stream-json --verbose --include-partial-messages --strict-mcp-config --mcp-config <json> --tools "" --allowedTools "mcp__nocthly__*" --system-prompt <texto> [--model <id>] [--effort <nível>] [--resume <id>]`. Login verificado com `claude auth status`. Nunca usar `--bare`, que ignora a assinatura.
+Claude: `claude -p --input-format stream-json --output-format stream-json --verbose --include-partial-messages --strict-mcp-config --mcp-config <json> --tools "" --allowedTools "mcp__nocthly__*" --system-prompt-file <arquivo> [--model <id>] [--effort <nível>] [--resume <id>]`. Login verificado com `claude auth status`. Nunca usar `--bare`, que ignora a assinatura. Uma sessão que sumiu, ou que começou em outra conta (o Claude Code se recusa a continuá-la sem `--allow-account-switch`), dá lugar a uma nova, com o histórico guardado aqui.
 
 Antigravity: `agy --settings <json> acp`. O ajuste nega shell, escrita e web do próprio programa. Se a versão instalada não o aceita, o Nocthly não a executa e pede para atualizar.
 
@@ -33,7 +33,8 @@ Antigravity: `agy --settings <json> acp`. O ajuste nega shell, escrita e web do 
 2. Envia mensagens e ferramentas. Com mais de 40 ferramentas, envia as nativas e uma ferramenta `find_tools` que busca as demais por texto.
 3. Para cada chamada: política da ferramenta → aprovação, se preciso → execução → resultado de volta ao modelo. Leituras do mesmo passo rodam em paralelo.
 4. Repete até terminar, com teto de 24 passos.
-5. Grava cada mensagem ao concluir. Cancelar mantém o texto parcial.
+5. Grava cada mensagem ao concluir. Cancelar, ou fechar o app, mantém o texto parcial. Só a resposta que chegou ao fim deixa a conversa mais nova que a última mensagem; por isso a que foi cortada volta marcada "Interrompida", com o botão de responder de novo.
+6. O título começa com as primeiras palavras e ganha outro depois da primeira resposta que chegar, mesmo que a primeira pergunta tenha ficado sem nenhuma. Nome dado pela pessoa nunca muda.
 
 Erros temporários (429, 5xx, rede) repetem até 3 vezes com espera crescente, só se nada foi mostrado ainda. Resultado de ferramenta maior que 40 mil caracteres é cortado com aviso.
 

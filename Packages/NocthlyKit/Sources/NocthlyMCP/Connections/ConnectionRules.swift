@@ -49,7 +49,7 @@ enum ConnectionRules {
         !["authorization", "proxy-authorization", "cookie"].contains(header.lowercased())
     }
 
-    private static func isHeaderName(_ name: String) -> Bool {
+    static func isHeaderName(_ name: String) -> Bool {
         !name.isEmpty && name.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "!#$%&'*+-.^_`|~".contains($0)) }
     }
 

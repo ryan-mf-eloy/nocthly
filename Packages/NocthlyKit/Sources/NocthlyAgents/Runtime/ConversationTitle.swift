@@ -10,7 +10,7 @@ enum ConversationTitle {
     }
 
     static func write(
-        question: String, answer: String, conversationID: UUID, after choice: ModelRouter.Choice,
+        question: String, answer: String, conversationID: UUID, replacing first: String, after choice: ModelRouter.Choice,
         using dependencies: AgentRuntime.Dependencies
     ) async {
         guard let light = await dependencies.router.chooseForTitle(after: choice) else { return }
@@ -24,7 +24,6 @@ enum ConversationTitle {
             system: system, prompt: UntrustedText.wrap(prompt, source: "conversation"), images: [], with: light, purpose: .quick
         )
         guard let title = written.map(cleaned), !title.isEmpty else { return }
-        let first = provisional(from: question)
         // Someone may have renamed it in the meantime.
         try? await dependencies.updates.update(conversationID) { if $0.title == first { $0.title = title } }
     }

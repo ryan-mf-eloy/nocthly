@@ -274,6 +274,13 @@ struct SessionTests {
         let again = AssistantSession(services: services, notch: notch, settings: SettingsStore(fileURL: nil), now: { Date() }).thread(for: DemoData.conversationID)
         await again.load()
         #expect(again.outcome == .unanswered)
+
+        // The app closed in the middle of an answer.
+        let half = ChatMessage(role: .assistant, parts: [.text("Then you")], createdAt: DemoData.now)
+        repository.save(half, in: DemoData.conversationID)
+        let cut = AssistantSession(services: services, notch: notch, settings: SettingsStore(fileURL: nil), now: { Date() }).thread(for: DemoData.conversationID)
+        await cut.load()
+        #expect(cut.outcome == .stopped && cut.turns.last?.answer == "Then you")
         let gone = session.thread(for: UUID())
         await gone.load()
         #expect(gone.phase == .missing)

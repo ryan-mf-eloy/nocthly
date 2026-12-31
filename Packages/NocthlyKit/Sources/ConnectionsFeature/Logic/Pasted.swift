@@ -82,7 +82,9 @@ nonisolated struct PasteReader {
         case .none: form.signIn = .open
         case .oauth: form.signIn = .browser
         case .oauthClient(let id, _): form.clientID = id
-        case .header(let name, let prefix): (form.signIn, form.header, form.prefix, form.key) = (.key, name, prefix, connection.secret ?? "")
+        case .header(let name, let prefix):
+            let key = HeaderKey(connection.secret)
+            (form.signIn, form.header, form.prefix, form.key, form.otherHeaders) = (.key, name, prefix, key.key, key.others)
         }
         return .address(form)
     }
@@ -219,20 +221,39 @@ nonisolated struct PasteReader {
         return site(name, names[1], headers)
     }
 
+    private struct Header {
+        var name: String
+        var value: String
+
+        init?(_ text: String) {
+            guard let colon = text.firstIndex(of: ":") else { return nil }
+            name = text[..<colon].trimmingCharacters(in: .whitespaces)
+            value = text[text.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+        }
+
+        var isBlank: Bool { value.isEmpty || ConnectionTransport.isPlaceholder(value) }
+    }
+
     private func site(_ name: String, _ text: String, _ headers: [String]) -> Pasted? {
         guard let found = address(text) else { return nil }
-        // There is room for one, and the key is the one that nothing works without.
-        let key = headers.first { $0.lowercased().hasPrefix("authorization:") } ?? headers.first
-        guard let header = key, let colon = header.firstIndex(of: ":") else {
+        // Some describe the request, not the person, and Nocthly writes those itself.
+        let headers = headers.compactMap(Header.init).filter { !["accept", "content-type", "user-agent"].contains($0.name.lowercased()) }
+        guard let main = headers.firstIndex(where: { $0.name.lowercased() == "authorization" }) ?? headers.indices.first else {
             guard case .address(var form) = found else { return found }
             form.name = name
             return .address(form)
         }
         // With a key of their own even a known service is reached as they say.
         guard case .address(var form)? = address(text, isAsTyped: true) else { return nil }
-        (form.name, form.signIn, form.header) = (name, .key, String(header[..<colon]))
-        let value = header[header.index(after: colon)...].trimmingCharacters(in: .whitespaces)
-        let parts = value.split(separator: " ", maxSplits: 1).map(String.init)
+        // There is a field for one value that is not filled in, and it is the key's.
+        var others = headers
+        let header = others.remove(at: main)
+        if let blank = others.first(where: \.isBlank) {
+            return .unclear(L("Preencha \(revealed(blank.name)) antes de colar.", "Fill in \(revealed(blank.name)) before pasting."))
+        }
+        form.otherHeaders = others.map { "\($0.name): \($0.value)" }
+        (form.name, form.signIn, form.header) = (name, .key, header.name)
+        let parts = header.value.split(separator: " ", maxSplits: 1).map(String.init)
         form.prefix = parts.count == 2 ? parts[0] + " " : ""
         form.key = parts.last.flatMap { ConnectionTransport.isPlaceholder($0) ? nil : $0 } ?? ""
         return .address(form)

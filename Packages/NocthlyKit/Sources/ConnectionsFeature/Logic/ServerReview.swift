@@ -14,7 +14,7 @@ nonisolated struct ServerReview: Equatable {
         var key = ""
         var id: UUID { connection.id }
 
-        var asksForKey: Bool { if case .header = connection.config.auth { connection.secret == nil } else { false } }
+        var asksForKey: Bool { if case .header = connection.config.auth { HeaderKey(connection.secret).key.isEmpty } else { false } }
         var runs: Bool { connection.config.transport.commandLine != nil }
 
         /// With what was filled in here. Variables left empty are not passed on.
@@ -27,7 +27,7 @@ nonisolated struct ServerReview: Equatable {
                 }
                 result.config.transport = .stdio(command: command, arguments: arguments, environment: environment)
             }
-            if asksForKey { result.secret = key.trimmingCharacters(in: .whitespacesAndNewlines) }
+            if asksForKey { result.secret = HeaderKey(key: key, others: HeaderKey(connection.secret).others).secret }
             return result
         }
     }
@@ -51,7 +51,7 @@ nonisolated struct ServerReview: Equatable {
     var chosen: [NewConnection] { items.filter(\.isChosen).map(\.filled) }
     /// A key a server cannot do without.
     var isComplete: Bool {
-        !chosen.isEmpty && !items.contains { $0.isChosen && $0.asksForKey && $0.filled.secret?.isEmpty != false }
+        !chosen.isEmpty && !items.contains { $0.isChosen && $0.asksForKey && HeaderKey($0.filled.secret).key.isEmpty }
     }
 
     mutating func toggle(_ id: UUID) {

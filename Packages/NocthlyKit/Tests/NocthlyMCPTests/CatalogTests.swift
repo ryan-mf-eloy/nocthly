@@ -11,6 +11,10 @@ import Testing
         #expect(addresses == [
             "notion": "https://mcp.notion.com/mcp", "granola": "https://mcp.granola.ai/mcp",
             "linear": "https://mcp.linear.app/mcp", "higgsfield": "https://mcp.higgsfield.ai/mcp",
+            "atlassian": "https://mcp.atlassian.com/v2/mcp", "todoist": "https://ai.todoist.net/mcp",
+            "clickup": "https://mcp.clickup.com/mcp", "airtable": "https://mcp.airtable.com/mcp",
+            "sentry": "https://mcp.sentry.dev/mcp", "intercom": "https://mcp.intercom.com/mcp",
+            "stripe": "https://mcp.stripe.com",
             "slack": "https://mcp.slack.com/mcp", "gmail": "https://gmailmcp.googleapis.com/mcp/v1",
             "google-calendar": "https://calendarmcp.googleapis.com/mcp/v1",
             "google-drive": "https://drivemcp.googleapis.com/mcp/v1", "github": "https://api.githubcopilot.com/mcp/",
@@ -133,7 +137,7 @@ import Testing
         let partial = try ConnectionImport.parse(#"""
             {"mcpServers": {
               "bad": {"url": "nope"}, "none": {}, "ok": {"command": "x", "env": {"KEY": "${KEY}"}, "cwd": "/tmp"},
-              "two": {"url": "https://a.test", "headers": {"X-Api-Key": "<your key>", "X-Other": "1"}}
+              "two": {"url": "https://a.test", "headers": {"X-Api-Key": "<your key>", "X-Other": "1", "X-Team": "<team>"}}
             }}
             """#)
         #expect(partial.connections.map(\.config.name) == ["ok", "two"])
@@ -141,7 +145,8 @@ import Testing
         #expect(partial.missing == [partial.connections[0].id: ["KEY"]])
         #expect(partial.connections[0].config.transport == .stdio(command: "x", arguments: [], environment: [:]))
         #expect(partial.connections[1].config.auth == .header(name: "X-Api-Key", prefix: ""))
-        #expect(partial.connections[1].secret == nil)
+        // The key is still to be filled in, and what came with it stays.
+        #expect(partial.connections[1].secret == "\nX-Other: 1")
         let inAddress = try ConnectionImport.parse(#"{"url": "https://a.test/mcp?api_key=1"}"#)
         #expect(inAddress.problems.isEmpty && inAddress.connections.map(\.config.transport.showsKey) == [true])
         for problem in partial.problems { #expect(problem.contains(": ")) }

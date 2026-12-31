@@ -14,12 +14,13 @@ import Testing
     private func runtime(
         _ backend: ScriptedBackend, tools: ScriptedTools = ScriptedTools([]), connections: ScriptedTools? = nil,
         approvals: any ApprovalRequesting = ScriptedApprovals(), settings: SettingsBox = SettingsBox(),
-        widget: @escaping AgentRuntime.WidgetBuilder = { _, _, _ in nil }
+        widget: @escaping AgentRuntime.WidgetBuilder = { _, _, _ in nil },
+        now: @escaping @Sendable () -> Date = { Date(timeIntervalSince1970: 1_798_642_800) }
     ) -> AgentRuntime {
         AgentRuntime(
             conversations: conversations, projects: projects, router: ModelRouter(backends: [backend], settings: settings.reader),
             tools: ToolHub(tools, connections: connections, approvals: approvals, settings: settings), settings: settings.reader,
-            widget: widget, retry: RetryPolicy { _ in }, now: { Date(timeIntervalSince1970: 1_798_642_800) }
+            widget: widget, retry: RetryPolicy { _ in }, now: now
         )
     }
 
@@ -443,7 +444,9 @@ import Testing
     }
 
     @Test func quittingWaitsForWhatWasWritten() async throws {
-        let runtime = runtime(ScriptedBackend(.anthropicAPI, [.text("Parte"), .wait]), tools: ScriptedTools([]))
+        let ticks = MutexBox(1_798_642_800.0)
+        let clock = { @Sendable in Date(timeIntervalSince1970: ticks.withLock { $0 += 1; return $0 }) }
+        let runtime = runtime(ScriptedBackend(.anthropicAPI, [.text("Parte"), .wait], [.text("Tudo"), .done()]), now: clock)
         let (seen, saw) = AsyncStream.makeStream(of: Void.self)
         let turn = Task {
             for try await update in runtime.send("Oi", in: id, context: AssistantContext()) {
@@ -454,6 +457,10 @@ import Testing
         await runtime.shutdown()
         #expect(try await saved().map(\.text) == ["Oi", "Parte"])
         _ = await turn.result
+        // Only an answer that came to its end leaves the conversation newer than it, so its screen can tell.
+        #expect(try await conversations.conversation(id: id)?.updatedAt ?? .distantFuture <= saved()[1].createdAt)
+        #expect(try await send("De novo", to: runtime).finished == .endTurn)
+        #expect(try await conversations.conversation(id: id)?.updatedAt ?? .distantPast > saved()[3].createdAt)
     }
 
     @Test func cancellingDuringAnApprovalDeniesIt() async throws {
@@ -494,6 +501,30 @@ import Testing
         _ = try await send(to: runtime, in: new)
         #expect(backend.requests.count == 3)
         #expect(try await conversations.conversation(id: new)?.title == "Orçamento de março")
+    }
+
+    @Test func titlesAConversationWhoseFirstQuestionHadNoAnswer() async throws {
+        let new = UUID()
+        let first = try await send("Encontre o orçamento de março", to: runtime(ScriptedBackend(.anthropicAPI, state: .needsKey)), in: new)
+        #expect(first.error != nil)
+        #expect(try await conversations.conversation(id: new)?.title == "Encontre o orçamento de março")
+
+        // Later, perhaps after the app was opened again, there is an AI.
+        let backend = ScriptedBackend(.anthropicAPI, [.text("Aqui está."), .done()], [.text("Orçamento de março"), .done()])
+        _ = try await send("E agora?", to: runtime(backend), in: new)
+        #expect(try await eventually { try await conversations.conversation(id: new)?.title == "Orçamento de março" })
+    }
+
+    /// Asking it in another way takes the first question away, and its words with it.
+    @Test func titlesAConversationWhoseFirstQuestionWasRewritten() async throws {
+        let new = UUID()
+        let backend = ScriptedBackend(.anthropicAPI, [.fail(.unauthorized(.anthropicAPI))], [.text("Sim."), .done()], [.text("Voos"), .done()])
+        let runtime = runtime(backend)
+        _ = try await send("Ache voos", to: runtime, in: new)
+        let asked = try #require(try await conversations.messages(in: new).first)
+        try await conversations.rewind(new, before: asked.id)
+        _ = try await send("Ache voos para Recife", to: runtime, in: new)
+        #expect(try await eventually { try await conversations.conversation(id: new)?.title == "Voos" })
     }
 
     @Test func keepsATitleThePersonChose() async throws {
@@ -540,7 +571,9 @@ import Testing
 
         // It keeps its project, whatever the screens are showing when the person goes on with it.
         _ = try await send(to: runtime(backend, tools: native, connections: connected), in: inside)
-        #expect(backend.requests.last?.tools.map(\.name) == ["notes_search", "notion_read"])
+        // Titles are asked for on their own, at any moment.
+        let latest = backend.requests.last { !$0.system.hasPrefix("Write a title") }
+        #expect(latest?.tools.map(\.name) == ["notes_search", "notion_read"])
     }
 
     @Test func theProjectGoesWithEveryCallOfTheAppsOwnTools() async throws {
