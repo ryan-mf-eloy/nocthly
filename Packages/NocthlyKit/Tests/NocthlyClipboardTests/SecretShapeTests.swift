@@ -104,6 +104,17 @@ struct SecretShapeTests {
         "f(x)=3x^2+2x-5", "e|---0---3---0---|", "M12,2C6.48,2,2,6.48,2,12s4.48,10,10,10",
         // To be paid, and a company whose number passes for a card
         "1BoatSLRHtKNngkdXEeobR76b53LETtpyT", "TR7NHqjeKQxGTCi8q8ZY4pL6otYgjLj6t", "36825222000190",
+        // Near the word password, and not one
+        "Senha - Mercado Livre", "Senha - mínimo 8 caracteres", "Password - Office365", "Reset de senha - INC0012345", "Senha de atendimento - A00123",
+        "Password hashing - sha256", "Login - Portal2026", "Login e senha - Q3 2026", "Login e senha: 2026", "Login e senha: obrigatórios",
+        "Login e senha: veja o e-mail de ontem", "Username and password: see the wiki", "username/password: required", "Email/password: enabled",
+        "credentials: 'include'", "Credenciais: em anexo", "Usuário e senha: os mesmos do portal", "Senha incorreta: tentativa 2 de 3",
+        "Password policy: NIST800-63B", "Password reset: INC0012345", "senha A00123", "qual a senha do wifi da sala 2?", "a senha é aquela de sempre",
+        "verify password argon2", "hash password sha256", "best password manager 2026", "password field2", "pass this along to Ana2024",
+        "PASS: test_login_v2", "ok   login2 0.4s\nPASS", "PW: 1500W", "PWM: 25000Hz", "Low pass: 12000Hz", "5GHz: canal 149", "Rede 5GHz: Casa_5G",
+        "ana@exemplo.com\nana2024", "ana@exemplo.com\n482913", "ana@exemplo.com\nLA8084", "ana@exemplo.com - ramal 2045", "ana@exemplo.com\tturma2024\t9,5",
+        "ana@exemplo.com\niPhone15", "user: ana\nrole: admin2", "user: ana\nabc123def", "Login: ana.souza2", "scp a.txt ana@host.example.com:backup2024",
+        "Email\nPassword\nRemember me", "password\nstring\nRequired", "username: string\npassword: string", "Senha: 0123", "Welcome!", "WelcomeScreen2",
     ]
 
     @Test(arguments: everyday) func keeps(_ text: String) {
@@ -176,6 +187,20 @@ struct SecretShapeTests {
             password("network file", "network={\n  ssid=\"casa\"\n  psk=gato20241\n}"), password("leaked", "senha123"),
             password("with its e-mail", "ana@exemplo.com\nGato2024!"), password("in a list of accounts", "ana@exemplo.com:Gato2024!"),
             password("two of them", "x7KpQ2mVb9LtRw\nR9mQ2xLw7VbTkp"), password("like an address", "P@ssw0rd.2024"),
+            // As people send them to each other
+            password("dash", "Senha - Gato2024"), password("long dash", "Senha do wifi – gato2024"), password("arrow", "Senha → gato2024"),
+            password("dash after a login", "Login: ana - Senha - gato2024"), password("dash in English", "Wifi password - tangerine42"),
+            password("no sign", "senha do wifi gato2024"), password("no sign in English", "wifi password tangerine42"), password("in a hurry", "a senha e gato2024"),
+            password("no sign after a login", "login ana senha gato2024"), password("this one", "A senha é essa aqui: gato2024"),
+            password("both", "Login e senha: ana / gato2024"), password("both in English", "User/pass: ana / gato2024"),
+            password("both, with no sign between", "Usuário e senha: ana.souza Mudar@123"), password("both, in lines", "Login e senha:\nana\ngato2024"),
+            password("credentials", "Credentials: admin / Gato2024"), password("PW", "SSID: Casa 2\nPW: gato2024"), password("PASS", "USER: ana\nPASS: gato2024"),
+            password("band", "Senha 5GHz: a1b2c3d4"), password("other band", "Senha 2,4G: 12345678"), password("network", "Senha rede: gato2024"),
+            password("of a site", "Senha Netflix: gato2024"), password("of an account", "Password for ana@exemplo.com: gato2024"),
+            password("of a flat", "Senha do apto 302: gato2024"), password("four digits after a login", "User: admin, Pass: 1234"),
+            password("four digits of a card", "Senha do cartão: 4829"), password("below its name", "Username\nana\nPassword\nGato2024"),
+            password("below the e-mail", "Netflix\nana@exemplo.com\ngato2024"), password("beside the e-mail", "ana@exemplo.com / gato2024"),
+            password("below the login", "Login: ana\ngato2024"), password("first day at work", "Welcome1!"), password("zero for an o", "Passw0rd"),
             password("space of a page", "Senha:\u{a0}abacate77"), password("sshpass", "sshpass -p 'gato2024' ssh ana@host"),
             password("sudo", "echo 'gato2024' | sudo -S apt update"), password("docker", "docker login -u ana -p gato2024"),
             password("mysql", "mysql -u root -pgato2024 loja"), password("option", "tool login --user ana --password gato2024"),
@@ -229,7 +254,7 @@ struct SecretShapeTests {
     /// Each of these made a rule read the rest of the line again at every step: minutes for what is read here in a blink.
     /// One at a time, or they leave no processor for the tests that wait for something.
     @Test(.serialized, .timeLimit(.minutes(1)), arguments: [
-        "curl ", "curl x \\\n", "mysql ", "docker login ", "sshpass ", "sudo -S ", "echo a | sudo -S ", "SG.", "eyJ.", "xoxe.", "sntrys_=", "whsec_=",
+        "senha ", "pw 1 ", "senha a1: ", "login e senha: 1 ", "email: a1 ", "curl ", "curl x \\\n", "mysql ", "docker login ", "sshpass ", "sudo -S ", "echo a | sudo -S ", "SG.", "eyJ.", "xoxe.", "sntrys_=", "whsec_=",
     ]) func theSameStartOverAndOverIsReadOnce(_ start: String) {
         #expect(SecretShape.reason(for: String(repeating: start, count: 25_000 / start.utf8.count)) == nil)
     }

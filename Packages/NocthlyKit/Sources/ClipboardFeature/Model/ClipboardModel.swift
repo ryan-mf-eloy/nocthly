@@ -239,8 +239,10 @@ final class ClipboardModel {
         ClipDrag.forget(clip.id)
         if grabbed?.id == clip.id { grabbed = nil }
         guard let payload else { return toast = NToastItem(L("Apagado", "Deleted"), symbol: "trash") }
-        toast = NToastItem(L("Apagado", "Deleted"), symbol: "trash", duration: 6) {
-            Task { _ = try? await clips.save(clip, payload: payload) }
+        toast = NToastItem(L("Apagado", "Deleted"), symbol: "trash", duration: 6) { [weak self] in
+            Task {
+                do { try await clips.save(clip, payload: payload) } catch { self?.fail(L("Não deu para trazer de volta", "It could not be brought back")) }
+            }
         }
     }
 

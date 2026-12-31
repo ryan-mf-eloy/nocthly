@@ -114,6 +114,7 @@ nonisolated enum ClipWords {
             app.map { L("O \($0) apagou a cópia", "\($0) cleared the copy") } ?? L("O app apagou a cópia", "The app cleared the copy")
         )
         case .tooLarge: (L("Isto não foi guardado", "This was not saved"), L("É grande demais", "It is too large"))
+        case .notWritten: (L("Isto não foi guardado", "This was not saved"), L("Não deu para gravar no disco", "It could not be written to the disk"))
         }
     }
 
@@ -121,7 +122,7 @@ nonisolated enum ClipWords {
     static func canBeAllowed(_ reason: ClipRefusal.Reason) -> Bool {
         switch reason {
         case .privateKey, .token, .cardNumber, .looksLikePassword: true
-        case .concealed, .passwordApp, .passwordField, .excludedApp, .cleared, .tooLarge: false
+        case .concealed, .passwordApp, .passwordField, .excludedApp, .cleared, .tooLarge, .notWritten: false
         }
     }
 

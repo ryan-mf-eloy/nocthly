@@ -118,6 +118,8 @@ public struct ClipRefusal: Hashable, Sendable {
         /// Copied by an app that emptied the clipboard shortly after, as password managers do. Taken out again.
         case cleared
         case tooLarge
+        /// It could not be written, on a full disk for example.
+        case notWritten
     }
 
     public var reason: Reason
