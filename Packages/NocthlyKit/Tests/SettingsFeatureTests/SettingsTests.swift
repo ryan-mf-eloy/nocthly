@@ -205,6 +205,8 @@ struct SettingsSearchTests {
     @Test func findsByOtherWords() {
         #expect(first("openai") == .chatGPT)
         #expect(first("obsidian vault") == .notesFolder)
+        #expect(first("dois dedos") == .opensWithPull)
+        #expect(first("two fingers") == .opensWithPull)
         #expect(SettingsSearch.results(for: "dropbox") == [.place])
         #expect(SettingsSearch.results(for: "zoom teams") == [.noticesMeetings])
     }

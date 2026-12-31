@@ -6,7 +6,7 @@ Uma coluna de nomes à esquerda, sem ícones, e o conteúdo à direita, direto n
 
 | Seção | Conteúdo |
 |---|---|
-| Geral | Atalho principal com teclas grandes, os outros numa linha que abre, idioma, abrir no login, tela, abrir pronto para digitar, fechar ao clicar fora |
+| Geral | Atalho principal com teclas grandes, os outros numa linha que abre, abrir puxando o notch, idioma, abrir no login, tela, abrir pronto para digitar, fechar ao clicar fora |
 | Aparência | Fundo por miniaturas, transparência com o painel mudando na hora, animações |
 | Inteligência | Provedores juntos, com estado e uma ação; quem responde (modelo e esforço) no assistente e nas reuniões; o resto e as instruções em linhas que abrem |
 | Onde guardar | Este Mac, iCloud Drive, Google Drive, Dropbox, OneDrive, Box ou outra pasta; o que vai para lá |
