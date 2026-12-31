@@ -30,6 +30,13 @@ final class KeyboardZoneView: NSView {
 @MainActor
 public protocol TakesKeyboard: NSView {}
 
+/// A text in which some clicks are not the start of typing, such as those on a tick or a link.
+@MainActor
+public protocol ChoosesKeyboard: NSView {
+    /// - Parameter point: in the coordinates of the window.
+    func takesKeyboard(at point: NSPoint) -> Bool
+}
+
 extension NSView {
     /// Whether a click at a point of the window, over this view, asks for the keyboard. What is drawn on top decides.
     public func wantsKeyboard(at point: NSPoint) -> Bool { keyboardZone(at: point) ?? false }
@@ -43,6 +50,7 @@ extension NSView {
         guard visibleRect.contains(convert(point, from: nil)) else { return nil }
         if let zone = self as? KeyboardZoneView { return zone.takes }
         if self is any TakesKeyboard { return true }
+        if let view = self as? any ChoosesKeyboard { return view.takesKeyboard(at: point) }
         if let text = self as? NSText { return text.isEditable ? true : nil }
         if let field = self as? NSTextField { return field.isEditable ? true : nil }
         return nil

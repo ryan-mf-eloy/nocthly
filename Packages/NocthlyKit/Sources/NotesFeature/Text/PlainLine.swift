@@ -13,6 +13,22 @@ nonisolated enum PlainLine {
         return plain.isEmpty ? nil : plain
     }
 
+    /// The first line of a text with something to read.
+    static func first(of text: String) -> String? {
+        for line in text.split(whereSeparator: \.isNewline) {
+            if let plain = self.text(of: line) { return plain }
+        }
+        return nil
+    }
+
+    /// The last one, looked for from the end: it is read again with every piece of a text being written.
+    static func last(of text: String) -> String? {
+        for line in text.suffix(limit).split(whereSeparator: \.isNewline).reversed() {
+            if let plain = self.text(of: line) { return plain }
+        }
+        return nil
+    }
+
     /// "---", "***" or the separator row of a table.
     private static func isRule(_ line: String) -> Bool {
         line.count >= 3 && line.allSatisfy { "-*_=|: ".contains($0) }

@@ -10,14 +10,22 @@ extension NotesModel {
 
     /// Leaves the note with the assistant and goes there. The question is left for the person to write.
     func askAssistant() {
+        handOff { L("Sobre a nota “\($0)”: ", "About the note “\($0)”: ") }
+    }
+
+    /// The assistant does the sending, so the person reads the request first and approves what the service receives.
+    func send(to destination: ConnectionConfig) {
+        handOff { L("Envie a nota “\($0)” para o \(destination.name).", "Send the note “\($0)” to \(destination.name).") }
+    }
+
+    private func handOff(_ request: (_ title: String) -> String) {
         guard let document, !document.isBlank else { return }
         document.saveNow()
         let title = document.note.title
         let body = document.text.count > Self.sharedTextLimit ? document.text.prefix(Self.sharedTextLimit) + "\n[…]" : document.text
         services.handoff.ask(
             AssistantDraft(
-                text: L("Sobre a nota “\(title)”: ", "About the note “\(title)”: "),
-                context: AssistantContext(notes: ["Note “\(title)” (id \(document.id.uuidString)):\n\(body)"])
+                text: request(title), context: AssistantContext(notes: ["Note “\(title)” (id \(document.id.uuidString)):\n\(body)"])
             ),
             in: notch
         )
@@ -30,6 +38,42 @@ extension NotesModel {
     }
 
     func openAISettings() { notch.send(.open(.settings(.ai))) }
+    func openFolderSettings() { notch.send(.open(.settings(.notes))) }
+
+    // MARK: AI
+
+    /// The face: what to do with the selected text, or with the whole note.
+    func toggleAssist() {
+        guard let assist = document?.assist else { return }
+        if !assist.isOpen { openAssist() } else if !assist.isUnfinished { closeAssist() }
+    }
+
+    func openAssist() {
+        asksFromText = document?.controller.isFocused ?? false
+        document?.assist.open()
+    }
+
+    func closeAssist() {
+        document?.assist.close()
+        if notch.hasKeyboard { focus(.editor) }
+    }
+
+    func runAssist(_ action: NoteAIAction) {
+        document?.assist.run(action)
+        if asksFromText { focus(.editor) }
+    }
+
+    /// Once the request was typed, the keyboard goes back to where it was: to the text, or to the app in front.
+    func submitRequest() {
+        guard document?.assist.submit() == true else { return }
+        if asksFromText { focus(.editor) } else { notch.returnKeyboard() }
+    }
+
+    /// Tab and Esc in the text.
+    func answerAssist(accepts: Bool) {
+        guard let assist = document?.assist else { return }
+        if assist.stage == .writing { assist.interrupt() } else if accepts { assist.keep() } else { assist.undo() }
+    }
 
     // MARK: Meeting
 
@@ -52,6 +96,8 @@ extension NotesModel {
         hooks.open = { [weak self] in self?.open($0) }
         hooks.slashActions = NoteSlashMenu.actions
         hooks.performSlashAction = { [weak self] in self?.performSlashAction($0) }
+        hooks.ask = { [weak self] in self?.openAssist() }
+        hooks.answerMark = { [weak self] in self?.answerAssist(accepts: $0) }
         return hooks
     }
 
@@ -60,14 +106,7 @@ extension NotesModel {
         case .web(let url):
             // The address may have been pasted from anywhere: no files and no other apps.
             if LinkPolicy.allows(url) { services.system.open(url) }
-        case .note(let title):
-            let link = NoteLink(title)
-            guard !link.title.isEmpty else { return }
-            // The open note may have just changed its title.
-            document?.saveNow()
-            guard let note = link.target(in: items) else { return create(body: link.newBody) }
-            guard note.id != document?.id else { return }
-            if isListVisible { select(note.id) } else { notch.send(.open(.notes(note: note.id))) }
+        case .note(let title): follow(NoteLink(title))
         }
     }
 
@@ -79,7 +118,7 @@ extension NotesModel {
         guard let assist = document?.assist else { return }
         // The editor first takes the "/" command out of the text; the request must not carry it.
         Task {
-            if let action = NoteSlashMenu.action(for: id) { assist.run(action) } else { assist.open() }
+            if let action = NoteSlashMenu.action(for: id) { assist.run(action) } else { openAssist() }
         }
     }
 

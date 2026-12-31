@@ -62,6 +62,16 @@ public nonisolated struct EditorSlashAction: Hashable, Identifiable, Sendable {
     }
 }
 
+/// How text looks while something is happening to it.
+public nonisolated enum EditorMark: Hashable, Sendable {
+    /// What a request is about. It is remembered while the caret goes to another field.
+    case chosen
+    /// Something is being written for it. A light crosses the text.
+    case working
+    /// It was just changed, and the person has not said yet whether it stays.
+    case changed
+}
+
 /// What the editor needs from the screen around it. It does not offer what is left out.
 public struct EditorHooks {
     /// The file behind the path of an image in the text. `nil` shows a placeholder.
@@ -76,6 +86,10 @@ public struct EditorHooks {
     /// Shown last in the slash menu.
     public var slashActions: [EditorSlashAction] = []
     public var performSlashAction: (_ id: String) -> Void = { _ in }
+    /// Opens the actions for the selected text. The strip over a selection then ends with the face of Nocthly.
+    public var ask: (@MainActor () -> Void)?
+    /// Tab and Esc, while text is marked as changed; and Esc, while it is being worked on.
+    public var answerMark: ((_ accepts: Bool) -> Void)?
     public init() {}
 }
 
@@ -87,6 +101,10 @@ public final class EditorController {
     public internal(set) var selectedText = ""
     public internal(set) var canUndo = false
     public internal(set) var canRedo = false
+    /// What is typed goes to the text.
+    public internal(set) var isFocused = false
+    /// Where the marked text is, from the top left corner of the editor. `nil` when that is all of it, or out of sight.
+    public internal(set) var markFrame: CGRect?
     @ObservationIgnored weak var target: (any EditorCommandTarget)?
 
     public init() {}
@@ -95,10 +113,15 @@ public final class EditorController {
     public func undo() { target?.undo() }
     public func redo() { target?.redo() }
     public func focus() { target?.focus() }
+    /// The editor is on screen. Without it the other calls do nothing.
+    public var isMounted: Bool { target != nil }
     /// Replaces the selection, or inserts at the caret. One undo step.
     public func replaceSelection(with markdown: String) { target?.replaceSelection(with: markdown) }
     /// Replaces the whole text. One undo step, unlike setting the binding.
     public func replaceAll(with markdown: String) { target?.replaceAll(with: markdown) }
+    /// Marks the selection, or all the text when nothing is selected; `.changed` marks what the last edit wrote.
+    /// `nil` takes the mark away.
+    public func mark(_ mark: EditorMark?) { target?.mark(mark) }
 }
 
 protocol EditorCommandTarget: AnyObject {
@@ -108,6 +131,7 @@ protocol EditorCommandTarget: AnyObject {
     func focus()
     func replaceSelection(with markdown: String)
     func replaceAll(with markdown: String)
+    func mark(_ mark: EditorMark?)
 }
 
 /// A Markdown editor that styles the text as it is typed. Fills the space it is given and scrolls by itself.
@@ -118,28 +142,32 @@ public struct MarkdownEditor: View {
     private let controller: EditorController
     private let fontSize: CGFloat
     private let placeholder: String
+    private let titlesFirstLine: Bool
     private let isEditable: Bool
     private let hooks: EditorHooks
     private let staging: EditorStaging?
     @State private var model = EditorModel()
 
+    /// - Parameter titlesFirstLine: shows a short first line as the title of the text, without anything typed for it.
     public init(
         text: Binding<String>, controller: EditorController, fontSize: CGFloat = 15, placeholder: String = "",
-        isEditable: Bool = true, hooks: EditorHooks = EditorHooks()
+        titlesFirstLine: Bool = false, isEditable: Bool = true, hooks: EditorHooks = EditorHooks()
     ) {
         self.init(
-            text: text, controller: controller, fontSize: fontSize, placeholder: placeholder, isEditable: isEditable, hooks: hooks, staging: nil
+            text: text, controller: controller, fontSize: fontSize, placeholder: placeholder, titlesFirstLine: titlesFirstLine,
+            isEditable: isEditable, hooks: hooks, staging: nil
         )
     }
 
     init(
         text: Binding<String>, controller: EditorController, fontSize: CGFloat = 15, placeholder: String = "",
-        isEditable: Bool = true, hooks: EditorHooks = EditorHooks(), staging: EditorStaging?
+        titlesFirstLine: Bool = false, isEditable: Bool = true, hooks: EditorHooks = EditorHooks(), staging: EditorStaging?
     ) {
         _text = text
         self.controller = controller
         self.fontSize = fontSize
         self.placeholder = placeholder
+        self.titlesFirstLine = titlesFirstLine
         self.isEditable = isEditable
         self.hooks = hooks
         self.staging = staging
@@ -152,8 +180,11 @@ public struct MarkdownEditor: View {
             }
             surface
                 .overlay(alignment: .topLeading) { if text.isEmpty { hint } }
-                .mask { EditorEdgeMask(model: model) }
+                .mask { EditorTextMask(model: model) }
+                .overlay { EditorMarkLayer(model: model) }
+                .overlay(alignment: .topLeading) { EditorTickLayer(model: model) }
                 .overlay(alignment: .topTrailing) { EditorScrollThumb(model: model) }
+                .overlay { EditorSelectionLayer(model: model, controller: controller, ask: hooks.ask) }
                 .overlay { EditorPopupLayer(model: model) }
         }
         .nAnimation(.control, value: model.isFinding)
@@ -162,13 +193,13 @@ public struct MarkdownEditor: View {
     private var surface: some View {
         EditorSurface(
             text: $text, model: model, controller: controller, fontSize: fontSize, placeholder: placeholder,
-            isEditable: isEditable, hooks: hooks, staging: staging
+            isEditable: isEditable, titlesFirstLine: titlesFirstLine, hooks: hooks, staging: staging
         )
     }
 
     private var hint: some View {
         Text(placeholder)
-            .font(NTypeface.font(fontSize))
+            .font(titlesFirstLine ? EditorTheme.titleHint(fontSize) : NTypeface.font(fontSize))
             .foregroundStyle(NTheme.textTertiary)
             // Where the first letter will be.
             .padding(.horizontal, 4)

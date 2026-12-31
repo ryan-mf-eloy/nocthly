@@ -6,12 +6,15 @@ import NocthlyDemo
 enum NotesSamples {
     static let meetingNoteID = UUID(uuidString: "00000000-0000-4000-8000-000000000301") ?? UUID()
     static let draftID = UUID(uuidString: "00000000-0000-4000-8000-000000000302") ?? UUID()
+    static let tableID = UUID(uuidString: "00000000-0000-4000-8000-000000000303") ?? UUID()
+    static var draftTitle: String { L("E-mail para os testadores", "Email to the testers") }
 
     static var notes: [Note] {
         // The demo's meeting note gives way to a longer one about the same subject.
         DemoData.notes.filter { $0.id != UUID(uuidString: "00000000-0000-4000-8000-000000000007") } + [
             note(meetingNoteID, meetingBody, age: 5_200, meeting: DemoData.pastMeeting.id),
             note(draftID, draftBody, age: 8_900),
+            note(tableID, tableBody, age: 96_000),
             note(nil, L(
                 "# Ideias para o blog\nPor que escolhemos o notch e não a barra de menus.",
                 "# Blog ideas\nWhy we chose the notch over the menu bar."
@@ -57,7 +60,7 @@ enum NotesSamples {
 
             ## Próximos passos
             - [ ] Marina revisa a página de preços até terça
-            - [ ] Enviar o plano de testes hoje
+            - [ ] Enviar o plano de testes hoje, com o [[E-mail para os testadores]]
 
             > "Prefiro lançar menos e lançar bem." (Priya)
             """,
@@ -72,7 +75,7 @@ enum NotesSamples {
 
             ## Next steps
             - [ ] Marina reviews the pricing page by Tuesday
-            - [ ] Send the test plan today
+            - [ ] Send the test plan today, with the [[Email to the testers]]
 
             > "I would rather ship less and ship it well." (Priya)
             """
@@ -92,6 +95,39 @@ enum NotesSamples {
 
             Hi everyone, I just wanted to let you know that we are going to end up having to push the beta a little, because \
             there are still some testing things that we did not manage to finish, but the idea is that you will have it on the 22nd.
+            """
+        )
+    }
+
+    private static var tableBody: String {
+        L(
+            """
+            # Fornecedores de vídeo
+
+            Três orçamentos para o vídeo do lançamento. O prazo pesa mais que o preço.
+
+            | Estúdio | Prazo | Preço | Já trabalhamos |
+            |:--|:--|--:|:--|
+            | Alto Mar | 12 dias | R$ 8.400 | Duas vezes |
+            | Casa Verde | 20 dias | R$ 6.900 | Não |
+            | Janela | 15 dias | R$ 7.800 | Uma vez |
+
+            - [x] Pedir os três orçamentos
+            - [ ] Responder até sexta
+            """,
+            """
+            # Video suppliers
+
+            Three quotes for the launch video. Timing matters more than price.
+
+            | Studio | Ready in | Price | Worked together |
+            |:--|:--|--:|:--|
+            | High Tide | 12 days | $1,680 | Twice |
+            | Green House | 20 days | $1,380 | No |
+            | Window | 15 days | $1,560 | Once |
+
+            - [x] Ask for the three quotes
+            - [ ] Answer by Friday
             """
         )
     }

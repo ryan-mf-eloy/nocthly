@@ -7,37 +7,50 @@ public enum NotesScenes {
     public static func all() -> [SnapshotScene] {
         [
             scene("notes-list"),
-            scene("notes-document", route: DemoData.noteID),
+            scene("notes-folded") { $0.toggleList() },
+            // A table has more columns than the list leaves room for.
+            scene("notes-wide") { model in
+                model.select(NotesSamples.tableID)
+                model.makeRoom()
+            },
             scene("notes-meeting", route: NotesSamples.meetingNoteID),
+            scene("notes-linked") { model in
+                model.select(NotesSamples.meetingNoteID)
+                model.open(.note(title: NotesSamples.draftTitle))
+            },
             scene("notes-search", repository: NotesSamples.Repository(.normal)) { $0.query = "beta" },
-            scene("notes-search-nothing") { $0.query = L("orçamento", "budget") },
+            scene("notes-search-nothing", repository: NotesSamples.Repository(.normal)) { $0.query = L("orçamento anual", "yearly budget") },
             scene("notes-new") { $0.create() },
             scene("notes-quick", route: UUID()),
+            scene("notes-empty", repository: NotesSamples.Repository(.empty)),
             scene("notes-deleted") { model in
                 if let id = model.document?.id { model.delete(id) }
             },
             scene("notes-conflict") { $0.conflictKept() },
-            scene("notes-ai-ask") { $0.document?.assist.open() },
-            scene("notes-ai-writing", route: NotesSamples.meetingNoteID, text: NotesSamples.Writer(NotesSamples.summary, stopsAt: 150)) {
-                $0.document?.assist.run(.summarize)
+            scene("notes-ai-ask") { model in
+                model.select(NotesSamples.draftID)
+                model.openAssist()
             },
-            scene("notes-ai-preview", route: NotesSamples.meetingNoteID, text: NotesSamples.Writer(NotesSamples.summary)) {
-                $0.document?.assist.run(.summarize)
-            },
-            scene("notes-ai-replace", text: NotesSamples.Writer(NotesSamples.improved)) { model in
+            scene("notes-ai-writing", text: NotesSamples.Writer(NotesSamples.improved, stopsAt: 96)) { model in
                 model.select(NotesSamples.draftID)
                 model.document?.assist.run(.improve)
+            },
+            scene("notes-ai-done", text: NotesSamples.Writer(NotesSamples.improved)) { model in
+                model.select(NotesSamples.draftID)
+                model.document?.assist.run(.improve)
+            },
+            scene("notes-ai-added", route: NotesSamples.meetingNoteID, text: NotesSamples.Writer(NotesSamples.summary)) {
+                $0.document?.assist.run(.summarize)
             },
             scene("notes-ai-failed", text: NotesSamples.Writer("", failure: .rateLimited(retryAfter: 40))) {
                 $0.document?.assist.run(.fix)
             },
-            scene("notes-ai-missing", backends: []) { $0.document?.assist.open() },
+            scene("notes-ai-missing", backends: []) { $0.openAssist() },
             scene("notes-save-failed", repository: NotesSamples.Repository(.readOnly)) { model in
                 guard let document = model.document else { return }
                 document.edit(document.text + "\n")
                 document.saveNow()
             },
-            scene("notes-empty", repository: NotesSamples.Repository(.empty)),
             scene("notes-loading", repository: NotesSamples.Repository(.neverAnswers)),
             scene("notes-error", repository: NotesSamples.Repository(.unreadable)),
         ]

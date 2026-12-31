@@ -2,41 +2,35 @@ import NocthlyCore
 import NocthlyDesign
 import SwiftUI
 
-/// Title, first line and date of a note. Pin and delete take the place of the date under the pointer.
+/// The name of a note and when it was edited. A search adds the line it was found in. Under the pointer, pin and delete
+/// take the place of the time.
 struct NoteRow: View {
     let item: NoteItem
-    /// The open note, whose first lines change while they are typed.
+    /// The open note, whose first line changes while it is typed.
     let document: NoteDocument?
     let terms: [String]
     let now: Date
     let isSelected: Bool
     let isListFocused: Bool
-    let showsLine: Bool
     let onOpen: @MainActor () -> Void
     let onPin: @MainActor () -> Void
     let onDelete: @MainActor () -> Void
     @State private var isHovered = false
 
     private var headline: NoteHeadline { document?.headline ?? item.headline }
-    private var isNew: Bool { document?.isStored == false }
     private var title: String {
-        headline.title ?? (isNew ? L("Nova nota", "New note") : L("Nota sem título", "Untitled note"))
+        headline.title ?? (document?.isStored == false ? L("Nova nota", "New note") : L("Nota sem título", "Untitled note"))
     }
-    private var excerpt: String { item.excerpt ?? headline.excerpt }
 
     var body: some View {
         Button(action: onOpen) { label }
-            .buttonStyle(RowStyle())
+            .buttonStyle(NoteRowStyle(isSelected: isSelected, isListFocused: isListFocused))
             .focusable(false)
-            .background(background, in: shape)
-            .overlay(alignment: .bottom) {
-                if showsLine { NTheme.line.frame(height: 1).padding(.horizontal, 10) }
-            }
-            .overlay(alignment: .topTrailing) {
+            .overlay(alignment: .trailing) {
                 if isHovered { actions }
             }
             .onHover { isHovered = $0 }
-            .animation(NMotion.hover, value: isHovered)
+            .nAnimation(.press, value: isHovered)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(spokenText)
             .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
@@ -46,35 +40,28 @@ struct NoteRow: View {
     }
 
     private var label: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 5) {
-                if item.note.isPinned {
-                    Image(systemName: "pin.fill")
-                        .font(.system(size: 9, weight: .semibold))
-                        .foregroundStyle(NTheme.warning)
-                        .rotationEffect(.degrees(45))
-                }
-                Text(highlighted(title, color: headline.title == nil ? NTheme.textSecondary : NTheme.textPrimary))
-                    .font(NTheme.Fonts.label)
-                    .lineLimit(1)
+        VStack(alignment: .leading, spacing: 1) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(lit(title, in: headline.title == nil ? NTheme.textSecondary : NTheme.textPrimary)).nText(.body).lineLimit(1)
                 Spacer(minLength: NTheme.Space.xs)
-                Text(NoteDates.short(item.note.updatedAt, now: now))
-                    .font(NTheme.Fonts.caption)
-                    .foregroundStyle(NTheme.textTertiary)
-                    .fixedSize()
-                    .opacity(isHovered ? 0 : 1)
+                if isHovered { Color.clear.frame(width: 2 * NTheme.minimumTarget - 6, height: 1) } else { details }
             }
-            if !excerpt.isEmpty {
-                Text(highlighted(excerpt, color: NTheme.textSecondary))
-                    .font(NTheme.Fonts.caption)
-                    .lineLimit(item.excerpt == nil ? 1 : 2)
-                    .multilineTextAlignment(.leading)
+            if let excerpt = item.excerpt, !excerpt.isEmpty {
+                Text(lit(excerpt, in: NTheme.textSecondary)).nText(.caption).lineLimit(1)
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 9)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, minHeight: NTheme.Space.row, alignment: .leading)
         .contentShape(Rectangle())
+    }
+
+    private var details: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            if item.note.isPinned { Image(systemName: "pin.fill").font(NTheme.Fonts.symbol(8.5)) }
+            Text(NoteDates.short(item.note.updatedAt, now: now)).nText(.caption)
+        }
+        .foregroundStyle(NTheme.textTertiary)
+        .fixedSize()
     }
 
     private var actions: some View {
@@ -82,29 +69,22 @@ struct NoteRow: View {
             NIconButton(item.note.isPinned ? "pin.slash" : "pin", label: pinTitle, action: onPin)
             NIconButton("trash", label: L("Apagar", "Delete"), action: onDelete)
         }
-        .background(NTheme.surfaceRaised, in: Capsule())
-        .padding(3)
+        .padding(.trailing, -6)
         .transition(.opacity)
         .accessibilityHidden(true)
     }
 
     private var pinTitle: String { item.note.isPinned ? L("Desafixar", "Unpin") : L("Fixar no topo", "Pin to the top") }
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: NTheme.Radius.control, style: .continuous) }
-
-    private var background: Color {
-        // Stronger while the arrows act on the list, as in any Mac list.
-        if isSelected { return isListFocused ? NTheme.surfacePressed : NTheme.surfaceActive }
-        return isHovered ? NTheme.surface : .clear
-    }
 
     private var spokenText: String {
         [
-            title, item.note.isPinned ? L("fixada", "pinned") : nil, excerpt.isEmpty ? nil : excerpt,
+            title, item.note.isPinned ? L("fixada", "pinned") : nil, item.excerpt.flatMap { $0.isEmpty ? nil : $0 },
             NoteDates.edited(item.note.updatedAt, now: now),
         ].compactMap(\.self).joined(separator: ", ")
     }
 
-    private func highlighted(_ text: String, color: Color) -> AttributedString {
+    /// The text with what was looked for lit up.
+    private func lit(_ text: String, in color: Color) -> AttributedString {
         var result = AttributedString()
         var position = text.startIndex
         func append(_ range: Range<String.Index>, _ color: Color) {
@@ -123,8 +103,37 @@ struct NoteRow: View {
     }
 }
 
-private struct RowStyle: ButtonStyle {
+/// The highlight reaches a little beyond the text, which lines up with the rest of the screen.
+struct NoteRowStyle: ButtonStyle {
+    let isSelected: Bool
+    let isListFocused: Bool
+
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.opacity(configuration.isPressed ? 0.7 : 1)
+        Surface(configuration: configuration, isSelected: isSelected, isListFocused: isListFocused)
+    }
+
+    private struct Surface: View {
+        let configuration: Configuration
+        let isSelected: Bool
+        let isListFocused: Bool
+        @State private var isHovered = false
+
+        var body: some View {
+            configuration.label
+                .opacity(configuration.isPressed ? 0.7 : 1)
+                .background {
+                    RoundedRectangle(cornerRadius: NTheme.Radius.control, style: .continuous)
+                        .fill(NTheme.textPrimary.opacity(light))
+                        .padding(.horizontal, -NTheme.Space.m)
+                }
+                .onHover { isHovered = $0 }
+                .nAnimation(.press, value: isHovered)
+        }
+
+        private var light: Double {
+            // Stronger while the arrows act on the list, as in any Mac list.
+            if isSelected { return isListFocused ? 0.14 : 0.1 }
+            return isHovered ? 0.07 : 0
+        }
     }
 }

@@ -2,7 +2,7 @@ import NocthlyCore
 import NocthlyDesign
 import SwiftUI
 
-/// The notes screen: a list and the open note, or the note alone.
+/// The notes screen: the names of the notes and the open one, on the same surface.
 ///
 /// Fills the size `NotchLayout` gives the route and keeps the strip under the notch free of content.
 public struct NotesRootView: View {
@@ -11,7 +11,9 @@ public struct NotesRootView: View {
 
     public init(services: AppServices, notch: NotchModel, settings: SettingsStore) {
         self.init(
-            model: NotesModel(services: services, notch: notch, instructions: { settings.settings.ai.instructions }),
+            model: NotesModel(
+                services: services, notch: notch, instructions: { settings.settings.ai.instructions }, defaults: .standard
+            ),
             settings: settings
         )
     }
@@ -22,8 +24,9 @@ public struct NotesRootView: View {
     }
 
     public var body: some View {
-        NotesScreen(model: model, fontSize: settings.settings.notes.fontSize)
+        NotesScreen(model: model, settings: settings.settings.notes)
             .task { await model.run() }
+            .task { await model.followConnections() }
             .onChange(of: model.notch.state.route) { _, route in model.follow(route) }
             .onChange(of: model.notch.state.isExpanded) { _, isExpanded in
                 // The view stays for a moment while the panel closes. The text does not wait for it.
@@ -35,18 +38,24 @@ public struct NotesRootView: View {
 
 private struct NotesScreen: View {
     @Bindable var model: NotesModel
-    let fontSize: Double
+    let settings: AppSettings.Notes
     @FocusState private var isListFocused: Bool
     @State private var isSearchFocused = false
 
     var body: some View {
-        VStack(spacing: NTheme.Space.s) {
-            NotesHeader(model: model)
-            content.frame(maxWidth: .infinity, maxHeight: .infinity)
+        NScreen(model.notch, title: back == nil ? L("Notas", "Notes") : nil, back: back) {
+            NotesToolbar(model: model, isSearchFocused: $isSearchFocused, mirrorFolder: settings.mirrorFolder)
+        } accessory: {
+            if model.hasList {
+                ListButton(model: model).transition(.opacity)
+            } else {
+                // Keeps the title where it is on a screen without buttons before it.
+                Color.clear.frame(width: 0, height: 1).padding(.trailing, -NTheme.Space.xs)
+            }
+        } content: {
+            content
         }
-        .padding(.horizontal, NTheme.Space.l)
-        .padding(.bottom, NTheme.Space.m)
-        .background { searchShortcut }
+        .background { ScreenShortcuts(model: model) }
         .nToast($model.toast)
         .nConfirm(
             isPresented: $model.confirmsPicker,
@@ -57,35 +66,24 @@ private struct NotesScreen: View {
         .onChange(of: model.focusRequest) { _, request in move(to: request.target) }
     }
 
+    /// Only after a link was followed. The list is always one click away by itself.
+    private var back: NBack? {
+        model.previous.map { NBack($0.headline.title ?? L("Nota sem título", "Untitled note")) { model.goBack() } }
+    }
+
     @ViewBuilder
     private var content: some View {
         switch model.phase {
         case .loading:
-            NotesSkeleton(showsList: model.isListVisible)
+            LateSpinner()
         case .failed(let message):
             NEmptyState(
                 L("Não foi possível abrir as notas", "Your notes could not be opened"), message: message,
                 symbol: "exclamationmark.triangle", actionTitle: L("Tentar de novo", "Try again")
             ) { Task { await model.load() } }
-        case .ready where model.items.isEmpty && model.document == nil:
-            NEmptyState(
-                L("Nenhuma nota ainda", "No notes yet"),
-                message: L("Guarde uma ideia, uma lista ou o que não pode esquecer.", "Keep an idea, a list or anything you should not forget."),
-                actionTitle: L("Escrever a primeira", "Write the first one")
-            ) { model.create() }
         case .ready:
-            NotesWorkspace(model: model, fontSize: fontSize, isListFocused: $isListFocused, isSearchFocused: $isSearchFocused)
+            NotesWorkspace(model: model, fontSize: settings.fontSize, isListFocused: $isListFocused)
         }
-    }
-
-    /// The search field may be out of sight, so its shortcut lives here.
-    private var searchShortcut: some View {
-        Button { model.focusSearch() } label: { Color.clear.frame(width: 1, height: 1) }
-            .buttonStyle(.plain)
-            .focusable(false)
-            .keyboardShortcut("f", modifiers: [.command, .shift])
-            .opacity(0)
-            .accessibilityHidden(true)
     }
 
     private func move(to target: NotesModel.FocusRequest.Target) {
@@ -95,88 +93,69 @@ private struct NotesScreen: View {
     }
 }
 
-/// The list and the note, side by side while there is a list.
+/// The names and the note, side by side while the list is there.
 private struct NotesWorkspace: View {
-    /// Narrow enough to leave the note a comfortable line.
-    private static let listWidth: CGFloat = 224
+    private static let listWidth: CGFloat = 240
     /// Longer lines are hard to follow.
-    private static let readingWidth: CGFloat = 600
+    private static let readingWidth: CGFloat = 620
 
     let model: NotesModel
     let fontSize: Double
     let isListFocused: FocusState<Bool>.Binding
-    @Binding var isSearchFocused: Bool
 
     var body: some View {
         let isListVisible = model.isListVisible
         HStack(spacing: 0) {
             if isListVisible {
-                NotesList(model: model, isFocused: isListFocused, isSearchFocused: $isSearchFocused)
+                NotesList(model: model, isFocused: isListFocused)
                     .frame(width: Self.listWidth)
-                    .padding(.trailing, NTheme.Space.m)
-                    .overlay(alignment: .trailing) { FadingLine() }
-                    .padding(.trailing, NTheme.Space.m)
+                    .overlay(alignment: .trailing) { NDivider(isVertical: true).padding(.bottom, NTheme.Space.inset) }
                     .transition(.move(edge: .leading).combined(with: .opacity))
             }
-            document
+            note
                 .frame(maxWidth: isListVisible ? .infinity : Self.readingWidth)
-                .frame(maxWidth: .infinity)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.leading, isListVisible ? NTheme.Space.xl : NTheme.Space.inset)
+                .padding(.trailing, NTheme.Space.inset)
         }
         .nAnimation(.route, value: isListVisible)
     }
 
     @ViewBuilder
-    private var document: some View {
+    private var note: some View {
         if let document = model.document {
-            NoteDocumentView(model: model, document: document, fontSize: fontSize).id(ObjectIdentifier(document))
+            NPages(NotePage(document: document), depth: model.trail.count) { page in
+                NoteDocumentView(model: model, document: page.document, fontSize: fontSize)
+            }
         } else {
-            NEmptyState(L("Nenhuma nota aberta", "No open note"), message: L("Escolha uma na lista.", "Choose one from the list."))
+            Color.clear
         }
     }
 }
 
-/// A vertical hairline that melts at both ends.
-private struct FadingLine: View {
-    var body: some View {
-        LinearGradient(
-            colors: [.clear, NTheme.line, NTheme.line, NTheme.line, .clear], startPoint: .top, endPoint: .bottom
-        )
-        .frame(width: 1)
-        .accessibilityHidden(true)
-    }
+/// Each opening of a note is a page of its own, with its own undo.
+private nonisolated struct NotePage: Hashable {
+    let document: NoteDocument
+
+    static func == (left: NotePage, right: NotePage) -> Bool { left.document === right.document }
+    func hash(into hasher: inout Hasher) { hasher.combine(ObjectIdentifier(document)) }
 }
 
-/// The shape of what is about to appear. It does not move: loading takes a few milliseconds.
-private struct NotesSkeleton: View {
-    let showsList: Bool
+/// Notes take a few milliseconds to read. Only a reading that takes longer deserves to be seen.
+private struct LateSpinner: View {
+    @State private var isLate = false
 
     var body: some View {
-        HStack(alignment: .top, spacing: NTheme.Space.xxl) {
-            if showsList {
-                VStack(alignment: .leading, spacing: NTheme.Space.xl) {
-                    Capsule().fill(NTheme.surface).frame(height: 34)
-                    ForEach([120, 96, 140, 84, 110, 128], id: \.self) { width in
-                        VStack(alignment: .leading, spacing: 7) {
-                            bar(width: width, height: 9)
-                            bar(width: width * 1.35, height: 7).opacity(0.6)
-                        }
-                        .padding(.leading, 10)
-                    }
-                }
-                .frame(width: 224, alignment: .leading)
-            }
-            VStack(alignment: .leading, spacing: NTheme.Space.l) {
-                Capsule().fill(NTheme.surface).frame(height: 36)
-                bar(width: 210, height: 16)
-                ForEach([340, 300, 320, 180], id: \.self) { bar(width: $0, height: 8).opacity(0.7) }
-            }
+        ZStack {
+            if isLate { NSpinner(size: 18, color: NTheme.textTertiary).transition(.opacity) }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .animation(NMotion.fade, value: isLate)
+        .task {
+            try? await Task.sleep(for: .milliseconds(300))
+            if !Task.isCancelled { isLate = true }
+        }
         .accessibilityElement()
         .accessibilityLabel(L("Carregando as notas", "Loading notes"))
-    }
-
-    private func bar(width: CGFloat, height: CGFloat) -> some View {
-        Capsule().fill(NTheme.surface).frame(width: width, height: height)
     }
 }

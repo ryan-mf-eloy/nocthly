@@ -1,5 +1,6 @@
 import AppKit
 import NocthlyDesign
+import SwiftUI
 
 extension NColorValue {
     nonisolated var nsColor: NSColor { NSColor(srgbRed: red, green: green, blue: blue, alpha: opacity) }
@@ -12,13 +13,21 @@ final class EditorTheme {
     let mono: NSFont
     /// What the text storage holds for every character. The Markdown styles only exist on screen.
     let base: [NSAttributedString.Key: Any]
+    /// For Markdown that is not being edited. The characters stay in the line and take no room in it.
+    private let vanished: NSFont
     private let digitWidth: CGFloat
     private var fonts: [FontKey: NSFont] = [:]
+    private var cellWidths: [CellKey: CGFloat] = [:]
+
+    private struct CellKey: Hashable {
+        var text: String
+        var isHeader: Bool
+    }
 
     private struct FontKey: Hashable {
         var size: CGFloat
         var isMono: Bool
-        var isBold: Bool
+        var weight: NTypeface.Weight
         var isItalic: Bool
     }
 
@@ -26,6 +35,7 @@ final class EditorTheme {
         self.fontSize = fontSize
         body = NTypeface.platformFont(fontSize)
         mono = NTypeface.platformMono((fontSize * 0.87).rounded())
+        vanished = NTypeface.platformFont(0.1)
         digitWidth = ("0" as NSString).size(withAttributes: [.font: mono]).width
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineSpacing = Self.lineSpacing(fontSize)
@@ -39,8 +49,8 @@ final class EditorTheme {
     nonisolated static let dimmed = NTheme.Palette.textTertiary.nsColor
     nonisolated static let quiet = NTheme.Palette.textSecondary.nsColor
     nonisolated static let link = NTheme.Palette.accentText.nsColor
-    nonisolated static let accent = NTheme.Palette.accent.nsColor
-    nonisolated static let selection = NColorValue(red: 0.55, green: 0.49, blue: 1, opacity: 0.45).nsColor
+    nonisolated static let caret = NTheme.Palette.textPrimary.nsColor
+    nonisolated static let selection = NTheme.Palette.textPrimary.withOpacity(0.24).nsColor
 
     // The same colours as code in the assistant's answers.
     private nonisolated static let codeText = NColorValue(white: 1, opacity: 0.88).nsColor
@@ -54,22 +64,49 @@ final class EditorTheme {
 
     nonisolated static let codePadding: CGFloat = 12
     nonisolated static let pictureGap: CGFloat = 8
+    /// Air between the columns of a table.
+    nonisolated static let columnGap: CGFloat = 12
+    /// Below the text of a row, half before the hairline and half after it.
+    nonisolated static let rowSpacing: CGFloat = 12
+    /// The first and the last line of a block of code at rest are only the edges of its surface.
+    nonisolated static let codeEdge: CGFloat = 10
 
     private nonisolated static func lineSpacing(_ fontSize: CGFloat) -> CGFloat { (fontSize * 0.3).rounded() }
 
+    /// Weight and the space around them tell headings apart more than size does.
     private nonisolated static func headingScale(_ level: Int) -> CGFloat {
         switch level {
-        case 1: 1.6
-        case 2: 1.33
-        case 3: 1.13
+        case 1: 1.4
+        case 2: 1.14
         default: 1
         }
     }
 
-    /// Width in the font of tables, where nearly every character is as wide as a digit.
-    func monoWidth(of units: [UInt16], _ range: Range<Int>) -> CGFloat {
-        if units[range].allSatisfy({ $0 >= Unit.space && $0 < 0x7F }) { return CGFloat(range.count) * digitWidth }
-        return (units.string(range) as NSString).size(withAttributes: [.font: mono]).width
+    /// The font of a title, for the words that wait where it goes.
+    static func titleHint(_ fontSize: CGFloat) -> Font { NTypeface.font((fontSize * headingScale(1)).rounded(), .medium) }
+
+    /// The same for the caret of a line that has nothing written yet.
+    func titleFont() -> NSFont { font(for: MarkdownLine(kind: .heading(1))) }
+
+    /// The width of a cell of a table, with its bold and its code.
+    func width(ofCell range: Range<Int>, of units: [UInt16], runs: [StyleRun], in line: MarkdownLine, isOpen: Bool) -> CGFloat {
+        let text = units.string(range)
+        guard runs.contains(where: { $0.range.overlaps(range) }) else {
+            let key = CellKey(text: text, isHeader: line.kind == .tableHeader)
+            if let width = cellWidths[key] { return width }
+            let width = (text as NSString).size(withAttributes: [.font: font(for: line)]).width
+            // Enough for a very long table, and forgotten before it becomes a second copy of the notes.
+            if cellWidths.count > 4_000 { cellWidths = [:] }
+            cellWidths[key] = width
+            return width
+        }
+        let styled = NSMutableAttributedString(string: text, attributes: [.font: font(for: line)])
+        for run in runs where run.range.overlaps(range) {
+            guard let font = attributes(for: run.style, in: line, isOpen: isOpen)[.font] else { continue }
+            let part = run.range.clamped(to: range)
+            styled.addAttribute(.font, value: font, range: NSRange(location: part.lowerBound - range.lowerBound, length: part.count))
+        }
+        return styled.size().width
     }
 
     /// Width in the font of a line, without its bold and italic parts.
@@ -79,9 +116,14 @@ final class EditorTheme {
 
     // MARK: - Attributes
 
-    func paragraphStyle(for line: MarkdownLine, metrics: LineMetrics, isFirst: Bool, spaceBelow: CGFloat) -> NSParagraphStyle {
+    /// - Parameters:
+    ///   - height: of the line itself, when its characters are not shown.
+    ///   - spaceBelow: for a picture.
+    func paragraphStyle(
+        for line: MarkdownLine, metrics: LineMetrics, isFirst: Bool, height: CGFloat? = nil, spaceBelow: CGFloat
+    ) -> NSParagraphStyle {
         let style = NSMutableParagraphStyle()
-        style.lineSpacing = line.isCode ? 2 : Self.lineSpacing(fontSize)
+        style.lineSpacing = line.isCode ? 2 : line.isTable ? Self.rowSpacing : Self.lineSpacing(fontSize)
         style.headIndent = metrics.hang
         style.paragraphSpacing = spaceBelow
         style.tabStops = []
@@ -93,7 +135,15 @@ final class EditorTheme {
             style.headIndent = metrics.hang + Self.codePadding
             style.tailIndent = -Self.codePadding
         }
-        if let level = line.headingLevel, !isFirst { style.paragraphSpacingBefore = (fontSize * (level == 1 ? 0.8 : 0.5)).rounded() }
+        if let level = line.headingLevel {
+            if !isFirst { style.paragraphSpacingBefore = (fontSize * (level == 1 ? 1.1 : level == 2 ? 0.9 : 0.6)).rounded() }
+            if level == 1 { style.paragraphSpacing = max(spaceBelow, (fontSize * 0.3).rounded()) }
+        }
+        if let height {
+            style.lineSpacing = 0
+            style.minimumLineHeight = height
+            style.maximumLineHeight = height
+        }
         return style
     }
 
@@ -102,21 +152,28 @@ final class EditorTheme {
 
     func font(for style: TextStyle, in line: MarkdownLine) -> NSFont {
         let level = line.headingLevel
-        let isMono = line.isCode || line.isTable || style.contains(.code)
+        let isMono = line.isCode || style.contains(.code)
         let size = (isMono ? mono.pointSize : fontSize) * (level.map(Self.headingScale) ?? 1)
-        let isBold = level != nil || line.kind == .tableHeader || style.contains(.bold)
-        let key = FontKey(size: size.rounded(), isMono: isMono, isBold: isBold, isItalic: style.contains(.italic))
+        let weight: NTypeface.Weight = style.contains(.bold) || (level ?? 0) > 2 ? .semibold
+            : level != nil || line.kind == .tableHeader ? .medium : .regular
+        let key = FontKey(size: size.rounded(), isMono: isMono, weight: weight, isItalic: style.contains(.italic))
         if let font = fonts[key] { return font }
-        let weight: NTypeface.Weight = isBold ? .semibold : .regular
         let font = isMono
             ? NTypeface.platformMono(key.size, weight) : NTypeface.platformFont(key.size, weight, italic: key.isItalic)
         fonts[key] = font
         return font
     }
 
-    func attributes(for style: TextStyle, in line: MarkdownLine) -> [NSAttributedString.Key: Any] {
+    /// - Parameter isOpen: the line is being edited, so its Markdown shows.
+    func attributes(for style: TextStyle, in line: MarkdownLine, isOpen: Bool) -> [NSAttributedString.Key: Any] {
+        if style.contains(.syntax), !isOpen { return [.font: vanished, .foregroundColor: NSColor.clear] }
         var attributes: [NSAttributedString.Key: Any] = [:]
-        if !style.isDisjoint(with: [.bold, .italic, .code]) { attributes[.font] = font(for: style, in: line) }
+        if style.contains(.syntax), line.headingLevel != nil {
+            // Smaller than the heading, which then moves less when they come and go.
+            attributes[.font] = body
+        } else if !style.isDisjoint(with: [.bold, .italic, .code]) {
+            attributes[.font] = font(for: style, in: line)
+        }
         if let color = Self.color(for: style) { attributes[.foregroundColor] = color }
         if style.contains(.strikethrough) || style.contains(.done) {
             attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
@@ -127,7 +184,7 @@ final class EditorTheme {
 
     func lineColor(_ line: MarkdownLine) -> NSColor {
         if line.isCode { return Self.codeText }
-        return line.headingLevel != nil ? Self.strong : line.quoteDepth > 0 ? Self.quiet : Self.text
+        return line.headingLevel != nil ? Self.strong : line.quoteDepth > 0 || line.kind == .tableHeader ? Self.quiet : Self.text
     }
 
     private nonisolated static func color(for style: TextStyle) -> NSColor? {

@@ -23,6 +23,16 @@ nonisolated struct InlineLayout: Hashable, Sendable {
         var target: Target
         /// Written as `<…>` or with nothing around it.
         var isBare = false
+
+        /// Without words of its own, a link shows where it goes. `nil` when it has neither.
+        var shown: Range<Int>? {
+            guard label.isEmpty else { return label }
+            return switch target {
+            case .web(let address): address.isEmpty ? nil : address
+            case .image(let address): address.isEmpty ? nil : label
+            case .note: label
+            }
+        }
     }
 
     var spans: [Span] = []
@@ -36,20 +46,23 @@ nonisolated struct InlineLayout: Hashable, Sendable {
             painter.paint(span.outer.lowerBound..<span.content.lowerBound, .syntax)
             painter.paint(span.content.upperBound..<span.outer.upperBound, .syntax)
         }
-        for link in links {
-            painter.paint(link.label, .link)
-            painter.paint(link.outer.lowerBound..<link.label.lowerBound, .syntax)
-            let rest = link.label.upperBound..<link.outer.upperBound
-            switch link.target {
-            case .web(let address) where !link.isBare, .image(let address):
-                painter.paint(rest.lowerBound..<address.lowerBound, .syntax)
-                painter.paint(address, [.syntax, .address])
-                painter.paint(address.upperBound..<rest.upperBound, .syntax)
-            default:
-                painter.paint(rest, .syntax)
-            }
-        }
+        for link in links { Self.paint(link, with: &painter) }
         for escape in escapes { painter.paint(escape..<escape + 1, .syntax) }
+    }
+
+    private static func paint(_ link: Link, with painter: inout StylePainter) {
+        guard let shown = link.shown else { return painter.paint(link.outer, .link) }
+        painter.paint(shown, .link)
+        painter.paint(link.outer.lowerBound..<shown.lowerBound, .syntax)
+        let rest = shown.upperBound..<link.outer.upperBound
+        switch link.target {
+        case .web(let address) where !link.isBare && address != shown, .image(let address):
+            painter.paint(rest.lowerBound..<address.lowerBound, .syntax)
+            painter.paint(address, [.syntax, .address])
+            painter.paint(address.upperBound..<rest.upperBound, .syntax)
+        default:
+            painter.paint(rest, .syntax)
+        }
     }
 }
 

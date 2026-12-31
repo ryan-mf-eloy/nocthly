@@ -68,6 +68,11 @@ nonisolated struct NoteAIPrompt: Equatable, Sendable {
             Rewrite the text so that it is clearer, more concise and natural. Keep the meaning, the voice, the Markdown \
             structure and roughly the same length or less. Return the whole text.
             """
+        case .shorten:
+            """
+            Rewrite the text in about half of its length. Keep what matters, the voice and the Markdown structure, and \
+            drop repetition and filler. Return the whole text.
+            """
         case .fix:
             """
             Correct spelling, grammar, agreement and punctuation. Change nothing else: not the style, the order or the \

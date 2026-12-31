@@ -107,7 +107,7 @@ import Testing
 
     // MARK: Route
 
-    @Test func theRouteDecidesWhatIsShown() async {
+    @Test func aNoteFromElsewhereIsShownAlone() async {
         let first = note("a", age: 1), second = note("b", age: 2)
         let screen = Screen([first, second], route: second.id)
         await screen.load()
@@ -120,9 +120,66 @@ import Testing
         screen.model.follow(screen.notch.state.route)
         #expect(screen.model.isListVisible)
         #expect(screen.model.document?.id == second.id)
+        screen.close()
+    }
 
+    @Test func theListStaysFoldedUntilItIsBroughtBack() async {
+        let first = note("a", age: 1), second = note("b", age: 2)
+        let screen = Screen([first, second])
+        await screen.load()
+        #expect(screen.model.isListVisible)
         screen.model.toggleList()
-        #expect(screen.notch.state.route == .notes(note: second.id))
+        #expect(!screen.model.isListVisible)
+        await screen.reopen()
+        #expect(!screen.model.isListVisible)
+
+        // With the list folded, a note from elsewhere leaves nothing for Esc to undo.
+        screen.notch.send(.open(.notes(note: second.id)))
+        screen.model.follow(screen.notch.state.route)
+        #expect(screen.model.document?.id == second.id)
+        #expect(screen.notch.state.route == .notes(note: nil))
+        screen.model.toggleList()
+        #expect(screen.model.isListVisible)
+        screen.close()
+    }
+
+    @Test func theChoiceOutlivesTheApp() throws {
+        let name = "nocthly.notes-tests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let services = AppServices.demo(isEmpty: true)
+        #expect(NotesSession(services, defaults: defaults).showsList)
+        NotesSession(services, defaults: defaults).showsList = false
+        #expect(!NotesSession(services, defaults: defaults).showsList)
+    }
+
+    @Test func theListGivesWayToAWideTextOnce() async {
+        let table = note("# Preços\n| a | b | c |\n|--|--|--|\n| 1 | 2 | 3 |", age: 1), plain = note("b", age: 2)
+        let screen = Screen([table, plain])
+        await screen.load()
+        screen.model.makeRoom()
+        #expect(!screen.model.isListVisible)
+        #expect(screen.model.session.showsList)
+        screen.model.toggleList()
+        screen.model.makeRoom()
+        #expect(screen.model.isListVisible)
+        screen.model.select(plain.id)
+        screen.model.makeRoom()
+        #expect(screen.model.isListVisible)
+        screen.close()
+    }
+
+    @Test func aSearchShowsWhatItFindsWithTheListFolded() async {
+        let screen = Screen([note("a", age: 1), note("b achada", age: 2)])
+        await screen.load()
+        screen.model.toggleList()
+        screen.model.query = "achada"
+        #expect(screen.model.isListVisible)
+        await eventually { screen.titles == ["b achada"] }
+        screen.model.enter()
+        #expect(screen.model.document?.text == "b achada")
+        #expect(screen.model.query.isEmpty)
+        #expect(!screen.model.isListVisible)
         screen.close()
     }
 
@@ -198,6 +255,7 @@ import Testing
         await screen.load()
         screen.model.create()
         #expect(screen.titles == ["", "a"])
+        #expect(screen.notch.hasKeyboard)
         screen.model.document?.edit("x")
         await eventually { screen.titles == ["x", "a"] && screen.repository.log == ["save x"] }
         screen.model.document?.edit("")
@@ -297,6 +355,43 @@ import Testing
         screen.close()
     }
 
+    // MARK: The AI while the person is elsewhere
+
+    @Test func whatTheAIWritesWaitsForThePersonToComeBack() async {
+        let first = note("texto ruim", age: 1), second = note("b", age: 2)
+        let screen = Screen([first, second], text: FakeWriter(pieces: ["texto bom"]))
+        await screen.load()
+        let document = screen.model.document
+        document?.assist.run(.improve)
+        screen.model.select(second.id)
+        await eventually { if case .ready = document?.assist.stage { true } else { false } }
+        #expect(screen.repository.log.isEmpty)
+
+        await screen.reopen()
+        screen.model.select(first.id)
+        #expect(screen.model.document === document)
+        #expect(document?.assist.isUnfinished == true)
+        await NotesActions.finishSaving()
+        #expect(screen.repository.stored(first.id)?.body == "texto ruim")
+        screen.model.document?.assist.close()
+        screen.close()
+    }
+
+    @Test func aTypedRequestGivesTheKeyboardBack() async {
+        let screen = Screen([note("texto")], text: FakeWriter(hangs: true))
+        await screen.load()
+        screen.model.openAssist()
+        screen.notch.send(.borrowKeyboard)
+        screen.model.submitRequest()
+        #expect(screen.notch.hasKeyboard)
+        screen.model.document?.assist.request = "mais curto"
+        screen.model.submitRequest()
+        #expect(!screen.notch.hasKeyboard)
+        #expect(screen.model.document?.assist.stage == .writing)
+        screen.model.document?.assist.close()
+        screen.close()
+    }
+
     // MARK: Delete
 
     @Test func deletingOpensTheNextAndUndoBringsEverythingBack() async {
@@ -329,13 +424,40 @@ import Testing
         screen.close()
     }
 
-    @Test func deletingTheLastNoteLeavesNothingOpen() async {
+    @Test func deletingTheLastNoteLeavesABlankPage() async {
         let only = note("a"), screen = Screen([only])
         await screen.load()
         screen.model.delete(only.id)
-        #expect(screen.model.document == nil)
+        #expect(screen.model.document?.isBlank == true)
         #expect(screen.model.items.isEmpty)
+        #expect(!screen.model.isListVisible)
+        screen.model.restore(only, reopens: true)
+        #expect(screen.model.document?.text == "a")
+        #expect(screen.model.isListVisible)
+        await screen.model.session.saver.finish()
+        #expect(screen.titles == ["a"])
         screen.close()
+    }
+
+    @Test func aScreenWithoutNotesIsABlankPageThatIsNotKept() async {
+        let screen = Screen()
+        await screen.load()
+        #expect(screen.model.document?.isBlank == true)
+        #expect(!screen.notch.hasKeyboard)
+        screen.model.document?.edit("primeira")
+        await eventually { screen.repository.log == ["save primeira"] }
+        // The list does not push the text aside while it is being written.
+        #expect(screen.model.hasList)
+        #expect(!screen.model.isListVisible)
+        screen.model.toggleList()
+        #expect(screen.model.isListVisible)
+        screen.close()
+
+        let other = Screen()
+        await other.load()
+        other.close()
+        await other.model.session.saver.finish()
+        #expect(other.repository.log.isEmpty)
     }
 
     @Test func anEmptyDraftIsDeletedWithoutAsking() async {
@@ -382,6 +504,23 @@ import Testing
         screen.close()
     }
 
+    @Test func whatDoesNotExistCanBeMadeFromTheSearch() async {
+        let screen = Screen([note("# Plano\nlançar o beta", age: 1)])
+        await screen.load()
+        screen.model.query = "plano"
+        await eventually { screen.model.hits != nil }
+        #expect(screen.model.titleToCreate == nil)
+        screen.model.query = "beta"
+        await eventually { screen.model.titleToCreate == "beta" }
+        screen.model.query = "orçamento"
+        await eventually { screen.model.hits?.isEmpty == true }
+        screen.model.enter()
+        #expect(screen.model.document?.headline.title == "orçamento")
+        #expect(screen.model.query.isEmpty)
+        #expect(screen.model.focusRequest.target == .editor)
+        screen.close()
+    }
+
     // MARK: Links and hand-off
 
     @Test func aLinkOpensTheNoteOrMakesIt() async {
@@ -401,6 +540,52 @@ import Testing
         await screen.load()
         screen.model.open(.note(title: "Dois"))
         #expect(screen.notch.state.route == .notes(note: second.id))
+        screen.close()
+    }
+
+    @Test func aLinkHasAWayBack() async {
+        let notes = [note("# Um", age: 1), note("# Dois", age: 2), note("# Três", age: 3)], screen = Screen(notes)
+        await screen.load()
+        #expect(screen.model.previous == nil)
+        screen.model.open(.note(title: "Dois"))
+        screen.model.open(.note(title: "Quatro"))
+        #expect(screen.model.previous?.headline.title == "Dois")
+        screen.model.goBack()
+        #expect(screen.model.document?.id == notes[1].id)
+        #expect(screen.model.previous?.headline.title == "Um")
+        screen.model.goBack()
+        #expect(screen.model.document?.id == notes[0].id)
+        #expect(screen.model.previous == nil)
+
+        // Choosing another note starts again.
+        screen.model.open(.note(title: "Dois"))
+        screen.model.pick(notes[2].id)
+        #expect(screen.model.previous == nil)
+        screen.close()
+    }
+
+    @Test func aNoteGoesToAServiceThroughTheAssistant() async {
+        let screen = Screen([note("# Plano\nO beta atrasou")])
+        await screen.load()
+        let notion = ConnectionConfig(name: "Notion", catalogID: "notion", transport: .http(url: URL(filePath: "/")))
+        screen.model.send(to: notion)
+        let draft = screen.services.handoff.take()
+        // The person reads it before anything goes out.
+        #expect(draft?.sendsNow == false)
+        #expect(draft?.text.contains("Notion") == true)
+        #expect(draft?.context.notes.first?.contains("O beta atrasou") == true)
+        screen.close()
+    }
+
+    @Test func onlyOffersConnectedServicesThatHoldTexts() async {
+        let screen = Screen([note("a")])
+        for (name, id) in [("Granola", "granola"), ("Slack", "slack"), ("Notion", "notion")] {
+            let url = URL(filePath: "/")
+            try? await screen.services.connections.save(ConnectionConfig(name: name, catalogID: id, transport: .http(url: url)), secret: nil)
+        }
+        let following = Task { await screen.model.followConnections() }
+        await eventually { screen.model.destinations.map(\.name) == ["Notion", "Slack"] }
+        following.cancel()
         screen.close()
     }
 

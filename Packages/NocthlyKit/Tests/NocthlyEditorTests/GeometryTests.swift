@@ -78,6 +78,51 @@ struct PopupPlacementTests {
     }
 }
 
+struct StripPlacementTests {
+    private let bounds = CGSize(width: 400, height: 300)
+    private let strip = CGSize(width: 200, height: 36)
+
+    @Test func goesOverTheTextAndBelowItNearTheTop() {
+        let middle = StripPlacement.origin(of: strip, anchor: CGRect(x: 150, y: 100, width: 40, height: 20), in: bounds)
+        #expect(middle == CGPoint(x: 70, y: 58))
+        let top = StripPlacement.origin(of: strip, anchor: CGRect(x: 150, y: 10, width: 40, height: 20), in: bounds)
+        #expect(top.y == 36)
+    }
+
+    @Test func theWholeTextHasItsStripAtTheBottom() {
+        #expect(StripPlacement.origin(of: strip, anchor: nil, in: bounds) == CGPoint(x: 100, y: 256))
+    }
+
+    @Test(arguments: [CGRect(x: -50, y: -400, width: 9_000, height: 9_000), CGRect(x: 390, y: 290, width: 5, height: 20), .zero])
+    func neverLeavesTheEditor(anchor: CGRect) {
+        for size in [strip, CGSize(width: 390, height: 280)] {
+            let frame = CGRect(origin: StripPlacement.origin(of: size, anchor: anchor, in: bounds), size: size)
+            #expect(CGRect(origin: .zero, size: bounds).contains(frame))
+        }
+    }
+
+    @Test func aTinyEditorIsNotACrash() {
+        #expect(StripPlacement.origin(of: strip, anchor: nil, in: CGSize(width: 10, height: 10)) == .zero)
+    }
+}
+
+struct TextRowsTests {
+    @Test func oneLineIsOneRectangle() {
+        let rects = TextRows.rects(
+            first: CGRect(x: 20, y: 0, width: 8, height: 20), last: CGRect(x: 80, y: 0, width: 8, height: 20), width: 300
+        )
+        #expect(rects == [CGRect(x: 20, y: 0, width: 68, height: 20)])
+    }
+
+    @Test func manyLinesFollowTheText() {
+        let first = CGRect(x: 100, y: 0, width: 8, height: 20)
+        #expect(TextRows.rects(first: first, last: CGRect(x: 40, y: 20, width: 10, height: 20), width: 300) == [
+            CGRect(x: 100, y: 0, width: 200, height: 20), CGRect(x: 0, y: 20, width: 50, height: 20),
+        ])
+        #expect(TextRows.rects(first: first, last: CGRect(x: 40, y: 60, width: 10, height: 20), width: 300).count == 3)
+    }
+}
+
 struct EditorGeometryTests {
     @Test func picturesFitTheTextAndAreNeverEnlarged() {
         #expect(PictureSize.fit(CGSize(width: 100, height: 50), width: 600) == CGSize(width: 100, height: 50))

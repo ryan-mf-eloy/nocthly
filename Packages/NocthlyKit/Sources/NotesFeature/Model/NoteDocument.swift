@@ -6,9 +6,12 @@ import Observation
 /// The part of the editor that changes text, so that it can be replaced in tests.
 protocol NoteEditing: AnyObject {
     var selectedText: String { get }
+    /// The text is on screen. Without it nothing below does anything.
+    var isMounted: Bool { get }
     func replaceSelection(with markdown: String)
     func replaceAll(with markdown: String)
-    func focus()
+    func undo()
+    func mark(_ mark: EditorMark?)
 }
 
 extension EditorController: NoteEditing {}
@@ -17,13 +20,6 @@ extension EditorController: NoteEditing {}
 /// from one note to another.
 @Observable
 final class NoteDocument: Identifiable {
-    enum Status: Equatable {
-        /// Open and not touched yet.
-        case untouched(editedAt: Date)
-        case new, saving, saved
-        case failed(message: String)
-    }
-
     /// Longer texts are counted off the main actor.
     private static let countedAtOnce = 20_000
 
@@ -36,14 +32,17 @@ final class NoteDocument: Identifiable {
     private(set) var wordCount = 0
     /// There is text that was not handed to the saver yet.
     private(set) var hasUnsavedText = false
-    private(set) var wasEdited = false
     /// The version last read or handed to the saver.
     private(set) var note: Note
     /// The repository has it, or is about to.
     private(set) var isStored: Bool
+    /// The text before a change that waits for the person to keep it. Nothing is saved while there is one.
+    private(set) var original: String?
 
     /// Called with each version handed to the saver.
     @ObservationIgnored var onSave: ((Note) -> Void)?
+    /// The text with that change.
+    @ObservationIgnored private var proposal: String?
     @ObservationIgnored private let wasStored: Bool
     @ObservationIgnored private let saver: NoteSaver
     @ObservationIgnored private let delay: Duration
@@ -72,18 +71,13 @@ final class NoteDocument: Identifiable {
 
     var isBlank: Bool { headline.title == nil && !text.contains { !$0.isWhitespace } }
 
-    var status: Status {
-        let isWriting = saver.pending.contains(id)
-        if let failure = saver.failures[id], !isWriting { return .failed(message: failure.message) }
-        if hasUnsavedText || isWriting { return isStored || !isBlank ? .saving : .new }
-        if wasEdited { return .saved }
-        return isStored ? .untouched(editedAt: note.updatedAt) : .new
-    }
+    /// Why the text is still only in memory. Saving itself is never announced.
+    var failure: String? { saver.pending.contains(id) ? nil : saver.failures[id]?.message }
 
-    /// The note as it is on screen, saved or not.
+    /// The note as the person wrote it, saved or not.
     var current: Note {
         var note = note
-        note.body = text
+        note.body = original ?? text
         return note
     }
 
@@ -99,8 +93,8 @@ final class NoteDocument: Identifiable {
         guard new != text else { return }
         text = new
         hasUnsavedText = true
-        wasEdited = true
         updateHeadline()
+        answerProposal(with: new)
         autosave?.cancel()
         // Holds the document on purpose: whatever happens to the screen, the text is written.
         autosave = Task { [delay] in
@@ -113,7 +107,7 @@ final class NoteDocument: Identifiable {
     func saveNow() {
         autosave?.cancel()
         autosave = nil
-        guard hasUnsavedText else { return }
+        guard hasUnsavedText, original == nil else { return }
         hasUnsavedText = false
         countWords()
         // A new note with nothing in it is not worth keeping, and one that is back to what it was is already saved.
@@ -136,6 +130,44 @@ final class NoteDocument: Identifiable {
         hasUnsavedText ? saveNow() : saver.save(failure.note)
     }
 
+    // MARK: A change to accept
+
+    /// Makes a change that is not saved until the person keeps it.
+    /// - Returns: false when it changed nothing.
+    func propose(_ change: () -> Void) -> Bool {
+        saveNow()
+        let before = text
+        original = before
+        change()
+        guard text != before else {
+            original = nil
+            return false
+        }
+        proposal = text
+        return true
+    }
+
+    /// - Parameter keeps: false brings the original back.
+    func settleProposal(keeps: Bool) {
+        guard let original else { return }
+        self.original = nil
+        proposal = nil
+        if keeps {
+            saveNow()
+        } else {
+            text = original
+            hasUnsavedText = false
+            updateHeadline()
+        }
+        assist.proposalSettled()
+    }
+
+    /// Undoing it and going on writing are answers too.
+    private func answerProposal(with new: String) {
+        guard let original, let proposal, new != proposal else { return }
+        settleProposal(keeps: new != original)
+    }
+
     func setPinned(_ isPinned: Bool) { note.isPinned = isPinned }
 
     /// Takes a version changed outside the screen, unless it would replace text the person has just written.
@@ -152,9 +184,10 @@ final class NoteDocument: Identifiable {
         countWords()
     }
 
-    /// Stops everything. The text goes to the saver first.
+    /// Stops everything. The text goes to the saver first, without what was not accepted.
     /// - Returns: true for a note made in this opening that ended up empty: it should not be left behind.
     func close() -> Bool {
+        settleProposal(keeps: false)
         assist.close()
         saveNow()
         counting?.cancel()
@@ -163,6 +196,7 @@ final class NoteDocument: Identifiable {
 
     /// Stops everything and forgets text not saved yet, for a note being deleted.
     func discard() {
+        settleProposal(keeps: false)
         assist.close()
         autosave?.cancel()
         counting?.cancel()
