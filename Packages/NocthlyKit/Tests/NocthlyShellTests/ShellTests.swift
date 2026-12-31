@@ -46,7 +46,9 @@ import Testing
     }
 
     @Test func theNotchFollowsTheMeeting() async throws {
-        let foundation = ShellFoundation(settings: SettingsStore(fileURL: nil)), services = AppServices.demo()
+        let foundation = ShellFoundation(settings: SettingsStore(fileURL: nil))
+        var services = AppServices.demo()
+        services.media = DemoMedia()
         let shell = Shell(foundation, services: services), notch = shell.notch
         shell.activities.start()
         defer { shell.activities.stop() }
@@ -193,7 +195,7 @@ import Testing
 }
 
 /// Lets the other tasks run until something is true.
-@MainActor private func until(_ condition: () -> Bool) async throws {
+@MainActor func until(_ condition: () -> Bool) async throws {
     for _ in 0..<2000 where !condition() { try await Task.sleep(for: .milliseconds(2)) }
     #expect(condition())
 }

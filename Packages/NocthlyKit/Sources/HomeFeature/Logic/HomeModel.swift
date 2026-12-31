@@ -29,7 +29,7 @@ final class HomeModel {
     private var chosen: Choice?
     var question = ""
 
-    private let services: AppServices
+    let services: AppServices
     let notch: NotchModel
     private let settings: SettingsStore
     private let fixedNow: Date?

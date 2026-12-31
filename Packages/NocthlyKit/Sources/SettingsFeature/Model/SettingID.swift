@@ -22,6 +22,8 @@ nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
     case imageFormat, opensEditor, copies, screenshotPointer, quality, systemSound, microphone, frameRate, recordingPointer, captureFolder
     // Notas
     case textSize, notesFolder
+    // Tocando agora
+    case player, playerWhenClosed, playerTracks, playerSource
     // Privacidade
     case hiding, closesInCalls, dataFlow, permissions, allowedTools, erasure, updates, licences, introduction
 
@@ -35,6 +37,7 @@ nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
         case .imageFormat, .opensEditor, .copies, .screenshotPointer, .quality, .systemSound, .microphone, .frameRate, .recordingPointer,
              .captureFolder: .capture
         case .textSize, .notesFolder: .notes
+        case .player, .playerWhenClosed, .playerTracks, .playerSource: .player
         case .hiding, .closesInCalls, .dataFlow, .permissions, .allowedTools, .erasure, .updates, .licences, .introduction: .privacy
         }
     }
@@ -116,6 +119,10 @@ nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
         case .captureFolder: Words("Pasta das capturas", "Captures folder", "salvar onde local save where location")
         case .textSize: Words("Tamanho da letra", "Text size", "fonte texto maior font bigger")
         case .notesFolder: Words("Pasta das notas", "Notes folder", "espelho markdown obsidian cofre mirror vault")
+        case .player: Words("Mostrar o que está tocando", "Show what is playing", "player música vídeo podcast tocando capa desligar music video song cover turn off")
+        case .playerWhenClosed: Words("Mostrar com o notch fechado", "Show with the notch closed", "capa barras música tocando cover bars music playing")
+        case .playerTracks: Words("Avisar quando a faixa mudar", "Announce each new track", "música próxima aviso título song next notice title")
+        case .playerSource: Words("De onde vem", "Where it comes from", "apps spotify música permissão automação music permission automation")
         case .hiding: Words("Ocultar o Nocthly", "Hide Nocthly", "invisível compartilhar tela captura testar invisible share screen capture test stealth")
         case .closesInCalls: Words("Fechar quando uma chamada começar", "Close when a call starts", "recolher reunião collapse meeting")
         case .dataFlow: Words("O que sai deste Mac", "What leaves this Mac", "dados local nuvem envia data cloud sends")
