@@ -1,6 +1,5 @@
 import Foundation
 import NocthlyCore
-import NocthlyDesign
 import Observation
 
 /// The insights of one meeting and what the person does with them.
@@ -14,9 +13,9 @@ final class InsightsModel {
     private(set) var remindersInProgress: Set<UUID> = []
     @ObservationIgnored private let services: AppServices
     @ObservationIgnored private let desk: MeetingsDesk
-    @ObservationIgnored private let notify: (NToastItem) -> Void
+    @ObservationIgnored private let notify: (Notice) -> Void
 
-    init(meetingID: UUID, services: AppServices, desk: MeetingsDesk, notify: @escaping (NToastItem) -> Void) {
+    init(meetingID: UUID, services: AppServices, desk: MeetingsDesk, notify: @escaping (Notice) -> Void) {
         self.meetingID = meetingID
         self.services = services
         self.desk = desk
@@ -31,6 +30,14 @@ final class InsightsModel {
             return insight
         }
     }
+
+    /// What is worth a line: everything but the calls to the person, which have a place of their own, and what was put aside.
+    func found(_ kinds: Set<MeetingInsight.Kind>) -> [MeetingInsight] {
+        all.filter { kinds.contains($0.kind) && !$0.isDismissed && !desk.dismissedInsights.contains($0.id) }
+    }
+
+    /// Everybody's questions to the person, the latest first.
+    var calls: [MeetingInsight] { all.filter { $0.kind == .mention }.sorted { $0.time > $1.time } }
 
     func receive(_ insights: [MeetingInsight]) {
         guard insights != stored else { return }
@@ -48,6 +55,18 @@ final class InsightsModel {
             chosen[id] = nil
             notify(.failure(error.localizedDescription))
         }
+    }
+
+    /// Takes a finding away. There is no deleting: it is stored as done, so that nothing counts it as open.
+    func dismiss(_ insight: MeetingInsight) async {
+        let wasDone = insight.isDone
+        desk.dismiss(insight.id)
+        await setDone(true, for: insight.id)
+        notify(.undoable(L("Removido da lista", "Removed from the list"), symbol: "minus.circle", undo: { [weak self] in
+            guard let self else { return }
+            desk.bringBack(insight.id)
+            Task { await self.setDone(wasDone, for: insight.id) }
+        }))
     }
 
     // MARK: Reminders

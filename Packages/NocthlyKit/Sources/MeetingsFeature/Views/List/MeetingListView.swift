@@ -2,107 +2,111 @@ import NocthlyCore
 import NocthlyDesign
 import SwiftUI
 
+/// What comes next, and below it what was said before.
 struct MeetingListView: View {
     let model: MeetingsModel
-    let list: MeetingListModel
+    @Bindable var list: MeetingListModel
+    @State private var contentHeight: CGFloat = 0
 
     var body: some View {
-        VStack(alignment: .leading, spacing: NTheme.Space.m) {
-            header
-            current
-            HStack(alignment: .top, spacing: NTheme.Space.xxl) {
-                AgendaColumn(model: model, list: list).frame(width: 244)
-                HistoryColumn(model: model, list: list).frame(maxWidth: .infinity)
+        NScreen(model.notch, title: L("Reuniões", "Meetings")) {
+            NSearchField(
+                L("Buscar no que foi dito", "Search what was said"), text: $list.query, collapses: true,
+                onMove: { list.moveSelection(by: $0) }, onSubmit: { model.openSelection() }
+            )
+            if model.live == nil {
+                NIconButton("waveform.badge.plus", label: L("Acompanhar agora", "Assist now")) { model.ask(MeetingStartRequest()) }
             }
-            .frame(maxHeight: .infinity, alignment: .top)
+        } content: {
+            ZStack(alignment: .top) { content }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .nAnimation(.control, value: list.isSearching)
         }
-        .nAnimation(.route, value: list.detected)
+        .fitsPanel(model.notch, height: fittingHeight)
+        .task(id: list.query) { await list.search() }
         .task { await list.followMeetings() }
         .task { await list.followCalendar() }
         .task { await list.followCalls() }
     }
 
-    private var header: some View {
-        NPanelHeader(model.notch) {
-            Text(L("Reuniões", "Meetings")).font(NTheme.Fonts.title).foregroundStyle(NTheme.textPrimary)
-                .accessibilityAddTraits(.isHeader)
-        } trailing: {
-            if model.live == nil, list.detected == nil {
-                NButton(L("Acompanhar agora", "Assist now"), symbol: "waveform", size: .small) {
-                    model.ask(MeetingStartRequest())
-                }
-            }
-        }
-    }
-
-    /// The meeting going on, or the call that could be.
     @ViewBuilder
-    private var current: some View {
-        if let live = model.live {
-            LiveCard(live: live, clock: model.clock) { model.open(live.meetingID) }
-        } else if let call = list.detected {
-            DetectedCard(call: call) { model.ask(MeetingStartRequest(call: call)) }
-                .transition(.opacity.combined(with: .offset(y: -8)))
+    private var content: some View {
+        if list.isSearching {
+            if let results = list.results { SearchResults(model: model, list: list, results: results).transition(.opacity) }
+        } else if isBlank {
+            FirstMeeting(model: model, list: list).transition(.opacity)
+        } else {
+            everything.transition(.opacity)
+        }
+    }
+
+    private var everything: some View {
+        ScrollViewReader { proxy in
+            NScroll {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    NextUp(model: model, list: list)
+                    HistoryList(model: model, list: list)
+                }
+                .padding(.horizontal, NTheme.Space.inset)
+                .padding(.bottom, NTheme.Space.l)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+            }
+            .onChange(of: list.selection) { _, id in if let id { proxy.scrollTo(id) } }
+        }
+    }
+
+    /// Nothing ahead, nothing behind and nothing going on.
+    private var isBlank: Bool { list.isEmpty && list.day == nil && list.detected == nil && model.live == nil }
+
+    /// A short list does not leave half of the panel empty.
+    private var fittingHeight: CGFloat? {
+        guard !list.isSearching, !isBlank, list.phase != .loading, contentHeight > 0 else { return nil }
+        let height = contentHeight + model.notch.headerHeight
+        return height < NotchLayout.size(for: .meetings(meeting: nil)).height ? height : nil
+    }
+}
+
+/// The very first time: how it begins, and the calendar if it is still closed.
+private struct FirstMeeting: View {
+    let model: MeetingsModel
+    let list: MeetingListModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            NEmptyState(
+                L("Entre em uma chamada e o Nocthly se oferece para acompanhar", "Join a call and Nocthly offers to assist"),
+                actionTitle: L("Acompanhar agora", "Assist now")
+            ) { model.ask(MeetingStartRequest()) }
+            if list.needsCalendar {
+                CalendarOffer(list: list).padding(.horizontal, NTheme.Space.inset).padding(.bottom, NTheme.Space.m)
+            }
         }
     }
 }
 
-private struct LiveCard: View {
-    let live: LiveMeetingModel
-    let clock: MeetingsClock
-    let onOpen: @MainActor () -> Void
+/// The calendar is closed to the app: what it would bring, and the way to open it.
+struct CalendarOffer: View {
+    let list: MeetingListModel
 
     var body: some View {
-        NCard(tint: NTheme.accent, padding: NTheme.Space.m) {
-            HStack(spacing: NTheme.Space.m) {
-                SourceWaveforms(levels: live.levels, isActive: live.isListening, height: 20).padding(.leading, NTheme.Space.xs)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(MeetingText.title(of: live.meeting)).font(NTheme.Fonts.headline).lineLimit(1)
-                    Text(status).font(NTheme.Fonts.caption).foregroundStyle(NTheme.textSecondary).lineLimit(1)
-                }
-                Spacer(minLength: NTheme.Space.s)
-                ElapsedTime(meeting: live.meeting, isRunning: live.isRunning, clock: clock).foregroundStyle(NTheme.textSecondary)
-                NButton(L("Abrir", "Open"), kind: .primary, size: .small, action: onOpen)
-            }
+        HStack(spacing: NTheme.Space.m) {
+            ServiceIcon(id: "calendar", name: L("Calendário", "Calendar"), size: 18).accessibilityHidden(true)
+            Text(L("Veja aqui suas próximas reuniões", "See your next meetings here")).nText(.body, NTheme.textSecondary)
+            Spacer(minLength: NTheme.Space.s)
+            NButton(L("Permitir o Calendário", "Allow Calendar"), size: .small) { Task { await list.allowCalendar() } }
         }
-    }
-
-    private var status: String {
-        switch live.status {
-        case .preparing: L("Preparando a escuta", "Getting ready to listen")
-        case .listening: L("Ouvindo agora", "Listening now")
-        case .finishing: L("Escrevendo o resumo", "Writing the summary")
-        case .failed(let message): message
-        }
+        .frame(minHeight: NTheme.Space.row)
     }
 }
 
-private struct DetectedCard: View {
-    let call: DetectedMeeting
-    let onAssist: @MainActor () -> Void
+extension NotchModel {
+    /// What `NPanelHeader` takes from the top of a screen.
+    var headerHeight: CGFloat { max(notchSize.height, 30) + NTheme.Space.xs }
+}
 
-    var body: some View {
-        NCard(tint: ServiceIcon.tint(id: nil, name: call.appName), padding: NTheme.Space.m) {
-            HStack(spacing: NTheme.Space.m) {
-                MeetingAppIcon(appName: call.appName, size: 32)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(NTheme.Fonts.headline).lineLimit(1)
-                    Text(detail).font(NTheme.Fonts.caption).foregroundStyle(NTheme.textSecondary).lineLimit(1)
-                }
-                Spacer(minLength: NTheme.Space.s)
-                NButton(L("Acompanhar", "Assist"), symbol: "waveform", kind: .primary, size: .small, action: onAssist)
-            }
-        }
-    }
-
-    private var title: String {
-        let title = call.title?.trimmingCharacters(in: .whitespaces) ?? ""
-        return title.isEmpty ? L("Chamada em andamento", "A call is going on") : title
-    }
-
-    private var detail: String {
-        call.appName.isEmpty
-            ? L("O Nocthly ainda não está ouvindo.", "Nocthly is not listening yet.")
-            : L("No \(call.appName) agora. O Nocthly ainda não está ouvindo.", "On \(call.appName) now. Nocthly is not listening yet.")
+extension View {
+    /// Asks for the height the page needs, or the usual one.
+    func fitsPanel(_ notch: NotchModel, height: CGFloat? = nil) -> some View {
+        onChange(of: height, initial: true) { notch.fitPanel(height: height) }
     }
 }

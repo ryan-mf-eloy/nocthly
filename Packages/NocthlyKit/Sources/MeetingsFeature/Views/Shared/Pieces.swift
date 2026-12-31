@@ -2,7 +2,7 @@ import NocthlyCore
 import NocthlyDesign
 import SwiftUI
 
-/// A clickable area that draws itself. For rows and texts that `NButton` does not cover.
+/// A clickable area that draws itself. For rows, pictures and texts that `NButton` does not cover.
 struct QuietButton<Label: View>: View {
     @FocusState private var isFocused: Bool
     @State private var isHovered = false
@@ -23,12 +23,7 @@ struct QuietButton<Label: View>: View {
             .focused($isFocused)
             .focusEffectDisabled()
             .onHover { isHovered = $0 }
-            .overlay {
-                if isFocused {
-                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                        .stroke(NTheme.accent, lineWidth: 2).padding(-2).allowsHitTesting(false)
-                }
-            }
+            .focusRing(isFocused, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
             .animation(NMotion.hover, value: isHovered)
     }
 }
@@ -50,57 +45,66 @@ struct MinuteButton: View {
     var body: some View {
         QuietButton(action: action) { isHovered in
             Text(MeetingText.stamp(time))
-                .font(NTheme.Fonts.number(11))
+                .font(NTheme.Fonts.number(11, weight: .regular))
                 .foregroundStyle(isHovered ? NTheme.textPrimary : NTheme.accentText)
-                .padding(.horizontal, 5)
-                .frame(minHeight: 18)
-                .background(NTheme.textPrimary.opacity(isHovered ? 0.13 : 0), in: RoundedRectangle(cornerRadius: NTheme.Radius.small, style: .continuous))
+                .frame(minHeight: NTheme.minimumTarget)
         }
         .accessibilityLabel(L("Ir para \(MeetingText.stamp(time))", "Go to \(MeetingText.stamp(time))"))
     }
 }
 
-struct BackButton: View {
-    let action: @MainActor () -> Void
-
-    var body: some View {
-        NIconButton("chevron.left", label: L("Voltar para a lista", "Back to the list"), kind: .surface, action: action)
-            .keyboardShortcut("[")
-    }
-}
-
-/// A title that turns into a field when clicked.
+/// A title that is written over where it stands.
 struct EditableTitle: View {
     let title: String
+    var style = NTextStyle.heading
     let onCommit: @MainActor (String) -> Void
     @State private var draft = ""
     @State private var isEditing = false
-    @State private var isFocused = false
+    @FocusState private var isFocused: Bool
+    @Environment(\.nReturnKeyboard) private var returnKeyboard
 
     var body: some View {
-        if isEditing {
-            NTextField(L("Título da reunião", "Meeting title"), text: $draft, autofocus: true, isFocused: $isFocused, onSubmit: commit)
+        ZStack(alignment: .leading) {
+            if isEditing { field } else { text }
+        }
+        .frame(minHeight: NTheme.minimumTarget)
+        // The click that starts the editing is also the one that asks for the keyboard.
+        .keyboardZone()
+    }
+
+    private var field: some View {
+        TextField(L("Título da reunião", "Meeting title"), text: $draft)
+            .textFieldStyle(.plain)
+            .nText(style, NTheme.textPrimary)
+            .focused($isFocused)
+            .onSubmit {
+                commit()
+                returnKeyboard()
+            }
             .onKeyPress(.escape) {
                 isEditing = false
                 return .handled
             }
+            .suppressesSystemMenu()
+            .task { isFocused = true }
             .onChange(of: isFocused) { _, focused in if !focused { commit() } }
             // The panel can close, or the meeting end, before the field gives up the focus.
             .onDisappear(perform: commit)
-        } else {
-            QuietButton(action: begin) { isHovered in
-                HStack(spacing: 6) {
-                    Text(title).font(NTheme.Fonts.title).foregroundStyle(NTheme.textPrimary).lineLimit(1).truncationMode(.tail)
-                    Image(systemName: "pencil").font(.system(size: 11, weight: .medium)).foregroundStyle(NTheme.textSecondary)
-                        .opacity(isHovered ? 1 : 0)
-                }
-                .frame(minHeight: NTheme.minimumTarget)
+    }
+
+    private var text: some View {
+        QuietButton(action: begin) { isHovered in
+            HStack(spacing: 6) {
+                Text(title).nText(style, NTheme.textPrimary).lineLimit(1).minimumScaleFactor(0.88).truncationMode(.tail)
+                Image(systemName: "pencil").font(NTheme.Fonts.symbol(11)).foregroundStyle(NTheme.textSecondary)
+                    .opacity(isHovered ? 1 : 0)
             }
-            .nTooltip(title)
-            .accessibilityLabel(title)
-            .accessibilityHint(L("Edita o título", "Edits the title"))
-            .accessibilityAddTraits(.isHeader)
+            .frame(minHeight: NTheme.minimumTarget)
         }
+        .nTooltip(title)
+        .accessibilityLabel(title)
+        .accessibilityHint(L("Edita o título", "Edits the title"))
+        .accessibilityAddTraits(.isHeader)
     }
 
     private func begin() {
@@ -115,46 +119,30 @@ struct EditableTitle: View {
     }
 }
 
-/// A square that fills with a check mark, with its text.
-struct CheckBox: View {
-    let isOn: Bool
-    var size: CGFloat = 18
+/// Copies what it is given and says so for a moment.
+struct CopyButton: View {
+    let label: String
+    let action: @MainActor () -> Void
+    @State private var turn = 0
+    @State private var isCopied = false
 
     var body: some View {
-        RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
-            .fill(isOn ? NTheme.textPrimary : NTheme.surface)
-            .overlay {
-                RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
-                    .strokeBorder(NTheme.textPrimary.opacity(isOn ? 0 : 0.38), lineWidth: 1.5)
-            }
-            .overlay {
-                Image(systemName: "checkmark").font(.system(size: size * 0.55, weight: .bold)).foregroundStyle(NTheme.textOnLight)
-                    .opacity(isOn ? 1 : 0).scaleEffect(isOn ? 1 : 0.5)
-            }
-            .frame(width: size, height: size)
-            .nAnimation(.control, value: isOn)
-            .accessibilityHidden(true)
+        NIconButton(isCopied ? "checkmark" : "doc.on.doc", label: isCopied ? L("Copiado", "Copied") : label) {
+            action()
+            turn += 1
+        }
+        .copyFeedback(turn: turn, isCopied: $isCopied)
     }
 }
 
-/// The column beside the text. It moves to what has just shown up there.
-struct SideScroll<Content: View>: View {
-    /// Identities of the views that matter most, `nil` for the ones that are not there.
-    let newest: [UUID?]
-    @ViewBuilder let content: () -> Content
-    @Environment(\.nocthlyReduceMotion) private var reduceMotion
-
-    var body: some View {
-        ScrollViewReader { proxy in
-            NScroll {
-                VStack(alignment: .leading, spacing: NTheme.Space.l) { content() }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.bottom, NTheme.Space.s)
-            }
-            .onChange(of: newest) { old, new in
-                guard let id = zip(old, new).first(where: { $0 != $1 && $1 != nil })?.1 else { return }
-                withAnimation(NMotion.route.animation(reduced: reduceMotion)) { proxy.scrollTo(id, anchor: .top) }
-            }
+extension View {
+    /// Keeps `isCopied` true for a moment after every turn.
+    func copyFeedback(turn: Int, isCopied: Binding<Bool>) -> some View {
+        task(id: turn) {
+            guard turn > 0 else { return }
+            isCopied.wrappedValue = true
+            try? await Task.sleep(for: .seconds(1.4))
+            if !Task.isCancelled { isCopied.wrappedValue = false }
         }
     }
 }
@@ -194,23 +182,41 @@ enum HighlightedText {
     }
 }
 
-extension TranscriptSpeaker {
-    /// A steady colour per person.
-    var color: Color {
-        switch self {
-        case .me: NTheme.accentText
-        case .named(let name): ServiceIcon.tint(id: nil, name: name)
-        case .others: NTheme.textSecondary
+/// Text in which the person's name lies on a pill of light.
+struct CalledText: View {
+    let text: String
+    let ranges: [Range<String.Index>]
+
+    var body: some View {
+        if ranges.isEmpty { Text(text) } else { lit.textRenderer(NamePill()) }
+    }
+
+    private var lit: Text {
+        var result = Text(verbatim: "")
+        var position = text.startIndex
+        for range in ranges {
+            let before = Text(verbatim: String(text[position..<range.lowerBound]))
+            let name = Text(verbatim: String(text[range])).foregroundStyle(NTheme.textPrimary).customAttribute(CalledAttribute())
+            result = Text("\(result)\(before)\(name)")
+            position = range.upperBound
         }
+        return Text("\(result)\(Text(verbatim: String(text[position...])))")
     }
 }
 
-/// The app the meeting happened in.
-struct MeetingAppIcon: View {
-    let appName: String
-    var size: CGFloat = 26
+private nonisolated struct CalledAttribute: TextAttribute {}
 
-    var body: some View {
-        ServiceIcon(id: appName.isEmpty ? "meetings" : nil, name: appName.isEmpty ? L("Reunião", "Meeting") : appName, size: size)
+private nonisolated struct NamePill: TextRenderer {
+    /// The pill is a little larger than the name, also at the edge of the text.
+    var displayPadding: EdgeInsets { EdgeInsets(top: 2, leading: 4, bottom: 2, trailing: 4) }
+
+    func draw(layout: Text.Layout, in context: inout GraphicsContext) {
+        for line in layout {
+            for run in line where run[CalledAttribute.self] != nil {
+                let pill = run.typographicBounds.rect.insetBy(dx: -3, dy: -1)
+                context.fill(Path(roundedRect: pill, cornerRadius: NTheme.Radius.small), with: .color(NTheme.accent.opacity(0.34)))
+            }
+            context.draw(line)
+        }
     }
 }

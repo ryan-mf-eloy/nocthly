@@ -70,7 +70,7 @@ public struct MeetingCompactLeading: View {
                     .opacity(model.isListening ? 1 : 0.4)
             }
             if let trouble = model.trouble {
-                Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 11, weight: .semibold))
+                Image(systemName: "exclamationmark.triangle.fill").font(NTheme.Fonts.symbol(11, weight: .semibold))
                     .foregroundStyle(trouble == .stopped ? NTheme.danger : NTheme.warning)
             }
         }
@@ -106,7 +106,7 @@ public struct MeetingCompactTrailing: View {
         ZStack {
             Color.clear.frame(width: 1, height: 1)
             if let meeting = model.meeting {
-                ElapsedTime(meeting: meeting, isRunning: model.isListening, clock: clock, size: 12)
+                ElapsedTime(meeting: meeting, isRunning: model.isListening, clock: clock, style: .small)
                     .foregroundStyle(NTheme.textPrimary).fixedSize()
             }
         }

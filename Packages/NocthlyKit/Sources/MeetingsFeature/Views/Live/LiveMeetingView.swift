@@ -2,93 +2,127 @@ import NocthlyCore
 import NocthlyDesign
 import SwiftUI
 
-/// The meeting going on: what is said on the left, what matters on the right.
+/// The meeting going on: what is said on the left, what matters now on the right, and a line to ask below.
 struct LiveMeetingView: View {
     let model: MeetingsModel
     let live: LiveMeetingModel
-    @State private var openShot: UUID?
+    @Namespace private var images
 
     var body: some View {
-        VStack(alignment: .leading, spacing: NTheme.Space.m) {
+        VStack(spacing: 0) {
             LiveHeader(model: model, live: live)
-            LiveNotices(model: model, live: live)
-            HStack(alignment: .top, spacing: NTheme.Space.l) {
-                LiveTranscript(live: live) { openShot = $0.id }.frame(maxWidth: .infinity, maxHeight: .infinity)
-                Rectangle().fill(NTheme.line).frame(width: 1)
-                LiveSidebar(model: model, live: live).frame(width: 288)
+            ZStack {
+                if live.shots.current != nil {
+                    ShotViewer(shots: live.shots) { live.go(to: $0) }.transition(.floating)
+                } else {
+                    page.transition(.opacity)
+                }
             }
-            .frame(maxHeight: .infinity)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .overlay {
-            ShotViewer(shots: live.shots, folder: live.folder, selection: $openShot, system: model.services.system) { live.go(to: $0) }
-        }
-        .nAnimation(.control, value: openShot)
+        .nAnimation(.route, value: live.shots.place)
         .nAnimation(.route, value: live.warning)
         .nAnimation(.route, value: live.status)
+        .fitsPanel(model.notch)
+    }
+
+    private var page: some View {
+        VStack(spacing: 0) {
+            LiveNotice(model: model, live: live)
+            if live.rows.isEmpty, live.drafts.isEmpty {
+                LiveWaiting(status: live.status).frame(maxWidth: .infinity, maxHeight: .infinity).transition(.opacity)
+            } else {
+                HStack(alignment: .top, spacing: 0) {
+                    TranscriptList(
+                        rows: live.rows, drafts: live.drafts, tail: live.tail, destination: live.destination,
+                        people: TranscriptPeople(model.settings.settings), shots: live.shots
+                    )
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    LiveSide(model: model, live: live, images: images)
+                        .frame(width: 244)
+                        .padding(.leading, NTheme.Space.m)
+                        .padding(.trailing, NTheme.Space.inset)
+                }
+                .padding(.top, NTheme.Space.xs)
+                .transition(.opacity)
+                if live.shots.place == .strip {
+                    ShotStrip(shots: live.shots, namespace: images) { live.go(to: $0) }
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, NTheme.Space.s)
+                        .transition(.opacity)
+                }
+                AskLine(
+                    notch: model.notch, model: live.ask, showsHistory: showsHistory, hasHistory: !live.history.isEmpty,
+                    suggestion: L("O que perdi?", "What did I miss?")
+                )
+                .padding(.top, NTheme.Space.s)
+            }
+        }
+    }
+
+    private var showsHistory: Binding<Bool> {
+        @Bindable var live = live
+        return $live.showsHistory
     }
 }
 
+/// Where the meeting is, how it is called, that it hears, for how long, and how to end it.
 private struct LiveHeader: View {
     let model: MeetingsModel
     let live: LiveMeetingModel
+    @State private var backID = UUID()
 
     var body: some View {
         NPanelHeader(model.notch) {
-            BackButton { model.back() }
-            EditableTitle(title: MeetingText.title(of: live.meeting)) { title in Task { await live.rename(title) } }
+            NIconButton("chevron.left", label: L("Voltar para Reuniões", "Back to Meetings"), action: back)
+                .keyboardShortcut("[", modifiers: .command)
+            if let service = CallService.id(of: live.meeting) { ServiceIcon(id: service, name: live.meeting.appName, size: 15) }
+            EditableTitle(title: MeetingText.title(of: live.meeting), style: .label) { title in Task { await live.rename(title) } }
         } trailing: {
-            if live.status == .finishing { finishing } else { controls }
-        }
-    }
-
-    private var finishing: some View {
-        HStack(spacing: NTheme.Space.s) {
-            NSpinner(size: 14)
-            Text(L("Escrevendo o resumo", "Writing the summary")).font(NTheme.Fonts.label).foregroundStyle(NTheme.textSecondary).lineLimit(1)
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    @ViewBuilder
-    private var controls: some View {
-        SourceWaveforms(levels: live.levels, isActive: live.isListening)
-        ElapsedTime(meeting: live.meeting, isRunning: live.isRunning, clock: model.clock).foregroundStyle(NTheme.textSecondary)
-        if live.isListening {
-            NIconButton("camera", label: L("Guardar imagem da tela", "Save an image of the screen"), isLoading: live.isTakingShot) {
-                Task { await live.takeShot() }
+            if live.status == .finishing {
+                Text(L("Escrevendo o resumo", "Writing the summary")).nText(.label, NTheme.textSecondary).lineLimit(1).nShimmer()
+                    .transition(.opacity)
+            } else {
+                controls.transition(.opacity)
             }
         }
-        if live.isRunning {
-            NButton(L("Encerrar", "End"), symbol: "stop.fill", kind: .danger, size: .small, isLoading: live.isStopping) {
-                Task { await live.stop() }
+        .padding(.horizontal, NTheme.Space.inset - 6)
+        .onAppear { model.notch.setBack(id: backID, title: L("Reuniões", "Meetings"), action: back) }
+        .onDisappear { model.notch.clearBack(id: backID) }
+    }
+
+    private func back() { if !live.shots.stepBack() { model.back() } }
+
+    private var controls: some View {
+        HStack(spacing: NTheme.Space.s + 2) {
+            SourceWaveforms(levels: live.levels, isActive: live.isListening)
+            ElapsedTime(meeting: live.meeting, isRunning: live.isRunning, clock: model.clock).foregroundStyle(NTheme.textSecondary)
+            if live.isRunning {
+                NButton(L("Encerrar", "End"), kind: .danger, size: .small, isLoading: live.isStopping) { Task { await live.stop() } }
             }
         }
     }
 }
 
 /// What needs the person's attention. One at a time, the most serious first.
-private struct LiveNotices: View {
+private struct LiveNotice: View {
     let model: MeetingsModel
     let live: LiveMeetingModel
-    @State private var isNameHintClosed = false
 
     var body: some View {
-        if case .failed(let message) = live.status {
-            failure(message).transition(.opacity)
-        } else if let warning = live.warning {
-            NBanner(
-                warning.message, kind: .warning, actionTitle: warning.permission == nil ? nil : L("Abrir Ajustes", "Open Settings"),
-                action: { if let permission = warning.permission { Task { await live.openSettings(for: permission) } } }
-            )
-            .transition(.opacity)
-        } else if isMissingName, !isNameHintClosed {
-            NBanner(
-                L("Diga seu nome para saber quando chamarem você", "Add your name to know when someone calls you"),
-                actionTitle: L("Abrir Ajustes", "Open Settings"), action: { model.notch.send(.open(.settings(.meetings))) },
-                onClose: { isNameHintClosed = true }
-            )
-            .transition(.opacity)
+        Group {
+            if case .failed(let message) = live.status {
+                failure(message)
+            } else if let warning = live.warning {
+                NBanner(
+                    warning.message, kind: .warning, actionTitle: warning.permission == nil ? nil : L("Permitir", "Allow"),
+                    action: { if let permission = warning.permission { Task { await model.services.permissions.grant(permission) } } }
+                )
+            }
         }
+        .padding(.horizontal, NTheme.Space.inset)
+        .padding(.top, NTheme.Space.xs)
+        .transition(.opacity.combined(with: .offset(y: -8)))
     }
 
     @ViewBuilder
@@ -105,88 +139,80 @@ private struct LiveNotices: View {
             ) { Task { await live.retrySummary() } }
         }
     }
-
-    private var isMissingName: Bool {
-        let settings = model.settings.settings
-        return live.isRunning && settings.meetings.answersWhenCalled
-            && settings.general.userName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
 }
 
-private struct LiveTranscript: View {
-    let live: LiveMeetingModel
-    let onOpenShot: @MainActor (MeetingShot) -> Void
-
-    var body: some View {
-        if live.rows.isEmpty, live.drafts.isEmpty {
-            waiting.frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else {
-            TranscriptList(
-                rows: live.rows, drafts: live.drafts, tail: live.tail, destination: live.destination, folder: live.folder, onOpenShot: onOpenShot
-            )
-        }
-    }
-
-    @ViewBuilder
-    private var waiting: some View {
-        switch live.status {
-        case .preparing(let progress): PreparingView(progress: progress)
-        case .listening:
-            LiveMessage(
-                mood: .listening, title: L("Ouvindo", "Listening"),
-                message: L("O que for dito aparece aqui em instantes.", "What is said shows up here in moments.")
-            )
-        case .finishing:
-            LiveMessage(mood: .thinking, title: L("Encerrando", "Wrapping up"), message: L("Nada foi dito nesta reunião.", "Nothing was said in this meeting."))
-        case .failed:
-            LiveMessage(mood: .error, title: L("Nada transcrito ainda", "Nothing transcribed yet"), message: nil)
-        }
-    }
-}
-
-private struct LiveMessage: View {
-    let mood: NocthlyFace.Mood
-    let title: String
-    let message: String?
+/// Before the first words, and when there were none.
+private struct LiveWaiting: View {
+    let status: LiveMeeting.Status
 
     var body: some View {
         VStack(spacing: NTheme.Space.l) {
-            NocthlyFace(mood: mood).frame(height: 40).foregroundStyle(NTheme.textPrimary)
+            picture
             VStack(spacing: NTheme.Space.xs) {
-                Text(title).font(NTheme.Fonts.headline).foregroundStyle(NTheme.textPrimary)
-                if let message { Text(message).font(NTheme.Fonts.body).foregroundStyle(NTheme.textSecondary) }
+                Text(title).nText(.heading, NTheme.textPrimary).nShimmer(isPreparing).contentTransition(.opacity)
+                if let detail { Text(detail).nText(.caption, NTheme.textSecondary) }
             }
             .multilineTextAlignment(.center)
         }
+        .padding(.bottom, NTheme.Space.xl)
         .accessibilityElement(children: .combine)
     }
-}
 
-/// The first meeting in a language downloads what recognises it.
-private struct PreparingView: View {
-    let progress: Double?
-
-    var body: some View {
-        VStack(spacing: NTheme.Space.l) {
-            NocthlyFace(mood: .neutral).frame(height: 40).foregroundStyle(NTheme.textPrimary)
-            VStack(spacing: NTheme.Space.xs) {
-                Text(title).font(NTheme.Fonts.headline).foregroundStyle(NTheme.textPrimary)
-                Text(message).font(NTheme.Fonts.body).foregroundStyle(NTheme.textSecondary)
-                    .contentTransition(.numericText())
-            }
-            NProgressBar(value: progress, label: title).frame(width: 220)
+    @ViewBuilder
+    private var picture: some View {
+        if case .preparing(let progress?) = status {
+            PercentRing(value: progress).transition(.scale(scale: 0.8).combined(with: .opacity))
+        } else {
+            NocthlyFace(mood: mood).frame(height: 34).foregroundStyle(NTheme.textPrimary).transition(.opacity)
         }
-        .nAnimation(.control, value: progress)
-        .accessibilityElement(children: .combine)
+    }
+
+    private var isPreparing: Bool { if case .preparing = status { true } else { false } }
+
+    private var mood: NocthlyFace.Mood {
+        switch status {
+        case .preparing: .neutral
+        case .listening: .listening
+        case .finishing: .thinking
+        case .failed: .error
+        }
     }
 
     private var title: String {
-        progress == nil ? L("Preparando a escuta", "Getting ready to listen") : L("Baixando o modelo de transcrição", "Downloading the transcription model")
+        switch status {
+        case .preparing(nil): L("Preparando", "Getting ready")
+        case .preparing: L("Baixando o reconhecimento de fala", "Downloading speech recognition")
+        case .listening: L("Ouvindo", "Listening")
+        case .finishing: L("Encerrando", "Wrapping up")
+        case .failed: L("Nada transcrito ainda", "Nothing transcribed yet")
+        }
     }
 
-    private var message: String {
-        guard let progress else { return L("Leva alguns segundos.", "It takes a few seconds.") }
-        let percent = Int((min(max(progress, 0), 1) * 100).rounded())
-        return L("\(percent)%. Só na primeira vez.", "\(percent)%. Only the first time.")
+    private var detail: String? {
+        switch status {
+        case .preparing(_?): L("Só na primeira vez", "Only the first time")
+        case .finishing: L("Nada foi dito nesta reunião", "Nothing was said in this meeting")
+        default: nil
+        }
+    }
+}
+
+/// How much of a download is here.
+private struct PercentRing: View {
+    let value: Double
+
+    var body: some View {
+        let value = min(max(value, 0), 1)
+        let percent = Int((value * 100).rounded())
+        ZStack {
+            Circle().stroke(NTheme.line, lineWidth: 3)
+            Circle().trim(from: 0, to: value).stroke(NTheme.textPrimary, style: StrokeStyle(lineWidth: 3, lineCap: .round)).rotationEffect(.degrees(-90))
+            Text("\(percent)%").font(NTheme.Fonts.number(13)).foregroundStyle(NTheme.textPrimary).contentTransition(.numericText())
+        }
+        .frame(width: 60, height: 60)
+        .nAnimation(.route, value: percent)
+        .accessibilityElement()
+        .accessibilityLabel(L("Progresso", "Progress"))
+        .accessibilityValue("\(percent)%")
     }
 }

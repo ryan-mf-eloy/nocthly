@@ -14,20 +14,13 @@ public struct MeetingsRootView: View {
     init(model: MeetingsModel) { _model = State(initialValue: model) }
 
     public var body: some View {
-        ZStack(alignment: .top) {
-            screen
-                .id(model.screen.id)
-                .transition(.opacity.combined(with: .offset(y: 6)))
-        }
-        .padding(.horizontal, NTheme.Space.xxxl)
-        .padding(.bottom, NTheme.Space.l + 2)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .nAnimation(.route, value: model.screen.id)
-        .nToast($model.toast)
-        .task { await model.followLive() }
-        .onChange(of: model.notch.state.route) { model.settle() }
-        .onChange(of: model.desk.request) { model.settle() }
-        .onDisappear { model.leave() }
+        NPages(model.screen.id, depth: model.depth) { _ in screen }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .nToast($model.toast)
+            .task { await model.followLive() }
+            .onChange(of: model.notch.state.route) { model.settle() }
+            .onChange(of: model.desk.request) { model.settle() }
+            .onDisappear { model.leave() }
     }
 
     @ViewBuilder

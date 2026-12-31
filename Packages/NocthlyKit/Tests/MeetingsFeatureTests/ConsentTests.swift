@@ -10,35 +10,50 @@ extension MeetingsFeatureSuite {
         private let call = DetectedMeeting(bundleID: "us.zoom.xos", appName: "Zoom", title: "Review")
         private let control = RecordingControl()
 
-        private func consent(_ request: MeetingStartRequest) -> ConsentModel {
+        private func consent(
+            _ request: MeetingStartRequest, settings: AppSettings = AppSettings(), permissions: any PermissionsService = DemoPermissions()
+        ) -> ConsentModel {
             var services = AppServices.demo()
             services.meetingControl = control
-            return ConsentModel(request: request, services: services, settings: AppSettings())
+            services.permissions = permissions
+            return ConsentModel(request: request, services: services, settings: settings)
         }
 
-        @Test func nothingStartsWithoutTheConfirmation() async {
+        @Test func nothingStartsUntilThePersonSaysItToldEverybody() async {
             let model = consent(MeetingStartRequest(call: call))
-            #expect(!model.canStart)
-            #expect(await model.start() == nil)
-            model.hasToldParticipants = true
-            model.hasToldParticipants = false
-            #expect(await model.start() == nil)
+            await model.readPermissions()
+            await model.allow(.microphone)
+            model.copyNotice()
+            model.keepsImages = false
             #expect(control.starts.withLock { $0 }.isEmpty)
+            #expect(await model.toldEveryone() != nil)
+            #expect(control.starts.withLock { $0.count } == 1)
         }
 
         @Test func theConfirmationStartsWhatWasAsked() async {
             let event = Sample.event("Review", in: 0)
-            let model = consent(MeetingStartRequest(call: call, event: event))
-            model.hasToldParticipants = true
-            #expect(await model.start() != nil)
+            #expect(await consent(MeetingStartRequest(call: call, event: event)).toldEveryone() != nil)
             #expect(control.starts.withLock { $0 } == [RecordingControl.Start(call: call, event: event)])
         }
 
-        @Test func everyMeetingAsksAgain() async {
-            let first = consent(MeetingStartRequest(call: call))
-            first.hasToldParticipants = true
-            _ = await first.start()
-            #expect(!consent(MeetingStartRequest(call: call)).canStart)
+        @Test func imagesAreChosenForThisMeetingOnly() async {
+            let usual = consent(MeetingStartRequest(call: call))
+            #expect(usual.keepsImages)
+            _ = await usual.toldEveryone()
+            #expect(control.snapshots.withLock { $0 }.isEmpty)
+
+            let without = consent(MeetingStartRequest(call: call))
+            without.keepsImages = false
+            #expect(!without.notice.contains(inLanguage(.english) { "images" }) && !without.disclosure.notice(in: .english).contains("images"))
+            _ = await without.toldEveryone()
+            #expect(control.snapshots.withLock { $0 } == [false])
+            #expect(consent(MeetingStartRequest(call: call)).keepsImages)
+        }
+
+        @Test func theMicrophoneIsAskedForBeforeListening() async {
+            let permissions = AskedPermissions()
+            _ = await consent(MeetingStartRequest(call: call), permissions: permissions).toldEveryone()
+            #expect(permissions.requests.withLock { $0 } == [.microphone])
         }
 
         @Test func resumingTheSameMeetingNeedsNoNewConsent() async throws {
@@ -76,24 +91,27 @@ extension MeetingsFeatureSuite {
             let request = MeetingStartRequest(call: call)
             inLanguage(.english) {
                 let mixed = MeetingDisclosure(settings: settings, request: request)
-                #expect(mixed.destination == .providers([BackendID.anthropicAPI.displayName]))
-                #expect(mixed.listens.contains("Zoom"))
-                #expect(mixed.leaves.contains("only the ones you save"))
-                #expect(mixed.leaves.contains("your connections"))
-                #expect(mixed.stays.contains("discarded"))
+                #expect(mixed.destination == .providers([.init(id: "anthropicAPI", name: BackendID.anthropicAPI.displayName)]))
+                #expect(mixed.sound.contains("Zoom"))
+                #expect(mixed.text.contains("the images you save") && mixed.text.contains(BackendID.anthropicAPI.displayName))
+                #expect(mixed.text.contains("your connections"))
+                #expect(mixed.audio.contains("discarded"))
+                #expect(!mixed.notice(in: .english).contains("images"))
 
                 settings.meetings.keepsAudio = true
                 settings.meetings.capturesSharedScreen = true
                 let recording = MeetingDisclosure(settings: settings, request: MeetingStartRequest())
-                #expect(recording.stays.contains("audio is kept"))
-                #expect(recording.listens.contains("shared screen"))
-                #expect(!recording.leaves.contains("only the ones you save"))
+                #expect(recording.sound.contains("all the sound"))
+                #expect(recording.audio.contains("is kept"))
+                #expect(recording.text.contains("the images go to"))
+                #expect(recording.notice(in: .english).contains("The audio is kept") && recording.notice(in: .english).contains("images of what is shared"))
+                #expect(recording.notice(in: .portuguese).contains("imagens do que for compartilhado"))
 
                 settings.ai.models = [.assistant: ModelRef(backend: .appleOnDevice, model: "b")]
                 let local = MeetingDisclosure(settings: settings, request: request)
                 #expect(local.destination == .thisMac)
-                #expect(!local.leaves.contains("your connections"))
-                #expect(local.notice(in: .english).contains("nothing leaves my computer"))
+                #expect(!local.text.contains("your connections"))
+                #expect(local.notice(in: .english).contains("nothing leaves my computer") && !local.notice(in: .english).contains("AI"))
                 #expect(local.notice(in: .portuguese).contains("nada sai do meu computador"))
             }
         }
@@ -101,7 +119,7 @@ extension MeetingsFeatureSuite {
         @Test func anUnknownProviderIsNotHidden() {
             let disclosure = MeetingDisclosure(settings: AppSettings(), request: MeetingStartRequest())
             #expect(disclosure.destination == .providers([]))
-            #expect(inLanguage(.english) { disclosure.leaves }.contains("the AI provider chosen in Settings"))
+            #expect(inLanguage(.english) { disclosure.text }.contains("the AI chosen in Settings"))
         }
     }
 
@@ -115,7 +133,7 @@ extension MeetingsFeatureSuite {
 
         @Test func aDetectedCallOffersToAssist() {
             let peek = inLanguage(.english) { MeetingPeeks.detected(call) }
-            #expect(peek.title == "Zoom meeting" && peek.message == "Review")
+            #expect(peek.title == "Zoom meeting" && peek.message == "Review" && peek.service == "zoom")
             #expect(peek.actions.map(\.id) == ["meeting.assist", "meeting.ignore"])
             #expect(peek.actions.map(\.isPrimary) == [true, false])
         }

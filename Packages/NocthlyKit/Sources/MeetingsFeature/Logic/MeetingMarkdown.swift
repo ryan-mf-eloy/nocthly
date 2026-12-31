@@ -56,9 +56,9 @@ nonisolated struct InsightGroup: Hashable, Identifiable, Sendable {
 
     static let order: [MeetingInsight.Kind] = [.actionItem, .decision, .question, .fact, .mention]
 
-    static func build(_ insights: [MeetingInsight], leavingOut hidden: UUID? = nil) -> [InsightGroup] {
+    static func build(_ insights: [MeetingInsight]) -> [InsightGroup] {
         order.compactMap { kind in
-            let matching = insights.filter { $0.kind == kind && $0.id != hidden }.sorted { $0.time < $1.time }
+            let matching = insights.filter { $0.kind == kind && !$0.isDismissed }.sorted { $0.time < $1.time }
             return matching.isEmpty ? nil : InsightGroup(kind: kind, insights: matching)
         }
     }
@@ -70,6 +70,16 @@ nonisolated struct InsightGroup: Hashable, Identifiable, Sendable {
         case .question: L("Perguntas em aberto", "Open questions")
         case .fact: L("Fatos", "Facts")
         case .mention: L("Quando chamaram você", "When you were called")
+        }
+    }
+}
+
+nonisolated extension MeetingInsight {
+    /// Put aside by the person. A task that is done stays, with its tick; a call that was answered stays too.
+    var isDismissed: Bool {
+        switch kind {
+        case .decision, .question, .fact: isDone
+        case .actionItem, .mention: false
         }
     }
 }

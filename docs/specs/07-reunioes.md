@@ -3,7 +3,7 @@
 ## Fluxo
 
 1. **Detecção.** `MeetingDetector` dorme até um processo ou dispositivo começar ou parar de usar áudio, ou um app abrir. Só relê a cada 3 s, por causa das asserções de energia dos navegadores, enquanto há uma chamada ou um app com o microfone. Fica ligado com "perceber reuniões" ou com "fechar quando uma chamada começar". Ao começar uma chamada: aviso "Reunião no Zoom. Assistir?".
-2. **Consentimento.** Na primeira vez em cada reunião, a pessoa confirma que avisou os participantes. Há um texto pronto em pt e en para copiar. O app nunca começa sozinho.
+2. **Consentimento.** Em cada reunião, a pessoa confirma que avisou os participantes. O app nunca começa sozinho e nunca lembra da resposta (ver "Telas").
 3. **Escuta.** Microfone é `me`; o áudio do app da reunião é `others`.
 4. **Ao vivo.** Transcrição, insights e avisos de chamado. Fechado, o notch mostra onda e tempo.
 5. **Fim.** A pessoa encerra ou a chamada acaba. O app gera resumo, decisões e tarefas, e cria uma nota se ligado.
@@ -29,7 +29,7 @@
 3. **Resposta**: o agente busca em notas, reuniões e conexões, só com ferramentas de leitura, e escreve até 3 frases com as fontes.
 4. **Aviso** no notch com a pergunta e a sugestão. Intervalo mínimo de 20 s entre avisos do mesmo assunto.
 
-Sem nome cadastrado, o recurso fica desligado e a tela explica por quê.
+Sem nome cadastrado, o recurso não funciona. Por isso, ao começar uma reunião sem nome nos Ajustes, entra o nome da conta do Mac, que a pessoa pode trocar lá.
 
 ## Insights
 
@@ -44,3 +44,13 @@ A cada 60 s com ao menos 400 caracteres novos, ou no fim: decisões, tarefas com
 ## Perguntar à reunião
 
 Durante e depois: um campo responde com base na transcrição, imagens e conexões, sempre citando o minuto.
+
+## Telas
+
+- **Lista.** Um assunto em cima: a reunião em andamento, a chamada percebida ou o próximo evento, com a hora grande e quanto falta. "Entrar" abre o link com a logo do serviço. Os outros eventos do dia ficam pendurados em uma linha do tempo; clicar em um traz ele para cima. Depois do último evento de hoje, vale amanhã. Embaixo, as reuniões anteriores em uma linha cada: quando, título, pessoas e um número (tarefas abertas, senão decisões, senão duração). A busca olha títulos e transcrições e mostra o trecho. Sem acesso ao Calendário, o pedido aparece no lugar do evento.
+- **Consentimento.** Uma tela: o som de quem é ouvido, com o estado real da permissão e o pedido do macOS no clique; para onde vão o áudio, o texto e as imagens; a mensagem para o chat, que se copia com um clique, em pt ou en; e um botão só, "Avisei a todos, começar". O clique nele é a confirmação: não há tecla nem botão padrão que o acione. A escolha das imagens vale só para aquela reunião, e a mensagem muda com ela.
+- **Ao vivo.** À esquerda, a transcrição por pessoa, com o nome de quem usa o app aceso quando é dito. À direita, o que chegou por último: "Diga assim", grande, com as fontes, ou a resposta ao que a pessoa perguntou. Dispensar guarda no histórico, atrás do relógio. Abaixo, tarefas, decisões e perguntas, da mais nova para a mais antiga. Preparar, baixar, falhar e encerrar são estados desta tela.
+- **Imagens.** As três últimas em pilha, quantas são e o estado. Um clique abre a tira; outro, a imagem inteira. Apagar espera o tempo de desfazer. Desligar vale só para a reunião; ligar depois de ter avisado sem elas oferece um segundo aviso para o chat. "Guardar imagem agora" fica no "…".
+- **Anterior.** Resumo primeiro, tarefas e decisões ao lado. Transcrição e imagens trocam no mesmo lugar. O resumo se edita no lugar e se salva sozinho. Seções do resumo que repetem por inteiro as tarefas ou decisões ao lado não aparecem na leitura; continuam na cópia e na nota.
+- **Tirar da lista** uma tarefa ou decisão grava ela como concluída, porque o repositório ainda não apaga insights.
+

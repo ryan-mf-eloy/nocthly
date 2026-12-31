@@ -1,6 +1,5 @@
 import Foundation
 import NocthlyCore
-import NocthlyDesign
 import Observation
 
 /// One finished meeting.
@@ -19,13 +18,14 @@ final class PastMeetingModel {
     private(set) var phase = Phase.loading
     private(set) var record: MeetingRecord?
     private(set) var rows: [TranscriptRow] = []
-    private(set) var folder: URL?
     /// The note written from this meeting.
     private(set) var noteID: UUID?
     var tab = Tab.summary
     /// The summary while it is being edited.
     var draft = ""
     private(set) var isEditing = false
+    /// The answers that are not the current one, in place of what came out of the meeting.
+    var showsHistory = false
     private(set) var isSummarizing = false
     private(set) var summaryProblem: String?
 
@@ -37,20 +37,33 @@ final class PastMeetingModel {
 
     let insights: InsightsModel
     let ask: AskModel
+    let shots: ShotsModel
+    /// The summary as it was before editing.
+    @ObservationIgnored private var original = ""
     @ObservationIgnored private let services: AppServices
     @ObservationIgnored private let desk: MeetingsDesk
-    @ObservationIgnored private let notify: (NToastItem) -> Void
+    @ObservationIgnored private let notify: (Notice) -> Void
 
-    init(meetingID: UUID, services: AppServices, desk: MeetingsDesk, notify: @escaping (NToastItem) -> Void) {
+    init(meetingID: UUID, services: AppServices, desk: MeetingsDesk, notify: @escaping (Notice) -> Void) {
         self.meetingID = meetingID
         self.services = services
         self.desk = desk
         self.notify = notify
         insights = InsightsModel(meetingID: meetingID, services: services, desk: desk, notify: notify)
         ask = desk.ask(about: meetingID, control: services.meetingControl)
+        shots = ShotsModel(meetingID: meetingID, services: services, notify: notify)
+        shots.onChange = { [weak self] in self?.arrange() }
     }
 
     var meeting: Meeting? { record?.meeting }
+    /// Who was there: the invitation or, without one, the voices that had a name.
+    var people: [String] { record.map(MeetingFacts.people) ?? [] }
+    /// What the reading shows, next to the tasks and decisions.
+    var reading: String { SummaryReading.text(meeting?.summary ?? "", beside: insights.found([.actionItem, .decision])) }
+    var history: [AnswerItem] {
+        guard let meeting else { return [] }
+        return AnswerItem.history(calls: insights.calls, exchanges: ask.exchanges, of: meeting, leavingOut: ask.latest?.id)
+    }
     var hasSummary: Bool { meeting?.summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false }
     var length: TimeInterval? {
         guard let record else { return nil }
@@ -90,8 +103,8 @@ final class PastMeetingModel {
             self.record = record
             insights.receive(record.insights)
             if !isSameTranscript {
-                rows = TranscriptRow.build(segments: record.segments, shots: record.shots)
-                if !record.shots.isEmpty, folder == nil { folder = try? services.meetings.folder(for: meetingID) }
+                shots.receive(record.shots)
+                arrange()
                 if !query.isEmpty { findMatches() }
             }
         }
@@ -102,6 +115,11 @@ final class PastMeetingModel {
             query = target.query
             go(to: target.time)
         }
+    }
+
+    private func arrange() {
+        rows = TranscriptRow.build(segments: record?.segments ?? [], shots: shots.all)
+        if shots.all.isEmpty, tab == .images { tab = .summary }
     }
 
     private func findNote() async {
@@ -153,20 +171,29 @@ final class PastMeetingModel {
     }
 
     func beginEditing() {
-        draft = record?.meeting.summary ?? ""
+        original = record?.meeting.summary ?? ""
+        draft = original
+        tab = .summary
         isEditing = true
     }
 
-    var hasUnsavedEdits: Bool { isEditing && draft != record?.meeting.summary }
-
-    func cancelEditing() { isEditing = false }
-
+    /// Saves what is written so far. Called while the person writes.
     func saveDraft() async {
+        guard isEditing, draft != record?.meeting.summary else { return }
+        _ = await saveSummary(draft)
+    }
+
+    /// Saves and goes back to reading. The text from before can still be brought back.
+    func finishEditing() async {
         guard isEditing else { return }
-        if hasUnsavedEdits {
-            guard await saveSummary(draft) else { return }
-        }
+        await saveDraft()
+        guard draft == record?.meeting.summary else { return }
         isEditing = false
+        let original = original
+        guard draft != original else { return }
+        notify(.undoable(L("Resumo salvo", "Summary saved"), symbol: "checkmark", undo: { [weak self] in
+            Task { _ = await self?.saveSummary(original) }
+        }))
     }
 
     /// Writes the summary again. The previous text can be brought back.
@@ -180,9 +207,9 @@ final class PastMeetingModel {
             try await services.meetingControl.summarize(meetingID: meetingID)
             await load()
             guard !old.isEmpty, record?.meeting.summary != old else { return }
-            notify(NToastItem(L("Resumo refeito", "Summary rewritten"), symbol: "sparkles", duration: 8) { [weak self] in
+            notify(.undoable(L("Resumo refeito", "Summary rewritten"), symbol: "sparkles", undo: { [weak self] in
                 Task { _ = await self?.saveSummary(old) }
-            })
+            }))
         } catch is CancellationError {
         } catch {
             summaryProblem = error.localizedDescription
@@ -212,10 +239,12 @@ final class PastMeetingModel {
 
     func copyDocument(clock: MeetingsClock) {
         guard var record else { return }
-        record.insights = insights.all
+        record.insights = insights.all.filter { !desk.dismissedInsights.contains($0.id) }
         services.system.copyToClipboard(MeetingMarkdown.document(record, clock: clock))
         notify(.done(L("Reunião copiada em Markdown", "Meeting copied as Markdown")))
     }
+
+    func copy(_ text: String) { services.system.copyToClipboard(text) }
 
     private func report(_ error: any Error) {
         notify(.failure(error.localizedDescription))

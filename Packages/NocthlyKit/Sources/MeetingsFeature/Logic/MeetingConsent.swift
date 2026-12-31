@@ -33,11 +33,10 @@ nonisolated struct ParticipantsTold: Hashable, Sendable {
 
 nonisolated struct ConsentForm: Hashable, Sendable {
     let request: MeetingStartRequest
-    var hasToldParticipants = false
 
-    init(request: MeetingStartRequest) { self.request = request }
-
-    var confirmation: ParticipantsTold? { hasToldParticipants ? ParticipantsTold(request: request) : nil }
+    /// The press of the button that says "I told everyone". Nothing else may call it: no default, no shortcut, no
+    /// memory of an earlier meeting.
+    func toldEveryone() -> ParticipantsTold { ParticipantsTold(request: request) }
 }
 
 /// The only place in the module that starts the meeting service.
@@ -81,63 +80,71 @@ nonisolated struct MeetingStarter: Sendable {
 
 /// What is heard, what stays and what leaves the Mac, given the settings in force.
 nonisolated struct MeetingDisclosure: Hashable, Sendable {
+    struct Provider: Hashable, Identifiable, Sendable {
+        var id: String
+        var name: String
+    }
+
     enum Destination: Hashable, Sendable {
         /// Every model used by meetings runs on this Mac.
         case thisMac
-        /// Names of the providers, in the order they are used. Empty when none was chosen yet.
-        case providers([String])
+        /// In the order they are used. Empty when none was chosen yet.
+        case providers([Provider])
     }
 
     var appName: String?
     var keepsAudio: Bool
-    /// Without this, only the images the person saves by hand.
-    var watchesScreen: Bool
+    /// What the others share is kept as images. Without this, only the ones the person saves by hand.
+    var keepsImages: Bool
     var destination: Destination
 
     init(settings: AppSettings, request: MeetingStartRequest) {
         let app = request.call?.appName ?? ""
         appName = app.isEmpty ? nil : app
         keepsAudio = settings.meetings.keepsAudio
-        watchesScreen = settings.meetings.capturesSharedScreen
+        keepsImages = settings.meetings.capturesSharedScreen
         let backends = [ModelPurpose.summary, .quick, .meetingAnswer].compactMap { settings.model(for: $0)?.backend }
         if !backends.isEmpty, backends.allSatisfy({ $0 == .appleOnDevice }) {
             destination = .thisMac
         } else {
-            var names: [String] = []
-            for backend in backends where backend != .appleOnDevice && !names.contains(backend.displayName) { names.append(backend.displayName) }
-            destination = .providers(names)
+            var providers: [Provider] = []
+            for backend in backends where backend != .appleOnDevice && !providers.contains(where: { $0.name == backend.displayName }) {
+                providers.append(Provider(id: backend.rawValue, name: backend.displayName))
+            }
+            destination = .providers(providers)
         }
     }
 
-    var listens: String {
-        let sound = appName.map { L("Seu microfone e o som do \($0).", "Your microphone and the sound from \($0).") }
-            ?? L("Seu microfone e todo o som que sai deste Mac.", "Your microphone and all the sound this Mac plays.")
-        guard watchesScreen else { return sound }
-        return sound + " " + L("Também guarda imagens da tela compartilhada.", "It also keeps images of the shared screen.")
-    }
+    /// Whose sound is heard besides the person's.
+    var sound: String { appName.map { L("som do \($0)", "\($0) sound") } ?? L("todo o som deste Mac", "all the sound of this Mac") }
 
-    var stays: String {
+    /// The way of the audio.
+    var audio: String {
         keepsAudio
-            ? L("A transcrição é feita e guardada aqui. O áudio também fica guardado, como você pediu nos Ajustes.",
-                "The transcript is made and kept here. The audio is kept too, as you chose in Settings.")
-            : L("A transcrição é feita e guardada aqui. O áudio é descartado na hora.",
-                "The transcript is made and kept here. The audio is discarded right away.")
+            ? L("O áudio vira texto neste Mac e fica guardado nele", "Audio becomes text on this Mac and is kept on it")
+            : L("O áudio vira texto neste Mac e é descartado", "Audio becomes text on this Mac and is discarded")
     }
 
-    var leaves: String {
-        guard case .providers(let names) = destination else {
-            return L("Nada. O modelo escolhido roda neste Mac.", "Nothing. The model you chose runs on this Mac.")
+    /// The way of the text.
+    var text: String {
+        guard case .providers(let providers) = destination else {
+            return L("O texto não sai deste Mac", "The text never leaves this Mac")
         }
-        let provider = names.isEmpty
-            ? L("o provedor de IA escolhido nos Ajustes", "the AI provider chosen in Settings")
-            : names.joined(separator: L(" e ", " and "))
-        let sent = watchesScreen
-            ? L("Trechos da transcrição e imagens da tela vão para \(provider), para os insights, as respostas e o resumo.",
-                "Parts of the transcript and images of the screen go to \(provider) for insights, answers and the summary.")
-            : L("Trechos da transcrição vão para \(provider), para os insights, as respostas e o resumo. Imagens da tela, só as que você guardar.",
-                "Parts of the transcript go to \(provider) for insights, answers and the summary. Images of the screen, only the ones you save.")
-        // Only models with tools can do it, and the one on this Mac has none.
-        return sent + " " + L("As respostas também podem consultar suas conexões.", "Answers can also look things up in your connections.")
+        let name = providers.isEmpty
+            ? L("a IA escolhida nos Ajustes", "the AI chosen in Settings")
+            : providers.map(\.name).joined(separator: L(" e ", " and "))
+        // Only models with tools look things up, and the one on this Mac has none.
+        return keepsImages
+            ? L("Trechos do texto e as imagens vão para \(name), que também pode consultar suas conexões",
+                "Parts of the text and the images go to \(name), which can also look into your connections")
+            : L("Trechos do texto e as imagens que você guardar vão para \(name), que também pode consultar suas conexões",
+                "Parts of the text and the images you save go to \(name), which can also look into your connections")
+    }
+
+    /// For the chat, when the images were turned on after everybody had been told.
+    static var imagesNotice: String {
+        L("A partir de agora o Nocthly também guarda imagens do que for compartilhado. Se alguém preferir que eu desligue, é só me avisar.",
+          "From now on Nocthly also keeps images of what is shared. If anyone would rather I turn it off, just tell me.")
     }
 
     /// Ready to paste in the chat of the call. In the language of the meeting, not of the interface.
@@ -145,14 +152,16 @@ nonisolated struct MeetingDisclosure: Hashable, Sendable {
         let isLocal = destination == .thisMac
         switch language {
         case .portuguese:
-            return "Oi, pessoal. Estou usando o Nocthly para transcrever e resumir esta reunião no meu Mac. "
+            return "Oi, pessoal. Estou usando o Nocthly para transcrever e resumir esta reunião no meu Mac"
+                + (keepsImages ? ", com imagens do que for compartilhado. " : ". ")
                 + (keepsAudio ? "O áudio fica guardado só comigo" : "O áudio não é gravado")
-                + (isLocal ? " e nada sai do meu computador. " : " e trechos do texto são lidos por uma IA. ")
+                + (isLocal ? " e nada sai do meu computador. " : keepsImages ? ", e uma IA lê trechos do texto e as imagens. " : ", e uma IA lê trechos do texto. ")
                 + "Se alguém preferir que eu desligue, é só me avisar."
         case .english:
-            return "Hi, everyone. I'm using Nocthly to transcribe and summarize this meeting on my Mac. "
+            return "Hi, everyone. I'm using Nocthly to transcribe and summarize this meeting on my Mac"
+                + (keepsImages ? ", with images of what is shared. " : ". ")
                 + (keepsAudio ? "The audio is kept only by me" : "The audio is not recorded")
-                + (isLocal ? " and nothing leaves my computer. " : " and parts of the text are read by an AI. ")
+                + (isLocal ? " and nothing leaves my computer. " : keepsImages ? ", and an AI reads parts of the text and the images. " : ", and an AI reads parts of the text. ")
                 + "If anyone would rather I turn it off, just tell me."
         }
     }
