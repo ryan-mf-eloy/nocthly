@@ -32,12 +32,23 @@ struct ColorValueTests {
         #expect(NTheme.IncreasedContrast.line.over(panel).contrast(on: panel) >= 3)
     }
 
+    @Test func onlyMoreContrastTakesTheStrongerColor() {
+        let usual = NColorValue(white: 1, opacity: 0.25), increased = NColorValue(white: 1, opacity: 0.75)
+        #expect(usual.shown(increased: increased, in: .accessibilityHighContrastDarkAqua) == increased)
+        #expect(usual.shown(increased: increased, in: .darkAqua) == usual)
+        #expect(usual.shown(increased: increased, in: nil) == usual)
+    }
+
     #if os(macOS)
     @Test func followsTheContrastOfTheAppearance() throws {
-        let color = NColorValue(white: 1, opacity: 0.25).platformColor(increased: NColorValue(white: 1, opacity: 0.75))
-        for (name, opacity) in [(NSAppearance.Name.darkAqua, 0.25), (.accessibilityHighContrastDarkAqua, 0.75)] {
+        let usual = NColorValue(white: 1, opacity: 0.25), increased = NColorValue(white: 1, opacity: 0.75)
+        let color = usual.platformColor(increased: increased)
+        for name in [NSAppearance.Name.darkAqua, .accessibilityHighContrastDarkAqua] {
+            let appearance = try #require(NSAppearance(named: name))
+            // Asked for by name, the high contrast one is an ordinary dark one until the person turns the option on.
+            let opacity = usual.shown(increased: increased, in: appearance.bestMatch(from: [.darkAqua, .accessibilityHighContrastDarkAqua])).opacity
             var found: CGFloat?
-            try #require(NSAppearance(named: name)).performAsCurrentDrawingAppearance { found = color.usingColorSpace(.sRGB)?.alphaComponent }
+            appearance.performAsCurrentDrawingAppearance { found = color.usingColorSpace(.sRGB)?.alphaComponent }
             #expect(abs((found ?? 0) - opacity) < 0.01)
         }
     }
