@@ -14,6 +14,13 @@ extension MeetingsFeatureSuite {
             #expect(rows.map(\.speaker) == [.named("Marina"), .named("Marina"), .me, .named("Theo"), .named("Theo")])
         }
 
+        @Test func voicesAreInTheOrderTheyWereHeard() {
+            let rows = TranscriptRow.build(segments: [
+                Sample.line("a", at: 0, by: "Theo"), Sample.line("b", at: 6, source: .me), Sample.line("c", at: 12), Sample.line("d", at: 18, by: "Theo"),
+            ], shots: [MeetingShot(fileName: "a.png", time: 7)])
+            #expect(TranscriptRow.voices(in: rows) == ["Theo", "Marina"])
+        }
+
         @Test func aLongTalkGetsANewMinute() {
             let lines = stride(from: 0.0, through: 300, by: 10).map { Sample.line("\($0)", at: $0) }
             let marks = TranscriptRow.build(segments: lines, shots: []).filter(\.startsTurn).map(\.time)

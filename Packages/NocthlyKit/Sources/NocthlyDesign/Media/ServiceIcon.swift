@@ -33,9 +33,13 @@ nonisolated struct ServiceStyle: Hashable, Sendable {
     }
 
     /// A stable colour for a name. `hashValue` changes on every launch, so it cannot be used.
-    static func color(for name: String) -> NColorValue {
+    static func color(for name: String) -> NColorValue { color(at: colorIndex(for: name)) }
+
+    static func color(at index: Int) -> NColorValue { NColorValue(hex: palette[index]) ?? NTheme.Palette.accent }
+
+    static func colorIndex(for name: String) -> Int {
         let hash = name.lowercased().utf8.reduce(UInt32(5381)) { $0 &* 33 &+ UInt32($1) }
-        return NColorValue(hex: palette[Int(hash % UInt32(palette.count))]) ?? NTheme.Palette.accent
+        return Int(hash % UInt32(palette.count))
     }
 
     static let palette = ["#F5B8A0", "#9AD8C1", "#B7B3F5", "#F4D08B", "#9CC7F2", "#F2A8C5", "#C5DE8E", "#D8B4F0"]

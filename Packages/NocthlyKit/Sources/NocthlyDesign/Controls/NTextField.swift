@@ -236,7 +236,7 @@ private struct FieldFrame<Content: View>: View {
     private var hasFocus: Bool { forced?.isFocused ?? (isFocused && hasKeyboard) }
 
     private var rule: some View {
-        Rectangle().fill(NTheme.line).frame(height: NTheme.hairline)
+        NDivider()
             .overlay(alignment: .leading) {
                 // Grows from where the text starts.
                 Rectangle()

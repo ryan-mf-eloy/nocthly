@@ -18,6 +18,8 @@ final class PastMeetingModel {
     private(set) var phase = Phase.loading
     private(set) var record: MeetingRecord?
     private(set) var rows: [TranscriptRow] = []
+    /// Who spoke, for the colours of their faces.
+    private(set) var voices: [String] = []
     /// The note written from this meeting.
     private(set) var noteID: UUID?
     var tab = Tab.summary
@@ -119,6 +121,7 @@ final class PastMeetingModel {
 
     private func arrange() {
         rows = TranscriptRow.build(segments: record?.segments ?? [], shots: shots.all)
+        voices = TranscriptRow.voices(in: rows)
         if shots.all.isEmpty, tab == .images { tab = .summary }
     }
 

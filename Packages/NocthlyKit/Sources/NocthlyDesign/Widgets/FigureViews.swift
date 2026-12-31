@@ -202,7 +202,7 @@ private struct BarDrawing: View {
                     .offset(x: bar.minX, y: bar.minY)
                     .animation(NMotion.route.animation(reduced: reduceMotion).delay(NMotion.staggerDelay(at: index)), value: isDrawn)
                 }
-                Rectangle().fill(NTheme.line).frame(width: proxy.size.width, height: NTheme.hairline).offset(y: zero)
+                NDivider().frame(width: proxy.size.width).offset(y: zero)
             }
         }
         .onAppear { isDrawn = true }

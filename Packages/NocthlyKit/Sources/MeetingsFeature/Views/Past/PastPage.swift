@@ -46,7 +46,7 @@ struct PastPage: View {
             NEmptyState(L("Nada foi dito nesta reunião", "Nothing was said in this meeting"))
         } else {
             TranscriptList(
-                rows: past.rows, query: past.query, destination: past.destination, people: TranscriptPeople(model.settings.settings), shots: past.shots
+                rows: past.rows, query: past.query, destination: past.destination, people: TranscriptPeople(model.settings.settings, voices: past.voices), shots: past.shots
             )
         }
     }
@@ -183,7 +183,7 @@ private struct PastSide: View {
                         NSectionHeader(group.title)
                         FindingList(
                             findings: group.insights, model: past.insights, meetingTitle: past.meeting.map(MeetingText.title) ?? "",
-                            me: TranscriptPeople(model.settings.settings).me, onMoment: { past.go(to: $0) }
+                            people: TranscriptPeople(model.settings.settings, voices: past.voices), onMoment: { past.go(to: $0) }
                         )
                     }
                 }

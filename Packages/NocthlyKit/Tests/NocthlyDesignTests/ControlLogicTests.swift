@@ -184,6 +184,21 @@ struct ServiceStyleTests {
             #expect(color.readable().contrast(on: NColorValue(white: 0)) >= 4.5, "\(hex)")
         }
     }
+
+    @Test func peopleSeenTogetherHaveDifferentColours() {
+        // The two share a colour by name alone.
+        #expect(ServiceStyle.color(for: "Marina") == ServiceStyle.color(for: "Theo"))
+        let two = PeopleColors(["Marina", "Theo"])
+        #expect(two["Marina"] == ServiceStyle.color(for: "Marina"))
+        #expect(two["theo"] != two["Marina"])
+
+        let everybody = ["Marina", "Theo", "Priya", "Jonas", "Ana", "Leo", "Kim", "Sam"]
+        #expect(Set(everybody.compactMap { PeopleColors(everybody)[$0] }).count == ServiceStyle.palette.count)
+        // Whoever arrives later changes nobody's colour, even with more people than colours.
+        let more = PeopleColors(everybody + ["Rui"])
+        #expect(everybody.allSatisfy { more[$0] == PeopleColors(everybody)[$0] })
+        #expect(more["Rui"] == ServiceStyle.color(for: "Rui"))
+    }
 }
 
 struct StepSliderTests {

@@ -55,6 +55,8 @@ final class LiveMeetingModel {
     private(set) var meeting: Meeting
     private(set) var status: LiveMeeting.Status
     private(set) var rows: [TranscriptRow] = []
+    /// Who spoke, for the colours of their faces.
+    private(set) var voices: [String] = []
     private(set) var drafts: [Draft] = []
     private(set) var snapshots: LiveMeeting.Snapshots
     private(set) var warning: MeetingWarning?
@@ -129,7 +131,11 @@ final class LiveMeetingModel {
         if grew { tail += 1 }
     }
 
-    private func arrange() { rows = TranscriptRow.build(segments: segments, shots: shots.all) }
+    private func arrange() {
+        rows = TranscriptRow.build(segments: segments, shots: shots.all)
+        let voices = TranscriptRow.voices(in: rows)
+        if voices != self.voices { self.voices = voices }
+    }
 
     nonisolated static func drafts(_ volatile: [AudioSource: String], after last: TranscriptRow?) -> [Draft] {
         var lastSource: AudioSource?

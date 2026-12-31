@@ -52,7 +52,7 @@ struct NavigationBar: View {
 
     private func round(_ button: NIconButton) -> some View {
         button
-            .background(NTheme.panel.opacity(0.86), in: Circle())
+            .background(NTheme.panel, in: Circle())
             .overlay { Circle().strokeBorder(NTheme.line, lineWidth: NTheme.hairline) }
     }
 }

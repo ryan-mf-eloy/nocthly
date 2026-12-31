@@ -7,8 +7,7 @@ struct FindingRow: View {
     let insight: MeetingInsight
     let model: InsightsModel
     let meetingTitle: String
-    /// The person's name, as a task that is theirs has it.
-    let me: String
+    let people: TranscriptPeople
     let onMoment: @MainActor (TimeInterval) -> Void
     @State private var isHovered = false
     @FocusState private var hasFocus: Bool
@@ -19,7 +18,7 @@ struct FindingRow: View {
             QuietButton { onMoment(insight.time) } label: { _ in text }
                 .accessibilityHint(L("Mostra o momento na transcrição", "Shows the moment in the transcript"))
             if let owner = insight.owner, !owner.isEmpty {
-                NAvatar(name: owner, side: 16, isMe: isMine(owner)).padding(.top, 6).nTooltip(owner)
+                NAvatar(name: owner, side: 16, isMe: isMine(owner), colors: people.colors).padding(.top, 6).nTooltip(owner)
             }
         }
         .overlay(alignment: .topTrailing) { if isHovered || hasFocus { tools.transition(.opacity) } }
@@ -87,7 +86,7 @@ struct FindingRow: View {
         .disabled(isCreated)
     }
 
-    private func isMine(_ owner: String) -> Bool { [me.lowercased(), "você", "you"].contains(owner.lowercased()) }
+    private func isMine(_ owner: String) -> Bool { [people.me.lowercased(), "você", "you"].contains(owner.lowercased()) }
 }
 
 private nonisolated enum FindingGrid {
@@ -118,14 +117,13 @@ struct FindingList: View {
     let findings: [MeetingInsight]
     let model: InsightsModel
     let meetingTitle: String
-    /// The person's name, as a task that is theirs has it.
-    let me: String
+    let people: TranscriptPeople
     let onMoment: @MainActor (TimeInterval) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(findings) { insight in
-                FindingRow(insight: insight, model: model, meetingTitle: meetingTitle, me: me, onMoment: onMoment)
+                FindingRow(insight: insight, model: model, meetingTitle: meetingTitle, people: people, onMoment: onMoment)
                     .transition(.opacity.combined(with: .offset(y: -8)))
             }
         }

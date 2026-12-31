@@ -103,7 +103,8 @@ public struct NPill<Value: Hashable>: View {
             ForEach(options) { option in item(option) }
         }
         .padding(4)
-        .background(NTheme.panel.opacity(0.86), in: Capsule())
+        // Solid: what is behind the bar would be read through it, right between its own icons.
+        .background(NTheme.panel, in: Capsule())
         .overlay { Capsule().strokeBorder(NTheme.line, lineWidth: NTheme.hairline) }
         .focusRing(forced?.isFocused ?? isFocused, in: Capsule())
         .nAnimation(.route, value: selection)

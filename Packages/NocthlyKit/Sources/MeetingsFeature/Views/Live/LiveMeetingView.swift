@@ -35,7 +35,7 @@ struct LiveMeetingView: View {
                 HStack(alignment: .top, spacing: 0) {
                     TranscriptList(
                         rows: live.rows, drafts: live.drafts, tail: live.tail, destination: live.destination,
-                        people: TranscriptPeople(model.settings.settings), shots: live.shots
+                        people: TranscriptPeople(model.settings.settings, voices: live.voices), shots: live.shots
                     )
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     LiveSide(model: model, live: live, images: images)

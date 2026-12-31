@@ -47,7 +47,7 @@ struct LiveSide: View {
                             NSectionHeader(L("Até agora", "So far"))
                             FindingList(
                                 findings: live.found, model: live.insights, meetingTitle: MeetingText.title(of: live.meeting),
-                                me: TranscriptPeople(model.settings.settings).me, onMoment: { live.go(to: $0) }
+                                people: TranscriptPeople(model.settings.settings, voices: live.voices), onMoment: { live.go(to: $0) }
                             )
                         }
                     }

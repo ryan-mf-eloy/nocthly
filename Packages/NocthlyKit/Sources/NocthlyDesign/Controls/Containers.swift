@@ -4,15 +4,19 @@ import SwiftUI
 /// A line half a point thick. It separates; it never encloses.
 public struct NDivider: View {
     private let isVertical: Bool
+    @Environment(\.displayScale) private var displayScale
 
     public init(isVertical: Bool = false) { self.isVertical = isVertical }
 
     public var body: some View {
         Rectangle()
             .fill(NTheme.line)
-            .frame(width: isVertical ? NTheme.hairline : nil, height: isVertical ? nil : NTheme.hairline)
+            .frame(width: isVertical ? thickness : nil, height: isVertical ? nil : thickness)
             .accessibilityHidden(true)
     }
+
+    /// Never thinner than one pixel: on a display that is not Retina, half a point falls between two and is not drawn.
+    private var thickness: CGFloat { max(NTheme.hairline, 1 / max(displayScale, 1)) }
 }
 
 /// A list row. With an action the whole row is a button; without one it is just a layout.

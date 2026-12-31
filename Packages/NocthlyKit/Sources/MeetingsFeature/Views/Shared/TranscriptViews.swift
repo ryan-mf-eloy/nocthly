@@ -6,8 +6,11 @@ import SwiftUI
 nonisolated struct TranscriptPeople: Hashable, Sendable {
     var me: String
     var names: [String]
+    var colors: PeopleColors
 
-    init(_ settings: AppSettings) {
+    /// - Parameter voices: who spoke, in the order they first did.
+    init(_ settings: AppSettings, voices: [String]) {
+        colors = PeopleColors(voices)
         let name = settings.general.userName.trimmingCharacters(in: .whitespacesAndNewlines)
         me = name.isEmpty ? TranscriptSpeaker.me.title : name
         names = CalledName.names(in: settings)
@@ -70,7 +73,9 @@ private struct SpeechLine<Words: View>: View {
     var body: some View {
         HStack(alignment: .top, spacing: SpeechGrid.gap) {
             ZStack {
-                if let speaker { NAvatar(name: speaker == .me ? people.me : speaker.title, side: SpeechGrid.avatar, isMe: speaker == .me) }
+                if let speaker {
+                    NAvatar(name: speaker == .me ? people.me : speaker.title, side: SpeechGrid.avatar, isMe: speaker == .me, colors: people.colors)
+                }
             }
             .frame(width: SpeechGrid.avatar)
             VStack(alignment: .leading, spacing: 2) {

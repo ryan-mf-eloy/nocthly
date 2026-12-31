@@ -78,6 +78,15 @@ nonisolated struct TranscriptRow: Hashable, Identifiable, Sendable {
         return rows
     }
 
+    /// Who spoke besides the person, in the order they first did.
+    static func voices(in rows: [TranscriptRow]) -> [String] {
+        var seen: Set<TranscriptSpeaker> = [.me]
+        return rows.compactMap { row in
+            guard let speaker = row.speaker, seen.insert(speaker).inserted else { return nil }
+            return speaker.title
+        }
+    }
+
     /// The row that was on at a given moment.
     static func row(at time: TimeInterval, in rows: [TranscriptRow]) -> TranscriptRow? {
         // Citations have whole seconds and the transcript does not.
