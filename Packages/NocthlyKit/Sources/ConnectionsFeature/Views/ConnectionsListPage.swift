@@ -2,68 +2,134 @@ import NocthlyCore
 import NocthlyDesign
 import SwiftUI
 
-/// The field that takes anything, what is connected, and what else can be.
+/// What is connected and what can be, one tab each. A search looks at both.
 struct ConnectionsListPage: View {
-    let model: ConnectionsModel
-    @State private var cursor: ListItem?
+    @Bindable var model: ConnectionsModel
     @Namespace private var logos
 
     var body: some View {
         ScrollViewReader { proxy in
             NScroll {
                 VStack(alignment: .leading, spacing: 0) {
-                    PasteBox(model: model, logos: logos)
-                    rows
-                    if model.states != nil { CatalogGrid(model: model, logos: logos, cursor: cursor) }
+                    if !model.isSearching { tabs.transition(.opacity) }
+                    if model.states != nil { content }
                 }
                 .padding(.horizontal, NTheme.Space.inset)
                 .padding(.top, NTheme.Space.xs)
                 .padding(.bottom, NTheme.Space.xl)
                 .fitsPanel(model.notch)
             }
-            .onChange(of: cursor) { _, item in if let item { proxy.scrollTo(item, anchor: nil) } }
-        }
-        .nAnimation(.page, value: model.states?.map(\.id))
-        .nAnimation(.control, value: model.pasted)
-        .takesKeys()
-        .onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow, .return]) { press in handle(press.key) }
-    }
-
-    private var rows: some View {
-        VStack(spacing: 0) {
-            ForEach(model.states ?? []) { state in
-                ConnectionRow(model: model, state: state, isSelected: cursor == .connection(state.id), logos: logos)
-                    .id(ListItem.connection(state.id))
-                    .transition(.opacity)
+            .onChange(of: model.cursor) { _, item in if let item { proxy.scrollTo(item, anchor: nil) } }
+            // Among many, the new one could be out of sight.
+            .onChange(of: model.fresh) { old, new in
+                guard let id = new.subtracting(old).first, let group = model.groups.first(where: { $0.accounts.contains { $0.id == id } })
+                else { return }
+                proxy.scrollTo(ListItem.service(group.id), anchor: nil)
             }
         }
-        .padding(.top, model.states?.isEmpty == false ? NTheme.Space.s : 0)
+        .nAnimation(.page, value: model.tab)
+        .nAnimation(.page, value: model.groups.map(\.id))
+        .nAnimation(.control, value: model.states?.map(\.id))
+        .nAnimation(.control, value: model.opened)
+        .nAnimation(.control, value: model.search)
+        .nAnimation(.control, value: model.pasted)
+        // The name being written has them until it is done.
+        .takesKeys(model.renaming == nil)
+        .onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow, .return]) { press in handle(press.key) }
+        .background { pasteKey }
+    }
+
+    private var tabs: some View {
+        NSegmented(
+            [
+                NOption(ConnectionsModel.Tab.connected, L("Conectadas", "Connected")),
+                NOption(ConnectionsModel.Tab.add, L("Adicionar", "Add")),
+            ],
+            selection: $model.tab, label: L("Conexões", "Connections")
+        )
+        .padding(.bottom, NTheme.Space.s)
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        let groups = model.shownGroups, offers = model.shownOffers
+        if model.isSearching {
+            if !groups.isEmpty { NSectionHeader(L("Conectadas", "Connected")).transition(.opacity) }
+            ConnectedList(model: model, groups: groups, logos: logos)
+            if !offers.isEmpty {
+                NSectionHeader(L("Adicionar", "Add")).padding(.top, groups.isEmpty ? 0 : NTheme.Space.l).transition(.opacity)
+                CatalogGrid(model: model, offers: offers, logos: logos)
+            }
+            if groups.isEmpty, offers.isEmpty { nothingFound }
+        } else if model.tab == .connected {
+            if groups.isEmpty { nothingYet } else {
+                OfflineNote(states: model.states ?? [])
+                ConnectedList(model: model, groups: groups, logos: logos)
+            }
+        } else {
+            PasteBox(model: model, logos: logos).transition(.opacity)
+            CatalogGrid(model: model, offers: offers, logos: logos).padding(.top, NTheme.Space.m)
+        }
+    }
+
+    private var nothingYet: some View {
+        NEmptyState(L("Nada conectado ainda", "Nothing connected yet"), actionTitle: L("Adicionar", "Add")) { model.tab = .add }
+            .frame(maxWidth: .infinity).padding(.vertical, NTheme.Space.xl).transition(.opacity)
+    }
+
+    /// Any other server can still be pasted.
+    private var nothingFound: some View {
+        NEmptyState(
+            L("Nada com esse nome", "Nothing with that name"), symbol: "magnifyingglass",
+            actionTitle: L("Colar o endereço de um servidor", "Paste the address of a server")
+        ) {
+            model.search = ""
+            model.tab = .add
+        }
+        .frame(maxWidth: .infinity).padding(.vertical, NTheme.Space.xl).transition(.opacity)
+    }
+
+    /// What is pasted with nothing to receive it goes to the field that takes anything.
+    @ViewBuilder
+    private var pasteKey: some View {
+        if model.tab == .connected || model.isSearching, !model.isFinding, model.renaming == nil {
+            Button("") {
+                model.search = ""
+                model.tab = .add
+                model.pasteFromClipboard()
+            }
+            .keyboardShortcut("v", modifiers: .command)
+            .buttonStyle(.plain).opacity(0).allowsHitTesting(false).accessibilityHidden(true)
+        }
     }
 
     private func handle(_ key: KeyEquivalent) -> KeyPress.Result {
-        let map = CursorMap([
-            .init(items: (model.states ?? []).map { ListItem.connection($0.id) }),
-            .init(items: model.offered.map { .service($0.id) }, columns: CatalogGrid.columns(model.offered.count)),
-        ])
         switch key {
-        case .upArrow: cursor = map.next(from: cursor, .up)
-        case .downArrow: cursor = map.next(from: cursor, .down)
-        case .leftArrow: cursor = map.next(from: cursor, .left)
-        case .rightArrow: cursor = map.next(from: cursor, .right)
-        default:
-            switch cursor {
-            case .connection(let id): model.go(to: .detail(id))
-            case .service(let id): if let entry = model.entry(id) { model.open(entry) }
-            case nil: return .ignored
-            }
+        case .upArrow: model.move(.up)
+        case .downArrow: model.move(.down)
+        case .leftArrow: model.move(.left)
+        case .rightArrow: model.move(.right)
+        default: return model.activate() ? .handled : .ignored
         }
         return .handled
     }
 }
 
-enum ListItem: Hashable {
-    case connection(UUID)
-    case service(String)
+/// Said once, whatever is waiting for the internet.
+private struct OfflineNote: View {
+    let states: [ConnectionState]
+
+    var body: some View {
+        if states.contains(where: { ConnectionWords.trouble($0) == .offline }) {
+            HStack(spacing: NTheme.Space.s) {
+                Image(systemName: "wifi.slash").font(NTheme.Fonts.symbol(12)).accessibilityHidden(true)
+                Text(L("Sem internet. As conexões voltam sozinhas.", "No internet. Connections come back by themselves.")).nText(.caption)
+            }
+            .foregroundStyle(NTheme.textSecondary)
+            .frame(minHeight: 28)
+            .transition(.opacity)
+        }
+    }
 }
 
 // MARK: - The field
@@ -152,6 +218,9 @@ private struct Understood: View {
                 if offersKey {
                     NButton(L("Tenho uma chave", "I have a key"), kind: .ghost) { model.usesKey = true }
                 }
+                if offersAccount {
+                    NButton(L("Adicionar conta", "Add account"), kind: .ghost) { model.addPastedAccount() }
+                }
                 NButton(title, kind: .primary) { model.submitPaste() }.disabled(lacksKey)
             }
             .frame(minHeight: 44)
@@ -201,6 +270,12 @@ private struct Understood: View {
         return !model.usesKey && model.pastedMatch == nil
     }
 
+    /// A service that is connected already may be pasted to connect somebody else to it.
+    private var offersAccount: Bool {
+        guard case .service(let entry) = model.pasted else { return false }
+        return model.pastedMatch != nil && model.takesAnother(entry)
+    }
+
     private var lacksKey: Bool { model.usesKey && !model.hasKey && model.key.isEmpty && model.pastedMatch == nil }
 
     private var warning: String? {
@@ -209,46 +284,180 @@ private struct Understood: View {
     }
 }
 
-// MARK: - A connection
+// MARK: - What is connected
 
-private struct ConnectionRow: View {
+private struct ConnectedList: View {
     let model: ConnectionsModel
-    let state: ConnectionState
-    let isSelected: Bool
+    let groups: [ServiceGroup]
     let logos: Namespace.ID
 
     var body: some View {
-        PlainRow(isSelected: isSelected) {
-            model.go(to: .detail(state.id))
-        } label: {
-            HStack(spacing: NTheme.Space.m) {
-                ConnectionLogo(model: model, config: state.config, size: 20)
-                    .matchedGeometryEffect(id: model.logoID(state), in: logos)
-                    .saturation(sign == .off ? 0 : 1)
-                Text(state.config.name).nText(.label, NTheme.textPrimary).lineLimit(1)
+        VStack(spacing: 0) {
+            ForEach(groups) { group in
+                ServiceRow(model: model, group: group, logos: logos).id(ListItem.service(group.id)).transition(.opacity)
             }
-            .opacity(sign == .off ? 0.5 : 1)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(state.config.name)
-            .accessibilityValue(ConnectionWords.status(state))
-            .accessibilityAddTraits(.isButton)
-        } controls: { isActive in
-            SignView(model: model, state: state, sign: sign, isActive: isActive)
         }
-        .nAnimation(.control, value: sign)
+    }
+}
+
+/// A service, and in place its accounts. With only one of them the line leads to it, and opens with the arrow.
+private struct ServiceRow: View {
+    let model: ConnectionsModel
+    let group: ServiceGroup
+    let logos: Namespace.ID
+
+    var body: some View {
+        NExpandableRow(
+            contents: L("contas de \(group.name)", "accounts of \(group.name)"), height: NTheme.Space.row, isOpen: isOpen,
+            isSelected: model.cursor == .service(group.id), arrow: arrow, action: { model.press(group) }, onToggle: { model.toggle(group) }
+        ) {
+            HStack(spacing: NTheme.Space.m) {
+                ServiceIcon(id: group.entry?.id, name: group.name, size: 20)
+                    .matchedGeometryEffect(id: group.id, in: logos)
+                    .saturation(isOff ? 0 : 1)
+                Text(group.name).nText(.label, NTheme.textPrimary).lineLimit(1).layoutPriority(1)
+                if let note { Text(note).nText(.caption, NTheme.textSecondary).lineLimit(1).truncationMode(.middle) }
+            }
+            .opacity(isOff ? 0.5 : 1)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel([group.name, note].compactMap(\.self).joined(separator: ", "))
+            .accessibilityValue(spoken)
+            .accessibilityAddTraits(.isButton)
+        } controls: { _ in
+            if !isOpen { summary }
+        } content: {
+            AccountList(model: model, group: group)
+        }
+        .nAnimation(.control, value: isOff)
     }
 
-    private var sign: RowSign {
-        ConnectionWords.sign(state, hasArrived: model.arrived.contains(state.id), isFresh: model.fresh.contains(state.id))
+    private var isOpen: Bool { model.isOpen(group) }
+    private var isOff: Bool { group.accounts.allSatisfy { !$0.config.isEnabled } }
+    private var arrow: NDisclosure { !model.canOpen(group) ? .never : group.accounts.count > 1 ? .always : .whenActive }
+
+    /// How many accounts, or the name the person gave to the only one.
+    private var note: String? {
+        guard let only = group.only else { return ConnectionWords.accounts(group.accounts.count) }
+        return group.entry == nil || ServiceAccounts.isAutomatic(only.config.name, service: group.name) ? nil : only.config.name
     }
+
+    /// One state for all of them, or the one that waits for the person, by name.
+    @ViewBuilder
+    private var summary: some View {
+        let waiting = group.accounts.filter { model.needing.contains($0.id) }
+        if let only = group.only {
+            SignView(model: model, state: only)
+        } else if waiting.count > 1 {
+            Text(L("\(waiting.count) pedem atenção", "\(waiting.count) need attention")).nText(.caption, NTheme.warning).transition(.opacity)
+        } else if let one = waiting.first ?? group.accounts.first(where: isUnsettled) {
+            Text(model.names.label(of: one.id) ?? "").nText(.caption, NTheme.textSecondary).lineLimit(1).truncationMode(.middle)
+            SignView(model: model, state: one)
+        } else if let first = group.accounts.first(where: { $0.config.isEnabled }) ?? group.accounts.first {
+            SignView(model: model, state: first)
+        }
+    }
+
+    /// On its way, or stopped by the person.
+    private func isUnsettled(_ state: ConnectionState) -> Bool {
+        state.config.isEnabled && (state.status.isUnderWay || state.status == .disconnected || model.arrived.contains(state.id))
+    }
+
+    private var spoken: String {
+        guard group.only == nil else { return group.accounts.first.map(ConnectionWords.status) ?? "" }
+        return group.accounts.filter { model.needing.contains($0.id) }
+            .map { [model.names.label(of: $0.id), ConnectionWords.status($0)].compactMap(\.self).joined(separator: ": ") }
+            .joined(separator: ". ")
+    }
+}
+
+private struct AccountList: View {
+    let model: ConnectionsModel
+    let group: ServiceGroup
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(group.accounts) { state in
+                AccountRow(model: model, state: state, service: group.name, isAlone: group.accounts.count == 1)
+                    .id(ListItem.account(state.id)).transition(.opacity)
+            }
+            if let entry = group.entry, model.takesAnother(entry) {
+                NPlainRow(height: 34, isSelected: model.cursor == .another(group.id)) { model.open(entry) } label: {
+                    HStack(spacing: NTheme.Space.s) {
+                        Image(systemName: "plus").font(NTheme.Fonts.symbol(11)).accessibilityHidden(true)
+                        Text(L("Adicionar conta", "Add account")).nText(.body)
+                    }
+                    .foregroundStyle(NTheme.textSecondary)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(L("Adicionar conta de \(entry.name)", "Add account of \(entry.name)"))
+                    .accessibilityAddTraits(.isButton)
+                }
+                .id(ListItem.another(group.id))
+            }
+        }
+        // Under the name of the service.
+        .padding(.leading, 20 + NTheme.Space.m)
+        .padding(.bottom, NTheme.Space.s)
+        .nAnimation(.control, value: group.accounts.map(\.id))
+    }
+}
+
+/// Whose it is, how it is, and whether the assistant may use it.
+private struct AccountRow: View {
+    @Bindable var model: ConnectionsModel
+    let state: ConnectionState
+    let service: String
+    let isAlone: Bool
+
+    var body: some View {
+        Group {
+            if model.renaming == state.id {
+                RenameField(name: "") { model.finishRenaming(state.id, as: $0) }.frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                row
+            }
+        }
+        .transition(.opacity)
+        .nAnimation(.control, value: model.renaming)
+    }
+
+    private var row: some View {
+        NPlainRow(height: 34, isSelected: model.cursor == .account(state.id)) {
+            model.go(to: .detail(state.id))
+        } label: {
+            HStack(spacing: NTheme.Space.s) {
+                Text(name).nText(.body, NTheme.textPrimary).lineLimit(1).truncationMode(.middle)
+                if let account = state.config.account, !name.hasPrefix(account) {
+                    Text(account).nText(.caption, NTheme.textSecondary).lineLimit(1).truncationMode(.middle)
+                }
+            }
+            .opacity(state.config.isEnabled ? 1 : 0.5)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel([name, state.config.account.flatMap { name.hasPrefix($0) ? nil : $0 }].compactMap(\.self).joined(separator: ", "))
+            .accessibilityValue(ConnectionWords.status(state))
+            .accessibilityAddTraits(.isButton)
+        } controls: { _ in
+            if isNameless { NButton(L("Dar um nome", "Name it"), kind: .ghost, size: .small) { model.startRenaming(state.id) } }
+            // The switch says that it is off.
+            if state.config.isEnabled { SignView(model: model, state: state) }
+            NToggle(label: L("Usar \(name)", "Use \(name)"), isOn: $model[isEnabled: state.id])
+        }
+    }
+
+    private var name: String {
+        if isAlone, state.config.account == nil, isAutomatic { return L("Sua conta", "Your account") }
+        return model.names.label(of: state.id) ?? ServiceAccounts.label(of: state.config, service: service)
+    }
+
+    private var isAutomatic: Bool { ServiceAccounts.isAutomatic(state.config.name, service: service) }
+
+    /// The service does not say whose it is, and there is another one to take it for.
+    private var isNameless: Bool { !isAlone && state.config.account == nil && isAutomatic && state.status.isConnected }
 }
 
 /// The right end of a row: one state, or one thing to do.
 private struct SignView: View {
     let model: ConnectionsModel
     let state: ConnectionState
-    let sign: RowSign
-    let isActive: Bool
 
     var body: some View {
         HStack(spacing: NTheme.Space.s) {
@@ -264,28 +473,34 @@ private struct SignView: View {
                 }
             case .signIn:
                 NStatusDot(NTheme.warning, label: L("Precisa de login", "Needs a sign-in"))
-                again(L("Entrar de novo", "Sign in again"))
-            case .idle: again(L("Conectar", "Connect"))
+                fix(.signIn)
+            case .idle: NButton(L("Conectar", "Connect"), size: .small) { model.reconnect(state.id) }
             case .offline:
-                word(L("sem internet", "offline"))
-                Image(systemName: "wifi.slash").font(NTheme.Fonts.symbol(12)).foregroundStyle(NTheme.textSecondary).accessibilityHidden(true)
-            case .problem(let words):
-                Text(words).nText(.caption, NTheme.warning)
-                if isActive { NIconButton("arrow.clockwise", label: L("Tentar de novo", "Try again")) { model.reconnect(state.id) } }
+                Image(systemName: "wifi.slash").font(NTheme.Fonts.symbol(12)).foregroundStyle(NTheme.textSecondary)
+                    .accessibilityLabel(L("Sem internet", "Offline"))
+            case .problem(let trouble):
+                Text(ConnectionWords.problem(trouble)).nText(.caption, NTheme.warning).lineLimit(1)
+                fix(trouble)
             }
             // What never worked can be put away right here.
             if isFresh, !isWorking, sign != .arrived {
                 NIconButton("xmark", label: L("Remover", "Remove")) { model.stop(state.id) }.padding(.trailing, -8)
             }
         }
+        .fixedSize()
         .transition(.opacity)
         .id(kind)
+        .nAnimation(.control, value: sign)
+    }
+
+    private var sign: RowSign {
+        ConnectionWords.sign(state, hasArrived: model.arrived.contains(state.id), isFresh: isFresh)
     }
 
     private func word(_ text: String) -> some View { Text(text).nText(.caption, NTheme.textSecondary).lineLimit(1) }
 
-    private func again(_ title: String) -> some View {
-        NButton(title, size: .small) { model.reconnect(state.id) }
+    private func fix(_ trouble: Trouble) -> some View {
+        NButton(ConnectionWords.fix(trouble, auth: state.config.auth), size: .small) { model.fix(state) }
     }
 
     private var isFresh: Bool { model.fresh.contains(state.id) }
@@ -299,8 +514,8 @@ private struct SignView: View {
 
 struct CatalogGrid: View {
     let model: ConnectionsModel
+    let offers: [CatalogEntry]
     let logos: Namespace.ID
-    let cursor: ListItem?
 
     /// As few rows as the width allows, with about as many services in the last one as in the others.
     static func columns(_ count: Int) -> Int {
@@ -309,31 +524,27 @@ struct CatalogGrid: View {
     }
 
     var body: some View {
-        let offered = model.offered, columns = Self.columns(offered.count)
-        if !offered.isEmpty {
-            if hasRows {
-                NSectionHeader(L("Adicionar", "Add")).padding(.top, NTheme.Space.l).padding(.bottom, NTheme.Space.xs)
+        let columns = Self.columns(offers.count)
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: columns), spacing: NTheme.Space.xs) {
+            ForEach(offers) { entry in
+                ServiceCell(
+                    model: model, entry: entry, size: columns < 7 ? 30 : 26, isConnected: !model.accounts(of: entry).isEmpty,
+                    isSelected: model.cursor == .offer(entry.id), logos: logos
+                )
+                .id(ListItem.offer(entry.id))
+                .transition(.opacity)
             }
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: columns), spacing: NTheme.Space.xs) {
-                ForEach(offered) { entry in
-                    ServiceCell(model: model, entry: entry, size: columns < 7 ? 30 : 26, isSelected: cursor == .service(entry.id), logos: logos)
-                        .id(ListItem.service(entry.id))
-                        .transition(.opacity)
-                }
-            }
-            // The cells have room around the logo; the first logo lines up with the names above.
-            .padding(.horizontal, -NTheme.Space.m)
-            .padding(.top, hasRows ? 0 : NTheme.Space.l)
         }
+        // The cells have room around the logo; the first logo lines up with the names above.
+        .padding(.horizontal, -NTheme.Space.m)
     }
-
-    private var hasRows: Bool { model.states?.isEmpty == false }
 }
 
 private struct ServiceCell: View {
     let model: ConnectionsModel
     let entry: CatalogEntry
     let size: CGFloat
+    let isConnected: Bool
     let isSelected: Bool
     let logos: Namespace.ID
     @State private var isHovered = false
@@ -344,9 +555,13 @@ private struct ServiceCell: View {
         Button { model.open(entry) } label: {
             VStack(spacing: NTheme.Space.s) {
                 ServiceIcon(id: entry.id, name: entry.name, size: size)
-                    .matchedGeometryEffect(id: entry.id, in: logos)
+                    // In a search the same logo is on the line of the service too, and only one of them can travel.
+                    .matchedGeometryEffect(id: isConnected && model.isSearching ? "offer-\(entry.id)" : entry.id, in: logos)
                     .scaleEffect(isHovered && !reduceMotion ? 1.08 : 1)
-                Text(ConnectionWords.shortName(entry)).nText(.caption, isHovered || isSelected ? NTheme.textPrimary : NTheme.textSecondary).lineLimit(1)
+                HStack(spacing: 5) {
+                    Text(ConnectionWords.shortName(entry)).nText(.caption, isHovered || isSelected ? NTheme.textPrimary : NTheme.textSecondary).lineLimit(1)
+                    if isConnected { Circle().fill(NTheme.success).frame(width: 5, height: 5).transition(.scale) }
+                }
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, NTheme.Space.m)
@@ -359,12 +574,19 @@ private struct ServiceCell: View {
         .focusRing(isFocused, in: shape)
         .onHover { isHovered = $0 }
         .nAnimation(.press, value: isHovered)
-        .nTooltip(entry.summary.text)
+        .nTooltip(isAnother ? L("Adicionar outra conta", "Add another account") : entry.summary.text)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(L("Conectar \(entry.name)", "Connect \(entry.name)"))
+        .accessibilityLabel(label)
         .accessibilityHint(entry.summary.text)
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { model.open(entry) }
+    }
+
+    private var isAnother: Bool { isConnected && model.takesAnother(entry) }
+
+    private var label: String {
+        if isAnother { return L("Adicionar outra conta de \(entry.name)", "Add another account of \(entry.name)") }
+        return isConnected ? L("Abrir \(entry.name)", "Open \(entry.name)") : L("Conectar \(entry.name)", "Connect \(entry.name)")
     }
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: NTheme.Radius.card, style: .continuous) }

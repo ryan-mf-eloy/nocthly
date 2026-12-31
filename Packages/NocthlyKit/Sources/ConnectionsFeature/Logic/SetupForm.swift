@@ -49,6 +49,15 @@ nonisolated struct SetupForm: Equatable {
         entry.inputs.reduce(into: [:]) { $0[$1.kind] = problem($1) }
     }
 
+    /// Another connection with the app the person made for `lender`. Its secret goes from one to the other where they are kept.
+    func build(with lender: ConnectionConfig) -> NewConnection {
+        var auth = entry.auth
+        if case .oauthClient(let client, let known) = lender.auth, case .oauthClient(_, let scopes) = auth {
+            auth = .oauthClient(clientID: client, scopes: lender.catalogID == entry.id ? known : scopes)
+        }
+        return NewConnection(config: ConnectionConfig(name: name, catalogID: entry.id, transport: entry.transport, auth: auth))
+    }
+
     /// `nil` while something is missing.
     func build() -> NewConnection? {
         guard problems.isEmpty else { return nil }

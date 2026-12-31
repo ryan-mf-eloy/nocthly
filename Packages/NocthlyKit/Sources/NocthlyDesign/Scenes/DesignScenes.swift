@@ -315,6 +315,13 @@ public enum DesignScenes {
                     NRow(L("Sem ação", "No action"), trailing: { NToggle(label: "", isOn: .constant(true)) })
                 }
             },
+            scene("design-expandable", 560, 300) {
+                VStack(spacing: 0) {
+                    expandable("Gmail", "gmail", isOpen: true)
+                    expandable("Notion", "notion", isOpen: false, arrow: .whenActive).environment(\.nForcedState, ControlState(isHovered: true))
+                    expandable("Slack", "slack", isOpen: false, arrow: .whenActive)
+                }
+            },
             scene("design-empty", 720, 260) {
                 HStack {
                     NEmptyState(L("Nenhuma nota ainda", "No notes yet"), message: L("Escreva a primeira ou dite uma ideia.", "Write the first one or dictate an idea."), actionTitle: L("Nova nota", "New note")) {}
@@ -377,6 +384,24 @@ public enum DesignScenes {
             ForEach(Array(allStates.enumerated()), id: \.offset) { _, state in
                 control.environment(\.nForcedState, state.value).disabled(state.isDisabled)
             }
+        }
+    }
+
+    private static func expandable(_ name: String, _ id: String, isOpen: Bool, arrow: NDisclosure = .always) -> some View {
+        NExpandableRow(contents: "", isOpen: isOpen, arrow: arrow, onToggle: {}) {
+            HStack(spacing: NTheme.Space.m) {
+                ServiceIcon(id: id, name: name)
+                Text(name).nText(.label, NTheme.textPrimary)
+            }
+        } controls: { _ in
+            NStatusDot(label: "")
+        } content: {
+            ForEach(["ana@exemplo.com", "ana@acme.exemplo"], id: \.self) { account in
+                NPlainRow(height: 34, action: {}) { Text(account).nText(.body, NTheme.textPrimary) } controls: { _ in
+                    NToggle(label: "", isOn: .constant(true))
+                }
+            }
+            .padding(.leading, NTheme.Space.xxxl)
         }
     }
 

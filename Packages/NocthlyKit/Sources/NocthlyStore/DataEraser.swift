@@ -72,7 +72,11 @@ public struct DataEraser: DataErasing {
             if isEverything {
                 try db.execute(sql: "DELETE FROM project")
                 try db.execute(sql: "DELETE FROM capture")
-                if forgetsConnections { try db.execute(sql: "DELETE FROM connection") }
+                if forgetsConnections {
+                    try db.execute(sql: "DELETE FROM connection")
+                    // The conversations that could name one are gone as well.
+                    try db.execute(sql: "DELETE FROM used_tool_key")
+                }
                 if mirror == nil { try db.execute(sql: "DELETE FROM mirrored_note") }
             }
         }

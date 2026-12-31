@@ -121,7 +121,7 @@ O rosto é vetorial, medido da imagem de referência: dois olhos arredondados, n
 
 | Grupo | Componentes |
 |---|---|
-| Estrutura | `NScreen`, `NPanelHeader`, `NBack`, `NPages`, `NScroll`, `NDivider`, `NSectionHeader`, `NRow` |
+| Estrutura | `NScreen`, `NPanelHeader`, `NBack`, `NPages`, `NScroll`, `NDivider`, `NSectionHeader`, `NRow`, `NPlainRow` (com controles ao lado), `NExpandableRow` (abre no lugar) |
 | Escolher | `NPill`, `NSegmented`, `NMenu`, `NPopover`, `NPicker`, `NChoice` (miniaturas), `NStepSlider` (níveis), `NEffortSlider` (esforço), `NModelPicker` e `NModelChip` (modelo e esforço), `NProjectSwitcher` (o projeto em uso), `NToggle`, `NSlider` |
 | Escrever | `NTextField` (`regular`, `large`, `display`), `NSecureField`, `NTextArea`, `NSearchField` |
 | Agir | `NButton`, `NIconButton`, `NConfirm`, `NToast` |

@@ -49,6 +49,7 @@ enum WidgetScenes {
         [
             widget("messages", WidgetSamples.messages, 300),
             widget("mail", WidgetSamples.mail, 290),
+            widget("mail-account", mailOfOneAccount, 290),
             widget("mail-open", WidgetSamples.conversation, 414),
         ]
     }
@@ -103,6 +104,7 @@ enum WidgetScenes {
         [
             preview("message", "slack", "Slack", "slack_send_message", WidgetSamples.sentMessage, 140),
             preview("mail", "gmail", "Gmail", "create_draft", WidgetSamples.sentMail, 300),
+            preview("mail-account", "gmail", "Gmail", "create_draft", WidgetSamples.sentMail, 300, account: "ana@acme.exemplo"),
             preview("event", "google-calendar", "Google Calendar", "create_event", WidgetSamples.sentEvent, 254),
             preview("issue", "linear", "Linear", "save_issue", WidgetSamples.sentIssue, 166),
             preview("page", "notion", "Notion", "notion-create-pages", WidgetSamples.sentPage, 252),
@@ -119,9 +121,18 @@ enum WidgetScenes {
     }
 
     private static func preview(
-        _ name: String, _ id: String, _ service: String, _ tool: String, _ arguments: JSONValue, _ height: CGFloat
+        _ name: String, _ id: String, _ service: String, _ tool: String, _ arguments: JSONValue, _ height: CGFloat, account: String? = nil
     ) -> SnapshotScene {
-        scene("preview-\(name)", height) { ActionPreview(serviceID: id, serviceName: service, toolName: tool, arguments: arguments) }
+        scene("preview-\(name)", height) {
+            ActionPreview(serviceID: id, serviceName: service, account: account, toolName: tool, arguments: arguments)
+        }
+    }
+
+    /// With more than one at the service, the head says whose it is.
+    private static var mailOfOneAccount: WidgetModel {
+        var mail = WidgetSamples.mail
+        mail.account = "ana@acme.exemplo"
+        return mail
     }
 
     /// As wide as an answer in the panel.

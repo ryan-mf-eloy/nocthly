@@ -10,22 +10,27 @@ public struct ActionPreview: View {
     private let draft: ActionDraft
     private let serviceID: String?
     private let serviceName: String
+    private let account: String?
 
     /// - Parameters:
+    ///   - account: which of the accounts of the service, when there is more than one.
     ///   - toolName: as the service names it, e.g. "chat_postMessage".
     ///   - arguments: what the assistant wants to send.
     /// - Returns: `nil` when the action has no drawing of its own.
-    public init?(serviceID: String?, serviceName: String, toolName: String, arguments: JSONValue) {
+    public init?(serviceID: String?, serviceName: String, account: String? = nil, toolName: String, arguments: JSONValue) {
         guard let draft = ActionDraft(serviceID: serviceID, toolName: toolName, arguments: arguments) else { return nil }
         self.draft = draft
         self.serviceID = serviceID
         self.serviceName = serviceName
+        self.account = account
         missingKeys = draft.missingKeys
     }
 
     public var body: some View {
         VStack(alignment: .leading, spacing: NTheme.Space.m) {
-            NServiceHead(id: serviceID, name: serviceName, place: draft.isDraft ? L("rascunho", "draft") : nil, target: draft.target)
+            NServiceHead(
+                id: serviceID, name: serviceName, account: account, place: draft.isDraft ? L("rascunho", "draft") : nil, target: draft.target
+            )
             switch draft.content {
             case .message(let text): DraftMessage(text: text, isSquare: serviceID == "slack")
             case .mail(let mail): DraftMail(mail: mail)

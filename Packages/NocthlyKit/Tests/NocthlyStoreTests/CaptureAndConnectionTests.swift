@@ -54,4 +54,21 @@ struct ConnectionStoreTests {
         try await store.delete(id: all[1].id)
         #expect(try await store.connections().map(\.name) == ["Notion (trabalho)", "Própria", "Token"])
     }
+
+    /// The next account must not get the names of one that is gone.
+    @Test func aToolKeyStaysUsedAfterItsConnection() async throws {
+        let database = try NocthlyDatabase.inMemory(), store = ConnectionStore(database: database)
+        var connection = ConnectionConfig(
+            name: "Gmail", account: "ana@acme.test", toolKey: "gmail", transport: .stdio(command: "x", arguments: [], environment: [:])
+        )
+        try await store.save(connection)
+        connection.toolKey = "gmail-2"
+        try await store.save(connection)
+        #expect(try await store.connections() == [connection])
+        try await store.delete(id: connection.id)
+        #expect(try await store.connections().isEmpty)
+        #expect(try await store.usedToolKeys() == ["gmail", "gmail-2"])
+        try await DataEraser(database: database).erase(.everything)
+        #expect(try await store.usedToolKeys().isEmpty)
+    }
 }

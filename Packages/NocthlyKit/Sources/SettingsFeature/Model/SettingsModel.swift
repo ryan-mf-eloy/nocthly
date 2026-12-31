@@ -244,8 +244,9 @@ final class SettingsModel {
 
     /// What runs without asking: Nocthly's own tools, then the ones of each connection.
     var allowedActions: [AllowedAction] {
-        settings.settings.ai.alwaysAllowedTools.map(AllowedAction.init(native:))
-            + connections.flatMap(\.allowedTools).map(AllowedAction.init)
+        let accounts = ServiceAccounts(connections.map(\.config), catalog: services.connections.catalog())
+        return settings.settings.ai.alwaysAllowedTools.map(AllowedAction.init(native:))
+            + connections.flatMap(\.allowedTools).map { AllowedAction($0, source: accounts.fullName(of: $0.connection)) }
     }
 
     /// Runs while the list is visible.

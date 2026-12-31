@@ -6,6 +6,8 @@ nonisolated struct ToolService: Hashable, Sendable {
     var name: String
     /// A catalogue id, or one of Nocthly's own screens.
     var iconID: String?
+    /// Which of the accounts of the service, when there is more than one.
+    var account: String?
 }
 
 /// Something the assistant did or is doing, and how it went.
@@ -59,9 +61,12 @@ nonisolated struct ToolCatalog: Sendable {
     private var tools: [String: ToolDescriptor] = [:]
     private var services: [UUID: ToolService] = [:]
 
-    init(states: [ConnectionState] = []) {
+    init(states: [ConnectionState] = [], entries: [CatalogEntry] = []) {
+        let accounts = ServiceAccounts(states.map(\.config), catalog: entries)
         for state in states {
-            services[state.id] = ToolService(name: state.config.name, iconID: state.config.catalogID)
+            services[state.id] = ToolService(
+                name: accounts.service(of: state.config), iconID: state.config.catalogID, account: accounts.label(of: state.id)
+            )
             for tool in state.tools { tools[tool.name] = tool }
         }
     }
@@ -87,6 +92,7 @@ nonisolated struct ToolCatalog: Sendable {
     func service(of request: ApprovalRequest) -> ToolService {
         var service = service(of: request.tool, name: request.tool.name)
         if !request.destination.isEmpty { service.name = request.destination }
+        service.account = request.account
         return service
     }
 

@@ -63,6 +63,23 @@ struct ServerSession: Sendable {
         try await client.callTool(name: tool, arguments: arguments, meta: Metadata(progressToken: .random))
     }
 
+    /// Whose account this is, as the service says. `nil` when it does not say, or not in time: it is never worth a failure.
+    func account(_ lookup: AccountLookup, tools: [ServerTool]) async -> String? {
+        let client = client, link = link
+        return try? await Client.withTimeout(.seconds(10)) {
+            switch lookup.way {
+            case .page(let page):
+                guard let data = try await link.read?(page) else { return nil }
+                return lookup.account(in: String(decoding: data, as: UTF8.self))
+            case .tool(let name):
+                guard tools.contains(where: { $0.name == name && $0.annotated != .destructive }) else { return nil }
+                let result = ToolResult(callID: "", try await client.callTool(name: name, arguments: [:]))
+                guard !result.isError else { return nil }
+                return lookup.account(in: result.structured?.jsonString ?? result.text)
+            }
+        }
+    }
+
     func waitUntilClosed() async -> (any Error)? {
         // The wait itself ignores cancellation.
         await withTaskCancellationHandler {
@@ -116,7 +133,10 @@ struct ConnectionFailure: Sendable {
         default:
             true
         }
-        if case .signInRequired? = error as? ConnectionError { needsSignIn = true }
+        switch error as? ConnectionError {
+        case .signInRequired, .accountInUse: needsSignIn = true
+        default: break
+        }
         if (error as? HTTPStatusError)?.statusCode == 401 { needsSignIn = true }
         self.needsSignIn = needsSignIn
     }

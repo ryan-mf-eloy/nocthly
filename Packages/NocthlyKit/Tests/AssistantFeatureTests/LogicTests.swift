@@ -215,6 +215,19 @@ struct ToolTests {
         #expect(connected?.service == ToolService(name: "Notion", iconID: "notion"))
     }
 
+    @Test func aToolSaysWhichAccountOnlyWhenThereAreMore() throws {
+        let mail = TwoAccounts()
+        let catalog = ToolCatalog(states: mail.states, entries: [mail.entry])
+        let call = ToolCall(id: "1", name: "gmail-2_send", arguments: ["to": "bia@example.com"])
+        let activity = try #require(catalog.activity(for: call))
+        #expect(activity.service == ToolService(name: "Gmail", iconID: "gmail", account: "ana@acme.test"))
+        #expect(ActionText.name(of: activity) == L("Send no Gmail · ana@acme.test", "Send in Gmail · ana@acme.test"))
+        var request = ApprovalRequest(tool: mail.states[1].tools[0], call: call, destination: "Gmail", account: "ana@acme.test")
+        #expect(catalog.service(of: request).account == "ana@acme.test")
+        request.account = nil
+        #expect(ToolCatalog(states: [mail.states[0]], entries: [mail.entry]).service(of: request).account == nil)
+    }
+
     @Test func showsTheToolBehindTheWrapperAndHidesTheMachinery() {
         let wrapped = ToolCall(id: "1", name: "use_tool", arguments: ["name": "notion_search", "arguments": ["query": "beta"]])
         let activity = catalog.activity(for: wrapped)
@@ -377,6 +390,25 @@ struct DraftTests {
     }
 }
 
+/// One person with two accounts of a service.
+struct TwoAccounts {
+    let entry = CatalogEntry(
+        id: "gmail", name: "Gmail", summary: BilingualText("", ""), transport: .http(url: URL(filePath: "/mail")), auth: .oauth,
+        signIn: .oneClick, helpURL: URL(filePath: "/"), symbol: "envelope"
+    )
+    let states: [ConnectionState]
+
+    init() {
+        let transport = entry.transport
+        states = [("gmail", "Gmail", "ana@example.com"), ("gmail-2", "Gmail 2", "ana@acme.test")].map { key, name, account in
+            let config = ConnectionConfig(name: name, catalogID: "gmail", account: account, transport: transport)
+            return ConnectionState(config: config, status: .connected(toolCount: 1), tools: [ToolDescriptor(
+                name: "\(key)_send", title: "Send", description: "", inputSchema: nil, access: .write, origin: .connection(id: config.id, toolName: "send")
+            )])
+        }
+    }
+}
+
 struct SuggestionTests {
     private var facts: Suggestion.Facts {
         Suggestion.Facts(
@@ -394,6 +426,12 @@ struct SuggestionTests {
         // The running event is not worth preparing for, and only Notion is connected.
         #expect(Suggestion.make(from: quiet, now: now).map(\.id) == ["event", "note", "service-\(DemoData.notionID)"])
         #expect(Suggestion.make(from: Suggestion.Facts(), now: now).isEmpty)
+    }
+
+    @Test func aServiceIsAskedOnceForAllOfItsAccounts() {
+        let mail = TwoAccounts()
+        let made = Suggestion.make(from: Suggestion.Facts(connections: mail.states, catalog: [mail.entry]), now: now)
+        #expect(made.map(\.iconName) == ["Gmail"])
     }
 
     @Test func otherPeoplesWordsAreOnlyContext() {

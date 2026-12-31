@@ -259,7 +259,10 @@ private struct ApprovalFocus: View {
             // The mark goes with the name of its service.
             HStack(spacing: NTheme.Space.xs) {
                 if !request.destination.isEmpty {
-                    Text(request.destination).foregroundStyle(NTheme.textSecondary).lineLimit(1)
+                    Text(request.destination).foregroundStyle(NTheme.textSecondary).lineLimit(1).layoutPriority(1)
+                    if let account = request.account {
+                        Text(account).foregroundStyle(NTheme.textTertiary).lineLimit(1).truncationMode(.middle)
+                    }
                     Text("·").foregroundStyle(NTheme.textTertiary).accessibilityHidden(true)
                 }
                 Text(L("Esperando você", "Waiting for you")).foregroundStyle(NTheme.warning).fixedSize()

@@ -22,7 +22,9 @@ Base: `modelcontextprotocol/swift-sdk` 1.0, que cobre as revisões 2024-11-05 a 
 | GitHub | `https://api.githubcopilot.com/mcp/` | Token pessoal no cabeçalho |
 | Obsidian | `https://127.0.0.1:27124/mcp/` | Chave do plugin Local REST API |
 
-O catálogo guarda também o caminho de cada serviço (`SetupStep`): a página a abrir, já preenchida, e o formato dos valores que ela devolve. O Slack cria o app a partir do manifesto no link; o Google usa a página de cliente pessoal, que liga as APIs e serve para os três serviços; o GitHub abre o token com as permissões marcadas; o Obsidian abre o plugin.
+O catálogo guarda também o caminho de cada serviço (`SetupStep`): a página a abrir, já preenchida, e o formato dos valores que ela devolve. O Slack cria o app a partir do manifesto no link; o Google usa a página de cliente pessoal, que liga as APIs e serve para os três serviços; o GitHub pergunta o que o token pode fazer (ler e comentar, ou também merge e CI) e abre a página com as permissões da escolha (`SetupStep.choices`); o Obsidian abre o plugin.
+
+Ao GitHub vai também o cabeçalho `X-MCP-Toolsets: default,actions`: as ferramentas de sempre e as das execuções do CI. O que o token não permite, o GitHub recusa.
 
 Um serviço só entra como "um clique" se a documentação dele aceita qualquer cliente e o servidor registra o Nocthly sozinho (registro dinâmico). Por isso ficam de fora, e continuam possíveis pelo campo: Asana, Box, Zoom e HubSpot (pedem um app da pessoa), Figma, Vercel e Dropbox (só clientes aprovados), monday e Canva (alguém precisa liberar o cliente). O Intercom da Europa tem outro endereço, `https://mcp.eu.intercom.com/mcp`, que se cola no campo. Slack, Google e GitHub não registram clientes, então não há caminho oficial que poupe a pessoa de criar o seu.
 
@@ -30,12 +32,27 @@ Customizadas: HTTP com OAuth, cabeçalho ou sem autenticação; stdio com comand
 
 ## Tela
 
-- **Um campo no topo aceita qualquer coisa:** endereço, comando, `claude/codex/gemini mcp add …`, JSON `mcpServers` com um ou vários servidores, ou o nome de um serviço. Ele mostra o que entendeu, com logo e nome, antes de um botão. `mcp-remote <endereço>` vira a conexão direta. A área de transferência só é vista depois do clique no campo, e só é lida ali se o macOS não for perguntar.
-- **Lista:** logo, nome e uma coisa só: ponto verde, estado, motivo em até três palavras ou "Entrar de novo". Abaixo, os serviços que faltam, só com logo e nome, no menor número de linhas de até 8. Os de um clique vão para a lista na hora e conectam ali; os outros abrem o guia.
+- **Duas abas, "Conectadas" e "Adicionar".** Quem ainda não conectou nada começa em "Adicionar". A busca do cabeçalho procura nas duas ao mesmo tempo, também pela conta e pelo nome que a pessoa deu.
+- **Conectadas:** uma linha por serviço, com logo ao lado do nome, quantas contas (só quando há mais de uma) e uma coisa só à direita: ponto verde, estado, ou o motivo em até três palavras com o botão que resolve. O que espera a pessoa vem primeiro, e fica ali até funcionar. Sem internet, uma frase no topo e um ícone por linha.
+- **A linha abre no lugar** (`NExpandableRow`) e mostra as contas: de quem é, como está, ligada ou não, e "Adicionar conta". Com uma conta só, o clique vai direto para a página dela e a seta, que aparece sob o ponteiro, abre a linha. Se o serviço não diz de quem é a conta, a linha oferece "Dar um nome".
+- **Adicionar:** o campo que aceita qualquer coisa e o catálogo inteiro. Um ponto verde marca o que já está conectado; o clique ali adiciona outra conta. O que roda neste Mac (Obsidian) é um só: o clique abre a página.
+- **Teclado:** setas para cima e para baixo percorrem o que está à vista, para os lados abrem e fecham um serviço, Return entra. ⌘V na aba "Conectadas" leva o que foi copiado para o campo.
+- **O campo aceita qualquer coisa:** endereço, comando, `claude/codex/gemini mcp add …`, JSON `mcpServers` com um ou vários servidores, ou o nome de um serviço. Ele mostra o que entendeu, com logo e nome, antes de um botão. `mcp-remote <endereço>` vira a conexão direta. A área de transferência só é vista depois do clique no campo, e só é lida ali se o macOS não for perguntar.
+- Os serviços de um clique vão para "Conectadas" na hora e conectam ali; os outros abrem o guia. No catálogo há só logo e nome, no menor número de linhas de até 8.
 - **Guia:** uma frase e uma ação por página. O último campo reconhece o que foi colado (ID, segredo, token ou o JSON do Google, que também pode ser solto ou escolhido) e segue sozinho quando completa.
 - **Detalhe:** três linhas, "Ler", "Alterar" e "Apagar", cada uma com Livre, Perguntar ou Nunca. "Apagar" nunca tem Livre. Um grupo com ferramentas diferentes mostra "Misto"; abrir o grupo mostra só as exceções. Soltar um grupo de mudanças, ou perder exceções, dá para desfazer.
 - **Comandos** passam sempre pela pergunta "Rodar neste Mac?": o que ele faz em palavras, o comando inteiro, aviso se há uma chave nele, e as variáveis com o valor atrás de um clique. Mudar o comando pergunta de novo. Vários servidores colados juntos também passam por ela.
 - Uma conexão que nunca funcionou some ao cancelar. Remover e sair da conta pedem confirmação.
+
+## Contas
+
+- **De quem é:** depois do login, a conexão pergunta ao próprio serviço, só pelo que ele documenta e com as permissões que já tem (`AccountLookup`). Google: perfil do Gmail, agenda principal, `about` do Drive. Slack: `auth.test`. Outros: a ferramenta de leitura do servidor (`get_me` no GitHub, `notion-get-self`, `atlassianUserInfo`, `whoami` no Sentry, `user-info` no Todoist, `get_account_info` no Granola, `clickup_get_user`, `get_stripe_account_info`). Linear, Airtable, Intercom e Higgsfield não documentam nenhuma: vale o nome que a pessoa der. Uma ferramenta que a pessoa bloqueou não é usada. Conexões antigas ganham a conta sozinhas, sem entrar de novo. A resposta vem de fora: vira uma linha curta e sem caracteres invisíveis.
+- **Outra conta:** o Google mostra a escolha de conta (`prompt=select_account consent`); quem entra de novo numa conta conhecida vai direto a ela (`login_hint`). O app que a pessoa criou para a primeira conta serve às outras, e aos outros serviços da mesma empresa: ID, escopos e segredo passam de uma para a outra dentro do gerenciador (`save(_:clientOf:)`), nunca pela tela. Se a empresa recusa a conta (o app pessoal do Google só aceita quem o criou; o do Slack é de um workspace), "Criar app" abre o guia.
+- **A mesma conta duas vezes:** a conexão que já existia fica com o login novo, a nova sai e a tela avisa. Uma conexão antiga que entra na conta de outra não funciona até entrar com a sua. No GitHub, Atlassian, Sentry, ClickUp e Stripe, uma pessoa pode dar acessos diferentes a cada login, então só a mesma chave conta como repetida.
+- **Os nomes das ferramentas são para sempre** (`ConnectionConfig.toolKey`): a primeira conta tem `gmail_…`, as seguintes `gmail-2_…`, `gmail-3_…`. Remover, desligar ou reordenar contas não muda o nome das outras, e um nome que já foi usado nunca vai para outra conta (tabela `used_tool_key`), nem depois de remover: uma conversa antiga pode citá-lo. Conexões salvas antes disso guardam exatamente os nomes que tinham. Entrar com outra pessoa na mesma conexão troca o nome.
+- **O modelo sabe de quem é cada ferramenta** só quando o serviço tem mais de uma conta: na descrição, ou, acima do limite de ferramentas, em `find_tools`, que junta a mesma ferramenta de todas as contas em uma resposta. Quando importa qual conta usar e a pessoa não disse, ele pergunta. Em um projeto, só ouve falar das contas que o projeto permite.
+- **`ServiceAccounts`** diz como chamar cada conta (o nome que a pessoa deu, ou o endereço) e é o mesmo em aprovações, widgets, notas, projetos e ajustes. Com uma conta só, ninguém vê nada a mais.
+- Permissões, projetos, apagar e exportar são por conta.
 
 ## Conexão
 
@@ -49,7 +66,7 @@ Customizadas: HTTP com OAuth, cabeçalho ou sem autenticação; stdio com comand
 
 ## Ferramentas
 
-- Nome para o modelo: `<serviço>_<ferramenta>`, até 64 caracteres, com sufixo de hash se colidir.
+- Nome para o modelo: `<toolKey>_<ferramenta>`, até 64 caracteres, com sufixo de hash se colidir.
 - Acesso: `readOnlyHint` → `read`; `destructiveHint` → `destructive`; sem anotação → `write`. A pessoa pode mudar para livre, perguntar ou nunca, mas `destructive` nunca vira "livre".
 - As anotações vêm do servidor e não são confiáveis: um servidor customizado começa com tudo em "perguntar".
 
@@ -63,7 +80,7 @@ Ordem de escolha para o resultado de uma ferramenta:
    Imagens escritas dentro do texto ou dos dados (`data:image/…;base64`) viram imagem de verdade, para o modelo e para o widget: PNG, JPEG, GIF e WebP, até 4 por resultado e 2 MB cada. No texto fica `[image 1]`. O resultado de uma ferramenta com MCP App passa intacto.
 4. Nenhum, se o resultado for vazio ou só uma confirmação.
 
-O widget fica sobre o painel como o texto em volta: sem moldura, sem cartão, sem faixa de título. Todo widget começa com `NServiceHead`: a logo do serviço (18 pt) ao lado do nome e, discreto, o lugar (canal, base, projeto, dia).
+O widget fica sobre o painel como o texto em volta: sem moldura, sem cartão, sem faixa de título. Todo widget começa com `NServiceHead`: a logo do serviço (18 pt) ao lado do nome, a conta quando há mais de uma e, discreto, o lugar (canal, base, projeto, dia).
 
 | Tipo | Forma | De onde vem |
 |---|---|---|
@@ -84,7 +101,7 @@ O widget fica sobre o painel como o texto em volta: sem moldura, sem cartão, se
 
 ## Prévia da ação
 
-`ActionPreview` desenha o que vai existir se a pessoa aprovar: a mensagem no canal, o e-mail, o evento no dia, a tarefa, a página, o lembrete. Só para ferramentas que criam; as que mudam ou apagam não têm desenho.
+`ActionPreview` desenha o que vai existir se a pessoa aprovar: a mensagem no canal, o e-mail, o evento no dia, a tarefa, a página, o lembrete. Diz com qual conta, quando há mais de uma. Só para ferramentas que criam; as que mudam ou apagam não têm desenho.
 
 - `missingKeys` lista todo argumento que o desenho não mostra por inteiro, e quem usa a prévia mostra esses valores ao lado. Conta como não mostrado: texto cortado (mais de 1.000 caracteres ou 18 linhas), caractere invisível (aparece como �), endereço escondido atrás de uma palavra no Markdown, tabela ou código que rola, data em outro fuso, campo desconhecido e qualquer parte de um objeto que não foi entendida.
 - O endereço de e-mail nunca é trocado pelo nome.

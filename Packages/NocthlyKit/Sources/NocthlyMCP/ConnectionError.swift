@@ -18,6 +18,8 @@ public enum ConnectionError: LocalizedError, Hashable, Sendable {
     case signInRequired
     case signInTimedOut
     case signInRefused(String?)
+    /// The person signed in to an account that another connection has.
+    case accountInUse(String)
     case certificateNotTrusted
     case certificateUnavailable
     case notConnected(String)
@@ -50,6 +52,8 @@ public enum ConnectionError: LocalizedError, Hashable, Sendable {
         case .signInRefused(let reason):
             reason.map { L("O login foi recusado: \($0)", "The sign-in was refused: \($0)") }
                 ?? L("O login foi recusado.", "The sign-in was refused.")
+        case .accountInUse(let account):
+            L("\(account) já está conectada. Entre com outra conta.", "\(account) is already connected. Sign in with another account.")
         case .certificateNotTrusted:
             L("O certificado deste servidor local não foi confirmado.", "This local server's certificate was not confirmed.")
         case .certificateUnavailable:

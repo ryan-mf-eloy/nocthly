@@ -9,10 +9,16 @@ import FoundationNetworking
 
 actor MemoryConnections: ConnectionsRepository {
     private(set) var saved: [ConnectionConfig]
-    init(_ saved: [ConnectionConfig] = []) { self.saved = saved }
+    private var used: Set<String>
+    init(_ saved: [ConnectionConfig] = [], used: Set<String> = []) {
+        self.saved = saved
+        self.used = used.union(saved.compactMap(\.toolKey))
+    }
 
     func connections() -> [ConnectionConfig] { saved }
+    func usedToolKeys() -> Set<String> { used }
     func save(_ connection: ConnectionConfig) {
+        if let key = connection.toolKey { used.insert(key) }
         if let index = saved.firstIndex(where: { $0.id == connection.id }) {
             saved[index] = connection
         } else {
@@ -91,10 +97,11 @@ struct Harness {
 
     init(
         _ configs: [ConnectionConfig] = [], opener: LinkOpener, approval: ApprovalDecision = .allowOnce,
-        reserved: Set<String> = [], attempts: Int = 5, accepts: Bool = true,
+        reserved: Set<String> = [], attempts: Int = 5, accepts: Bool = true, repository: MemoryConnections? = nil,
         secrets: InMemorySecretStore = InMemorySecretStore(), openURL: @escaping @Sendable (URL) async -> Void = { _ in }
     ) {
-        repository = MemoryConnections(configs)
+        let repository = repository ?? MemoryConnections(configs)
+        self.repository = repository
         self.secrets = secrets
         approvals = Approvals(approval)
         manager = ConnectionManager(

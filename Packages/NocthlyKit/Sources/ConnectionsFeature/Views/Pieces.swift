@@ -34,49 +34,7 @@ private struct KeyTarget: ViewModifier {
     }
 }
 
-/// A row whose text is a button, and whose controls stay in sight beside it.
-struct PlainRow<Label: View, Controls: View>: View {
-    private let height: CGFloat
-    private let isSelected: Bool
-    private let action: @MainActor () -> Void
-    private let label: Label
-    private let controls: (Bool) -> Controls
-    @State private var isHovered = false
-    @FocusState private var isFocused: Bool
-
-    /// - Parameter controls: receives whether the pointer, or the cursor of the arrow keys, is over the row.
-    init(
-        height: CGFloat = NTheme.Space.row, isSelected: Bool = false, action: @escaping @MainActor () -> Void,
-        @ViewBuilder label: () -> Label, @ViewBuilder controls: @escaping (Bool) -> Controls
-    ) {
-        self.height = height
-        self.isSelected = isSelected
-        self.action = action
-        self.label = label()
-        self.controls = controls
-    }
-
-    var body: some View {
-        HStack(spacing: NTheme.Space.s) {
-            Button(action: action) {
-                label.frame(maxWidth: .infinity, minHeight: height, alignment: .leading).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .focused($isFocused)
-            .focusEffectDisabled()
-            .accessibilityAddTraits(isSelected ? .isSelected : [])
-            controls(isHovered || isSelected)
-        }
-        .background { shape.fill(NTheme.textPrimary.opacity(isSelected ? 0.1 : isHovered ? 0.07 : 0)).padding(.horizontal, -NTheme.Space.m) }
-        .focusRing(isFocused, in: shape)
-        .contentShape(Rectangle())
-        .onHover { isHovered = $0 }
-        .nAnimation(.press, value: isHovered)
-        .nAnimation(.press, value: isSelected)
-    }
-
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: NTheme.Radius.control, style: .continuous) }
-}
+typealias PlainRow = NPlainRow
 
 /// The logo of a connection. A server that nobody knows has none, and gets the sign of what it is.
 struct ConnectionLogo: View {

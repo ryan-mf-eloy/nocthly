@@ -22,10 +22,11 @@ nonisolated struct AllowedAction: Identifiable, Equatable, Sendable {
         self.init(id: name, title: title, source: "Nocthly", serviceID: serviceID)
     }
 
-    init(_ tool: AllowedTool) {
+    /// - Parameter source: the service, and which account of it when there are more.
+    init(_ tool: AllowedTool, source: String) {
         self.init(
             id: tool.id, title: tool.title == tool.toolName ? Self.words(of: tool.toolName) : tool.title,
-            source: tool.connection.name, serviceID: tool.connection.catalogID, ofConnection: tool
+            source: source, serviceID: tool.connection.catalogID, ofConnection: tool
         )
     }
 

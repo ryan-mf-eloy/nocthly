@@ -44,7 +44,7 @@ struct ApprovalDock: View {
         }
         .onExitCommand { if hasKeyboard { answer(.deny) } }
         .task {
-            AccessibilityNotification.Announcement(ApprovalText.question(for: request)).post()
+            AccessibilityNotification.Announcement([ApprovalText.question(for: request), request.account].compactMap(\.self).joined(separator: " ")).post()
             // Someone who was writing keeps the decision out of the way of the keyboard until they click.
             if thread.draft.isEmpty { isFocused = true }
             try? await Task.sleep(for: Self.arming)
@@ -69,6 +69,9 @@ struct ApprovalDock: View {
                 .nText(.title, NTheme.textPrimary)
                 .lineLimit(2)
                 .accessibilityAddTraits(.isHeader)
+            if preview == nil, let account = request.account {
+                Text(account).nText(.caption, NTheme.textSecondary).lineLimit(1).truncationMode(.middle)
+            }
             if let origin { Text(origin).nText(.caption, NTheme.textSecondary).lineLimit(1) }
             Spacer(minLength: 0)
             if count > 1 { Text(L("1 de \(count)", "1 of \(count)")).nText(.caption, NTheme.textTertiary).fixedSize() }
@@ -79,7 +82,8 @@ struct ApprovalDock: View {
 
     private var preview: ActionPreview? {
         ActionPreview(
-            serviceID: service.iconID, serviceName: service.name, toolName: toolName, arguments: request.call.arguments
+            serviceID: service.iconID, serviceName: service.name, account: request.account, toolName: toolName,
+            arguments: request.call.arguments
         )
     }
 

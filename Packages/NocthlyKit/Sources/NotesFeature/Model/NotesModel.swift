@@ -4,6 +4,13 @@ import NocthlyDesign
 import NocthlyEditor
 import Observation
 
+/// Where a note can be sent: a service, and which account of it when there is more than one.
+struct NoteDestination: Hashable {
+    var config: ConnectionConfig
+    var name: String
+    var account: String?
+}
+
 /// The list, the search and which note is open.
 ///
 /// The person decides once whether the list is beside the note, and that is remembered. Three things show the note
@@ -37,7 +44,7 @@ final class NotesModel {
     /// The notes that led to this one through links, the oldest first.
     private(set) var trail: [UUID] = []
     /// The connected services a note can be sent to.
-    private(set) var destinations: [ConnectionConfig] = []
+    private(set) var destinations: [NoteDestination] = []
     private var showsList = true
     private var isMakingRoom = false
     var toast: NToastItem?
@@ -310,10 +317,15 @@ final class NotesModel {
 
     func followConnections() async {
         for await states in services.connections.states() {
-            let ready = Self.holders.compactMap { id in
-                states.first { $0.config.catalogID == id && $0.config.isEnabled && $0.status.isConnected }?.config
+            let accounts = ServiceAccounts(states.map(\.config), catalog: services.connections.catalog())
+            let ready = Self.holders.map { id in
+                states.filter { $0.config.catalogID == id && $0.config.isEnabled && $0.status.isConnected }.map {
+                    NoteDestination(config: $0.config, name: accounts.service(of: $0.config), account: accounts.label(of: $0.id))
+                }
             }
-            if destinations != ready { destinations = ready }
+            // Three services are enough for a menu, each with all of its accounts.
+            let shown = Array(ready.filter { !$0.isEmpty }.prefix(3).joined())
+            if destinations != shown { destinations = shown }
         }
     }
 

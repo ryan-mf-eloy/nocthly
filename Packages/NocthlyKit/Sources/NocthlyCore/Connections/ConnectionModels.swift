@@ -62,11 +62,14 @@ public struct ConnectionState: Hashable, Identifiable, Sendable {
     public var config: ConnectionConfig
     public var status: ConnectionStatus
     public var tools: [ToolDescriptor]
+    /// Someone signed in as if to another account, and it was this one. True until its next try to connect.
+    public var wasThereAlready: Bool
     public var id: UUID { config.id }
-    public init(config: ConnectionConfig, status: ConnectionStatus, tools: [ToolDescriptor] = []) {
+    public init(config: ConnectionConfig, status: ConnectionStatus, tools: [ToolDescriptor] = [], wasThereAlready: Bool = false) {
         self.config = config
         self.status = status
         self.tools = tools
+        self.wasThereAlready = wasThereAlready
     }
 }
 
@@ -95,6 +98,12 @@ public protocol ConnectionsRepository: Sendable {
     func connections() async throws -> [ConnectionConfig]
     func save(_ connection: ConnectionConfig) async throws
     func delete(id: UUID) async throws
+    /// Every `toolKey` that was ever given, also to a connection that is gone: an old conversation may still name its tools.
+    func usedToolKeys() async throws -> Set<String>
+}
+
+extension ConnectionsRepository {
+    public func usedToolKeys() async throws -> Set<String> { Set(try await connections().compactMap(\.toolKey)) }
 }
 
 public struct AppResource: Hashable, Sendable {
@@ -121,6 +130,9 @@ public protocol ConnectionManaging: ToolProvider {
     /// Saves the connection and connects when enabled. `secret` goes to the keychain: `nil` keeps the saved
     /// one, an empty string deletes it.
     func save(_ config: ConnectionConfig, secret: String?) async throws
+    /// Saves another account, or another service of the same company, with the OAuth client that `other` already uses.
+    /// Its secret is copied in the keychain and never leaves it.
+    func save(_ config: ConnectionConfig, clientOf other: UUID) async throws
     func remove(id: UUID) async throws
     /// Decides about one tool, by the server's name for it. "Always allow" is kept here, in the connection it was
     /// given to, so that it ends with that connection.

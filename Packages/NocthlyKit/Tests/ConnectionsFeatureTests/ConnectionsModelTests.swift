@@ -40,12 +40,6 @@ func settle(_ model: ConnectionsModel, _ connections: SampleConnections, until d
         await watching.value
     }
 
-    @Test func offersOnlyWhatIsNotConnected() {
-        let model = makeModel(SampleConnections([SampleStates.notion, SampleStates.files]))
-        #expect(!model.offered.map(\.id).contains("notion"))
-        #expect(model.offered.count == SampleCatalog.entries.count - 1)
-    }
-
     @Test func aBorrowedNameIsNotTheService() {
         var state = SampleStates.notion
         state.config.transport = SampleCatalog.entry("linear").transport
@@ -60,23 +54,16 @@ func settle(_ model: ConnectionsModel, _ connections: SampleConnections, until d
         #expect(!model.goBack())
     }
 
-    @Test func theLogoOfTheCatalogueGoesToTheFirstConnectionOfAService() {
-        var second = SampleStates.notion
-        second.config.id = UUID()
-        let model = makeModel(SampleConnections([SampleStates.notion, second, SampleStates.files]))
-        #expect(model.states?.map(model.logoID) == ["notion", second.id.uuidString, SampleStates.files.id.uuidString])
-    }
-
     // MARK: One click
 
     @Test func oneClickPutsTheServiceOnTheListAtOnce() async throws {
         let connections = SampleConnections(answer: .authorizing)
         let model = makeModel(connections)
         model.open(SampleCatalog.entry("notion"))
-        #expect(model.page == .list)
+        #expect(model.page == .list && model.tab == .connected)
         let id = try #require(model.states?.first).id
         #expect(model.states?.map(\.status) == [.connecting])
-        #expect(!model.offered.map(\.id).contains("notion"))
+        #expect(model.shownGroups.map(\.id) == ["notion"])
 
         await settle(model, connections) { model.states?.first?.status == .authorizing }
         #expect(model.states?.count == 1 && model.fresh == [id])
@@ -91,7 +78,7 @@ func settle(_ model: ConnectionsModel, _ connections: SampleConnections, until d
         model.open(SampleCatalog.entry("notion"))
         await settle(model, connections) { model.states?.first?.status == .authorizing }
         model.stop(try #require(model.states?.first).id)
-        #expect(model.states?.isEmpty == true && model.offered.map(\.id).contains("notion"))
+        #expect(model.states?.isEmpty == true && model.shownGroups.isEmpty)
         await model.finishSaving()
         #expect(connections.currentStates().isEmpty)
     }
@@ -159,6 +146,20 @@ func settle(_ model: ConnectionsModel, _ connections: SampleConnections, until d
         model.submitPaste()
         #expect(model.page == .detail(SampleStates.notion.id))
         #expect(connections.saved.isEmpty)
+    }
+
+    @Test func aPastedServiceCanBeConnectedToSomebodyElse() async {
+        let connections = SampleConnections([SampleStates.notion])
+        let model = makeModel(connections)
+        model.paste = "notion"
+        model.addPastedAccount()
+        #expect(model.paste.isEmpty && model.shownGroups.first?.accounts.count == 2)
+        await model.finishSaving()
+        // With two of them, what was pasted leads to the choice.
+        model.opened = []
+        model.paste = "notion"
+        model.submitPaste()
+        #expect(model.page == .list && model.shownGroups.first.map(model.isOpen) == true)
     }
 
     @Test func theClipboardIsOnlyOfferedWhenItMakesSense() {
@@ -496,10 +497,66 @@ func settle(_ model: ConnectionsModel, _ connections: SampleConnections, until d
     @Test func oneAppServesTheOtherServicesOfTheCompany() async throws {
         var gmail = SampleStates.gmail
         gmail.config.auth = .oauthClient(clientID: "1.apps.googleusercontent.com", scopes: [])
-        let (_, drive) = try open("google-drive", SampleConnections([gmail]))
-        #expect(drive.isAtTheEnd && drive.next?.kind == .clientSecret)
+        let connections = SampleConnections([gmail], answer: .authorizing)
+        let (model, drive) = try open("google-drive", connections)
+        await settle(model, connections) { drive.phase == .waiting }
+        #expect(connections.lent == [gmail.id] && connections.saved.map(\.secret) == [nil])
+        #expect(connections.saved.map(\.config.auth) == [.oauthClient(clientID: "1.apps.googleusercontent.com", scopes: ["read"])])
+        #expect(connections.saved.map(\.config.name) == ["Google Drive"])
         let (_, slack) = try open("slack", SampleConnections([gmail]))
-        #expect(slack.step == 0 && slack.next?.kind == .clientID)
+        #expect(slack.lender == nil && slack.step == 0 && slack.next?.kind == .clientID)
+    }
+
+    @Test func anotherAccountHasTheAppOfTheFirst() async throws {
+        let connections = SampleConnections(SampleStates.gmails, answer: .authorizing)
+        let (model, setup) = try open("gmail", connections)
+        await settle(model, connections) { setup.phase == .waiting }
+        #expect(connections.lent == [SampleStates.gmails[0].id])
+        #expect(connections.saved.map(\.config.name) == ["Gmail 2"] && connections.saved.first?.config.auth == SampleStates.gmails[0].config.auth)
+        connections.set(.connected(toolCount: 1), for: connections.saved[0].id)
+        await settle(model, connections) { setup.phase == .done }
+    }
+
+    /// The company refuses the account in the browser, and only the person sees it.
+    @Test func anAccountThatDoesNotTakeTheAppGetsItsOwn() async throws {
+        let connections = SampleConnections(SampleStates.gmails, answer: .authorizing)
+        let (model, setup) = try open("gmail", connections)
+        await settle(model, connections) { setup.phase == .waiting }
+        setup.makeApp()
+        #expect(setup.phase == .filling && setup.step == 0 && setup.next?.kind == .clientID)
+        await settle(model, connections) { connections.currentStates().count == 2 }
+        setup.paste = "1-a.apps.googleusercontent.com GOCSPX-0123456789abcdefgh"
+        await settle(model, connections) { setup.phase == .waiting }
+        #expect(connections.lent.count == 1 && connections.saved.last?.secret == "GOCSPX-0123456789abcdefgh")
+    }
+
+    @Test func givingUpOnAnotherAccountLeavesTheScreen() async throws {
+        let connections = SampleConnections(SampleStates.gmails, answer: .failed(message: "x"))
+        let (model, setup) = try open("gmail", connections)
+        await settle(model, connections) { setup.phase == .failed("x") }
+        model.goBack()
+        #expect(model.page == .list)
+        await model.finishSaving()
+        #expect(connections.currentStates().map(\.id) == SampleStates.gmails.map(\.id))
+    }
+
+    /// An app that the company refused would be refused again.
+    @Test func aRefusedAppIsNotLent() throws {
+        var gmail = SampleStates.gmails[0]
+        gmail.status = .failed(message: L("O serviço recusou o app. Confira o ID e o segredo.", "The service refused the app. Check the client ID and secret."))
+        #expect(Trouble(L("Confira o ID e o segredo", "Check the client ID and secret")) == .key)
+        let (_, setup) = try open("gmail", SampleConnections([gmail]))
+        #expect(setup.lender == nil && setup.step == 0)
+    }
+
+    @Test func aNewKeyMayAllowMore() throws {
+        let model = makeModel(SampleConnections([SampleStates.github]))
+        model.edit(SampleStates.github)
+        let setup = try #require(model.setup)
+        // The page with the choice comes first, and who has the key already goes past it.
+        #expect(setup.step == 0 && setup.steps[0].choices.count == 2 && !setup.canGoBack)
+        setup.advance(toEnd: true)
+        #expect(setup.isAtTheEnd && setup.canGoBack)
     }
 
     @Test func aNewClientNeedsItsOwnSecret() async throws {

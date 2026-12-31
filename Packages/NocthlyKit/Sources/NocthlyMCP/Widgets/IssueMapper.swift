@@ -123,7 +123,7 @@ enum IssueMapper {
         let number = value.intValue ?? value.find("value")?.intValue
         if let number {
             // Todoist counts the other way around.
-            if context.connection.name.lowercased().contains("todoist") { return (1...4).contains(number) ? [0, 3, 2, 1][number - 1] : nil }
+            if context.connection.catalogID == ConnectionCatalog.todoist.id { return (1...4).contains(number) ? [0, 3, 2, 1][number - 1] : nil }
             return (0...4).contains(number) ? number : nil
         }
         return switch (value.find("name", "priority") ?? value).displayText?.lowercased() {

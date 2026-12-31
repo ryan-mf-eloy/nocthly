@@ -74,7 +74,7 @@ struct ProjectSide: View {
             .nAnimation(.control, value: model.allowed)
             .nAnimation(.control, value: showsConnections)
             .accessibilityLabel(L("Conexões permitidas", "Allowed connections"))
-            .accessibilityValue(([summary] + (model.usesEveryConnection ? [] : model.allowed.map(\.name))).joined(separator: ", "))
+            .accessibilityValue(([summary] + (model.usesEveryConnection ? [] : model.allowed.map(model.accounts.fullName))).joined(separator: ", "))
             .nPopover(isPresented: $showsConnections, alignment: .trailing) { ConnectionChoice(model: model) }
         }
     }
@@ -93,7 +93,7 @@ struct ProjectSide: View {
         let allowed = model.allowed
         if model.usesEveryConnection { return L("Todas", "All") }
         if allowed.isEmpty { return L("Nenhuma", "None") }
-        if allowed.count == 1 { return allowed[0].name }
+        if allowed.count == 1 { return model.accounts.label(of: allowed[0].id) ?? allowed[0].name }
         return L("\(allowed.count) de \(model.connections.count)", "\(allowed.count) of \(model.connections.count)")
     }
 }
@@ -121,11 +121,12 @@ private struct ConnectionChoice: View {
     private static let shown = 5
 
     private var lines: some View {
-        VStack(spacing: 0) {
+        let accounts = model.accounts
+        return VStack(spacing: 0) {
             ForEach(model.connections) { connection in
                 HStack(spacing: NTheme.Space.m) {
                     ServiceIcon(id: connection.catalogID, name: connection.name, size: 18).accessibilityHidden(true)
-                    NToggle(connection.name, isOn: $model[allows: connection.id])
+                    NToggle(accounts.service(of: connection), detail: accounts.label(of: connection.id), isOn: $model[allows: connection.id])
                 }
                 .frame(height: NTheme.Space.row)
             }
