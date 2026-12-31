@@ -34,12 +34,15 @@ struct AppleTranscriber: TranscriptionEngine {
     let locale: String
     /// How many are transcribed at once.
     private let sources: Int
+    /// Somebody reads along, so a first guess is worth having. A recording gets the best words instead.
+    private let isLive: Bool
     private let preparation = SharedWork()
     private let ready = MutexBox<[Listener]>([])
 
-    init(locale: String, sources: Int = AudioSource.allCases.count) {
+    init(locale: String, sources: Int = AudioSource.allCases.count, isLive: Bool = true) {
         self.locale = locale
         self.sources = sources
+        self.isLive = isLive
     }
 
     var isInstalled: Bool {
@@ -106,7 +109,7 @@ struct AppleTranscriber: TranscriptionEngine {
                         continuation.finish()
                         pause.finish()
                     }
-                    try await Self.feed(chunks, in: listener.format, origin: origin, to: continuation) { pause.yield($0) }
+                    try await Self.feed(chunks, in: listener.format, origin: origin, to: continuation) { if isLive { pause.yield($0) } }
                 }
                 group.addTask {
                     // Asking for the final text in a pause brings it seconds earlier than waiting for the analyzer to
@@ -149,7 +152,8 @@ struct AppleTranscriber: TranscriptionEngine {
             // The options of Apple's preset for live transcription. Without `fastResults` the first guess waits for
             // several seconds of audio.
             let transcriber = SpeechTranscriber(
-                locale: locale, transcriptionOptions: [], reportingOptions: [.volatileResults, .fastResults], attributeOptions: []
+                locale: locale, transcriptionOptions: [], reportingOptions: isLive ? [.volatileResults, .fastResults] : [],
+                attributeOptions: []
             )
             return (.speech(transcriber), locale)
         }
@@ -158,7 +162,7 @@ struct AppleTranscriber: TranscriptionEngine {
         }
         let transcriber = DictationTranscriber(
             locale: locale, contentHints: [], transcriptionOptions: [.punctuation],
-            reportingOptions: [.volatileResults, .frequentFinalization], attributeOptions: []
+            reportingOptions: isLive ? [.volatileResults, .frequentFinalization] : [], attributeOptions: []
         )
         return (.dictation(transcriber), locale)
     }

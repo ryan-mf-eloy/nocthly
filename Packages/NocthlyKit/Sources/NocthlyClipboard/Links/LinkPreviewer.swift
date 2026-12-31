@@ -7,9 +7,32 @@ public actor LinkPreviewer: LinkPreviewing {
     /// Before asking again a site that did not answer.
     static let pause: TimeInterval = 600
 
-    private struct Request {
-        var task: Task<LinkPreview?, Never>
-        var listeners = 1
+    /// Left in the very moment a tile goes away, so that nothing it was waiting for begins meanwhile.
+    private final class Request: Sendable {
+        let task: Task<LinkPreview?, Never>
+        private let count = MutexBox(1)
+
+        init(_ task: Task<LinkPreview?, Never>) { self.task = task }
+
+        var listeners: Int { count.withLock { $0 } }
+
+        /// `false` when everybody had left, and it is ending.
+        func join() -> Bool {
+            count.withLock { count in
+                guard count > 0 else { return false }
+                count += 1
+                return true
+            }
+        }
+
+        /// When nobody else waits, the site is left alone.
+        func leave() {
+            let isLast = count.withLock { count in
+                count -= 1
+                return count == 0
+            }
+            if isLast { task.cancel() }
+        }
     }
 
     private let previews: any LinkPreviewsRepository
@@ -48,29 +71,17 @@ public actor LinkPreviewer: LinkPreviewing {
 
     public func preview(of clip: Clip) async -> LinkPreview? {
         guard isAllowed(clip), let address = LinkAddress(page: clip.text) else { return nil }
-        let task: Task<LinkPreview?, Never>
-        if let request = running[clip.id] {
-            running[clip.id]?.listeners += 1
-            task = request.task
+        let request: Request
+        if let current = running[clip.id], current.join() {
+            request = current
         } else {
-            task = Task { await ask(address, of: clip) }
-            running[clip.id] = Request(task: task)
+            request = Request(Task { await ask(address, of: clip) })
+            running[clip.id] = request
         }
         return await withTaskCancellationHandler {
-            await task.value
+            await request.task.value
         } onCancel: {
-            Task { await leave(clip.id, task) }
-        }
-    }
-
-    /// The tile went away. When nobody else waits, the site is left alone.
-    private func leave(_ id: UUID, _ task: Task<LinkPreview?, Never>) {
-        guard let request = running[id], request.task == task else { return }
-        if request.listeners > 1 {
-            running[id]?.listeners -= 1
-        } else {
-            running[id] = nil
-            task.cancel()
+            request.leave()
         }
     }
 
@@ -85,9 +96,9 @@ public actor LinkPreviewer: LinkPreviewing {
         if let known = known[clip.id] { return known.isEmpty ? nil : known }
         if let failure = failures[clip.id], now().timeIntervalSince(failure) < Self.pause { return nil }
 
-        guard await takeTurn(clip.id) else { return nil }
+        guard await takeTurn() else { return nil }
         defer { passTurn() }
-        guard isAllowed(clip), let answer = await answer(from: address, of: clip), isAllowed(clip), !Task.isCancelled else { return nil }
+        guard !Task.isCancelled, isAllowed(clip), let answer = await answer(from: address, of: clip), isAllowed(clip), !Task.isCancelled else { return nil }
         switch answer {
         case .page(let preview, let picture):
             return try? await previews.save(preview, picture: picture, of: clip.id)
@@ -132,11 +143,12 @@ public actor LinkPreviewer: LinkPreviewing {
     // MARK: Turns
 
     /// `false` when nobody waits for it any more.
-    private func takeTurn(_ id: UUID) async -> Bool {
+    private func takeTurn() async -> Bool {
         guard busy >= Self.atOnce else {
             busy += 1
             return true
         }
+        let id = UUID()
         return await withTaskCancellationHandler {
             await withCheckedContinuation { turn in
                 if Task.isCancelled { turn.resume(returning: false) } else { queue.append((id, turn)) }

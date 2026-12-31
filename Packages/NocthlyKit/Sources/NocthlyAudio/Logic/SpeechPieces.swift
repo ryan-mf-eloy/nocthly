@@ -1,4 +1,5 @@
 import Foundation
+import NocthlyCore
 
 /// Cuts a long recording where nobody speaks, so that a recogniser gets it bit by bit and no word is lost in between.
 struct SpeechPieces: Sendable {

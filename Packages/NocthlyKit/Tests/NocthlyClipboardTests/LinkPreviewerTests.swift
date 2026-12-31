@@ -111,10 +111,13 @@ struct LinkPreviewerTests {
     }
 
     @Test func closingThePanelStopsAll() async {
-        let previewer = previewer, clips = (0..<5).map { _ in link("https://exemplo.com/lenta") }
-        let tasks = clips.map { clip in Task { await previewer.preview(of: clip) } }
+        let previewer = previewer
+        func ask() -> Task<LinkPreview?, Never> { Task { [clip = link("https://exemplo.com/lenta")] in await previewer.preview(of: clip) } }
+        var tasks = (0..<LinkPreviewer.atOnce).map { _ in ask() }
         await eventually { sites.waiting == LinkPreviewer.atOnce }
-        for task in tasks { task.cancel() }
+        tasks += (0..<2).map { _ in ask() }
+        // The ones that wait go first, or a turn could be theirs before they are gone.
+        for task in tasks.reversed() { task.cancel() }
         for task in tasks { #expect(await task.value == nil) }
         await eventually { sites.waiting == 0 && sites.open == 0 }
         #expect(sites.asked.count == LinkPreviewer.atOnce, "who was waiting for a turn did not ask")

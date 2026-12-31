@@ -12,7 +12,7 @@ public struct FileTranscriber: SpeechReading {
     public func listen(to recording: URL, upTo limit: TimeInterval, onLine: @escaping @Sendable (SpokenLine) -> Void) async throws {
         let sound = try await RecordedSound(recording, upTo: limit)
         let engine = self.engine
-        try await engine.prepare { _ in }
+        try await engine.install { _ in }
         var pieces = SpeechPieces()
         while let (samples, time) = try sound.next() {
             try Task.checkCancellation()
@@ -24,11 +24,9 @@ public struct FileTranscriber: SpeechReading {
     /// The multilingual engine only when it is already here: a file is no moment for a big download. The engines of the
     /// cloud are for meetings, and a file stays on this Mac.
     private var engine: any TranscriptionEngine {
-        let meetings = settings().meetings
-        if meetings.engine == .multilingual, MultilingualModel.isInstalled { return MultilingualTranscriber(vocabulary: []) }
-        let language = AppLanguage.current.rawValue
-        let spoken = Locale.preferredLanguages.first { $0.lowercased().hasPrefix(language.prefix(2)) } ?? language
-        return AppleTranscriber(locale: meetings.locale ?? spoken, vocabulary: [])
+        let settings = settings()
+        if settings.meetings.engine == .multilingual, MultilingualModel.isInstalled { return MultilingualTranscriber() }
+        return AppleTranscriber(locale: settings.spokenLanguage, sources: 1, isLive: false)
     }
 
     private static func transcribe(
@@ -43,7 +41,7 @@ public struct FileTranscriber: SpeechReading {
         }
         continuation.finish()
         // As the person's own voice: finding out who speaks would only delay it.
-        try await engine.transcribe(chunks, from: .me) { update in
+        try await engine.transcribe(chunks, from: .me, favouring: [], heard: { _ in }) { update in
             guard case .transcript(let event) = update, event.isFinal, !event.text.isEmpty else { return }
             onLine(SpokenLine(start: event.start, text: event.text))
         }
