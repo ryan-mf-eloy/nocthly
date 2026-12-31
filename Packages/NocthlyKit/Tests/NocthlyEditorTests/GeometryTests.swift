@@ -78,6 +78,15 @@ struct PopupPlacementTests {
     }
 }
 
+struct PopupRowTests {
+    /// Without room for the date beside it, the longest name was cut in a list that could be wider.
+    @Test func aRowHasRoomForWhatIsBesideTheName() {
+        let alone = PopupRow.width(title: 160, hint: nil)
+        #expect(alone == CGFloat(30 + 16 + 10 + 160 + 10 + 8))
+        #expect(PopupRow.width(title: 160, hint: 50) == alone + 10 + 50)
+    }
+}
+
 struct StripPlacementTests {
     private let bounds = CGSize(width: 400, height: 300)
     private let strip = CGSize(width: 200, height: 36)

@@ -32,20 +32,20 @@ private struct EditorPopupList: View {
     let model: EditorModel
 
     private static let rowHeight: CGFloat = 32
-    private static let padding: CGFloat = 5
 
     static func size(for popup: EditorPopup) -> CGSize {
         // Half a row at the end shows that there is more.
         let rows = popup.items.count > 7 ? 7.5 : CGFloat(popup.items.count)
-        return CGSize(width: popup.kind == .slash ? 232 : width(for: popup.items.map(\.title)), height: rows * rowHeight + padding * 2)
+        return CGSize(width: popup.kind == .slash ? 232 : width(for: popup.items), height: rows * rowHeight + PopupRow.listPadding * 2)
     }
 
-    /// As wide as the longest name of a note, up to a limit.
-    private static func width(for names: [String]) -> CGFloat {
-        let font = NTypeface.platformFont(NTextStyle.body.size)
-        let longest = names.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
-        // Around a name: the margins of the list and of the row, the symbol, and the space after each.
-        return min(max(longest.rounded(.up) + 72, 240), 380)
+    /// As wide as the longest name of a note with what is beside it, up to a limit.
+    private static func width(for items: [EditorPopup.Item]) -> CGFloat {
+        func width(of text: String, _ style: NTextStyle) -> CGFloat {
+            (text as NSString).size(withAttributes: [.font: NTypeface.platformFont(style.size)]).width.rounded(.up)
+        }
+        let longest = items.map { PopupRow.width(title: width(of: $0.title, .body), hint: $0.hint.map { width(of: $0, .caption) }) }.max() ?? 0
+        return min(max(longest, 240), 380)
     }
 
     var body: some View {
@@ -61,7 +61,7 @@ private struct EditorPopupList: View {
                         .id(item.id)
                     }
                 }
-                .padding(Self.padding)
+                .padding(PopupRow.listPadding)
             }
             .onChange(of: popup.highlighted) { _, index in
                 if popup.items.indices.contains(index) { reader.scrollTo(popup.items[index].id) }
@@ -82,18 +82,18 @@ private struct EditorPopupRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: NTheme.Space.m - 2) {
+            HStack(spacing: PopupRow.spacing) {
                 Image(systemName: item.symbol)
                     .font(NTheme.Fonts.symbol(13))
                     .foregroundStyle(isHighlighted ? NTheme.textPrimary : NTheme.textSecondary)
-                    .frame(width: 16)
+                    .frame(width: PopupRow.symbol)
                 Text(item.title).nText(.body, NTheme.textPrimary).lineLimit(1)
-                Spacer(minLength: NTheme.Space.s)
+                Spacer(minLength: PopupRow.gap)
                 if let hint = item.hint {
                     Text(hint).nText(isSlash ? .code : .caption, NTheme.textTertiary).fixedSize()
                 }
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, PopupRow.padding)
             .frame(maxWidth: .infinity, minHeight: height, maxHeight: height)
             .background(
                 isHighlighted ? NTheme.surfaceActive : .clear,
