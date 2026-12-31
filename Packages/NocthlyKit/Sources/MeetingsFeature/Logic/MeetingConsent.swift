@@ -141,10 +141,10 @@ nonisolated struct MeetingDisclosure: Hashable, Sendable {
             : providers.map { BackendID(rawValue: $0.id)?.nameInText ?? $0.name }.joined(separator: L(" e ", " and "))
         // Only models with tools look things up, and the one on this Mac has none.
         return keepsImages
-            ? L("O texto da reunião e as imagens vão para \(name), que também pode consultar suas notas e conexões",
-                "The text of the meeting and the images go to \(name), which can also look into your notes and connections")
-            : L("O texto da reunião e as imagens que você guardar vão para \(name), que também pode consultar suas notas e conexões",
-                "The text of the meeting and the images you save go to \(name), which can also look into your notes and connections")
+            ? L("O texto e as imagens vão para \(name), que pode ler suas notas e conexões",
+                "The text and the images go to \(name), which can read your notes and connections")
+            : L("O texto e as imagens que você guardar vão para \(name), que pode ler suas notas e conexões",
+                "The text and the images you save go to \(name), which can read your notes and connections")
     }
 
     /// For the chat, when the images were turned on after everybody had been told.
