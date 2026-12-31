@@ -353,8 +353,8 @@ private struct AutomaticLevel: View {
     }
 }
 
-/// As tall as its content when there is room. Otherwise it ends in the middle of a row, so that nobody takes the last
-/// one in sight for the last one there is.
+/// As tall as its content when there is room. Otherwise it ends inside a row, so that nobody takes the last one in sight
+/// for the last one there is, and below its name, which the soft edge of the list would hide.
 nonisolated struct CutInARow: Layout {
     let row: CGFloat
     let content: CGFloat
@@ -363,7 +363,8 @@ nonisolated struct CutInARow: Layout {
     func height(in room: CGFloat?) -> CGFloat {
         let full = max(content, row), room = min(room ?? .infinity, limit)
         guard full > room else { return full }
-        return max(((room / row - 0.5).rounded(.down) + 0.5) * row, row)
+        let part = row * 2 / 3
+        return max(((room - part) / row).rounded(.down) * row + part, row)
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {

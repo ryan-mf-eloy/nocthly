@@ -15,11 +15,12 @@ import Testing
         #expect(makers[0].has(.anthropicAPI) && !makers[0].has(.openAIAPI) && !makers[0].has(nil))
     }
 
-    @Test func aListWithoutRoomEndsInTheMiddleOfARow() {
+    /// In the middle of it, the soft edge of the list left a smudge where the name was.
+    @Test func aListWithoutRoomEndsBelowTheNameInARow() {
         let list = CutInARow(row: 36, content: 180, limit: 170)
-        #expect(list.height(in: nil) == 162)
-        #expect(list.height(in: 80) == 54)
-        #expect(list.height(in: list.height(in: 80)) == 54)
+        #expect(list.height(in: nil) == 168)
+        #expect(list.height(in: 80) == 60)
+        #expect(list.height(in: list.height(in: 80)) == 60)
         #expect(list.height(in: 0) == 36)
         #expect(CutInARow(row: 36, content: 108, limit: 170).height(in: 120) == 108)
         #expect(CutInARow(row: 36, content: 0, limit: 170).height(in: 120) == 36)
