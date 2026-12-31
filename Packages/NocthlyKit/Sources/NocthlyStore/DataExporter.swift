@@ -21,6 +21,7 @@ public struct DataExporter: DataExporting {
     private struct ConnectionFile: Encodable {
         var name: String
         var catalogID: String?
+        var account: String?
         var isEnabled: Bool
         var policies: [String: ToolPolicy]
     }
@@ -65,7 +66,7 @@ public struct DataExporter: DataExporting {
         try await write(ProjectStore(database: database).projects(), named: L("Projetos", "Projects"), in: root)
         try await write(CaptureStore(database: database).captures(limit: .max), named: L("Capturas", "Captures"), in: root)
         let connections = try await ConnectionStore(database: database).connections().map {
-            ConnectionFile(name: $0.name, catalogID: $0.catalogID, isEnabled: $0.isEnabled, policies: $0.policies)
+            ConnectionFile(name: $0.name, catalogID: $0.catalogID, account: $0.account, isEnabled: $0.isEnabled, policies: $0.policies)
         }
         try await write(connections, named: L("Conexões", "Connections"), in: root)
     }

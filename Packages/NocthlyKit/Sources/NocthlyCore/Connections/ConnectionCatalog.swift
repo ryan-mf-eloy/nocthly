@@ -80,6 +80,11 @@ public struct CatalogEntry: Hashable, Identifiable, Sendable {
         self.symbol = symbol
     }
 
+    /// Whether the OAuth client made for one also works for the other: both are made on the same page.
+    public func sharesClient(with other: CatalogEntry) -> Bool {
+        signIn == .ownClient && other.signIn == .ownClient && steps.first?.page?.url == other.steps.first?.page?.url
+    }
+
     public struct MissingInput: LocalizedError, Hashable, Sendable {
         public var input: Input
         public var errorDescription: String? {
@@ -192,6 +197,7 @@ extension ConnectionTransport {
 extension ConnectionManaging {
     public func catalog() -> [CatalogEntry] { [] }
     public func readImport(_ text: String) throws -> ConnectionImport { ConnectionImport(connections: []) }
+    public func save(_ config: ConnectionConfig, clientOf other: UUID) async throws { try await save(config, secret: nil) }
 
     public func setPolicy(_ policy: ToolPolicy, for tool: String, of connectionID: UUID) async throws {
         guard var config = await currentStates().first(where: { $0.id == connectionID })?.config else { return }

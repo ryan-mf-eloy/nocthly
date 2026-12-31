@@ -61,7 +61,14 @@ public struct ConnectionsRootView: View {
                     model.services.system.open(entry.helpURL)
                 }
             }
-        case .list, .server, .review:
+        case .list:
+            if model.states?.isEmpty == false || model.isSearching {
+                NSearchField(
+                    L("Buscar serviço", "Search services"), text: $model.search, collapses: true, isFocused: $model.isFinding,
+                    onMove: { model.move($0 < 0 ? .up : .down) }, onSubmit: { model.activate() }
+                )
+            }
+        case .server, .review:
             EmptyView()
         }
     }

@@ -23,7 +23,12 @@ public struct ConnectionStore: ConnectionsRepository {
                     connection.id, connection.name, connection.catalogID, connection.account, connection.toolKey, try JSONColumn.encode(connection.transport),
                     try JSONColumn.encode(connection.auth), connection.isEnabled, try JSONColumn.encode(connection.policies),
                 ])
+            if let key = connection.toolKey { try db.execute(sql: "INSERT OR IGNORE INTO used_tool_key (key) VALUES (?)", arguments: [key]) }
         }
+    }
+
+    public func usedToolKeys() async throws -> Set<String> {
+        try await database.read { try Set(String.fetchAll($0, sql: "SELECT key FROM used_tool_key")) }
     }
 
     public func delete(id: UUID) async throws {

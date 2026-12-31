@@ -70,6 +70,7 @@ import Testing
         #expect(await harness.manager.tools().map(\.access) == [.read])
         let shown = await harness.manager.currentStates()[0].tools
         #expect(shown.map(\.declaredAccess) == [.read, .write])
+        config.toolKey = "acme"
         #expect(await harness.repository.saved == [config])
         #expect(await service.links == 1)
         let blocked = try await harness.manager.call(ToolCall(id: "1", name: "acme_two", arguments: [:]))
@@ -225,7 +226,8 @@ import Testing
         let second = ConnectionConfig.custom("Chat")
         try await harness.manager.save(second, secret: nil)
         #expect(await harness.wait(second.id) { $0.status.isConnected } != nil)
-        #expect(await harness.manager.tools().map(\.name) == ["chat_send"])
+        // Not the names of the first one either, which an old conversation may still use.
+        #expect(await harness.manager.tools().map(\.name) == ["chat-2_send"])
         #expect(await harness.manager.currentStates().first?.allowedTools.isEmpty == true)
         await harness.manager.stop()
     }

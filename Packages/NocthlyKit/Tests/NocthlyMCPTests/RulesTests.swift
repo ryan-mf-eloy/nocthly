@@ -10,21 +10,21 @@ import Testing
     @Test func namesAreValidAndStable() {
         let pattern = /[a-zA-Z0-9_-]{1,64}/
         for tool in ["search", "notion-search", "a.b/c d", "é😀", "", String(repeating: "long", count: 40)] {
-            let name = ToolRules.name(service: "notion", tool: tool, connectionID: id) { _ in false }
+            let name = ToolRules.name(key: "notion", tool: tool, connectionID: id) { _ in false }
             #expect(name.wholeMatch(of: pattern) != nil, "\(name)")
             #expect(name.hasPrefix("notion_"))
-            #expect(name == ToolRules.name(service: "notion", tool: tool, connectionID: id) { _ in false })
+            #expect(name == ToolRules.name(key: "notion", tool: tool, connectionID: id) { _ in false })
         }
-        #expect(ToolRules.name(service: "notion", tool: "notion-search", connectionID: id) { _ in false } == "notion_notion-search")
+        #expect(ToolRules.name(key: "notion", tool: "notion-search", connectionID: id) { _ in false } == "notion_notion-search")
     }
 
     @Test func collisionsGetAHash() {
         let plain = "acme_a_b"
-        let name = ToolRules.name(service: "acme", tool: "a.b", connectionID: id) { $0 == plain }
+        let name = ToolRules.name(key: "acme", tool: "a.b", connectionID: id) { $0 == plain }
         #expect(name.hasPrefix(plain + "_") && name.count == plain.count + 9)
-        let again = ToolRules.name(service: "acme", tool: "a.b", connectionID: id) { $0 == plain || $0 == name }
+        let again = ToolRules.name(key: "acme", tool: "a.b", connectionID: id) { $0 == plain || $0 == name }
         #expect(again != name && again.hasPrefix(plain + "_"))
-        #expect(ToolRules.name(service: "acme", tool: "x", connectionID: id, isShared: true) { _ in false }.count == 15)
+        #expect(ToolRules.name(key: "acme*", tool: "x", connectionID: id) { _ in false }.count == 15)
         #expect(ToolRules.hash("a") == "e40c292c")
     }
 
@@ -32,6 +32,30 @@ import Testing
         #expect(ToolRules.service(of: .service("google-calendar")) == "google-calendar")
         #expect(ToolRules.service(of: .custom("Pão & Cia_2")) == "pao-cia-2")
         #expect(ToolRules.service(of: .custom("日本")) == "mcp")
+    }
+
+    @Test func aKeyIsNeverGivenTwice() {
+        var used: Set<String> = []
+        func next(_ config: ConnectionConfig) -> String {
+            let key = ToolRules.newKey(for: config, isTaken: used.contains)
+            used.insert(key)
+            return key
+        }
+        #expect([next(.service("gmail")), next(.service("gmail")), next(.custom("Gmail 2")), next(.service("gmail"))]
+            == ["gmail", "gmail-2", "gmail-2-2", "gmail-3"])
+    }
+
+    /// What decided the names before there were keys was the order.
+    @Test func connectionsFromBeforeKeepTheirNames() {
+        let configs = [ConnectionConfig.service("gmail"), .service("notion"), .service("gmail"), .service("gmail")]
+        let keys = ToolRules.keys(ofSaved: configs)
+        #expect(configs.map { keys[$0.id] } == ["gmail", "notion", "gmail*", "gmail*"])
+        let hash = ToolRules.hash("\(configs[2].id.uuidString)/search_threads")
+        #expect(ToolRules.name(key: "gmail*", tool: "search_threads", connectionID: configs[2].id) { _ in false } == "gmail_search_threads_\(hash)")
+
+        var given = configs
+        given[0].toolKey = "gmail"
+        #expect(ToolRules.keys(ofSaved: given).count == 3 && ToolRules.keys(ofSaved: given)[configs[2].id] == "gmail*")
     }
 
     @Test func annotations() {

@@ -58,12 +58,15 @@ public struct ApprovalRequest: Hashable, Identifiable, Sendable {
     public var call: ToolCall
     /// Name of the service the action reaches, e.g. "Notion".
     public var destination: String
+    /// Whose account of that service, when there is more than one.
+    public var account: String?
 
-    public init(id: UUID = UUID(), tool: ToolDescriptor, call: ToolCall, destination: String) {
+    public init(id: UUID = UUID(), tool: ToolDescriptor, call: ToolCall, destination: String, account: String? = nil) {
         self.id = id
         self.tool = tool
         self.call = call
         self.destination = destination
+        self.account = account
     }
 }
 

@@ -17,6 +17,8 @@ final class ProjectModel {
     private(set) var project: Project?
     private(set) var items: [ProjectItem] = []
     private(set) var connections: [ConnectionConfig] = []
+    /// What tells the accounts of one service apart.
+    var accounts: ServiceAccounts { ServiceAccounts(connections, catalog: services.connections.catalog()) }
     /// `nil` shows every kind.
     var kind: ProjectKind?
     var panel: Panel?

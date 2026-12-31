@@ -26,7 +26,9 @@ enum SystemPrompt {
                 You have tools for the person's notes, meetings, calendar, screen and connected services. Use them when the \
                 answer depends on the person's own information instead of guessing, and run independent searches at the same \
                 time. Actions that change something ask the person for approval by themselves, so do not ask for permission \
-                in text first. If they deny one, accept it. Mention what you found where, by name.
+                in text first. If they deny one, accept it. Mention what you found where, by name. When a service is connected \
+                with more than one account, each tool says which account it is for: use the one the person means, look in all \
+                of them when they only want to find something, and ask which one before changing anything if it is not clear.
                 """)
         }
         if let project, !project.name.isEmpty {

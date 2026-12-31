@@ -25,6 +25,26 @@ actor Gate {
     }
 }
 
+/// The connections of the demo, with a catalogue.
+struct ConnectionsOfACatalogue: ConnectionManaging {
+    let entries: [CatalogEntry]
+    private let inner = DemoConnections([])
+
+    init(entries: [CatalogEntry]) { self.entries = entries }
+
+    func catalog() -> [CatalogEntry] { entries }
+    func states() -> AsyncStream<[ConnectionState]> { inner.states() }
+    func currentStates() async -> [ConnectionState] { inner.currentStates() }
+    func save(_ config: ConnectionConfig, secret: String?) async throws { inner.save(config, secret: secret) }
+    func remove(id: UUID) async throws { inner.remove(id: id) }
+    func connect(id: UUID) async { inner.connect(id: id) }
+    func disconnect(id: UUID) async { inner.disconnect(id: id) }
+    func appResource(uri: String, connectionID: UUID) async throws -> AppResource { inner.appResource(uri: uri, connectionID: connectionID) }
+    func callFromApp(tool: String, arguments: JSONValue, connectionID: UUID) async throws -> ToolResult { .text("", callID: "app") }
+    func tools() async -> [ToolDescriptor] { inner.tools() }
+    func call(_ call: ToolCall) async throws -> ToolResult { inner.call(call) }
+}
+
 /// An in-memory repository that remembers what was asked, and can be slow or fail.
 final class RecordingNotes: NotesRepository {
     struct State {

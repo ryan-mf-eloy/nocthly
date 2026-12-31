@@ -28,6 +28,21 @@ public enum ConnectionCatalog {
         return entry(for: url)?.id == known.id
     }
 
+    /// Whether `config` may sign in with the client, and the secret, of `lender`.
+    static func sharesClient(_ config: ConnectionConfig, _ lender: ConnectionConfig) -> Bool {
+        guard isTrusted(config), isTrusted(lender), let one = entry(id: config.catalogID), let other = entry(id: lender.catalogID),
+            case .oauthClient(let mine, _) = config.auth, case .oauthClient(let theirs, _) = lender.auth
+        else { return false }
+        return one.sharesClient(with: other) && mine == theirs
+    }
+
+    /// What a service has to be told with each request, besides the key.
+    static func headers(for config: ConnectionConfig) -> [String: String] {
+        // The usual tools, and those of the workflow runs. A name GitHub does not know is ignored, and a tool the token does
+        // not allow answers so: https://github.com/github/github-mcp-server/blob/main/docs/remote-server.md
+        config.catalogID == github.id && isTrusted(config) ? ["X-MCP-Toolsets": "default,actions"] : [:]
+    }
+
     private static func trimmed(_ path: String) -> String {
         path.hasSuffix("/") ? String(path.dropLast()) : path
     }
@@ -225,9 +240,11 @@ extension ConnectionCatalog {
 
     // MARK: A key or token
 
-    /// A token for reading code and working with issues and pull requests. All of it can be changed on the page.
-    private static let githubToken = "https://github.com/settings/personal-access-tokens/new"
-        + "?name=Nocthly&expires_in=90&contents=read&issues=write&pull_requests=write"
+    /// GitHub's page for a token, with the permissions chosen. All of it can be changed there.
+    /// https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens
+    private static func githubToken(_ permissions: String) -> SetupStep.Page {
+        page("GitHub", "https://github.com/settings/personal-access-tokens/new?name=Nocthly&expires_in=90&\(permissions)")
+    }
 
     static let github = CatalogEntry(
         id: "github", name: "GitHub",
@@ -244,7 +261,23 @@ extension ConnectionCatalog {
                     "Escolha os repositórios e clique em Generate token.",
                     "Choose the repositories and click Generate token."
                 ),
-                page: page("GitHub", githubToken)
+                choices: [
+                    SetupStep.Choice(
+                        BilingualText("Ler e comentar", "Read and comment"),
+                        detail: BilingualText(
+                            "Lê o código. Cria e comenta issues e pull requests.", "Reads code. Creates and comments on issues and pull requests."
+                        ),
+                        page: githubToken("contents=read&issues=write&pull_requests=write")
+                    ),
+                    SetupStep.Choice(
+                        BilingualText("Também merge e CI", "Merge and CI too"),
+                        detail: BilingualText(
+                            "Grava no código: faz merge e roda o CI de novo, com a sua aprovação.",
+                            "Writes to the code: merges and runs CI again, with your approval."
+                        ),
+                        page: githubToken("contents=write&issues=write&pull_requests=write&actions=write")
+                    ),
+                ]
             ),
             SetupStep(BilingualText("Copie o token que o GitHub mostra.", "Copy the token GitHub shows.")),
         ],

@@ -13,7 +13,7 @@ nonisolated enum RowSign: Equatable {
     /// It was stopped, or never got to start.
     case idle
     case offline
-    case problem(String)
+    case problem(Trouble)
 }
 
 /// How a connection is described to the person.
@@ -29,12 +29,50 @@ nonisolated enum ConnectionWords {
             switch Trouble(message) {
             case .signIn: .signIn
             case .offline: .offline
-            case .key: .problem(L("chave recusada", "key refused"))
-            case .asksForKey: .problem(L("pede uma chave", "asks for a key"))
-            case .needsClient: .problem(L("pede um app", "asks for an app"))
-            case .other(let words): .problem(words)
+            case let trouble: .problem(trouble)
             }
         }
+    }
+
+    static func trouble(_ state: ConnectionState) -> Trouble? {
+        if case .failed(let message) = state.status { Trouble(message) } else { nil }
+    }
+
+    /// It failed, and only the person can make it go on. No internet comes back by itself.
+    static func needsPerson(_ state: ConnectionState) -> Bool { trouble(state).map { $0 != .offline } ?? false }
+
+    /// What is wrong, in three words.
+    static func problem(_ trouble: Trouble) -> String {
+        switch trouble {
+        case .signIn: L("precisa de login", "needs a sign-in")
+        case .offline: L("sem internet", "offline")
+        case .key: L("chave recusada", "key refused")
+        case .asksForKey: L("pede uma chave", "asks for a key")
+        case .needsClient: L("pede um app", "asks for an app")
+        case .other(let words): words
+        }
+    }
+
+    /// What to do about it.
+    static func fix(_ trouble: Trouble, auth: ConnectionAuth) -> String {
+        switch trouble {
+        case .signIn: L("Entrar de novo", "Sign in again")
+        case .key: change(auth)
+        case .asksForKey: L("Usar uma chave", "Use a key")
+        case .needsClient: L("Informar o app", "Enter the app")
+        case .offline, .other: L("Tentar de novo", "Try again")
+        }
+    }
+
+    static func accounts(_ count: Int) -> String {
+        count == 1 ? L("1 conta", "1 account") : L("\(count) contas", "\(count) accounts")
+    }
+
+    /// Why an account may not take the app made with another one, while its page is open in the browser.
+    static func otherApp(_ service: String) -> String {
+        service == "slack"
+            ? L("Outro workspace pede outro app.", "Another workspace needs its own app.")
+            : L("Se a conta for recusada, crie um app com ela.", "If the account is refused, make an app with it.")
     }
 
     /// The whole state, for VoiceOver.
@@ -213,4 +251,9 @@ extension ConnectionAuth {
         case .none, .header: false
         }
     }
+}
+
+extension ConnectionStatus {
+    nonisolated var isConnected: Bool { if case .connected = self { true } else { false } }
+    nonisolated var isUnderWay: Bool { self == .connecting || self == .authorizing }
 }

@@ -64,6 +64,10 @@ import FoundationNetworking
     @Test func googleGetsItsParameters() {
         let url = URL(string: "https://accounts.google.com/o/oauth2/v2/auth?scope=a%2Bb&prompt=select_account")!
         #expect(BrowserSignIn.adjusted(url).query == "scope=a%2Bb&prompt=select_account&access_type=offline")
+        let bare = URL(string: "https://accounts.google.com/o/oauth2/v2/auth?a=1")!
+        // Without knowing whose, it asks. For one that is known, it goes straight there.
+        #expect(BrowserSignIn.adjusted(bare).query == "a=1&access_type=offline&prompt=select_account%20consent")
+        #expect(BrowserSignIn.adjusted(bare, account: "ana+x@acme.test").query == "a=1&access_type=offline&prompt=consent&login_hint=ana%2Bx%40acme%2Etest")
         let other = URL(string: "https://auth.test/authorize?a=1")!
         #expect(BrowserSignIn.adjusted(other) == other)
     }
@@ -427,7 +431,7 @@ final class SecuredService: Sendable {
         moved.transport = .http(url: URL(string: "https://elsewhere.test/mcp")!)
         try await harness.manager.save(moved, secret: nil)
         #expect(harness.secrets.secret(for: SecretKey.secret(config.id)) == nil)
-        let lost = await harness.wait { [moved] in $0.config == moved && $0.status.failure != nil }
+        let lost = await harness.wait { [moved] in $0.config.transport == moved.transport && $0.status.failure != nil }
         #expect(lost?.status.failure == ConnectionError.missingSecret.errorDescription)
     }
 }

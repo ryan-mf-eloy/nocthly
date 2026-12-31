@@ -5,21 +5,26 @@ import SwiftUI
 public struct NServiceHead: View {
     private let id: String?
     private let name: String
+    private let account: String?
     private let place: String?
     private let target: String?
     private let action: (@MainActor () -> Void)?
 
     /// - Parameters:
     ///   - id: catalogue id, or `nil`.
+    ///   - account: whose it is, where the service has more than one.
     ///   - place: the channel, the database, the project or the day.
     ///   - action: opens it in the service. The whole head becomes a button, with an arrow under the pointer.
-    public init(id: String?, name: String, place: String? = nil, action: (@MainActor () -> Void)? = nil) {
-        self.init(id: id, name: name, place: place, target: nil, action: action)
+    public init(id: String?, name: String, account: String? = nil, place: String? = nil, action: (@MainActor () -> Void)? = nil) {
+        self.init(id: id, name: name, account: account, place: place, target: nil, action: action)
     }
 
     /// - Parameter target: where something is about to go. In full, and as strong as the name.
-    init(id: String?, name: String, place: String? = nil, target: String?, action: (@MainActor () -> Void)? = nil) {
+    init(
+        id: String?, name: String, account: String? = nil, place: String? = nil, target: String?, action: (@MainActor () -> Void)? = nil
+    ) {
         self.id = id
+        self.account = account.flatMap { $0.isEmpty ? nil : $0 }
         self.name = Self.localized(name, id: id)
         self.place = place.flatMap { $0.isEmpty ? nil : $0 }
         self.target = target
@@ -55,6 +60,7 @@ public struct NServiceHead: View {
             ServiceIcon(id: id, name: name, size: 18).accessibilityHidden(true)
             HStack(alignment: .firstTextBaseline, spacing: NTheme.Space.s) {
                 Text(name).nText(.label, NTheme.textPrimary.opacity(0.78)).lineLimit(1).layoutPriority(2)
+                if let account { Text(account).nText(.caption, NTheme.textSecondary).lineLimit(1).truncationMode(.middle) }
                 if let target {
                     Text(target).nText(.label, NTheme.textPrimary).fixedSize(horizontal: false, vertical: true).layoutPriority(1)
                 }
@@ -64,11 +70,11 @@ public struct NServiceHead: View {
         .frame(minHeight: 20)
     }
 
-    private var spoken: String { [name, target, place].compactMap(\.self).joined(separator: ", ") }
+    private var spoken: String { [name, account, target, place].compactMap(\.self).joined(separator: ", ") }
 
-    /// The names that services have in each language.
+    /// The names that services have in each language. One that the person gave stays as it is.
     static func localized(_ name: String, id: String?) -> String {
-        id == "google-calendar" ? L("Google Agenda", "Google Calendar") : name
+        id == "google-calendar" && name == "Google Calendar" ? L("Google Agenda", "Google Calendar") : name
     }
 }
 

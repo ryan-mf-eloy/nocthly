@@ -30,7 +30,21 @@ nonisolated enum SampleCatalog {
               address: "https://api.githubcopilot.com/mcp/", pattern: #"github_pat_\w{20,}"#, steps: [
             SetupStep(
                 BilingualText("Escolha os repositórios e clique em Generate token.", "Choose the repositories and click Generate token."),
-                page: .init(BilingualText("Abrir o GitHub", "Open GitHub"), url: url("https://github.com/settings/personal-access-tokens/new"))
+                choices: [
+                    .init(
+                        BilingualText("Ler e comentar", "Read and comment"),
+                        detail: BilingualText("Lê o código, escreve em issues e pull requests.", "Reads the code, writes in issues and pull requests."),
+                        page: .init(openGitHub, url: url("https://github.com/settings/personal-access-tokens/new"))
+                    ),
+                    .init(
+                        BilingualText("Também merge e CI", "Merge and CI too"),
+                        detail: BilingualText(
+                            "Grava no código: faz merge e roda o CI de novo, com a sua aprovação.",
+                            "Writes to the code: merges and runs CI again, with your approval."
+                        ),
+                        page: .init(openGitHub, url: url("https://github.com/settings/personal-access-tokens/new?contents=write"))
+                    ),
+                ]
             ),
             SetupStep(BilingualText("Copie o token que o GitHub mostra.", "Copy the token GitHub shows.")),
         ]),
@@ -43,6 +57,8 @@ nonisolated enum SampleCatalog {
             SetupStep(BilingualText("Copie a chave em Ajustes > Local REST API.", "Copy the key from Settings > Local REST API.")),
         ]),
     ]
+
+    private static let openGitHub = BilingualText("Abrir o GitHub", "Open GitHub")
 
     static func entry(_ id: String) -> CatalogEntry {
         // Only called with the ids above.

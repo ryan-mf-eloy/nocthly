@@ -19,6 +19,8 @@ nonisolated struct Suggestion: Hashable, Identifiable, Sendable {
         var meetings: [Meeting] = []
         var notes: [Note] = []
         var connections: [ConnectionState] = []
+        /// The services there are, to tell the accounts of one from two services.
+        var catalog: [CatalogEntry] = []
     }
 
     static func make(from facts: Facts, now: Date, locale: Locale = AppLanguage.current.locale) -> [Suggestion] {
@@ -32,7 +34,7 @@ nonisolated struct Suggestion: Hashable, Identifiable, Sendable {
         made.append(nextEvent(in: facts, now: now, locale: locale))
         made.append(lastMeeting(in: facts, now: now))
         made.append(openNote(in: facts.notes))
-        made += facts.connections.filter { if case .connected = $0.status { true } else { false } }.map(service)
+        made += services(in: facts)
         return Array(made.compactMap(\.self).prefix(limit))
     }
 
@@ -75,9 +77,18 @@ nonisolated struct Suggestion: Hashable, Identifiable, Sendable {
         )
     }
 
-    private static func service(_ connection: ConnectionState) -> Suggestion {
-        let name = connection.config.name
-        let question = switch connection.config.catalogID {
+    /// One for each service: the question is about all of its accounts.
+    private static func services(in facts: Facts) -> [Suggestion] {
+        let connected = facts.connections.filter { if case .connected = $0.status { true } else { false } }.map(\.config)
+        let accounts = ServiceAccounts(connected, catalog: facts.catalog)
+        var asked: Set<String> = []
+        return connected.filter { config in
+            asked.insert(ServiceAccounts.service(of: config, in: facts.catalog)?.id ?? config.id.uuidString).inserted
+        }.map { service($0, name: accounts.service(of: $0)) }
+    }
+
+    private static func service(_ connection: ConnectionConfig, name: String) -> Suggestion {
+        let question = switch connection.catalogID {
         case "notion": L("O que mudou no Notion desde ontem?", "What changed in Notion since yesterday?")
         case "linear": L("Quais tarefas do Linear estão comigo?", "Which Linear issues are assigned to me?")
         case "slack": L("O que espera resposta minha no Slack?", "What is waiting for my reply in Slack?")
@@ -87,7 +98,7 @@ nonisolated struct Suggestion: Hashable, Identifiable, Sendable {
         default: L("O que há de novo em \(name)?", "What is new in \(name)?")
         }
         return Suggestion(
-            id: "service-\(connection.id)", iconID: connection.config.catalogID, iconName: name, title: question, question: question
+            id: "service-\(connection.id)", iconID: connection.catalogID, iconName: name, title: question, question: question
         )
     }
 }
@@ -110,6 +121,7 @@ extension Suggestion.Facts {
                 events.removeAll { places?[$0.id] != project.id }
             }
         }
+        catalog = services.connections.catalog()
         connections = await states.filter { project?.connections?.contains($0.id) ?? true }
         self.meetings = (try? await meetings) ?? []
         self.notes = (try? await notes) ?? []

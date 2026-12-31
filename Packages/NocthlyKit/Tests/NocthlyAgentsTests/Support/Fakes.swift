@@ -112,13 +112,15 @@ final class ScriptedApprovals: ApprovalRequesting {
 final class ScriptedTools: ConnectionManaging, NativeToolProvider {
     typealias Handler = @Sendable (ToolCall) async throws -> ToolResult
     private let list: [ToolDescriptor]
+    private let entries: [CatalogEntry]
     private let configs: MutexBox<[ConnectionConfig]>
     private let handler: Handler
     private let called = MutexBox<[ToolCall]>([])
     private let scoped = MutexBox<[ToolScope]>([])
 
-    init(_ list: [ToolDescriptor], configs: [ConnectionConfig] = [], handler: @escaping Handler = { .text("result of \($0.name)", callID: $0.id) }) {
+    init(_ list: [ToolDescriptor], configs: [ConnectionConfig] = [], entries: [CatalogEntry] = [], handler: @escaping Handler = { .text("result of \($0.name)", callID: $0.id) }) {
         self.list = list
+        self.entries = entries
         self.configs = MutexBox(configs)
         self.handler = handler
     }
@@ -126,6 +128,7 @@ final class ScriptedTools: ConnectionManaging, NativeToolProvider {
     var calls: [ToolCall] { called.withLock { $0 } }
     /// Of the calls that arrived as the app's own.
     var scopes: [ToolScope] { scoped.withLock { $0 } }
+    func catalog() -> [CatalogEntry] { entries }
     func tools() async -> [ToolDescriptor] { list }
     func call(_ call: ToolCall) async throws -> ToolResult {
         called.withLock { $0.append(call) }

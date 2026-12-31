@@ -76,9 +76,11 @@ nonisolated enum ActionVerb: CaseIterable, Sendable {
 }
 
 nonisolated enum ActionText {
-    /// "Enviar mensagem no Slack": the mark of a service goes with its name. What Nocthly does itself needs none.
+    /// "Enviar mensagem no Slack", and with which account when there is more than one: the mark of a service goes with its
+    /// name. What Nocthly does itself needs none.
     static func name(of tool: ToolActivity) -> String {
-        ToolText.nativeTitle(of: tool.name) == nil ? name(of: tool.title, in: tool.service.name) : tool.title
+        guard ToolText.nativeTitle(of: tool.name) == nil else { return tool.title }
+        return [name(of: tool.title, in: tool.service.name), tool.service.account].compactMap(\.self).joined(separator: " · ")
     }
 
     static func name(of action: String, in service: String) -> String {

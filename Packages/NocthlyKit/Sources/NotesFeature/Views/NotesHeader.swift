@@ -120,8 +120,8 @@ private struct NoteMenu {
 
     private var destinations: [NMenuItem] {
         guard !model.destinations.isEmpty else { return [] }
-        return [.separator, .header(L("Enviar para", "Send to"))] + model.destinations.prefix(3).map { destination in
-            NMenuItem(destination.name, service: destination.catalogID) { model.send(to: destination) }
+        return [.separator, .header(L("Enviar para", "Send to"))] + model.destinations.map { destination in
+            NMenuItem(destination.name, service: destination.config.catalogID, detail: destination.account) { model.send(to: destination) }
         }
     }
 

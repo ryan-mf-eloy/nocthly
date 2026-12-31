@@ -242,6 +242,8 @@ enum Schema {
     private static let version4 = """
         ALTER TABLE connection ADD COLUMN account TEXT;
         ALTER TABLE connection ADD COLUMN toolKey TEXT;
+        -- Every `toolKey` ever given. One is not given again after its connection is gone.
+        CREATE TABLE used_tool_key (key TEXT PRIMARY KEY) WITHOUT ROWID;
 
         -- A calendar that was signed in to here, without the servers of `connection`. Its tokens are in the keychain.
         CREATE TABLE calendar_account (

@@ -14,8 +14,14 @@ extension NotesModel {
     }
 
     /// The assistant does the sending, so the person reads the request first and approves what the service receives.
-    func send(to destination: ConnectionConfig) {
-        handOff { L("Envie a nota “\($0)” para o \(destination.name).", "Send the note “\($0)” to \(destination.name).") }
+    func send(to destination: NoteDestination) {
+        let name = destination.name
+        handOff { title in
+            guard let account = destination.account else {
+                return L("Envie a nota “\(title)” para o \(name).", "Send the note “\(title)” to \(name).")
+            }
+            return L("Envie a nota “\(title)” para o \(name), na conta \(account).", "Send the note “\(title)” to \(name), with the account \(account).")
+        }
     }
 
     private func handOff(_ request: (_ title: String) -> String) {

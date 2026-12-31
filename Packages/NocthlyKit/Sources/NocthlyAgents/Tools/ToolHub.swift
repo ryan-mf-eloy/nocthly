@@ -115,7 +115,7 @@ public final class ToolHub: ToolProvider {
         func isOffered(_ tool: ToolDescriptor) -> Bool {
             if case .refuse = verdict(on: tool, in: catalog, scope: scope) { false } else { true }
         }
-        return ToolSearch.offered(native: catalog.native.filter(isOffered), connected: catalog.connected.filter(isOffered))
+        return ToolSearch.offered(native: catalog.native.filter(isOffered), connected: catalog.connected.filter(isOffered), services: catalog.names)
     }
 
     // MARK: Running
@@ -152,7 +152,7 @@ public final class ToolHub: ToolProvider {
             let allowed = catalog.connected.filter {
                 if case .refuse = verdict(on: $0, in: catalog, scope: scope) { false } else { true }
             }
-            return limited(ToolSearch.answer(to: call, tools: allowed, services: catalog.services.mapValues(\.name)))
+            return limited(ToolSearch.answer(to: call, tools: allowed, services: catalog.names))
         }
         guard let (tool, inner) = resolve(call, in: catalog) else {
             return .text("There is no tool named \"\(Self.target(of: call).name)\".", callID: call.id, isError: true)
@@ -242,7 +242,8 @@ public final class ToolHub: ToolProvider {
     }
 
     private func isApproved(_ tool: ToolDescriptor, _ call: ToolCall, in catalog: Catalog, scope: ToolScope) async -> Bool {
-        let request = ApprovalRequest(tool: tool, call: call, destination: destination(of: tool, in: catalog))
+        var request = ApprovalRequest(tool: tool, call: call, destination: destination(of: tool, in: catalog))
+        if case .connection(let id, _) = tool.origin { request.account = catalog.accounts.label(of: id) }
         let decision = await approvals.decide(request)
         guard !Task.isCancelled else { return false }
         switch decision {
@@ -267,7 +268,7 @@ public final class ToolHub: ToolProvider {
     private func destination(of tool: ToolDescriptor, in catalog: Catalog) -> String {
         switch tool.origin {
         case .native: NativeTools.destination(of: tool.name)
-        case .connection(let id, _): catalog.services[id]?.name ?? L("Conexão", "Connection")
+        case .connection(let id, _): catalog.services[id].map(catalog.accounts.service) ?? L("Conexão", "Connection")
         }
     }
 
@@ -317,6 +318,15 @@ public final class ToolHub: ToolProvider {
         var native: [ToolDescriptor]
         var connected: [ToolDescriptor]
         var services: [UUID: ConnectionConfig]
+        /// Of all the connections, also outside a project: the person knows them by these names everywhere.
+        var accounts = ServiceAccounts()
+        var known: [CatalogEntry] = []
+
+        /// For the model, which only hears of the accounts it can reach.
+        var names: [UUID: ToolSearch.Service] {
+            let accounts = ServiceAccounts(Array(services.values), catalog: known)
+            return services.mapValues { ToolSearch.Service(name: accounts.service(of: $0), account: accounts.description(of: $0.id)) }
+        }
     }
 
     /// The tools of a scope. One that its project leaves out is as if it did not exist, also for whoever knows its name.
@@ -333,11 +343,15 @@ public final class ToolHub: ToolProvider {
         guard let connections else { return Catalog(native: own, connected: [], services: [:]) }
         // A server cannot take the name of one of Nocthly's own tools.
         let taken = Set(own.map(\.name) + [ToolSearch.findName, ToolSearch.useName])
-        let services = Dictionary(await connections.currentStates().map { ($0.id, $0.config) }, uniquingKeysWith: { first, _ in first })
+        let configs = await connections.currentStates().map(\.config)
+        let services = Dictionary(configs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let connected = await connections.tools()
             .filter { !taken.contains($0.name) && $0.origin != .native }
             .sorted { $0.name < $1.name }
-        return Catalog(native: own, connected: connected, services: services)
+        let known = connections.catalog()
+        return Catalog(
+            native: own, connected: connected, services: services, accounts: ServiceAccounts(configs, catalog: known), known: known
+        )
     }
 
     private static func target(of call: ToolCall) -> ToolCall {

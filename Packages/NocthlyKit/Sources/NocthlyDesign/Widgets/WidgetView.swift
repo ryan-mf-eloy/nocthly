@@ -18,7 +18,7 @@ public struct WidgetView: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: spacing) {
-            NServiceHead(id: widget.serviceID, name: widget.serviceName, place: place, action: headAction)
+            NServiceHead(id: widget.serviceID, name: widget.serviceName, account: widget.account, place: place, action: headAction)
             content
         }
         .frame(maxWidth: .infinity, alignment: .leading)

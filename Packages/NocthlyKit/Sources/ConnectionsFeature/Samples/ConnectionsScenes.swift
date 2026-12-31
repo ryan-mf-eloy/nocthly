@@ -6,25 +6,70 @@ import SwiftUI
 
 /// Every state of the connections screen that is worth looking at, as tall as the panel makes itself for it.
 public enum ConnectionsScenes {
-    public static func all() -> [SnapshotScene] { list + field + connecting + setup + details + questions + certificates }
+    public static func all() -> [SnapshotScene] { list + accounts + searches + field + connecting + setup + details + questions + certificates }
 
     private static var list: [SnapshotScene] {
         [
-            scene("list", SampleConnections(SampleStates.all), height: 554),
-            scene("empty", SampleConnections(), height: 348),
-            scene("offline", SampleConnections(SampleStates.offline), height: 444),
+            scene("list", SampleConnections(SampleStates.all), height: 348),
+            scene("many", SampleConnections(SampleStates.many), height: 492),
+            scene("add", SampleConnections(SampleStates.all), height: 380) { model in
+                model.apply(SampleStates.all)
+                model.tab = .add
+            },
+            scene("empty", SampleConnections(), height: 380),
+            scene("none", SampleConnections(), height: 248) { model in
+                model.apply([])
+                model.tab = .connected
+            },
+            scene("offline", SampleConnections(SampleStates.offline), height: 268),
         ]
+    }
+
+    private static var accounts: [SnapshotScene] {
+        [
+            opened("accounts", "gmail", [SampleStates.notion, SampleStates.granola] + SampleStates.gmails, height: 314),
+            // It opens as well with one, to see whose it is and to add another.
+            opened("account-alone", "gmail", [SampleStates.gmails[0], SampleStates.granola], height: 244),
+            opened("accounts-nameless", "linear", SampleStates.linears + [SampleStates.notion], height: 278),
+            opened("account-there", "gmail", [SampleStates.notion, SampleStates.granola] + SampleStates.gmails, height: 314) {
+                $0.tellOfTwin(SampleStates.gmails[0])
+            },
+        ]
+    }
+
+    private static var searches: [SnapshotScene] {
+        [
+            scene("search", SampleConnections(SampleStates.many), height: 336) { model in
+                model.apply(SampleStates.many)
+                model.search = "gmail"
+            },
+            scene("search-nothing", SampleConnections(SampleStates.many), height: 236) { model in
+                model.apply(SampleStates.many)
+                model.search = "xyz"
+            },
+        ]
+    }
+
+    private static func opened(
+        _ name: String, _ service: String, _ states: [ConnectionState], height: CGFloat, prepare: @escaping (ConnectionsModel) -> Void = { _ in }
+    ) -> SnapshotScene {
+        scene(name, SampleConnections(states), height: height) { model in
+            model.apply(states)
+            model.opened = [service]
+            prepare(model)
+        }
     }
 
     private static var field: [SnapshotScene] {
         [
-            pasted("offer", "", clipboard: "https://mcp.linear.com/mcp", height: 366),
-            pasted("pasted-service", "https://mcp.linear.com/mcp", height: 410),
-            pasted("pasted-address", "https://mcp.exemplo.com.br/mcp", height: 410),
-            pasted("pasted-key", "https://mcp.exemplo.com.br/mcp", height: 446) { $0.usesKey = true },
-            pasted("pasted-command", "npx -y @modelcontextprotocol/server-filesystem ~/Documents", height: 410),
-            pasted("pasted-many", SampleStates.configuration, height: 464),
-            pasted("pasted-unclear", "github.com/acme/mcp-server", height: 402),
+            pasted("offer", "", clipboard: "https://mcp.linear.com/mcp", height: 380),
+            pasted("pasted-service", "https://mcp.linear.com/mcp", height: 424),
+            pasted("pasted-connected", "notion", height: 424),
+            pasted("pasted-address", "https://mcp.exemplo.com.br/mcp", height: 424),
+            pasted("pasted-key", "https://mcp.exemplo.com.br/mcp", height: 460) { $0.usesKey = true },
+            pasted("pasted-command", "npx -y @modelcontextprotocol/server-filesystem ~/Documents", height: 424),
+            pasted("pasted-many", SampleStates.configuration, height: 478),
+            pasted("pasted-unclear", "github.com/acme/mcp-server", height: 416),
         ]
     }
 
@@ -35,10 +80,13 @@ public enum ConnectionsScenes {
 
     private static func connecting(_ moment: Int, _ status: ConnectionStatus?) -> SnapshotScene {
         scene(
-            "connecting-\(moment)", SampleConnections([SampleStates.granola], answer: status ?? .connecting), height: moment == 1 ? 330 : 366,
+            "connecting-\(moment)", SampleConnections([SampleStates.granola], answer: status ?? .connecting), height: moment == 1 ? 380 : 168,
             // The tick is only there for a moment, so it starts when the scene does.
             onAppear: { if status != nil { $0.open(SampleCatalog.entry("notion")) } },
-            prepare: { $0.apply([SampleStates.granola]) }
+            prepare: { model in
+                model.apply([SampleStates.granola])
+                if status == nil { model.tab = .add }
+            }
         )
     }
 
@@ -47,6 +95,13 @@ public enum ConnectionsScenes {
             guide("setup-slack", "slack"),
             guide("setup-google", "google-calendar"),
             guide("setup-obsidian", "obsidian"),
+            guide("setup-github", "github", height: 292),
+            guide("setup-github-more", "github", height: 292) { $0.choice = 1 },
+            // Another account with the app that is there already, and the way out when the company refuses it.
+            guide("setup-another", "gmail", SampleStates.gmails, answer: .authorizing),
+            guide("setup-another-failed", "gmail", SampleStates.gmails, answer: .failed(message: L(
+                "O login não foi concluído a tempo.", "The sign-in was not finished in time."
+            ))),
             guide("setup-paste", "slack", clipboard: "7184920365.8102937465") { $0.advance() },
             guide("setup-paste-half", "slack") { setup in
                 setup.advance()
@@ -71,6 +126,10 @@ public enum ConnectionsScenes {
             detail("detail", SampleStates.notion, height: 340),
             detail("detail-open", SampleStates.allowing[0], height: 508, open: [.write]),
             detail("detail-custom", SampleStates.files, height: 388),
+            scene("detail-account", SampleConnections(SampleStates.gmails), height: 252) { model in
+                model.apply(SampleStates.gmails)
+                model.go(to: .detail(SampleStates.gmails[1].id))
+            },
             detail("detail-key", SampleStates.github, height: 190),
             detail("detail-sign-in", SampleStates.gmail, height: 190),
             detail("detail-closed-app", SampleStates.obsidian, height: 190),
@@ -140,6 +199,7 @@ public enum ConnectionsScenes {
         let states = [SampleStates.notion, SampleStates.granola]
         return scene(name, SampleConnections(states), clipboard: clipboard, height: height) { model in
             model.apply(states)
+            model.tab = .add
             model.paste = text
             if text.isEmpty { model.offerClipboard() }
             prepare(model)
@@ -147,11 +207,11 @@ public enum ConnectionsScenes {
     }
 
     private static func guide(
-        _ name: String, _ service: String, answer: ConnectionStatus = .connecting, clipboard: String? = nil, height: CGFloat = 272,
+        _ name: String, _ service: String, _ states: [ConnectionState] = [], answer: ConnectionStatus = .connecting, clipboard: String? = nil, height: CGFloat = 272,
         prepare: @escaping (SetupModel) -> Void = { _ in }
     ) -> SnapshotScene {
-        scene(name, SampleConnections(answer: answer), clipboard: clipboard, height: height) { model in
-            model.apply([])
+        scene(name, SampleConnections(states, answer: answer), clipboard: clipboard, height: height) { model in
+            model.apply(states)
             model.open(SampleCatalog.entry(service))
             guard let setup = model.setup else { return }
             // The tick would lead to the connection before the picture is taken.
@@ -180,7 +240,7 @@ public enum ConnectionsScenes {
                 fingerprint: (0..<32).map { String(format: "%02X", ($0 * 37 + 11) % 256) }.joined(separator: ":"), isChange: isChange
             ))
         }
-        return scene(name, SampleConnections(SampleStates.all), height: 554, desk: desk)
+        return scene(name, SampleConnections(SampleStates.all), height: 348, desk: desk)
     }
 
     private static func scene(

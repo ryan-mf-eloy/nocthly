@@ -180,7 +180,7 @@ final class AssistantThread: Identifiable {
     }
 
     private func refreshCatalog() async {
-        catalog = ToolCatalog(states: await dependencies.connections.currentStates())
+        catalog = ToolCatalog(states: await dependencies.connections.currentStates(), entries: dependencies.connections.catalog())
     }
 
     private func activities(in messages: [ChatMessage]) async -> [String: ToolActivity] {
