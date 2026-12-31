@@ -63,6 +63,9 @@ final class NotesModel {
     @ObservationIgnored let session: NotesSession
     @ObservationIgnored private var searching: Task<Void, Never>?
     @ObservationIgnored private var settling: Task<Void, Never>?
+    /// Notes going to another project, one after the other.
+    @ObservationIgnored private var moving: Task<Void, Never>?
+    @ObservationIgnored private var moves = 0
     /// The last route this screen asked for itself: following it would start again what it has just done.
     @ObservationIgnored private var ownRoute: NotchRoute?
     /// The list gives way to each text once. Whoever brings it back wants it there.
@@ -140,14 +143,16 @@ final class NotesModel {
         toast = NToastItem(name.map { L("Agora em \($0)", "Now in \($0)") } ?? L("Fora do projeto", "Out of the project"), symbol: "checkmark") {
             [weak self] in self?.move(id, to: note.projectID)
         }
-        Task {
+        moves += 1
+        moving = Task { [previous = moving] in
+            await previous?.value
             // The repository only moves what it already has.
             await saver.finish()
             do {
                 try await services.projects.assign(.note(id), to: project)
             } catch {
                 toast = NToastItem(L("Não foi possível mover a nota", "The note could not be moved"), symbol: "exclamationmark.triangle")
-                await reload()
+                Task { await reload() }
             }
         }
     }
@@ -194,11 +199,12 @@ final class NotesModel {
     private func read() async throws {
         while true {
             await saver.finish()
-            let mark = saver.mark
+            await moving?.value
+            let mark = (saver.mark, moves)
             let loaded = await [NoteItem].reading(try await services.notes.notes(), reusing: items)
             try Task.checkCancellation()
-            // Something was edited or written meanwhile, so this list may be older than the screen.
-            if mark == saver.mark { return take(loaded) }
+            // Something was edited, written or moved meanwhile, so this list may be older than the screen.
+            if mark == (saver.mark, moves) { return take(loaded) }
         }
     }
 
