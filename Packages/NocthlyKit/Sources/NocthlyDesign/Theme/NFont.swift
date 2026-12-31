@@ -43,6 +43,9 @@ public nonisolated enum NTypeface: Sendable {
 
     /// Registers the files for this process, once, before the first font is made. Without them macOS uses its own font.
     static let isReady: Bool = {
+        // macOS thickens letters on screens of any density unless the app says no. White on black it makes every weight
+        // look bold. Read once, when the first text is drawn.
+        UserDefaults.standard.set(0, forKey: "AppleFontSmoothing")
         guard let folder = Bundle.module.url(forResource: "Fonts", withExtension: nil),
               let files = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
         else { return false }

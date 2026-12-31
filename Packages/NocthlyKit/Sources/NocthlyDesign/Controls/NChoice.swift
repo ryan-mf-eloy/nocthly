@@ -39,6 +39,8 @@ public struct NChoice<Value: Hashable, Picture: View>: View {
             VStack(spacing: NTheme.Space.s + 2) {
                 picture(option.value)
                     .clipShape(shape)
+                    // A black picture on the black panel would have no edge.
+                    .overlay { shape.strokeBorder(NTheme.line) }
                     .overlay {
                         shape.stroke(NTheme.textPrimary, lineWidth: 1.5).padding(-3.5)
                             .opacity(isSelected ? 1 : 0)

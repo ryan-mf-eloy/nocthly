@@ -15,6 +15,8 @@ defaults write com.apple.universalaccess reduceMotion -bool false 2>/dev/null ||
 defaults write com.apple.universalaccess reduceTransparency -bool false 2>/dev/null || true
 
 swiftc -O scripts/ci-screen.swift -o build/ci-screen || exit 1
+# Stills as sharp as on a real Mac.
+build/ci-screen scale 2
 build/ci-screen backdrop & backdrop=$!
 trap 'kill "$backdrop" 2>/dev/null' EXIT
 sleep 2
@@ -42,13 +44,6 @@ done
 kill -0 "$pid" 2>/dev/null || fail "the app closed during the tour"
 kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
 
-# The motion, at the speed people see it.
-"$bin" --tour --fake-notch --visible-to-capture 2>> "$log" & pid=$!
-# From the launch on: the greeting and the first opening are in the video.
-(sleep 4.5; for _ in $(seq 1 12); do kill -USR1 "$pid"; sleep 0.9; done) &
-screencapture -v -V 16 "$screens/motion.mov" 2>&1 | tail -1
-kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
-
 # Hidden, as it ships. The panel is open and the capture has to be the same as without the app.
 "$bin" --tour --fake-notch 2> artifacts/logs/hidden.log & pid=$!
 sleep 3; kill -USR1 "$pid"; sleep 1.6
@@ -57,6 +52,17 @@ grep -q '^tour home' artifacts/logs/hidden.log || fail "the panel did not open f
 difference=$(build/ci-screen compare "$screens/backdrop.png" "$screens/hidden.png")
 echo "pixels that differ with the hidden panel open: $difference"
 [ "$difference" -eq 0 ] || fail "the hidden panel shows in a screen capture"
+kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
+
+# The motion, at the speed people see it. Fewer pixels, so the video keeps up on a machine without a real GPU.
+kill "$backdrop" 2>/dev/null
+build/ci-screen scale 1
+build/ci-screen backdrop & backdrop=$!
+sleep 1
+"$bin" --tour --fake-notch --visible-to-capture 2>> "$log" & pid=$!
+# From the launch on: the greeting and the first opening are in the video.
+(sleep 4.5; for _ in $(seq 1 12); do kill -USR1 "$pid"; sleep 0.9; done) &
+screencapture -v -V 16 "$screens/motion.mov" 2>&1 | tail -1
 kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
 
 # The real app, not the demo: it starts, measures itself and quits.

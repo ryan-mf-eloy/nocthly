@@ -1,6 +1,7 @@
-// Help for ci-capture.sh.
+// Help for the scripts that take pictures on the runner.
 //   ci-screen backdrop                      fills the screen with something to see through, until killed
 //   ci-screen compare <a.png> <b.png>       prints how many pixels differ
+//   ci-screen scale <1|2>                   changes the display to that many pixels per point, when it can
 import AppKit
 import SwiftUI
 
@@ -42,7 +43,30 @@ func pixels(_ path: String) -> (width: Int, height: Int, bytes: [UInt8])? {
     return isDrawn ? (image.width, image.height, bytes) : nil
 }
 
+/// The panel needs 900 × 700 points. The mode stays after this program ends, until the session does.
+func setScale(_ scale: Int) -> Bool {
+    let display = CGMainDisplayID()
+    let options = [kCGDisplayShowDuplicateLowResolutionModes: true] as CFDictionary
+    let modes = (CGDisplayCopyAllDisplayModes(display, options) as? [CGDisplayMode] ?? [])
+        .filter { $0.width >= 900 && $0.height >= 700 && $0.pixelWidth == $0.width * scale }
+    guard let mode = modes.min(by: { $0.width * $0.height < $1.width * $1.height }) else { return false }
+    var configuration: CGDisplayConfigRef?
+    guard CGBeginDisplayConfiguration(&configuration) == .success, let configuration,
+          CGConfigureDisplayWithDisplayMode(configuration, display, mode, nil) == .success,
+          CGCompleteDisplayConfiguration(configuration, .forSession) == .success else { return false }
+    print("display: \(mode.width) × \(mode.height) at \(scale)x")
+    return true
+}
+
 switch CommandLine.arguments.dropFirst().first {
+case "scale":
+    guard let scale = CommandLine.arguments.dropFirst(2).first.flatMap(Int.init) else { exit(64) }
+    if !setScale(scale) {
+        let modes = CGDisplayCopyAllDisplayModes(CGMainDisplayID(), [kCGDisplayShowDuplicateLowResolutionModes: true] as CFDictionary)
+        print("no mode at \(scale)x among", (modes as? [CGDisplayMode] ?? []).map { "\($0.width)x\($0.height)@\($0.pixelWidth / max($0.width, 1))" })
+    }
+    // Lets the windows of the system settle in the new size.
+    Thread.sleep(forTimeInterval: 1)
 case "backdrop":
     let app = NSApplication.shared
     app.setActivationPolicy(.accessory)
@@ -56,7 +80,7 @@ case "compare":
     guard files.count == 2, let first = pixels(files[0]), let second = pixels(files[1]),
           first.width == second.width, first.height == second.height else { print("unreadable"); exit(2) }
     // The clock and other parts of the menu bar change by themselves at the right end.
-    let clock = first.width * 6 / 10, menuBar = 40
+    let clock = first.width * 6 / 10, menuBar = first.width > 1_800 ? 80 : 40
     var different = 0
     for y in 0..<first.height {
         for x in 0..<first.width where !(y < menuBar && x > clock) {
@@ -66,6 +90,6 @@ case "compare":
     }
     print(different)
 default:
-    print("usage: ci-screen backdrop | compare <a> <b>")
+    print("usage: ci-screen backdrop | compare <a> <b> | scale <1|2>")
     exit(64)
 }

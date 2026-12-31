@@ -43,7 +43,7 @@ public struct NPanelHeader<Leading: View, Trailing: View>: View {
 ///
 /// The header is always the same: at the top level the name of the screen, in a detail the way back. The name of the
 /// thing itself then belongs in the content, as its heading.
-public struct NScreen<Accessory: View, Actions: View, Content: View>: View {
+public struct NScreen<Actions: View, Accessory: View, Content: View>: View {
     private let notch: NotchModel
     private let title: String?
     private let back: NBack?
@@ -53,12 +53,12 @@ public struct NScreen<Accessory: View, Actions: View, Content: View>: View {
 
     /// - Parameters:
     ///   - title: the name of the screen. With `back` it is what comes after the way back, rarely needed.
-    ///   - accessory: before the title, e.g. the button that shows the history.
     ///   - actions: icon buttons, at the right.
+    ///   - accessory: before the title, e.g. the button that shows the history.
     ///   - content: gives itself the margins, normally `NTheme.Space.inset` at the sides, so lists can scroll to the edge.
     public init(
         _ notch: NotchModel, title: String? = nil, back: NBack? = nil,
-        @ViewBuilder accessory: () -> Accessory = { EmptyView() }, @ViewBuilder actions: () -> Actions = { EmptyView() },
+        @ViewBuilder actions: () -> Actions = { EmptyView() }, @ViewBuilder accessory: () -> Accessory = { EmptyView() },
         @ViewBuilder content: () -> Content
     ) {
         self.notch = notch
