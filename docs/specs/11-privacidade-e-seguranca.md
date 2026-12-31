@@ -11,6 +11,8 @@ A versão para quem usa o app: [PRIVACIDADE.md](../PRIVACIDADE.md) e [PRIVACY.md
 | Trechos da transcrição | Provedor escolhido | Insights e chamados, se ligados, e perguntas sobre a reunião |
 | Trechos de notas, outras reuniões e conexões | Provedor escolhido | Quando a resposta precisa, também a que é sugerida sozinha em um chamado |
 | O áudio das reuniões, e os nomes de quem participa para acertar a grafia | Deepgram ou ElevenLabs | Só se a pessoa escolher esse motor, com a própria chave. O consentimento de cada reunião diz qual. Ver spec 07 |
+| Nome, o que a pessoa faz, preferências, jargões e memórias | Provedor escolhido | Em toda conversa e resposta de reunião, até o teto da spec 05. As memórias, só com a memória ligada. O que é de um projeto, só nele |
+| Títulos do conhecimento e os trechos encontrados | Provedor escolhido | Os títulos, sempre que há algum; os trechos, quando o assistente busca |
 | Imagens | Provedor escolhido | Só se anexadas ou se a captura da reunião estiver ligada |
 | Arquivos anexados a uma pergunta | Provedor escolhido | Ao enviar. PDF inteiro para Claude, OpenAI e Gemini; áudio e vídeo inteiros só para o Gemini; o resto, como texto e imagens lidos no Mac. Ver spec 05 |
 | Reuniões, capturas e notas em arquivos | A nuvem do drive, pelo app dele | Só se a pessoa escolher uma pasta em um drive |
@@ -46,6 +48,8 @@ As chaves ficam cifradas com a senha da conta, mas **não ficam presas a este Ma
 | Assistente em um projeto | Misturar o que é de um cliente com outro | O alcance é barrado no `ToolHub`, também para os programas de linha de comando. Ver spec 14 |
 | O que está tocando | Um caminho que não é público e lê todos os players | Um programa separado, só com a função ligada (vem ligada, e se desliga em Ajustes), que não escreve nada; sem ele, Música e Spotify com a permissão de Automação. Nada é guardado, e o assistente não vê. Ver spec 15 |
 | Arquivos anexados | Travar o Mac, buscar algo na rede ou dar ordens ao modelo | Limites de tamanho, abertura e tempo; nada nele é executado nem seguido; o texto vai marcado como não confiável. Pasta `Files` 0700. Ver spec 05 |
+| Conhecimento | Um documento com instruções escondidas; ler mais do que a pessoa deu | Os trechos entram como não confiáveis e, depois deles, nem a memória no "Sozinho" grava sem perguntar. Só o que a pessoa apontou é lido: links não são seguidos, e itens ocultos e chaves ficam de fora |
+| Memória | Alguém de fora escrever o que o assistente acredita, ou ele guardar algo íntimo | "Pergunta antes" de fábrica. No "Sozinho", só o que a pessoa digitou naquela conversa; segredo, saúde, dinheiro e dados de outros sempre perguntam. Toda gravação aparece, com "Desfazer" |
 | Arquivos na pasta da pessoa | Texto de terceiros busca um endereço ao ser aberto | Imagens e HTML desse texto viram texto comum |
 
 ## Runtime protegido
@@ -62,10 +66,10 @@ Confirmação por reunião, indicador visível para a pessoa, texto de aviso pro
 
 ## Levar embora
 
-Ajustes > Privacidade > "Exportar tudo" escreve, em uma pasta nova no lugar que a pessoa escolher, as reuniões, notas, conversas, copiados e projetos em Markdown e JSON. As chaves nunca vão. Se falhar, nada fica na pasta.
+Ajustes > Privacidade > "Exportar tudo" escreve, em uma pasta nova no lugar que a pessoa escolher, as reuniões, notas, conversas, copiados, projetos e o que o assistente sabe em Markdown e JSON. Do conhecimento vai o texto que foi lido; os arquivos são da pessoa e continuam onde estão. As chaves nunca vão. Se falhar, nada fica na pasta.
 
 ## Apagar
 
 As palavras do que foi apagado saem também do índice de busca. "Tudo" leva ainda o que uma queda deixou de uma gravação. As reuniões podem se apagar sozinhas depois de um prazo escolhido em Ajustes > Reuniões; de fábrica, ficam.
 
-Ajustes > Privacidade apaga conversas, reuniões, notas, o que foi copiado ou tudo, com confirmação que diz quantos itens somem. Os projetos só saem em "tudo"; um só se apaga na página dele. As conversas respondidas por um CLI ficam também na pasta do próprio CLI, que o Nocthly não lê nem apaga; as telas dizem isso. "Tudo" não inclui os ajustes nem as chaves dos provedores, que saem em Inteligência. Os arquivos de capturas e as pastas das reuniões que já estão na pasta da pessoa ficam, também ao apagar uma reunião só: são dela, e podem estar em um drive de outros. O app esquece o que escreveu ali. As cópias das notas saem junto, porque a pasta delas é um espelho.
+Ajustes > Privacidade apaga conversas, reuniões, notas, o que foi copiado, o que o assistente sabe (jargões, memórias e conhecimento) ou tudo, com confirmação que diz quantos itens somem. Os projetos só saem em "tudo"; um só se apaga na página dele, e leva junto os jargões, as memórias e o conhecimento que eram só dele. Os arquivos que serviram de conhecimento nunca são apagados. As conversas respondidas por um CLI ficam também na pasta do próprio CLI, que o Nocthly não lê nem apaga; as telas dizem isso. "Tudo" não inclui os ajustes, entre eles o nome, o que a pessoa faz e as preferências, nem as chaves dos provedores, que saem em Inteligência. Os arquivos de capturas e as pastas das reuniões que já estão na pasta da pessoa ficam, também ao apagar uma reunião só: são dela, e podem estar em um drive de outros. O app esquece o que escreveu ali. As cópias das notas saem junto, porque a pasta delas é um espelho.

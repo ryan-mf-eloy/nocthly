@@ -4,7 +4,7 @@ Um projeto separa um assunto do outro: as reuniões, as notas e as conversas del
 
 ## Modelo
 
-`Project`: nome, símbolo ou emoji, cor, contexto (texto livre: quem é o cliente, siglas, o que importa), conexões permitidas (todas, ou só algumas) e arquivado. Reunião, nota e conversa têm no máximo um projeto. Apagar um projeto não apaga nada: o que era dele fica sem projeto.
+`Project`: nome, símbolo ou emoji, cor, contexto (texto livre: quem é o cliente, siglas, o que importa), conexões permitidas (todas, ou só algumas) e arquivado. Reunião, nota e conversa têm no máximo um projeto. Apagar um projeto não apaga reunião, nota nem conversa: ficam sem projeto. Os jargões, as memórias e o conhecimento que eram só dele somem junto, e a pergunta diz isso.
 
 ## O projeto em uso
 

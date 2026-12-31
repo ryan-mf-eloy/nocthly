@@ -124,6 +124,26 @@ final class FakeText: TextGenerating {
     }
 }
 
+final class FakeGlossary: GlossaryRepository {
+    private let items: MutexBox<[GlossaryTerm]>
+    private let broadcaster = ChangeBroadcaster<Void>()
+
+    init(_ terms: [GlossaryTerm]) { items = MutexBox(terms) }
+
+    func terms(in projectID: UUID?) async throws -> [GlossaryTerm] {
+        items.withLock { $0.filter { projectID == nil || $0.projectID == nil || $0.projectID == projectID } }
+    }
+    func save(_ term: GlossaryTerm) async throws {
+        items.withLock { $0.append(term) }
+        broadcaster.send(())
+    }
+    func delete(id: UUID) async throws {
+        items.withLock { $0.removeAll { $0.id == id } }
+        broadcaster.send(())
+    }
+    func changes() -> AsyncStream<Void> { broadcaster.stream() }
+}
+
 final class FakeMeetings: MeetingsRepository {
     private let items = MutexBox<[UUID: MeetingRecord]>([:])
     private let failing = MutexBox(false)

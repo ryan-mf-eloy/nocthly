@@ -50,13 +50,18 @@ final class AssistantTurn {
             for: context.purpose, override: conversation?.model, needsImages: !context.images.isEmpty || context.files.contains { $0.kind == .image }
         )
         let project = try await Self.project(of: conversation, context: context, dependencies)
-        let scope = ToolScope(conversationID: conversationID, isReadOnly: context.purpose == .meetingAnswer, project: project.map(ToolProject.init))
+        var scope = ToolScope(conversationID: conversationID, isReadOnly: context.purpose == .meetingAnswer, project: project.map(ToolProject.init))
+        scope.hasOnlyTheirWords = hasOnlyTheirWords
         // A model must not think it has tools it cannot reach.
         let reachesTools = choice.backend.id != .appleOnDevice
             && (!choice.backend.runsToolLoop || dependencies.bridge?.isReady() ?? true)
         // Fixed for the whole turn: changing the tools between steps would invalidate the provider's cache.
         let tools = reachesTools ? await dependencies.tools.tools(in: scope) : []
-        let system = SystemPrompt.text(settings: dependencies.settings(), purpose: context.purpose, hasTools: !tools.isEmpty, project: project)
+        let settings = dependencies.settings(), isBrief = context.purpose == .meetingAnswer || choice.backend.id == .appleOnDevice
+        let personal = await PersonalContext(
+            dependencies.personal, usesMemory: settings.assistant.memory != .off, projectID: project?.id, conversationID: conversationID, isBrief: isBrief
+        )
+        let system = SystemPrompt.text(settings: settings, purpose: context.purpose, hasTools: !tools.isEmpty, project: project, personal: personal)
         // A backend's session only holds the messages it saw, so it is useless after another one answered.
         let lastBackend = messages.last { $0.role == .assistant }?.model?.backend
         let session = lastBackend == choice.backend.id ? conversation?.backendSessionID : nil
@@ -101,6 +106,7 @@ final class AssistantTurn {
                 return
             }
             if step < Self.stepLimit {
+                scope.hasOnlyTheirWords = hasOnlyTheirWords
                 try await runTools(calls, scope: scope)
             } else {
                 try await stopAtLimit(calls, model: choice.model)
@@ -134,6 +140,7 @@ final class AssistantTurn {
         let question = ChatMessage(role: .user, parts: images + context.files.map(MessagePart.file) + (text.isEmpty ? [] : [.text(text)]), createdAt: date)
         questionID = question.id
         notes = context.notes.filter { !$0.isEmpty }.map { UntrustedText.wrap($0, source: "context") }.joined(separator: "\n\n")
+        if !notes.isEmpty { dependencies.withNotes.withLock { [conversationID] in _ = $0.insert(conversationID) } }
         if !notes.isEmpty, notes.count <= Self.longestKeptNote {
             dependencies.pastNotes.withLock { [notes] all in
                 if all.count >= 200 { all.removeAll() }
@@ -258,6 +265,24 @@ final class AssistantTurn {
             return .toolResult(UntrustedText.wrap(result, source: names[result.callID] ?? "tool"))
         }
         return message
+    }
+
+    /// Whether nothing of what the model has seen came from a tool, a picture, a file or a note of the app. What it wrote after seeing
+    /// something of the kind may repeat it, so one of them is enough for the rest of the conversation.
+    private var hasOnlyTheirWords: Bool {
+        guard !dependencies.withNotes.withLock({ [conversationID] in $0.contains(conversationID) }) else { return false }
+        var names: [String: String] = [:]
+        for call in messages.flatMap(\.toolCalls) { names[call.id] = call.name }
+        return messages.allSatisfy { message in
+            message.parts.allSatisfy { part in
+                switch part {
+                case .text: message.role != .user || message.text.count <= MemoryRules.longestTyped
+                case .image, .file: false
+                case .toolResult(let result): names[result.callID].map(MemoryRules.tools.contains) ?? false
+                case .reasoning, .toolCall: true
+                }
+            }
+        }
     }
 
     // MARK: Answer

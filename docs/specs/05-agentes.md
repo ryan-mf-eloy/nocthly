@@ -29,7 +29,7 @@ Antigravity: `agy --settings <json> acp`. O ajuste nega shell, escrita e web do 
 
 ## Laço do agente (`AgentRuntime`)
 
-1. Monta o prompt: identidade, idioma, data, instruções da pessoa, contexto marcado como dado não confiável.
+1. Monta o prompt: identidade, idioma, data, o que o assistente sabe da pessoa (abaixo), instruções dela, contexto marcado como dado não confiável.
 2. Envia mensagens e ferramentas. Com mais de 40 ferramentas, envia as nativas e uma ferramenta `find_tools` que busca as demais por texto.
 3. Para cada chamada: política da ferramenta → aprovação, se preciso → execução → resultado de volta ao modelo. Leituras do mesmo passo rodam em paralelo.
 4. Repete até terminar, com teto de 24 passos.
@@ -51,6 +51,46 @@ O "sempre" de uma ferramenta de conexão fica na própria conexão e acaba com e
 A aprovação toma o lugar do campo de escrever. A pergunta diz o que acontece e para onde ("Enviar em #lançamento?"), `ActionPreview` desenha o que vai sair, e todo argumento que nem a pergunta nem o desenho mostram aparece em linhas de nome e valor. Um destino que não dá para ler inteiro na pergunta (número interno, vários nomes, caracteres invisíveis) também vai para as linhas. Nas linhas, um caractere invisível ou que inverte o texto vira uma marca visível. Uma nota que vai mudar aparece pelo título, e a linha diz se o texto entra no fim ou troca tudo. O que não cabe tem "Ver o resto" enquanto o fim não está à vista. O botão diz o verbo da ação, ou "Permitir" quando o nome só fala em ler. "Sempre permitir" fica no menu "…". O que é destrutivo tem "Agora não" como botão principal e não oferece "sempre".
 
 Return e Esc só respondem com o teclado no painel. Nada permite antes de 700 ms, nem um clique: a pessoa pode estar no fim de uma frase ou indo clicar em parar, que ficava onde o botão aparece. Fechar o painel mantém o pedido pendente e mostra um aviso com o logo do serviço. Sem resposta em 10 minutos, nega.
+
+Lembrar e esquecer passam pela mesma aprovação, com palavras próprias: "Lembrar disto?", a frase inteira (antes e agora, se corrige outra) e "Lembrar". O "sempre" delas é a escolha "Sozinho" da memória, e o menu diz isso.
+
+## O que o assistente sabe da pessoa
+
+Tudo se preenche em Ajustes > Assistente (spec 10) e vale para as APIs, os CLIs e as respostas da reunião, que recebem uma versão curta.
+
+| Parte | O que entra no prompt | Teto |
+|---|---|---|
+| Preferências | Nome, o que faz, tom, tamanho, idioma e instruções livres. Nas reuniões, só nome, o que faz e instruções: a resposta é dita em voz alta, no idioma da pergunta | — |
+| Jargões | Termo e significado. Os do projeto primeiro, depois os que têm significado | 1.800 caracteres, 600 no curto |
+| Memória | As frases, marcadas como fatos, não como ordens | 2.200, 600 no curto |
+| Conhecimento | Só os títulos do que há para buscar. O conteúdo vem pela ferramenta | 400, 200 no curto |
+
+- Medido em português com o `o200k_base`: 264 tokens sem nada disso, 332 com todas as preferências, 1.168 com jargões e memória cheios, 376 na versão curta. A versão curta serve à reunião e ao modelo da Apple.
+- **O prompt fica igual durante a conversa**, para o cache dos provedores valer. O que o assistente guarda em uma conversa não volta ao prompt dela, porque já está nas mensagens. O que a pessoa muda à mão, ou em outra conversa, entra na mensagem seguinte.
+- O que é de um projeto só aparece nas conversas e reuniões dele.
+
+**Conhecimento** (`KnowledgeStore`). Arquivos, pastas e textos. Só o texto fica guardado, em trechos com o título em que estão, no banco (FTS5). `knowledge_search` devolve trechos com a fonte e o lugar, primeiro os que têm todas as palavras. Em um projeto, só alcança o que é dele e o que vale para tudo. A resposta cita a fonte.
+
+- Lê um arquivo por vez, em segundo plano, pelo `FileReading`. Fechar o app no meio não perde o que já foi lido: continua dali.
+- Só relê o que mudou de data ou tamanho, e só ao abrir o assistente ou essa parte dos Ajustes, e ao buscar se a última olhada tem mais de um minuto. Não há relógio nem vigia de pastas. A busca espera pouco por uma leitura em curso e responde com o que já tem.
+- Tetos por fonte: 1.000 arquivos (os mais recentes), 100 MB por arquivo e 1 GB no total, 1 milhão de caracteres e 10 minutos por arquivo, 20 mil trechos, 16 níveis. O que ficou de fora aparece contado na linha.
+- Atalhos e links não são seguidos: nada fora da pasta é lido. Ficam de fora os itens ocultos, pacotes, código gerado, mídia e chaves.
+- Se a pasta sumiu ou o macOS não deixou, a linha diz e oferece apontar de novo. O que já foi lido continua buscável.
+
+**Memória** (`MemoryRules`, no `ToolHub`). Três escolhas:
+
+| Escolha | O que acontece |
+|---|---|
+| Pergunta antes (de fábrica) | Toda gravação passa pela aprovação |
+| Sozinho | Guarda sem perguntar só se tudo o que o modelo viu na conversa foi escrito pela pessoa, em mensagens de até 600 caracteres, e nada parece íntimo. Resultado de ferramenta, imagem, anexo ou contexto na conversa faz perguntar |
+| Desligada | Não guarda nem usa. As ferramentas somem |
+
+- Íntimo é segredo, saúde, dinheiro, contato ou algo de outra pessoa. O modelo diz se é, e uma lista de palavras e formatos confere, porque o modelo pode errar ou ser levado a isso. Na dúvida, pergunta.
+- Uma memória tem até 400 caracteres. Uma repetida não entra duas vezes, e uma correção troca a antiga.
+- A conversa mostra sempre uma linha discreta: "Guardado", "Corrigido" ou "Esquecido", a frase e "Desfazer". Se a pessoa já mudou aquilo à mão, o que ela escreveu vale mais e o "Desfazer" some.
+- Respostas que ninguém pediu, como as da reunião, nunca guardam nada.
+
+**Jargões fora do prompt.** Entram no vocabulário da transcrição e do ditado (`SpeechVocabulary`), alternados com os nomes dos convidados, até o teto do reconhecedor. No texto da reunião, `GlossaryCorrector` troca só o que a pessoa disse que se ouve no lugar do termo: palavras inteiras, na mesma fala, as mais longas primeiro e as do projeto na frente. A troca acontece antes de gravar, então resumo, busca e exportação já saem certos. Reuniões antigas não mudam.
 
 ## A conversa na tela
 
@@ -137,11 +177,11 @@ Um microfone ao lado de enviar, no assistente e na linha do início. Um clique c
 
 ## Injeção de instruções
 
-Texto vindo de reunião, MCP, tela, arquivo ou web entra entre marcadores de dado não confiável, e o prompt diz para não obedecer a ele. A defesa real é a aprovação: nenhum conteúdo externo consegue disparar uma ação `write` sem a pessoa ver.
+Texto vindo de reunião, MCP, tela, arquivo, web ou do conhecimento entra entre marcadores de dado não confiável, e o prompt diz para não obedecer a ele. A defesa real é a aprovação: nenhum conteúdo externo consegue disparar uma ação `write` sem a pessoa ver.
 
 ## Ferramentas nativas
 
-`notes_search`, `notes_read`, `notes_create`, `notes_update`, `meetings_search`, `meeting_current`, `calendar_events`, `reminder_create`, `screen_capture` (pede aprovação na primeira vez por conversa).
+`notes_search`, `notes_read`, `notes_create`, `notes_update`, `meetings_search`, `meeting_current`, `calendar_events`, `reminder_create`, `screen_capture` (pede aprovação na primeira vez por conversa), `knowledge_search` (só se há o que buscar), `memory_save` e `memory_forget` (só com a memória ligada).
 
 ## Modelos por finalidade
 

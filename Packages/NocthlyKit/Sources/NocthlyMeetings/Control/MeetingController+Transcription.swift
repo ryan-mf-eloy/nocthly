@@ -27,6 +27,7 @@ extension MeetingController {
                 try? await withDeadline(Self.namesLimit, clock: clock) { await lookup.value }
             }
         }
+        await readGlossary(of: session)
         guard isCurrent(run, of: session) else { return }
 
         var request = TranscriptionRequest(
@@ -122,6 +123,7 @@ extension MeetingController {
         var event = event
         event.start += session.offset
         event.end += session.offset
+        event.text = session.corrector.correct(event.text)
         return event
     }
 
@@ -196,12 +198,12 @@ extension MeetingController {
         return told.sendsAudio ? .apple : told
     }
 
-    /// Names are what recognisers get wrong most.
+    /// Names are what recognisers get wrong most, and the terms of the person's own world.
     private static func vocabulary(for session: MeetingSession) -> [String] {
-        var seen: Set<String> = []
-        let names = [session.people.userName] + session.people.aliases + session.people.attendees
-            + names(in: session.record.meeting.title)
-        return names.filter { !$0.isEmpty && !$0.contains("@") && seen.insert(SpeechText.fold($0)).inserted }.prefix(100).map { $0 }
+        let others = session.people.attendees + names(in: session.record.meeting.title)
+        return SpeechVocabulary.words(
+            person: [session.people.userName] + session.people.aliases, others: others.filter { !$0.contains("@") }, terms: session.terms
+        )
     }
 
     /// Capitalised words of a title that are not everyday words: products, projects, companies.
@@ -209,6 +211,19 @@ extension MeetingController {
         SpeechText.words(in: title)
             .filter { $0.isCapitalized && $0.folded.count > 2 && !WordLists.ordinary.contains($0.folded) }
             .map { String($0.raw) }
+    }
+
+    /// The terms of the project of the meeting and those of everywhere. What was already said stays as it is.
+    func readGlossary(of session: MeetingSession) async {
+        while let glossary, session.isRunning {
+            let project = session.record.meeting.projectID
+            guard let terms = try? await glossary.terms(in: project) else { return }
+            // It moved to another project meanwhile.
+            guard session.record.meeting.projectID == project else { continue }
+            session.terms = terms.filter { $0.projectID == nil || $0.projectID == project }
+            session.corrector = GlossaryCorrector(session.terms)
+            return
+        }
     }
 
     /// A slow or forbidden calendar only costs the title and the names.
@@ -244,6 +259,7 @@ extension MeetingController {
             },
             Task { await watch(session) },
             Task { await followEdits(of: session) },
+            Task { await followGlossary(of: session) },
         ]
     }
 
@@ -275,13 +291,24 @@ extension MeetingController {
         }
     }
 
+    /// A term can be added while people talk, from what was just heard.
+    private func followGlossary(of session: MeetingSession) async {
+        guard let glossary else { return }
+        let changes = glossary.changes()
+        await readGlossary(of: session)
+        for await _ in changes {
+            guard !Task.isCancelled else { return }
+            await readGlossary(of: session)
+        }
+    }
+
     func readEdits(of session: MeetingSession) async {
         // What is saved after this began, or could not be saved, may not be in what is read.
         let shots = Set(session.record.shots.map(\.id)), insights = Set(session.record.insights.map(\.id)).subtracting(session.unsavedInsights)
         session.hasUnreadEdits = true
         guard session.pendingSaves == 0, let stored = try? await meetings.record(id: session.id), session.pendingSaves == 0 else { return }
         session.hasUnreadEdits = false
-        var hasChanged = false
+        var hasChanged = false, hasMoved = false
         if stored.meeting.title != session.record.meeting.title {
             session.record.meeting.title = stored.meeting.title
             hasChanged = true
@@ -289,7 +316,7 @@ extension MeetingController {
         if stored.meeting.projectID != session.record.meeting.projectID {
             session.record.meeting.projectID = stored.meeting.projectID
             answerAgain(in: session)
-            hasChanged = true
+            (hasChanged, hasMoved) = (true, true)
         }
         let gone = shots.subtracting(stored.shots.map(\.id))
         if !gone.isEmpty {
@@ -313,5 +340,6 @@ extension MeetingController {
             }
         }
         if hasChanged { publish(session) }
+        if hasMoved { await readGlossary(of: session) }
     }
 }

@@ -8,7 +8,6 @@ struct AISection: View {
     private var providers: ProvidersModel { model.providers }
 
     var body: some View {
-        @Bindable var settings = model.settings
         SettingsPage {
             VStack(alignment: .leading, spacing: NTheme.Space.xs) {
                 SettingsLines {
@@ -25,7 +24,6 @@ struct AISection: View {
                     WhoAnswers(purpose: .quick, model: model)
                 }
                 .setting(.otherModels)
-                instructions($settings.settings.ai.instructions)
             }
         }
         .task { await providers.load() }
@@ -39,18 +37,6 @@ struct AISection: View {
         case .ready, .needsLogin: true
         default: false
         }
-    }
-
-    private func instructions(_ text: Binding<String>) -> some View {
-        let written = text.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        return SettingsFoldRow(
-            title: SettingID.instructions.title, value: written.isEmpty ? nil : String(written.prefix(40)),
-            isOpen: $model.unfolded[isOpen: .instructions]
-        ) {
-            DraftArea(L("Seja breve e me chame de Bia", "Be brief and call me Bea"), text: text, lines: 2...6)
-                .padding(.vertical, NTheme.Space.s)
-        }
-        .setting(.instructions)
     }
 }
 

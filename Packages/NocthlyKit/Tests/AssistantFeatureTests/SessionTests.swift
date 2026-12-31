@@ -83,6 +83,35 @@ struct SessionTests {
         assistant.sent[turn].continuation.finish()
     }
 
+    // MARK: What it knows
+
+    /// Reads nothing. Counts how many times it was asked to look at the disk.
+    private final class CountedKnowledge: KnowledgeService {
+        let looks = Mutex(0)
+        func sources(in projectID: UUID?) -> [KnowledgeSource] { [] }
+        func add(_ url: URL, projectID: UUID?) {}
+        func save(text: String, titled title: String, id: UUID?, projectID: UUID?) {}
+        func text(of id: UUID) -> String? { nil }
+        func delete(id: UUID) {}
+        func refresh() { looks.withLock { $0 += 1 } }
+        func readAgain(id: UUID) {}
+        func search(_ query: String, in projectID: UUID?, limit: Int) -> [KnowledgePassage] { [] }
+        func changes() -> AsyncStream<Void> { AsyncStream { $0.finish() } }
+    }
+
+    @Test func openingLooksAtTheDiskOnceAndNotAtEachConversation() async {
+        var services = services
+        let knowledge = CountedKnowledge()
+        services.knowledge = knowledge
+        let session = AssistantSession(services: services, notch: notch, settings: SettingsStore(fileURL: nil), now: { Date() })
+        session.show(nil)
+        await wait { knowledge.looks.withLock { $0 } == 1 }
+        session.show(UUID())
+        session.hide()
+        session.show(nil)
+        await wait { knowledge.looks.withLock { $0 } == 2 }
+    }
+
     // MARK: Turns
 
     @Test func aQuestionOpensItsOwnConversation() async {

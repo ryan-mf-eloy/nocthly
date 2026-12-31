@@ -2,6 +2,12 @@ import NocthlyCore
 import NocthlyDesign
 import SwiftUI
 
+/// What the app can ask of the settings from outside the screen.
+public enum SettingsActions {
+    /// Keeps the text that is being written for the assistant, and what is still on its way. Await it before quitting.
+    public static func finishSaving() async { await PersonalModel.finishSaving() }
+}
+
 /// The settings and the first run, whichever the notch is asking for.
 public struct SettingsRootView: View {
     private enum Screen: Equatable {

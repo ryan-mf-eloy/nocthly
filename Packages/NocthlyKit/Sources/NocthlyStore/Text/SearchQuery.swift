@@ -6,6 +6,8 @@ import Foundation
 struct SearchQuery: Hashable, Sendable {
     /// `nil` when there is nothing the index can find, e.g. only emoji.
     private(set) var pattern: String?
+    /// Finds what has any of the words, for a question instead of the words of something. `nil` when it would find the same.
+    private(set) var loosePattern: String?
     /// Emoji and other symbols. The index skips them, so they are looked up in the text itself.
     private(set) var symbols: [String] = []
 
@@ -13,16 +15,27 @@ struct SearchQuery: Hashable, Sendable {
 
     /// - Parameter findsPunctuation: a word made only of it, e.g. "=>", also has to be there. Otherwise it is skipped.
     init(_ text: String, findsPunctuation: Bool = false) {
-        var terms: [String] = []
+        var terms: [String] = [], telling: [String] = []
         for word in text.split(whereSeparator: { $0.isWhitespace || $0.isControl }).prefix(Self.maximumWords) {
             let hasTerm = word.unicodeScalars.contains(where: \.isIndexed)
             // Inside quotes nothing is an operator, and "foo-bar" means foo followed by bar.
-            if hasTerm { terms.append("\"\(word.replacing("\"", with: "\"\""))\"*") }
+            if hasTerm {
+                let term = "\"\(word.replacing("\"", with: "\"\""))\"", length = word.unicodeScalars.count(where: \.isIndexed)
+                terms.append(term + "*")
+                // "de" and "of" are in every text, and "TI" begins too many words.
+                if length > 3 {
+                    telling.append(term + "*")
+                } else if length > 1, word.contains(where: { $0.isUppercase || $0.isNumber }) {
+                    telling.append(term)
+                }
+            }
             var marks = word.compactMap(\.searchableSymbol)
             if findsPunctuation, !hasTerm, marks.isEmpty { marks = [String(word)] }
             for symbol in marks where !symbols.contains(symbol) { symbols.append(symbol) }
         }
         if !terms.isEmpty { pattern = terms.joined(separator: " ") }
+        if telling.isEmpty { telling = terms }
+        if terms.count > 1, !telling.isEmpty { loosePattern = telling.joined(separator: " OR ") }
     }
 
     var isEmpty: Bool { pattern == nil && symbols.isEmpty }

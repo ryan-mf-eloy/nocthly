@@ -13,11 +13,13 @@ nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
     // Aparência
     case background, translucency, motion
     // Inteligência
-    case claude, chatGPT, gemini, onThisMac, assistantModel, meetingModel, otherModels, instructions
+    case claude, chatGPT, gemini, onThisMac, assistantModel, meetingModel, otherModels
+    // Assistente
+    case name, role, tone, answerLength, answerLanguage, instructions, knowledge, glossary, memory
     // Onde guardar
     case place, meetingImages, captureFiles, noteFiles
     // Reuniões
-    case name, meetingLanguage, transcription, calledByName, automaticImages, audio, noticesMeetings, insights, meetingNote, meetingDays
+    case meetingLanguage, transcription, calledByName, automaticImages, audio, noticesMeetings, insights, meetingNote, meetingDays
     // Capturas
     case imageFormat, opensEditor, copies, screenshotPointer, quality, systemSound, microphone, frameRate, recordingPointer, captureFolder
     // Notas
@@ -33,9 +35,10 @@ nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
         switch self {
         case .mainShortcut, .otherShortcuts, .opensWithPull, .language, .openAtLogin, .screen, .opensWithKeyboard, .outsideClick: .general
         case .background, .translucency, .motion: .appearance
-        case .claude, .chatGPT, .gemini, .onThisMac, .assistantModel, .meetingModel, .otherModels, .instructions: .ai
+        case .claude, .chatGPT, .gemini, .onThisMac, .assistantModel, .meetingModel, .otherModels: .ai
+        case .name, .role, .tone, .answerLength, .answerLanguage, .instructions, .knowledge, .glossary, .memory: .assistant
         case .place, .meetingImages, .captureFiles, .noteFiles: .storage
-        case .name, .meetingLanguage, .calledByName, .automaticImages, .audio, .noticesMeetings, .insights, .meetingNote, .meetingDays, .transcription: .meetings
+        case .meetingLanguage, .calledByName, .automaticImages, .audio, .noticesMeetings, .insights, .meetingNote, .meetingDays, .transcription: .meetings
         case .imageFormat, .opensEditor, .copies, .screenshotPointer, .quality, .systemSound, .microphone, .frameRate, .recordingPointer,
              .captureFolder: .capture
         case .textSize, .notesFolder: .notes
@@ -54,6 +57,17 @@ nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
         case .noticesMeetings, .insights, .meetingNote, .meetingDays: .meetings
         case .frameRate, .recordingPointer, .screenshotPointer: .recordings
         case .erasure: .erasure
+        default: nil
+        }
+    }
+
+    /// The part of the assistant's section it is in.
+    var part: PersonalModel.Part? {
+        switch self {
+        case .name, .role, .tone, .answerLength, .answerLanguage, .instructions: .preferences
+        case .knowledge: .knowledge
+        case .glossary: .glossary
+        case .memory: .memory
         default: nil
         }
     }
@@ -97,12 +111,19 @@ nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
         case .assistantModel: Words("Assistente", "Assistant", "modelo esforço raciocínio pensar ia inteligência model effort reasoning think ai intelligence")
         case .meetingModel: Words("Reuniões", "Meetings", "modelo esforço resposta resumo ia model effort answer summary ai")
         case .otherModels: Words("Outras tarefas", "Other tasks", "modelo resumo título rápidas model summary titles quick")
-        case .instructions: Words("Instruções", "Instructions", "personalizar tom prompt sistema custom tone system")
+        case .name: Words("Como chamam você", "What people call you", "nome apelido name nickname alias")
+        case .role: Words("O que você faz", "What you do", "trabalho cargo profissão área sobre mim job role work about me profession")
+        case .tone: Words("Tom", "Tone", "estilo jeito voz personalidade direto formal amigável style voice personality friendly")
+        case .answerLength: Words("Tamanho das respostas", "Length of the answers", "curta breve longa detalhada short brief long detailed size")
+        case .answerLanguage: Words("Idioma das respostas", "Language of the answers", "língua responder português inglês answer english portuguese")
+        case .instructions: Words("Instruções", "Instructions", "personalizar tom prompt sistema preferências custom tone system preferences")
+        case .knowledge: Words("Conhecimento", "Knowledge", "arquivos pastas documentos pdf consultar base contexto files folders documents context look up")
+        case .glossary: Words("Jargões", "Glossary", "termos siglas palavras vocabulário dicionário glossário pronúncia terms acronyms words vocabulary dictionary jargon")
+        case .memory: Words("Memória", "Memory", "lembrar lembranças esquecer aprender remember memories forget learn")
         case .place: Words("Onde guardar", "Where to save", "pasta nuvem drive dropbox google icloud onedrive box obsidian folder cloud storage location")
         case .meetingImages: Words("Arquivos das reuniões", "Meeting files", "imagens fotos slides telas transcrição images photos screenshots transcript")
         case .captureFiles: Words("Capturas e gravações", "Captures and recordings", "arquivos pasta files folder")
         case .noteFiles: Words("Notas em Markdown", "Notes as Markdown", "md arquivos exportar obsidian files export")
-        case .name: Words("Como chamam você", "What people call you", "nome apelido name nickname alias")
         case .meetingLanguage: Words("Idioma falado", "Spoken language", "língua transcrição reunião ditado ditar falar transcription meeting dictation")
         case .calledByName: Words("Avisar quando chamarem você", "Tell me when my name comes up", "nome alerta resposta name alert answer")
         case .automaticImages: Words("Imagens automáticas", "Automatic images", "fotos captura tela compartilhada slides photos screenshots shared screen")

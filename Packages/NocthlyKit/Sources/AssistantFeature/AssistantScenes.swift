@@ -24,6 +24,9 @@ public enum AssistantScenes {
             action("assistant-actions"),
             // The service says that its tool destroys, so the click on the card is not enough.
             action("assistant-actions-approval", waits: true),
+            approval("assistant-memory-asks", AssistantSamples.memoryApproval),
+            approval("assistant-memory-corrects", AssistantSamples.memoryCorrection),
+            running("assistant-memory-kept", AssistantSamples.kept),
             running("assistant-error-key", [], error: AgentError.missingKey(.anthropicAPI)),
             running("assistant-error-limit", AssistantSamples.writing, error: AgentError.rateLimited(retryAfter: 20)),
             running("assistant-cut", AssistantSamples.writing + [.finished(.maxTokens)]),
@@ -339,6 +342,34 @@ private enum AssistantSamples {
             ]),
             destination: L("Notas", "Notes")
         )
+    }
+
+    private static func memory(_ arguments: JSONValue) -> ApprovalRequest {
+        ApprovalRequest(
+            tool: ToolDescriptor(name: "memory_save", title: L("Lembrar", "Remember"), description: "", inputSchema: ["type": "object"], access: .write),
+            call: ToolCall(id: "memory", name: "memory_save", arguments: arguments), destination: L("Memória", "Memory")
+        )
+    }
+
+    static var memoryApproval: ApprovalRequest { memory(["text": .string(DemoData.memories[0].text)]) }
+
+    static var memoryCorrection: ApprovalRequest {
+        memory([
+            "text": .string(L("Prefere reuniões à tarde e deixa as sextas livres", "Prefers meetings in the afternoon and keeps Fridays free")),
+            "replaces": .string(DemoData.memories[0].text), "everywhere": true,
+        ])
+    }
+
+    /// The line that says it, with the way to take it back.
+    static var kept: [AssistantUpdate] {
+        let call = memoryApproval.call, change = MemoryChange(after: DemoData.memories[0])
+        return [
+            .toolStarted(call, memoryApproval.tool), .toolFinished(ToolResult(callID: call.id, content: [.text("Kept")], structured: change.structured), nil),
+            .message(ChatMessage(role: .assistant, parts: [.text(L(
+                "Combinado. Vou sugerir manhãs e deixar as sextas de fora.", "Got it. I will suggest mornings and leave Fridays out."
+            ))], createdAt: DemoData.now, model: DemoModels.standard)),
+            .finished(.endTurn),
+        ]
     }
 
     static var fullDraft: AssistantDraft {

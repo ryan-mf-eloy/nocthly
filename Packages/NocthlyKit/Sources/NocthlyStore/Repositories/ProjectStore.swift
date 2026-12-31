@@ -5,6 +5,16 @@ import NocthlyCore
 public struct ProjectStore: ProjectsRepository {
     /// For the values of an insert: the project, or none if it was deleted meanwhile. What is being saved matters more.
     static let existing = "(SELECT id FROM project WHERE id = ?)"
+    /// Of what belongs to a project or to everywhere. With `nil` it is all there is.
+    static let scope = "(?1 IS NULL OR projectID IS NULL OR projectID = ?1)"
+
+    /// What the assistant knows of a project leaves with it. It must not become something for everywhere because it came late.
+    static func check(_ projectID: UUID?, _ db: Database) throws {
+        guard let projectID else { return }
+        guard try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM project WHERE id = ?)", arguments: [projectID]) == true else {
+            throw StoreError.projectNotFound
+        }
+    }
 
     private let database: NocthlyDatabase
 
@@ -42,11 +52,14 @@ public struct ProjectStore: ProjectsRepository {
     }
 
     public func delete(id: UUID) async throws {
-        try await database.write([.projects, .notes, .meetings, .conversations]) { db in
+        let hadKnowledge = try await database.write([.projects, .notes, .meetings, .conversations, .glossary, .memories, .knowledge]) { db in
+            let hadKnowledge = try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM knowledge WHERE projectID = ?)", arguments: [id]) == true
             // Without the project the assistant would reach everything, in a session that thinks it still cannot.
             try db.execute(sql: "UPDATE conversation SET backendSessionID = NULL WHERE projectID = ?", arguments: [id])
             try db.execute(sql: "DELETE FROM project WHERE id = ?", arguments: [id])
+            return hadKnowledge
         }
+        if hadKnowledge { await database.forgetWords(in: "passage_search") } else { await database.emptyLog() }
     }
 
     static let items = """

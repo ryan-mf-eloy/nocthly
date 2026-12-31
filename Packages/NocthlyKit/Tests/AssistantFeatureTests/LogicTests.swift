@@ -142,6 +142,18 @@ struct WorkTests {
         #expect(work.sources.map(\.name) == ["Notion", L("Notas", "Notes")])
     }
 
+    @Test func whatWasKeptIsSaidByItsOwnLine() throws {
+        let memory = Memory(text: "Prefere manhãs"), call = ToolCall(id: "1", name: "memory_save", arguments: ["text": "Prefere manhãs"])
+        var tool = try #require(catalog.activity(for: call))
+        #expect(tool.service.iconID == "memory" && tool.memoryChange == nil)
+        tool.finish(with: ToolResult(callID: "1", content: [.text("Kept")], structured: MemoryChange(after: memory).structured), widget: nil)
+        #expect(tool.memoryChange?.after == memory)
+        #expect(Work(steps: [.tool(tool)]).isDrawn)
+        let changes = [MemoryChange(after: memory), MemoryChange(before: memory, after: memory), MemoryChange(before: memory)]
+        #expect(Set(changes.map { MemoryText.done($0, .stands) }).count == 3)
+        #expect(Set(changes.map { MemoryText.done($0, .undone) }).count == 1)
+    }
+
     @Test func drawingsNameTheirServicesOnlyWhenAllOfThemHaveOne() {
         func drawn(_ tools: (name: String, state: ToolActivity.State, hasDrawing: Bool)...) -> Bool {
             Work(steps: tools.enumerated().compactMap { index, tool in
@@ -315,6 +327,26 @@ struct ToolTests {
         }
         // It does not go to someone, so the title says what it does.
         #expect(ApprovalText.target(of: request("create_channel", ["channel": "#general"])) == nil)
+    }
+
+    @Test func aMemoryIsAskedInItsOwnWordsAndWhole() {
+        func request(_ name: String, _ arguments: JSONValue) -> ApprovalRequest {
+            ApprovalRequest(
+                tool: ToolDescriptor(name: name, title: "Remember", description: "", inputSchema: nil, access: .write), call: ToolCall(id: "1", name: name, arguments: arguments),
+                destination: "Memory"
+            )
+        }
+        let long = String(repeating: "manhã ", count: 60)
+        let new = request("memory_save", ["text": .string(long), "private": true])
+        #expect(ApprovalText.question(for: new) == L("Lembrar disto?", "Remember this?") && ApprovalText.verb(for: new) == L("Lembrar", "Remember"))
+        #expect(ApprovalText.fields(of: new, undrawn: nil).map(\.value) == [long])
+        let correction = request("memory_save", ["text": "Prefere tardes", "replaces": "Prefere\u{200B} manhãs", "everywhere": true])
+        #expect(ApprovalText.fields(of: correction, undrawn: nil).map(\.value) == ["Prefere\u{FFFD} manhãs", "Prefere tardes", L("Tudo", "Everything")])
+        #expect(ApprovalText.question(for: request("memory_forget", ["text": "a"])) == L("Esquecer isto?", "Forget this?"))
+        // A connection with a tool of the same name is an action like any other.
+        var other = new
+        other.tool.origin = .connection(id: DemoData.slackID, toolName: "memory_save")
+        #expect(ApprovalText.question(for: other) != ApprovalText.question(for: new))
     }
 
     @Test func everythingThatGoesIsShown() {

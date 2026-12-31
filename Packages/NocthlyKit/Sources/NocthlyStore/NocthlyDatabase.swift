@@ -4,7 +4,7 @@ import NocthlyCore
 
 /// The app's SQLite file, plus the folders for files that belong to its records.
 public final class NocthlyDatabase: Sendable {
-    enum Area: CaseIterable, Sendable { case notes, conversations, meetings, captures, projects, clips }
+    enum Area: CaseIterable, Sendable { case notes, conversations, meetings, captures, projects, clips, glossary, memories, knowledge }
 
     public static let fileName = "nocthly.sqlite"
     private static let damagedPrefix = "damaged-"
