@@ -10,7 +10,7 @@ Uma coluna de nomes à esquerda, sem ícones, e o conteúdo à direita, direto n
 | Aparência | Fundo por miniaturas, transparência com o painel mudando na hora, animações |
 | Inteligência | Provedores juntos, com estado e uma ação; quem responde (modelo e esforço) no assistente e nas reuniões; o resto e as instruções em linhas que abrem |
 | Onde guardar | Este Mac, iCloud Drive, Google Drive, Dropbox, OneDrive, Box ou outra pasta; o que vai para lá |
-| Reuniões | Como te chamam, idioma, o que fazer quando te chamam, imagens automáticas, áudio, quanto avisar das chamadas e de quais apps não, depois de quanto tempo apagar |
+| Reuniões | Como te chamam, idioma, quem transcreve, o que fazer quando te chamam, imagens automáticas, áudio, quanto avisar das chamadas e de quais apps não, depois de quanto tempo apagar |
 | Capturas | Ver spec 09 |
 | Notas | Tamanho da letra, pasta própria (um cofre do Obsidian, por exemplo) |
 | Copiados | Ligar, pausar, por quanto tempo guardar, deixar de fora o que parece segredo, apps que nunca entram (os de senhas já estão lá e não saem), apagar. Um prazo menor diz quantos itens vão embora e pergunta antes |
@@ -86,12 +86,13 @@ Enquanto o macOS pergunta, o painel se recolhe para não cobrir o aviso e o notc
 | Recurso | Permissão | Como |
 |---|---|---|
 | Ouvir reuniões | Microfone e Áudio do Sistema | Dois avisos do macOS em sequência, mostrados como dois pontos: "Você" e "Os outros" |
+| Falar em vez de digitar | Microfone | Aviso do macOS, no primeiro clique no microfone do campo |
 | Capturas, reunião vista na tela, autoteste de ocultação | Gravação de Tela | Aviso do macOS e uma chave nos Ajustes do Sistema, com o guia. Sem ela, dá para capturar uma janela ou tela pelo seletor do macOS |
 | Agenda | Calendário | Aviso do macOS, pedido na agenda vazia |
 | Lembretes | Lembretes | Aviso do macOS, ao salvar o primeiro |
 | Música, Spotify, TV, QuickTime Player e VLC, só no caminho oficial do player | Automação | Aviso do macOS, no primeiro comando. Ver spec 15 |
 
-A transcrição roda no Mac com o `SpeechAnalyzer`, que não pede a permissão de Reconhecimento de Fala. Ela não existe no app.
+A transcrição da Apple usa o `SpeechAnalyzer`, que não pede a permissão de Reconhecimento de Fala. Ela não existe no app.
 
 | O que o app usa | Documentado pela Apple? |
 |---|---|

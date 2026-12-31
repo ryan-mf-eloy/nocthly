@@ -9,13 +9,16 @@ struct DataFlow: View {
     var body: some View {
         HStack(alignment: .top, spacing: NTheme.Space.xl) {
             list(L("Fica neste Mac", "Stays on this Mac"), [
-                ("waveform", L("Áudio das reuniões", "Meeting audio")),
+                transcriber == nil ? ("waveform", L("Áudio das reuniões", "Meeting audio")) : ("mic", L("O que você dita", "What you dictate")),
                 ("clock.arrow.circlepath", L("Conversas e copiados", "Chats and clipboard")),
                 ("key", L("Chaves", "Keys")),
             ])
             list(L("Vai para a sua IA e as conexões", "Goes to your AI and connections"), leaving)
         }
     }
+
+    /// The service that turns the meetings into text, when it is not this Mac.
+    private var transcriber: String? { model.settings.settings.meetings.engine.serviceName }
 
     private var leaving: [(symbol: String, words: String)] {
         let isWatching = model.settings.settings.meetings.capturesSharedScreen
@@ -26,6 +29,9 @@ struct DataFlow: View {
                 : L("Texto das reuniões", "Meeting text")),
             ("point.3.connected.trianglepath.dotted", L("Pedidos às ferramentas", "Requests to tools")),
         ]
+        if let transcriber {
+            items.append(("waveform", L("Áudio das reuniões, só para a \(transcriber)", "Meeting audio, only to \(transcriber)")))
+        }
         let drives = model.storage.drivesInUse
         if !drives.isEmpty {
             let names = drives.formatted(.list(type: .and).locale(AppLanguage.current.locale))

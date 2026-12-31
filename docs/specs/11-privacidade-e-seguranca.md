@@ -10,6 +10,7 @@ A versão para quem usa o app: [PRIVACIDADE.md](../PRIVACIDADE.md) e [PRIVACY.md
 | A transcrição inteira, com título e convidados | Provedor escolhido | No fim de toda reunião, para o resumo. Só não sai com o modelo da Apple |
 | Trechos da transcrição | Provedor escolhido | Insights e chamados, se ligados, e perguntas sobre a reunião |
 | Trechos de notas, outras reuniões e conexões | Provedor escolhido | Quando a resposta precisa, também a que é sugerida sozinha em um chamado |
+| O áudio das reuniões, e os nomes de quem participa para acertar a grafia | Deepgram ou ElevenLabs | Só se a pessoa escolher esse motor, com a própria chave. O consentimento de cada reunião diz qual. Ver spec 07 |
 | Imagens | Provedor escolhido | Só se anexadas ou se a captura da reunião estiver ligada |
 | Arquivos anexados a uma pergunta | Provedor escolhido | Ao enviar. PDF inteiro para Claude, OpenAI e Gemini; áudio e vídeo inteiros só para o Gemini; o resto, como texto e imagens lidos no Mac. Ver spec 05 |
 | Reuniões, capturas e notas em arquivos | A nuvem do drive, pelo app dele | Só se a pessoa escolher uma pasta em um drive |
@@ -18,7 +19,7 @@ A versão para quem usa o app: [PRIVACIDADE.md](../PRIVACIDADE.md) e [PRIVACY.md
 
 Os outros pedidos não levam conteúdo da pessoa: a lista de modelos do provedor, as conexões ligadas (ao abrir o app e quando a rede volta, com o login de cada uma, para listar as ferramentas), os modelos de fala (da Apple ou, com o motor multilíngue, da Hugging Face), as imagens nos resultados de um serviço (ver "Superfícies") e a página de versões no GitHub, só no botão "Procurar atualização". Esse pedido diz o nome do app, como o GitHub exige, e não a versão dele nem a do sistema.
 
-Áudio nunca sai do Mac. O histórico do que foi copiado também não, e o que está tocando só no pedido da capa, acima. O assistente não tem ferramenta para nenhum dos dois: um item copiado só vai para a IA quando a pessoa pede naquele item. Não há telemetria, contas nem servidor do Nocthly.
+De fábrica, nenhum áudio sai do Mac. O que a pessoa dita em um campo nunca sai, nem com um serviço escolhido para as reuniões. O histórico do que foi copiado também não, e o que está tocando só no pedido da capa, acima. O assistente não tem ferramenta para nenhum desses dois: um item copiado só vai para a IA quando a pessoa pede naquele item. Não há telemetria, contas nem servidor do Nocthly.
 
 ## Segredos
 

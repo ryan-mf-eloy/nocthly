@@ -213,12 +213,18 @@ public enum SettingsScenes {
     private static var meetings: [SnapshotScene] {
         [
             scene("meetings", .meetings, preferences: named),
-            scene("meetings-no-name", .meetings),
-            scene("meetings-more", .meetings, anchor: .bottom) { _ in } preferences: { settings in
+            scene("meetings-no-name", .meetings) { _ in } preferences: { $0.meetings.engine = .multilingual },
+            scene("meetings-more", .meetings, anchor: .bottom, preferences: named, prepare: { $0.unfolded = [.meetings] }),
+            // The key of a service: about to be pasted, turned down, and in use.
+            scene("meetings-service-key", .meetings, preferences: named, prepare: { $0.transcription.edit(.deepgram) }),
+            scene("meetings-service-refused", .meetings, services: { $0.transcriptionKeys = SceneTranscriptionKeys() }, preferences: named, prepare: { model in
+                model.transcription.edit(.elevenLabs)
+                model.transcription.draft = "sk_0000000000000000000000000000"
+                Task { await model.saveTranscriptionKey() }
+            }),
+            scene("meetings-service", .meetings) { _ in } preferences: { settings in
                 named(&settings)
-                settings.meetings.engine = .multilingual
-            } prepare: {
-                $0.unfolded = [.meetings]
+                settings.meetings.engine = .deepgram
             },
             scene("meetings-muted", .meetings, anchor: .bottom) { _ in } preferences: { settings in
                 named(&settings)

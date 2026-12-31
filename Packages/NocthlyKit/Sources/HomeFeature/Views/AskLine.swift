@@ -21,14 +21,20 @@ struct AskLine: View {
                 .onTapGesture { model.write() }
             NTextArea(
                 L("Pergunte, busque ou anote", "Ask, search or take a note"), text: $model.question, lines: 1...4, style: .display,
-                isBordered: false, autofocus: true, onPasteImage: { model.ask(withImage: $0) }, onFiles: { model.ask(withFiles: $0) },
-                onKey: { use($0) }, onSubmit: { confirm() }
+                isBordered: false, autofocus: true, voice: model.dictation, onPasteImage: { model.ask(withImage: $0) },
+                onFiles: { model.ask(withFiles: $0) }, onKey: { use($0) }, onSubmit: { confirm() }
             )
             .padding(.vertical, 6)
-            trailing.frame(height: Self.height)
+            HStack(spacing: NTheme.Space.xs) {
+                // While somebody speaks, only their button is there.
+                if !model.dictation.isOn { trailing }
+                NDictationButton(model.dictation)
+            }
+            .frame(height: Self.height)
         }
         .nAnimation(.control, value: model.isTyping)
         .nAnimation(.control, value: hasKeyboard)
+        .nAnimation(.control, value: model.dictation.isOn)
         .nAnimation(.control, value: model.hasAI)
     }
 
@@ -65,6 +71,7 @@ struct AskLine: View {
     }
 
     private var mood: NocthlyFace.Mood {
+        if model.dictation.phase == .listening { return .listening }
         if model.isAssistantWorking { return .thinking }
         guard let live = model.live else { return .neutral }
         return switch live.status {

@@ -48,6 +48,8 @@ public actor MeetingController: MeetingControlling {
     /// Longest wait for what was still being recognised when the meeting ended.
     static let lastWordsLimit: Duration = .seconds(6)
     static let levelInterval: TimeInterval = 0.1
+    /// Longest wait for the names in the calendar before the transcriber starts without them.
+    static let namesLimit: Duration = .milliseconds(300)
     static let insightInterval: Duration = .seconds(60)
     static let insightMinimum = 400
     /// Between two looks at the screen, and at whether the computer slept.
@@ -122,6 +124,15 @@ public actor MeetingController: MeetingControlling {
     }
 
     // MARK: Start
+
+    public func prepareToListen() async {
+        // Whatever is going on already has its engine.
+        guard current?.isRunning != true else { return }
+        let preferences = settings()
+        await transcriber.warmUp(
+            TranscriptionRequest(appBundleID: nil, locale: preferences.spokenLanguage, engine: preferences.meetings.engine)
+        )
+    }
 
     /// Starts assisting, or resumes the running meeting when its transcription had failed. Returns as soon as the
     /// meeting exists; what follows is reported by `live()`.

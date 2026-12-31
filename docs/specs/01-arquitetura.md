@@ -31,6 +31,7 @@ Só macOS
   PlayerFeature, ProjectsFeature
   NocthlyShell      junta o notch, as telas, os atalhos, os avisos e as atividades
   nocthly-snapshots executável: renderiza cada tela em PNG
+  nocthly-hear      executável: mede quanto a fala demora para virar texto
 ```
 
 `Vendor/` guarda código de terceiros que não é um pacote Swift, sem mudanças: hoje, só o mediaremote-adapter (spec 15).

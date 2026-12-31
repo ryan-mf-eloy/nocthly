@@ -26,6 +26,10 @@ struct ComposerView: View {
     var body: some View {
         VStack(spacing: 0) {
             if let problem = attacher.problem { banner(problem).padding(.horizontal, NTheme.Space.inset).padding(.bottom, NTheme.Space.s) }
+            if NDictationNote.isNeeded(for: session.dictation) {
+                NDictationNote(session.dictation, in: session.services, notch: session.notch)
+                    .padding(.horizontal, NTheme.Space.inset).padding(.bottom, NTheme.Space.s)
+            }
             NDivider().padding(.horizontal, NTheme.Space.inset)
             VStack(alignment: .leading, spacing: NTheme.Space.xs) {
                 if thread.isEditing { editing.transition(.opacity) }
@@ -41,6 +45,7 @@ struct ComposerView: View {
         .nAnimation(.control, value: attachmentCount)
         .nAnimation(.control, value: thread.isEditing)
         .nAnimation(.control, value: attacher.problem == nil)
+        .nAnimation(.control, value: NDictationNote.isNeeded(for: session.dictation))
         .task { await attacher.refreshWindows() }
         .onChange(of: session.models.answering, initial: true) { attacher.prepare(thread) }
         .onChange(of: thread.isEditing) { attacher.prepare(thread) }
@@ -63,12 +68,14 @@ struct ComposerView: View {
             attach.frame(height: Self.height)
             NTextArea(
                 placeholder, text: $thread.draft.text, lines: 1...6, style: .reading, isBordered: false, autofocus: true, isFocused: $isFocused,
+                voice: session.dictation,
                 onPasteImage: { thread.draft.images.append(AttachedImage(ImageAttachment(data: $0, mimeType: "image/png"))) },
                 onFiles: { attacher.add($0, to: thread) }, onKey: { use($0) }, onSubmit: { send() }
             )
             .padding(.vertical, 6)
             project.frame(height: Self.height)
             if session.models.canAnswer { ModelButton(models: session.models, notch: session.notch, isOpen: $isPickerOpen).frame(height: Self.height) }
+            NDictationButton(session.dictation).frame(height: Self.height)
             NIconButton(
                 thread.isRunning ? "stop.fill" : "arrow.up", label: thread.isRunning ? L("Parar", "Stop") : L("Enviar", "Send"),
                 kind: !thread.isRunning && thread.draft.canSend ? .primary : .surface, side: Self.height

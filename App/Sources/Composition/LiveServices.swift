@@ -144,8 +144,9 @@ final class LiveServices {
         let meetingAssistant = AgentRuntime(
             conversations: aside, projects: projects, router: router, tools: hub, bridge: bridge, settings: settings.reader, widget: widget
         )
+        let transcriber = MeetingTranscriber(systemAudio: systemAudio, secrets: secrets)
         let meetings = MeetingController(
-            transcriber: MeetingTranscriber(systemAudio: systemAudio), detector: MeetingDetector(), meetings: meetingStore, notes: notes,
+            transcriber: transcriber, detector: MeetingDetector(), meetings: meetingStore, notes: notes,
             projects: projects, text: text, capture: capture, screenTools: .system(watching: capture) { await permissions.status(of: .screenRecording) == .granted },
             calendar: calendar, settings: settings.reader
         ) { request, onPartial in
@@ -176,6 +177,8 @@ final class LiveServices {
         services.attachments = conversationFiles
         services.exporter = DataExporter(database: database, settings: reader)
         services.storageMover = StorageMover(database: database, exporter: exporter, mirror: mirror, settings: reader)
+        services.dictation = VoiceDictation(language: { reader().spokenLanguage }, calls: { meetings.detected() })
+        services.transcriptionKeys = transcriber
         self.services = services
         self.settings = settings
         self.widget = widget

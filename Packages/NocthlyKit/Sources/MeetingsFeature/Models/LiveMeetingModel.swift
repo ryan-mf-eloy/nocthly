@@ -58,6 +58,8 @@ final class LiveMeetingModel {
     /// Who spoke, for the colours of their faces.
     private(set) var voices: [String] = []
     private(set) var drafts: [Draft] = []
+    /// The same, for what goes on in a line that is already there, by the id of that line.
+    private(set) var endings: [UUID: String] = [:]
     private(set) var snapshots: LiveMeeting.Snapshots
     private(set) var warning: MeetingWarning?
     /// Bundle id of the app of the call, and the mark of its service.
@@ -136,7 +138,13 @@ final class LiveMeetingModel {
             arrange()
             grew = true
         }
-        let drafts = Self.drafts(live.volatile, after: rows.last { $0.speaker != nil })
+        let endings = Self.endings(live.volatile, of: live.continued, in: rows)
+        if endings != self.endings {
+            self.endings = endings
+            grew = true
+        }
+        let started = live.volatile.filter { source, _ in live.continued[source].map { endings[$0] == nil } ?? true }
+        let drafts = Self.drafts(started, after: rows.last { $0.speaker != nil })
         if drafts != self.drafts {
             self.drafts = drafts
             grew = true
@@ -148,6 +156,20 @@ final class LiveMeetingModel {
         rows = TranscriptRow.build(segments: segments, shots: shots.all)
         let voices = TranscriptRow.voices(in: rows)
         if voices != self.voices { self.voices = voices }
+    }
+
+    /// Where they stay when they become final, so that nothing moves then.
+    nonisolated static func endings(
+        _ volatile: [AudioSource: String], of continued: [AudioSource: UUID], in rows: [TranscriptRow]
+    ) -> [UUID: String] {
+        var endings: [UUID: String] = [:]
+        for (source, id) in continued {
+            guard let text = volatile[source]?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty,
+                  rows.contains(where: { $0.id == id })
+            else { continue }
+            endings[id] = text
+        }
+        return endings
     }
 
     nonisolated static func drafts(_ volatile: [AudioSource: String], after last: TranscriptRow?) -> [Draft] {

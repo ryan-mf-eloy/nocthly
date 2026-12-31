@@ -10,13 +10,17 @@ struct FakeFailure: Error {}
 final class FakeTranscriber: MeetingTranscribing {
     private struct State: Sendable {
         var requests: [TranscriptionRequest] = []
+        var warmUps: [TranscriptionRequest] = []
         var continuation: AsyncThrowingStream<TranscriptionUpdate, any Error>.Continuation?
         var cancelled = 0
     }
     private let state = MutexBox(State())
 
     var requests: [TranscriptionRequest] { state.withLock { $0.requests } }
+    var warmUps: [TranscriptionRequest] { state.withLock { $0.warmUps } }
     var cancelled: Int { state.withLock { $0.cancelled } }
+
+    func warmUp(_ request: TranscriptionRequest) { state.withLock { $0.warmUps.append(request) } }
 
     func transcribe(_ request: TranscriptionRequest) -> AsyncThrowingStream<TranscriptionUpdate, any Error> {
         let (stream, continuation) = AsyncThrowingStream<TranscriptionUpdate, any Error>.makeStream()
@@ -377,7 +381,9 @@ struct FakeCalendar: CalendarService {
     var error: (any Error)?
     /// Answers only when nobody waits any more.
     var isStuck = false
+    var wait: @Sendable () async -> Void = {}
     func events(from start: Date, to end: Date) async throws -> [CalendarEvent] {
+        await wait()
         if let error { throw error }
         if isStuck { try await Task.sleep(for: .seconds(3600)) }
         return items

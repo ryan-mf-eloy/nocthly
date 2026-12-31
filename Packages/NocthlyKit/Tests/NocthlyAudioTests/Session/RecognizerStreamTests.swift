@@ -65,10 +65,13 @@ struct RecognizerStreamTests {
 
     /// Runs `seconds` of audio through a stream, in chunks that do not match its steps.
     private func run(
-        _ recognizer: FakeRecognizer, _ speakers: FakeSpeakers? = nil, seconds: Double, from start: TimeInterval = 0
+        _ recognizer: FakeRecognizer, _ speakers: (any SpeakerTracking)? = nil, seconds: Double, from start: TimeInterval = 0,
+        heard: @escaping @Sendable (TimeInterval) -> Void = { _ in }
     ) async throws -> [TranscriptionUpdate] {
         let updates = MutexBox<[TranscriptionUpdate]>([])
-        var stream = RecognizerStream(source: .others, recognizer: recognizer, speakers: speakers, stepLength: step) { update in
+        var stream = RecognizerStream(
+            source: .others, recognizer: recognizer, speakers: speakers, stepLength: step, heard: heard
+        ) { update in
             updates.withLock { $0.append(update) }
         }
         var time = start
@@ -109,6 +112,14 @@ struct RecognizerStreamTests {
         // The first sentence is still a guess while the second one starts, so both show together for a moment.
         #expect(events.contains { !$0.isFinal && $0.text.hasPrefix("Tudo certo por aqui. Que") })
         #expect(events.last?.isFinal == true)
+    }
+
+    @Test func onlyWhatWasDeliveredCountsAsHeard() async throws {
+        let heard = MutexBox<[TimeInterval]>([])
+        _ = try await run(FakeRecognizer([words("bom dia", from: 1)]), seconds: 4) { time in heard.withLock { $0.append(time) } }
+        // Not past the first word while the sentence is open, and past the pause once it was delivered.
+        #expect(heard.withLock { $0 }.filter { $0 > 0.95 && $0 < 1.05 }.count > 1)
+        #expect(heard.withLock { $0.last ?? 0 } > 3)
     }
 
     @Test func meetingGoesOnWithoutNamesWhenTheDiarizerFails() async throws {

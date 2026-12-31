@@ -15,13 +15,23 @@ extension MeetingController {
     }
 
     private func transcribe(_ session: MeetingSession, run: Int) async {
-        if !session.hasLookedForEvent { await attachEvent(to: session) }
+        let preferences = settings()
+        let engine = Self.engine(preferences.meetings.engine, after: session.engine)
+        if session.engine == nil { session.engine = engine }
+        // Beside the first words, which wait for no calendar.
+        if !session.hasLookedForEvent {
+            session.hasLookedForEvent = true
+            let lookup = Task { await attachEvent(to: session) }
+            // Apple's engine cannot be told names. For the others they are worth a moment.
+            if engine != .apple {
+                try? await withDeadline(Self.namesLimit, clock: clock) { await lookup.value }
+            }
+        }
         guard isCurrent(run, of: session) else { return }
 
-        let preferences = settings()
         var request = TranscriptionRequest(
-            appBundleID: session.call?.bundleID, locale: preferences.meetings.locale ?? Self.systemLocale,
-            vocabulary: Self.vocabulary(for: session), engine: preferences.meetings.engine
+            appBundleID: session.call?.bundleID, locale: preferences.spokenLanguage,
+            vocabulary: Self.vocabulary(for: session), engine: engine
         )
         if preferences.meetings.keepsAudio {
             request.audioFolder = try? meetings.folder(for: session.id)
@@ -179,10 +189,11 @@ extension MeetingController {
 
     // MARK: Request
 
-    private static var systemLocale: String {
-        let language = AppLanguage.current.rawValue
-        let prefix = String(language.prefix(2))
-        return Locale.preferredLanguages.first { $0.lowercased().hasPrefix(prefix) } ?? language
+    /// The one in the settings, also when the meeting goes on after a failure: changing it may be what fixes it. But the
+    /// audio of a meeting does not go to a service nobody was told about.
+    private static func engine(_ wanted: TranscriptionEngineID, after told: TranscriptionEngineID?) -> TranscriptionEngineID {
+        guard let told, wanted.sendsAudio, wanted != told else { return wanted }
+        return told.sendsAudio ? .apple : told
     }
 
     /// Names are what recognisers get wrong most.
@@ -202,7 +213,6 @@ extension MeetingController {
 
     /// A slow or forbidden calendar only costs the title and the names.
     private func attachEvent(to session: MeetingSession) async {
-        session.hasLookedForEvent = true
         let now = clock.now()
         let events = await events(around: now, within: .seconds(2))
         guard session.isRunning, let event = EventMatcher.event(for: session.call, in: events, at: now) else { return }

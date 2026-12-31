@@ -17,7 +17,7 @@ nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
     // Onde guardar
     case place, meetingImages, captureFiles, noteFiles
     // Reuniões
-    case name, meetingLanguage, calledByName, automaticImages, audio, noticesMeetings, insights, meetingNote, meetingDays, transcription
+    case name, meetingLanguage, transcription, calledByName, automaticImages, audio, noticesMeetings, insights, meetingNote, meetingDays
     // Capturas
     case imageFormat, opensEditor, copies, screenshotPointer, quality, systemSound, microphone, frameRate, recordingPointer, captureFolder
     // Notas
@@ -51,7 +51,7 @@ nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
         case .otherShortcuts: .shortcuts
         case .otherModels: .answers
         case .instructions: .instructions
-        case .noticesMeetings, .insights, .meetingNote, .meetingDays, .transcription: .meetings
+        case .noticesMeetings, .insights, .meetingNote, .meetingDays: .meetings
         case .frameRate, .recordingPointer, .screenshotPointer: .recordings
         case .erasure: .erasure
         default: nil
@@ -103,7 +103,7 @@ nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
         case .captureFiles: Words("Capturas e gravações", "Captures and recordings", "arquivos pasta files folder")
         case .noteFiles: Words("Notas em Markdown", "Notes as Markdown", "md arquivos exportar obsidian files export")
         case .name: Words("Como chamam você", "What people call you", "nome apelido name nickname alias")
-        case .meetingLanguage: Words("Idioma falado", "Spoken language", "língua transcrição reunião transcription meeting")
+        case .meetingLanguage: Words("Idioma falado", "Spoken language", "língua transcrição reunião ditado ditar falar transcription meeting dictation")
         case .calledByName: Words("Avisar quando chamarem você", "Tell me when my name comes up", "nome alerta resposta name alert answer")
         case .automaticImages: Words("Imagens automáticas", "Automatic images", "fotos captura tela compartilhada slides photos screenshots shared screen")
         case .audio: Words("Guardar o áudio", "Keep the audio", "som gravação voz sound recording voice")
@@ -111,7 +111,7 @@ nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
         case .insights: Words("Ideias ao vivo", "Live insights", "sugestões suggestions")
         case .meetingNote: Words("Criar nota com o resumo", "Create a note with the summary", "ata resumo minutes recap")
         case .meetingDays: Words("Apagar reuniões depois de", "Erase meetings after", "dias prazo guardar por tempo limite retenção days keep for limit retention")
-        case .transcription: Words("Transcrição", "Transcription", "motor multilíngue vozes nemotron engine multilingual voices speech")
+        case .transcription: Words("Transcrição", "Transcription", "motor multilíngue vozes nemotron deepgram elevenlabs nuvem chave rápida engine multilingual voices speech cloud key fast")
         case .imageFormat: Words("Formato", "Format", "png jpeg heic imagem image")
         case .opensEditor: Words("Abrir o editor", "Open the editor", "editar anotar edit annotate markup")
         case .copies: Words("Copiar na hora", "Copy right away", "área de transferência clipboard")

@@ -30,6 +30,7 @@ struct RecognizerStream {
     let recognizer: any StreamingRecognizer
     var speakers: (any SpeakerTracking)?
     let stepLength: Int
+    let heard: @Sendable (TimeInterval) -> Void
     let emit: @Sendable (TranscriptionUpdate) -> Void
 
     private var hasStarted = false
@@ -45,12 +46,14 @@ struct RecognizerStream {
 
     init(
         source: AudioSource, recognizer: any StreamingRecognizer, speakers: (any SpeakerTracking)?,
-        stepLength: Int, emit: @escaping @Sendable (TranscriptionUpdate) -> Void
+        stepLength: Int, heard: @escaping @Sendable (TimeInterval) -> Void = { _ in },
+        emit: @escaping @Sendable (TranscriptionUpdate) -> Void
     ) {
         self.source = source
         self.recognizer = recognizer
         self.speakers = speakers
         self.stepLength = stepLength
+        self.heard = heard
         self.emit = emit
     }
 
@@ -75,20 +78,23 @@ struct RecognizerStream {
             await track { try await $0.add(rest) }
             _ = try await recognizer.recognize(rest.samples)
         }
-        let heard = try await recognizer.finish()
+        let tokens = try await recognizer.finish()
         await track { try await $0.finish() }
-        queue.add(builder.add(newTokens(in: heard), listenedUntil: rest.end))
+        queue.add(builder.add(newTokens(in: tokens), listenedUntil: rest.end))
         if let last = builder.flush() { queue.add([last]) }
         for utterance in queue.takeAll() { await deliver(utterance) }
     }
 
     private mutating func process(_ step: AudioChunk) async throws {
+        let tokens = try await recognizer.recognize(step.samples)
+        queue.add(builder.add(newTokens(in: tokens), listenedUntil: step.end))
+        // The words do not wait for whoever said them.
+        showOpenText()
         await track { try await $0.add(step) }
-        let heard = try await recognizer.recognize(step.samples)
-        queue.add(builder.add(newTokens(in: heard), listenedUntil: step.end))
         let known = speakers == nil ? .infinity : speakersKnownUntil
         for utterance in queue.take(speakersKnownUntil: known, listenedUntil: step.end) { await deliver(utterance) }
         showOpenText()
+        heard(queue.waiting.first?.start ?? builder.openRange?.start ?? step.end)
 
         if step.end - sessionStart >= Self.sessionLength, step.end - lastTokenEnd >= Self.sessionPause {
             await recognizer.reset()

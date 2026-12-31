@@ -10,7 +10,7 @@ import NocthlyCore
 actor SystemAudioTap {
     private struct Device {
         var plan: TapPlanner.Plan
-        var output: AudioObjectID?
+        var route: OutputRoute?
         var sampleRate: Double
         var tap: AudioObject
         var aggregate: AudioObject
@@ -19,8 +19,7 @@ actor SystemAudioTap {
 
         /// Whether the route it was built for still exists.
         var isCurrent: Bool {
-            aggregate.isAlive && aggregate.sampleRate == sampleRate
-                && AudioObject.system.device(kAudioHardwarePropertyDefaultOutputDevice)?.id == output
+            aggregate.isAlive && aggregate.sampleRate == sampleRate && OutputRoute.current == route
         }
     }
 
@@ -31,6 +30,7 @@ actor SystemAudioTap {
 
     private let ring: SampleRing
     private let permission: SystemAudioPermission
+    private let microphoneOpenings: AsyncStream<Void>
     private let report: @Sendable (CaptureEvent) -> Void
     private let signals = CaptureSignals()
     private let queue = DispatchSerialQueue(label: "app.nocthly.audio.tap", qos: .userInitiated)
@@ -42,13 +42,17 @@ actor SystemAudioTap {
 
     nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
 
-    /// - Parameter app: bundle id of the app to hear; `nil` hears everything but this process.
+    /// - Parameters:
+    ///   - app: bundle id of the app to hear; `nil` hears everything but this process.
+    ///   - microphoneOpenings: tells when this app's own microphone opened.
     init(
-        app: String?, ring: SampleRing, permission: SystemAudioPermission, report: @escaping @Sendable (CaptureEvent) -> Void
+        app: String?, ring: SampleRing, permission: SystemAudioPermission, microphoneOpenings: AsyncStream<Void>,
+        report: @escaping @Sendable (CaptureEvent) -> Void
     ) {
         planner = TapPlanner(app: app, ownPID: ProcessInfo.processInfo.processIdentifier)
         self.ring = ring
         self.permission = permission
+        self.microphoneOpenings = microphoneOpenings
         self.report = report
     }
 
@@ -70,9 +74,17 @@ actor SystemAudioTap {
                 signals.send()
             }
         }
+        let hasMicrophoneOpened = MutexBox(false)
+        let openings = Task { [microphoneOpenings, signals] in
+            for await _ in microphoneOpenings {
+                hasMicrophoneOpened.withLock { $0 = true }
+                signals.send()
+            }
+        }
         defer {
             ticker.cancel()
             grants.cancel()
+            openings.cancel()
         }
 
         var silence = SilenceWatch()
@@ -81,6 +93,7 @@ actor SystemAudioTap {
         // `nil` once it was heard or the person was told.
         var waited: TimeInterval? = 0
         var isProven = false
+        var hasBuilt = false
         var deliveries = ring.deliveries
         var last = SuspendingClock.now
         signals.send()
@@ -110,8 +123,20 @@ actor SystemAudioTap {
                 defer { flag = false }
                 return flag && !isProven
             }
-            let isRouteCurrent = !isStale && device?.isCurrent ?? false
-            var mustSettle = !isRouteCurrent
+            // Opening a headset's microphone takes it to its call profile, and a tap made before that goes silent without
+            // an error. The one there is keeps listening until the change is over, and then another one takes its place.
+            let hasOpened = hasMicrophoneOpened.withLock { flag in
+                defer { flag = false }
+                return flag
+            }
+            var isFromBefore = false
+            if hasOpened, device != nil, Self.isHeadsetInUse {
+                guard (try? await settleRoute()) != nil else { return }
+                isFromBefore = true
+            }
+            let isRouteCurrent = !isStale && !isFromBefore && device?.isCurrent ?? false
+            // The first tap does not wait: nothing changed yet, and somebody may be speaking.
+            var mustSettle = !isRouteCurrent && !isFromBefore && hasBuilt
             if let device, isRouteCurrent, !TapPlanner.needsRebuild(from: device.plan, to: plan) {
                 let isPlaying = planner.isPlaying(processes)
                 let isDelivering = ring.deliveries != deliveries
@@ -132,6 +157,7 @@ actor SystemAudioTap {
 
             do {
                 try await rebuild(settling: mustSettle)
+                hasBuilt = true
                 failures = 0
                 if device != nil {
                     waited = nil
@@ -152,16 +178,24 @@ actor SystemAudioTap {
     ///   without a tap is lost.
     private func rebuild(settling: Bool) async throws {
         tearDown()
-        if settling {
-            var settle = RouteSettle()
-            let start = SuspendingClock.now
-            while !settle.observe(OutputRoute.current, at: (SuspendingClock.now - start) / .seconds(1)) {
-                try await Task.sleep(for: .milliseconds(50))
-            }
-        }
+        if settling { try await settleRoute() }
         let plan = planner.plan(for: reader.read())
         guard plan != .wait else { return }
         try build(plan)
+    }
+
+    private func settleRoute() async throws {
+        var settle = RouteSettle()
+        let start = SuspendingClock.now
+        while !settle.observe(OutputRoute.current, at: (SuspendingClock.now - start) / .seconds(1)) {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+    }
+
+    /// Whether the microphone in use is that of a headset that also plays.
+    private static var isHeadsetInUse: Bool {
+        OutputRoute.current?.isBluetooth == true
+            && AudioObject.system.device(kAudioHardwarePropertyDefaultInputDevice)?.isBluetooth == true
     }
 
     private func build(_ plan: TapPlanner.Plan) throws {
@@ -208,10 +242,8 @@ actor SystemAudioTap {
         // From here on tearDown() undoes everything, also when a later step fails.
         // The tap's own format always claims 48 kHz; the aggregate knows the real rate.
         let rate = aggregate.sampleRate
-        device = Device(
-            plan: plan, output: AudioObject.system.device(kAudioHardwarePropertyDefaultOutputDevice)?.id,
-            sampleRate: rate, tap: tap, aggregate: aggregate
-        )
+        let route = OutputRoute.current
+        device = Device(plan: plan, route: route, sampleRate: rate, tap: tap, aggregate: aggregate)
         do {
             guard rate > 0 else {
                 throw AudioHardwareError(operation: "Read sample rate", status: kAudioHardwareUnspecifiedError)
@@ -232,6 +264,9 @@ actor SystemAudioTap {
                 PropertyListener(aggregate, kAudioDevicePropertyNominalSampleRate, onChange: changed),
                 PropertyListener(aggregate, kAudioDevicePropertyDeviceIsAlive, onChange: changed),
             ]
+            if let output = route.map({ AudioObject(id: $0.device) }) {
+                device?.listeners.append(PropertyListener(output, kAudioDevicePropertyNominalSampleRate, onChange: changed))
+            }
         } catch {
             tearDown()
             throw error

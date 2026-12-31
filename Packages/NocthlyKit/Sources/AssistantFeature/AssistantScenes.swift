@@ -32,6 +32,9 @@ public enum AssistantScenes {
             sentFiles("assistant-files-sent"),
             scene("assistant-files-over", AppServices.demo(), route: DemoData.conversationID, showsDrop: true),
             editing("assistant-editing"),
+            // The field while somebody speaks, and without the microphone.
+            dictating("assistant-dictating"),
+            dictating("assistant-dictation-permission", allowsMicrophone: false),
             scene("assistant-picker", AppServices.demo(), route: DemoData.conversationID, opensPicker: true),
             scene("assistant-picker-maximum", AppServices.demo(), route: DemoData.conversationID, effort: .max, opensPicker: true),
             scene("assistant-picker-disconnected", AssistantSamples.withoutKey(), route: DemoData.conversationID, opensPicker: true),
@@ -127,6 +130,12 @@ public enum AssistantScenes {
                 context: AssistantContext(files: Array(files.prefix(3)) + [picture]), sendsNow: true
             ))
         }
+    }
+
+    private static func dictating(_ name: String, allowsMicrophone: Bool = true) -> SnapshotScene {
+        var services = AppServices.demo()
+        if !allowsMicrophone { services.permissions = SamplePermissions() }
+        return scene(name, services, route: DemoData.conversationID) { $0.dictation.start() }
     }
 
     private static func editing(_ name: String) -> SnapshotScene {
@@ -355,6 +364,12 @@ private enum AssistantSamples {
             AFffHnwkaH1H8Img9UoAtL4z9EzQeiUAWt8VeiFofVf4haD13eFXgtaLAFx9T+SNoPUiAFffG3knaH1vwfsn7Wqwe4nyqtoAAAAASUVORK5CYII=
             """) ?? Data()
     }
+}
+
+private struct SamplePermissions: PermissionsService {
+    func status(of kind: PermissionKind) -> PermissionStatus { .notDetermined }
+    func request(_ kind: PermissionKind) -> PermissionStatus { .denied }
+    func openSettings(for kind: PermissionKind) {}
 }
 
 /// Sends the updates it was given and then waits, so a moment of a turn can be drawn.

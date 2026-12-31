@@ -1,13 +1,5 @@
 import Foundation
 
-/// 16 kHz mono audio at a point of the meeting. Each chunk starts where the previous one ended.
-struct AudioChunk: Equatable, Sendable {
-    var samples: [Float]
-    var start: TimeInterval
-
-    var end: TimeInterval { start + Double(samples.count) / StreamTimeline.sampleRate }
-}
-
 enum AudioFileName {
     /// "others.m4a", then "others-2.m4a", …
     static func next(for source: String, taken: Set<String>) -> String {

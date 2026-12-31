@@ -63,6 +63,16 @@ final class ConsentModel {
         }
     }
 
+    /// What is said here has to be true when the meeting begins, and the settings can change meanwhile.
+    func follow(_ settings: AppSettings) {
+        let keepsImages = keepsImages
+        disclosure = MeetingDisclosure(settings: settings, request: form.request)
+        disclosure.keepsImages = keepsImages
+    }
+
+    /// Loads what turns the audio into text, so that the first words come at once. Nothing is heard.
+    func warmUp() async { await services.meetingControl.prepareToListen() }
+
     /// Finds where the meeting goes, unless the person already said.
     func findPlace() async {
         guard place == nil else { return }

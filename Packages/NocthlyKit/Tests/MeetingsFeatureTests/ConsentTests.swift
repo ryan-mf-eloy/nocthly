@@ -119,6 +119,31 @@ extension MeetingsFeatureSuite {
             }
         }
 
+        @Test func audioThatLeavesTheMacIsSaid() {
+            var settings = AppSettings()
+            settings.ai.models[.assistant] = ModelRef(backend: .appleOnDevice, model: "b")
+            settings.meetings.engine = .deepgram
+            let model = consent(MeetingStartRequest(call: call), settings: settings)
+            inLanguage(.english) {
+                #expect(model.disclosure.audio.contains("goes to Deepgram") && !model.disclosure.audio.contains("this Mac"))
+                #expect(!model.disclosure.text.contains("never leaves"))
+                let notice = model.disclosure.notice(in: .english), aviso = model.disclosure.notice(in: .portuguese)
+                #expect(notice.contains("goes to Deepgram") && !notice.contains("nothing leaves") && !notice.contains("on my Mac"))
+                #expect(aviso.contains("vai para a Deepgram") && !aviso.contains("nada sai") && !aviso.contains("no meu Mac"))
+
+                // Changed in the settings while the question is open.
+                model.keepsImages = false
+                settings.meetings.engine = .elevenLabs
+                settings.meetings.keepsAudio = true
+                model.follow(settings)
+                #expect(model.disclosure.audio.contains("ElevenLabs, which may keep it") && model.disclosure.audio.contains("on this Mac"))
+                #expect(!model.keepsImages)
+                settings.meetings.engine = .apple
+                model.follow(settings)
+                #expect(model.disclosure.audio.contains("becomes text on this Mac"))
+            }
+        }
+
         /// The tap hears the browser, whatever the service of the call is.
         @Test func aCallInABrowserSaysThatAllOfItIsHeard() {
             let meet = DetectedMeeting(bundleID: "com.google.Chrome", appName: "Google Meet", title: "Review")

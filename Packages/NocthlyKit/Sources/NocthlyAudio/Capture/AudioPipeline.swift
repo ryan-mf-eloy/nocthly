@@ -6,8 +6,8 @@ import NocthlyCore
 actor AudioPipeline {
     enum Event: Sendable { case level(Float), storageFailed }
 
-    /// Quick enough for a waveform at 15 levels per second.
-    private static let interval = Duration.milliseconds(70)
+    /// Every word waits for half of it on average. The audio thread cannot wake anybody, so somebody has to look.
+    private static let interval = Duration.milliseconds(40)
     /// How late captured audio may arrive before its place is filled with silence.
     private static let lateness: TimeInterval = 0.4
 

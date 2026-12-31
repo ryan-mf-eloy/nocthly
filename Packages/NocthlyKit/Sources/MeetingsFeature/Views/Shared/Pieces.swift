@@ -186,9 +186,19 @@ enum HighlightedText {
 struct CalledText: View {
     let text: String
     let ranges: [Range<String.Index>]
+    /// May still change, so it is softer.
+    var ending: String?
+
+    /// Opacity of words that may still change.
+    nonisolated static let draft = 0.45
 
     var body: some View {
-        if ranges.isEmpty { Text(text) } else { lit.textRenderer(NamePill()) }
+        if ranges.isEmpty { ended(Text(text)) } else { ended(lit).textRenderer(NamePill()) }
+    }
+
+    private func ended(_ words: Text) -> Text {
+        guard let ending, !ending.isEmpty else { return words }
+        return Text("\(words)\(Text(verbatim: " " + ending).foregroundStyle(NTheme.textPrimary.opacity(Self.draft)))")
     }
 
     private var lit: Text {

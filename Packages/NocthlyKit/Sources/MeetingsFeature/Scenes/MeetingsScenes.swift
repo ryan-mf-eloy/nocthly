@@ -56,6 +56,9 @@ public enum MeetingsScenes {
             consent("meetings-consent-permissions", Stage(permissions: [.microphone: .denied, .systemAudio: .unknown])),
             // Nothing leaves the Mac, and this time without images.
             consent("meetings-consent-local", Stage(model: ModelRef(backend: .appleOnDevice, model: "apple"))) { $0.keepsImages = false },
+            // A service turns the audio into text, and it is also kept here.
+            consent("meetings-consent-cloud", Stage(engine: .deepgram)),
+            consent("meetings-consent-cloud-kept", Stage(engine: .elevenLabs, keepsAudio: true)),
         ]
     }
 
@@ -94,7 +97,12 @@ public enum MeetingsScenes {
             live.volatile = [:]
             live.snapshots = .waiting
         }
-        let uncalled = MeetingSamples.live { $0.record.insights.removeAll(where: isMention) }
+        // The person begins to answer, so what is being heard has a line of its own.
+        let uncalled = MeetingSamples.live {
+            $0.record.insights.removeAll(where: isMention)
+            $0.volatile = [.me: L("Ficou em zero vírgula", "It was zero point")]
+            $0.continued = [:]
+        }
         let answering = SampleMeetingControl(
             answer: L("Vocês mantiveram o lançamento na quinta [20:36] e deixaram o painel para a próxima versão. Falta decidir quem", "You kept the launch on Thursday [20:36] and moved the dashboard to the next version. Still open: who"),
             finishesAnswer: false
@@ -271,6 +279,8 @@ public enum MeetingsScenes {
         var isUnreadable = false
         var model = DemoModels.standard
         var projects = Projects.none
+        var engine = TranscriptionEngineID.apple
+        var keepsAudio = false
     }
 
     private static func scene(_ name: String, _ stage: Stage, prepare: (MeetingsModel) -> Void = { _ in }) -> SnapshotScene {
@@ -286,6 +296,8 @@ public enum MeetingsScenes {
         settings.settings.general.language = language
         settings.settings.general.userName = "Alex"
         settings.settings.ai.models[.assistant] = stage.model
+        settings.settings.meetings.engine = stage.engine
+        settings.settings.meetings.keepsAudio = stage.keepsAudio
 
         let desk = services.projectDesk
         if case .one(let id) = stage.projects { desk.use(id) }

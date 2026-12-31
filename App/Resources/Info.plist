@@ -42,7 +42,7 @@
 	<key>NSHumanReadableCopyright</key>
 	<string>MIT License</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>O Nocthly ouve a sua voz nas reuniões que você pedir para acompanhar e nas gravações de tela com microfone.</string>
+	<string>O Nocthly ouve a sua voz nas reuniões que você pedir para acompanhar, nas gravações de tela com microfone e quando você fala em vez de digitar.</string>
 	<key>NSRemindersFullAccessUsageDescription</key>
 	<string>O Nocthly cria lembretes a partir das tarefas que você escolher.</string>
 </dict>

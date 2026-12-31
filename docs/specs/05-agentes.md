@@ -59,6 +59,7 @@ Return e Esc só respondem com o teclado no painel. Nada permite antes de 700 ms
 - **Trabalho:** o que veio antes de um texto (raciocínio e ferramentas) é uma linha só. Enquanto acontece, diz o que é ("Buscando no Notion"); depois vira a linha de fontes ("Notion · Notas · 2 fontes") e diz se algo falhou ou não foi permitido. Um clique abre os passos, com o que entrou e o que saiu.
 - **Abaixo da última resposta:** copiar, responder de novo e, se ela termina com uma oferta clara ("Quer que eu…?"), um botão com o que foi oferecido. Gentilezas ("Posso ajudar com mais alguma coisa?") não contam. O botão só pergunta: qualquer ação que altere algo ainda passa pela aprovação.
 - **Escrever:** uma linha sob um fio, com "+" (arquivos, tela ou janela), o texto, o projeto da conversa (um clique a move para outro), o modelo e enviar, que vira parar. Enviar devolve o teclado. Arquivos também entram soltos em qualquer ponto da tela, ou colados.
+- **Falar em vez de digitar:** ver "Voz no campo".
 - **Vazia:** até três sugestões tiradas do que a pessoa tem agora. Sem nada real, só o rosto.
 
 ## Arquivos
@@ -118,6 +119,21 @@ Todo arquivo é tratado como hostil. O tipo vem dos primeiros bytes, não do nom
 ### Guardar e apagar
 
 `Files/` é 0700 e cada arquivo 0600. Os arquivos saem com a conversa (depois do prazo de desfazer), com "apagar conversas" ou "apagar tudo", e a limpeza da abertura leva os que nenhuma mensagem cita. A exportação os copia para `Conversas/Arquivos/<id>/`.
+
+## Voz no campo
+
+Um microfone ao lado de enviar, no assistente e na linha do início. Um clique começa, outro termina, e o que a pessoa diz aparece no campo enquanto ela fala. O que ainda pode mudar fica mais claro. **Nunca envia sozinho:** a pessoa lê, corrige e envia.
+
+- As palavras entram onde está o cursor, ou no fim do que já estava escrito, com o espaço que faltar. Escrever ou apagar à mão termina o ditado: dali em diante o texto é da pessoa.
+- Esc, ou o "x" ao lado do microfone, desiste e devolve o campo como estava.
+- Termina sozinho depois de um tempo sem ninguém falar. Fechar o painel, dormir, perder o microfone ou começar uma chamada também terminam, e o texto fica.
+- Não precisa do teclado: o painel continua sem tomar o foco.
+- **Permissão** pelo guia do `PermissionCenter`. O painel sai da frente enquanto o macOS pergunta, e o ditado começa quando ele volta.
+- **Idioma:** o das reuniões; sem ele, o do app. A Apple baixa o idioma uma vez, com o progresso no botão.
+- **Só neste Mac.** `VoiceDictation` usa o motor da Apple mesmo que as reuniões usem a nuvem. Nada é gravado.
+- Funciona durante uma reunião transcrita, com um motor e uma entrada de microfone próprios. O que a pessoa dita também é ouvido pela reunião, como qualquer coisa dita em voz alta.
+
+`FieldDictation` (Core) guarda o que acontece com o campo e é testado no Linux; `NDictationButton` e `NTextArea(voice:)` são a parte visível.
 
 ## Injeção de instruções
 

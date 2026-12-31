@@ -38,6 +38,8 @@ struct TranscriptAssembler: Sendable {
     private(set) var open: [TranscriptSegment] = []
     /// Text still being recognised.
     private(set) var volatile: [AudioSource: String] = [:]
+    /// The paragraph each of those texts will be part of, when it is not a new one.
+    private(set) var continued: [AudioSource: UUID] = [:]
 
     init(tuning: Tuning = Tuning(), settled: [TranscriptSegment] = []) {
         self.tuning = tuning
@@ -149,6 +151,12 @@ struct TranscriptAssembler: Sendable {
     private mutating func refreshVolatile() {
         volatile = pending.mapValues(\.text)
         if let event = pending[.me], isEcho(event.text, start: event.start, end: event.end) { volatile[.me] = nil }
+        continued = [:]
+        for source in volatile.keys {
+            guard let event = pending[source] else { continue }
+            let next = TranscriptSegment(source: source, speaker: event.speaker, text: event.text, start: event.start, end: event.end)
+            if let last = open.last(where: { Self.isBefore($0, next) }), continues(last, with: next) { continued[source] = last.id }
+        }
     }
 
     // MARK: Echo

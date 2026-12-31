@@ -28,6 +28,8 @@ public struct LiveMeeting: Hashable, Sendable {
     public var snapshots: Snapshots
     /// Text still being recognised, per source.
     public var volatile: [AudioSource: String]
+    /// The paragraph each of those texts goes on, by its id. The others begin one.
+    public var continued: [AudioSource: UUID]
     public var levels: [AudioSource: Float]
     public var warning: MeetingWarning?
     /// Mentions, by insight, for which no answer could be prepared.
@@ -38,11 +40,12 @@ public struct LiveMeeting: Hashable, Sendable {
     public init(
         record: MeetingRecord, status: Status, volatile: [AudioSource: String] = [:],
         levels: [AudioSource: Float] = [:], warning: MeetingWarning? = nil, unanswered: Set<UUID> = [],
-        snapshots: Snapshots = .off, app: String? = nil
+        snapshots: Snapshots = .off, continued: [AudioSource: UUID] = [:], app: String? = nil
     ) {
         self.record = record
         self.status = status
         self.volatile = volatile
+        self.continued = continued
         self.levels = levels
         self.warning = warning
         self.unanswered = unanswered
@@ -86,6 +89,9 @@ public protocol MeetingControlling: Sendable {
     /// The same for a whole list. What nobody can place is left out, and `nil` when the meetings before them cannot be
     /// read: then any of the events may be of another project.
     func suggestedProjects(for events: [CalendarEvent]) async -> [CalendarEvent.ID: UUID]?
+    /// Gets ready while the person is still being asked, so that the first words come at once. Hears nothing. For
+    /// `.task` of the screen that asks: it ends with the task.
+    func prepareToListen() async
     /// Starts assisting. The UI must have the user's consent confirmation before calling this.
     @discardableResult
     func start(_ meeting: DetectedMeeting?, event: CalendarEvent?, project: UUID?) async throws -> UUID
@@ -111,6 +117,7 @@ extension MeetingControlling {
         return projects
     }
     public func setProject(_ id: UUID?) async {}
+    public func prepareToListen() async {}
 
     /// Leaves out the events of other projects, as the meetings before them tell. One that nobody can place stays: it
     /// goes into the project in use if the person assists it.
