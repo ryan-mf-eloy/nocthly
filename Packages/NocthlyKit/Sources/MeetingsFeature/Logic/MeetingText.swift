@@ -25,6 +25,9 @@ nonisolated enum MeetingText {
         return TimeInterval(total)
     }
 
+    /// Somebody called the person and there is nothing to suggest.
+    static var noAnswer: String { L("Não consegui preparar uma sugestão a tempo.", "Could not prepare a suggestion in time.") }
+
     // MARK: About a meeting
 
     /// "52 min", "1 h" or "1 h 05". Never less than a minute.

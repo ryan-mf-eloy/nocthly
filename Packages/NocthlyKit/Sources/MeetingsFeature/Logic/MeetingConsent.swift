@@ -131,11 +131,13 @@ nonisolated struct MeetingDisclosure: Hashable, Sendable {
         let provider = names.isEmpty
             ? L("o provedor de IA escolhido nos Ajustes", "the AI provider chosen in Settings")
             : names.joined(separator: L(" e ", " and "))
-        return watchesScreen
+        let sent = watchesScreen
             ? L("Trechos da transcrição e imagens da tela vão para \(provider), para os insights, as respostas e o resumo.",
                 "Parts of the transcript and images of the screen go to \(provider) for insights, answers and the summary.")
             : L("Trechos da transcrição vão para \(provider), para os insights, as respostas e o resumo. Imagens da tela, só as que você guardar.",
                 "Parts of the transcript go to \(provider) for insights, answers and the summary. Images of the screen, only the ones you save.")
+        // Only models with tools can do it, and the one on this Mac has none.
+        return sent + " " + L("As respostas também podem consultar suas conexões.", "Answers can also look things up in your connections.")
     }
 
     /// Ready to paste in the chat of the call. In the language of the meeting, not of the interface.

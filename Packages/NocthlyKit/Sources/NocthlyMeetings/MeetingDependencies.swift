@@ -43,13 +43,19 @@ public typealias MeetingAnswerer = @Sendable (
 /// Time as the meeting sees it, so that tests can move it.
 public protocol MeetingClock: Sendable {
     func now() -> Date
+    /// How long the computer slept, counted from any fixed moment.
+    func timeAsleep() -> Duration
     /// Throws `CancellationError` when the task is cancelled.
     func sleep(for duration: Duration) async throws
 }
 
 public struct SystemMeetingClock: MeetingClock {
+    private let start = (continuous: ContinuousClock.now, suspending: SuspendingClock.now)
+
     public init() {}
     public func now() -> Date { Date() }
+    /// Only one of the two clocks goes on while the computer sleeps.
+    public func timeAsleep() -> Duration { start.continuous.duration(to: .now) - start.suspending.duration(to: .now) }
     public func sleep(for duration: Duration) async throws {
         try await Task.sleep(for: duration, tolerance: duration > .seconds(1) ? .milliseconds(250) : nil)
     }

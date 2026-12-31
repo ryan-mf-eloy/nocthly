@@ -13,6 +13,7 @@ final class ManualClock: MeetingClock {
 
     private struct State: Sendable {
         var now: Date
+        var asleep = Duration.zero
         var sleepers: [Sleeper] = []
     }
 
@@ -21,6 +22,16 @@ final class ManualClock: MeetingClock {
     init(_ now: Date = Date(timeIntervalSince1970: 1_800_000_000)) { state = MutexBox(State(now: now)) }
 
     func now() -> Date { state.withLock { $0.now } }
+    func timeAsleep() -> Duration { state.withLock { $0.asleep } }
+
+    /// The lid is closed and opened again: everything that was due wakes up then.
+    func sleepMac(for seconds: TimeInterval) async {
+        state.withLock {
+            $0.now += seconds
+            $0.asleep += .seconds(seconds)
+        }
+        await advance(by: 0)
+    }
 
     func sleep(for duration: Duration) async throws {
         let id = UUID()

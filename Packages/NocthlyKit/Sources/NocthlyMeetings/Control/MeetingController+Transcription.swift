@@ -104,9 +104,31 @@ extension MeetingController {
     }
 
     private func hear(_ event: TranscriptEvent, in session: MeetingSession) {
+        let event = Self.placed(event, in: session)
+        if Self.isAfterCall(event, in: session) { session.heardAfterCall.append(event) } else { take(event, in: session) }
+    }
+
+    private static func placed(_ event: TranscriptEvent, in session: MeetingSession) -> TranscriptEvent {
         var event = event
         event.start += session.offset
         event.end += session.offset
+        return event
+    }
+
+    private static func isAfterCall(_ event: TranscriptEvent, in session: MeetingSession) -> Bool {
+        guard let left = session.callLeftAt else { return false }
+        return event.start >= left.timeIntervalSince(session.record.meeting.startedAt)
+    }
+
+    /// The call is back, so what was said meanwhile is part of the meeting.
+    func takeBack(_ session: MeetingSession) {
+        session.callLeftAt = nil
+        let events = session.heardAfterCall
+        session.heardAfterCall = []
+        for event in events { take(event, in: session) }
+    }
+
+    private func take(_ event: TranscriptEvent, in session: MeetingSession) {
         session.assembler.apply(event)
         session.record.segments = session.assembler.segments
         if event.isFinal { persistTranscript(session) }
@@ -116,9 +138,8 @@ extension MeetingController {
 
     /// What was still being recognised when the meeting ended.
     private func hearLastWords(_ event: TranscriptEvent, in session: MeetingSession) {
-        var event = event
-        event.start += session.offset
-        event.end += session.offset
+        let event = Self.placed(event, in: session)
+        guard !Self.isAfterCall(event, in: session) else { return }
         session.assembler.apply(event)
         session.record.segments = session.assembler.segments
         publish(session)
@@ -131,8 +152,10 @@ extension MeetingController {
             session.transcription?.cancel()
         }
         guard session.isDraining, let transcriber = transcriber as? any TranscriptionFinishing else { return }
-        try? await withDeadline(Self.lastWordsLimit, clock: clock) {
+        try? await withDeadline(Self.lastWordsLimit, clock: clock) { [transcription = session.transcription] in
             await transcriber.finish()
+            // What it delivered may still be waiting to be read.
+            await transcription?.value
         }
     }
 
@@ -213,33 +236,51 @@ extension MeetingController {
                     await extractInsights(session, minimum: Self.insightMinimum)
                 }
             },
-            Task { await watchScreen(session) },
+            Task { await watch(session) },
             Task { await followEdits(of: session) },
         ]
     }
 
-    private func watchScreen(_ session: MeetingSession) async {
+    /// Keeps images of what is shared, and ends the meeting when the computer slept: capturing resumes by itself, and
+    /// whoever opens the Mac again, maybe the next day, did not ask to be heard.
+    private func watch(_ session: MeetingSession) async {
         var failures = 0
-        while !Task.isCancelled, (try? await clock.sleep(for: Self.screenInterval)) != nil {
-            guard session.isRunning, session.hasListened, settings().meetings.capturesSharedScreen else { continue }
+        var (asleep, lastSeen) = (clock.timeAsleep(), clock.now())
+        while !Task.isCancelled, (try? await clock.sleep(for: Self.watchInterval)) != nil {
+            guard clock.timeAsleep() - asleep < Self.longestNap else {
+                session.callLeftAt = session.callLeftAt ?? lastSeen
+                return await end(session)
+            }
+            (asleep, lastSeen) = (clock.timeAsleep(), clock.now())
+            guard settings().meetings.capturesSharedScreen else {
+                clearScreenProblem(session)
+                continue
+            }
+            // Without permission every attempt fails, and macOS may ask again each time. An image saved by hand, or
+            // turning this off and on, shows that it is worth trying again.
+            guard session.phase == .listening, session.callLeftAt == nil, session.screenProblem == nil else { continue }
             do {
                 let shot = try await session.screen.captureIfChanged(
                     bundleID: session.call?.bundleID, title: session.call?.title ?? session.record.meeting.title,
                     elapsed: elapsedReader(session)
                 )
                 failures = 0
-                session.screenProblem = nil
                 if let shot { add(shot, to: session) }
             } catch {
                 guard !Task.isCancelled else { return }
                 failures += 1
-                // Without permission every attempt fails, and macOS may ask again each time.
                 guard failures >= 3 else { continue }
+                failures = 0
                 session.screenProblem = .screen
                 publish(session)
-                return
             }
         }
+    }
+
+    private func clearScreenProblem(_ session: MeetingSession) {
+        guard session.screenProblem != nil else { return }
+        session.screenProblem = nil
+        publish(session)
     }
 
     /// The person can rename the meeting and tick tasks while it runs; those changes go to the repository.

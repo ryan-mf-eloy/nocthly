@@ -38,7 +38,8 @@ struct PastDocument: View {
     @ViewBuilder
     private var summaryActions: some View {
         if past.isEditing {
-            NButton(L("Cancelar", "Cancel"), kind: .ghost, size: .small, action: cancel)
+            // Beside the three tabs there is no room for another word.
+            NIconButton("xmark", label: L("Cancelar a edição", "Cancel editing"), action: cancel)
             NButton(L("Salvar", "Save"), kind: .primary, size: .small) { Task { await past.saveDraft() } }
                 .keyboardShortcut("s")
         } else if past.hasSummary, !past.isSummarizing {

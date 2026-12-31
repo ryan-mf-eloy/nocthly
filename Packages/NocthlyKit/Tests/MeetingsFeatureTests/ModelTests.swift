@@ -85,15 +85,17 @@ extension MeetingsFeatureSuite {
             #expect(model.call == nil)
         }
 
-        @Test func anExcuseIsNotASuggestion() {
+        /// Also when the answer failed while the panel was closed, and nobody saw the notice.
+        @Test func aCallWithoutAnAnswerIsNotWaitedFor() {
             var live = Sample.live(DemoData.record)
             let insight = MeetingInsight(kind: .mention, text: "Rate?", time: 60)
             live.record.insights = [insight]
-            let model = model(live)
-            var heard = insight
-            heard.detail = "Not in time"
-            model.hear(MeetingMention(meetingID: model.meetingID, question: "Rate?", insight: heard))
-            #expect(model.call?.answer == .unavailable("Not in time"))
+            live.unanswered = [insight.id]
+            guard case .unavailable(let reason) = model(live).call?.answer else {
+                Issue.record("Still waiting")
+                return
+            }
+            #expect(!reason.isEmpty)
         }
 
         @Test func theEndOnlyMovesWhenSomethingWasSaid() {
@@ -206,11 +208,12 @@ extension MeetingsFeatureSuite {
             notch.send(.open(.meetings(meeting: nil)))
         }
 
-        private func model() -> MeetingsModel {
+        private func model(after wait: TimeInterval = 0) -> MeetingsModel {
             var services = AppServices.demo()
             services.meetings = meetings
             services.meetingControl = control
-            return MeetingsModel(services: services, notch: notch, settings: SettingsStore(fileURL: nil), clock: Sample.clock, desk: desk)
+            let clock = MeetingsClock.fixed(Sample.now.addingTimeInterval(wait))
+            return MeetingsModel(services: services, notch: notch, settings: SettingsStore(fileURL: nil), clock: clock, desk: desk)
         }
 
         @Test func openingGoesToTheRunningMeetingAndBackToTheList() {
@@ -243,6 +246,34 @@ extension MeetingsFeatureSuite {
             #expect(model.screen.id == "consent" && control.starts.withLock { $0 }.isEmpty)
             model.cancelConsent()
             #expect(model.screen.id == "list")
+        }
+
+        /// Pasting the notice in the call closes the panel, and with it the model.
+        @Test func theConsentStepIsStillThereAfterPastingTheNotice() {
+            let request = MeetingStartRequest(call: DetectedMeeting(bundleID: "us.zoom.xos", appName: "Zoom"))
+            func screen(after wait: TimeInterval) -> MeetingsModel {
+                let model = model(after: wait)
+                model.receive(nil)
+                return model
+            }
+            let first = screen(after: 0)
+            first.ask(request)
+            if case .consent(let consent) = first.screen { consent.hasToldParticipants = true }
+            first.leave()
+
+            let second = screen(after: 60)
+            guard case .consent(let consent) = second.screen else {
+                Issue.record("The question is gone")
+                return
+            }
+            #expect(consent.form.request == request)
+            // Only what is confirmed on the screen counts.
+            #expect(!consent.canStart)
+            #expect(screen(after: 3600).screen.id == "list")
+
+            second.cancelConsent()
+            #expect(second.screen.id == "list")
+            #expect(screen(after: 61).screen.id == "list")
         }
 
         @Test func aRunningMeetingWinsOverANewRequest() {
@@ -328,6 +359,21 @@ extension MeetingsFeatureSuite {
             #expect(model.level == 0 && !model.isListening && model.meeting != nil)
             model.receive(nil)
             #expect(model.meeting == nil)
+        }
+
+        @Test func theClosedNotchSaysThatSomethingIsWrong() {
+            let model = CompactModel()
+            var live = Sample.live(MeetingRecord(meeting: Sample.meeting(length: nil)))
+            model.receive(live)
+            #expect(model.trouble == nil)
+            live.warning = MeetingWarning("No microphone", permission: .microphone)
+            model.receive(live)
+            #expect(model.trouble == .warning && model.isListening)
+            live.status = .failed(message: "It stopped")
+            model.receive(live)
+            #expect(model.trouble == .stopped && !model.isListening)
+            model.receive(nil)
+            #expect(model.trouble == nil)
         }
     }
 }

@@ -121,7 +121,7 @@ private struct PastSidebar: View {
             }
             AskBar(
                 model: past.ask, placeholder: L("Pergunte sobre a reunião", "Ask about the meeting"),
-                suggestion: L("O que ficou para mim?", "What is on me?")
+                suggestion: L("O que ficou para mim?", "What do I need to do?")
             )
             .disabled(past.rows.isEmpty)
         }

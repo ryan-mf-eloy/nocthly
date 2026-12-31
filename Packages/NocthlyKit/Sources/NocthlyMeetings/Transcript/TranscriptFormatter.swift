@@ -20,11 +20,16 @@ struct MeetingPeople: Hashable, Sendable {
     /// How transcripts name the user.
     var userLabel: String { userName.isEmpty ? "User" : userName }
 
-    var promptLines: String {
+    var userLines: String {
         var lines = ["The user is \(userName.isEmpty ? "the person labelled \"User\"" : "\"\(userName)\"")."]
         if !aliases.isEmpty { lines.append("The user is also called: \(aliases.joined(separator: ", ")).") }
-        if !attendees.isEmpty { lines.append("Invited: \(attendees.prefix(30).joined(separator: ", ")).") }
         return lines.joined(separator: "\n")
+    }
+
+    /// Only for prompts that carry `Untrusted.rule`: whoever sends the invitation chooses how the guests are called.
+    var promptLines: String {
+        guard !attendees.isEmpty else { return userLines }
+        return userLines + "\nInvited:\n" + Untrusted.wrap(attendees.prefix(30).joined(separator: ", "), as: "calendar")
     }
 }
 

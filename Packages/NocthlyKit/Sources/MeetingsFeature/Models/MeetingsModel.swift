@@ -66,10 +66,6 @@ final class MeetingsModel {
         for await value in services.meetingControl.live() { receive(value) }
     }
 
-    func followMentions() async {
-        for await mention in services.meetingControl.mentions() { live?.hear(mention) }
-    }
-
     func receive(_ value: LiveMeeting?) {
         if let value {
             if let live, live.meetingID == value.record.meeting.id {
@@ -96,6 +92,7 @@ final class MeetingsModel {
         guard case .meetings(let meetingID) = notch.state.route else { return }
         guard let meetingID else {
             past = nil
+            if consent == nil, live?.isRunning != true, let request = desk.isAsking(at: clock.now()) { ask(request) }
             if let consent {
                 screen = .consent(consent)
             } else if opensRunningMeeting, let live, live.isRunning {
@@ -109,7 +106,7 @@ final class MeetingsModel {
             return
         }
         opensRunningMeeting = false
-        consent = nil
+        forgetConsent()
         if let live, live.meetingID == meetingID {
             past = nil
             screen = .live(live)
@@ -163,17 +160,23 @@ final class MeetingsModel {
             return
         }
         consent = ConsentModel(request: request, services: services, settings: settings.settings)
+        desk.keepAsking(request, at: clock.now())
         if isReady, case .meetings(nil) = notch.state.route, let consent { screen = .consent(consent) }
     }
 
     func cancelConsent() {
-        consent = nil
+        forgetConsent()
         settle()
+    }
+
+    private func forgetConsent() {
+        consent = nil
+        desk.stopAsking()
     }
 
     func confirmConsent() async {
         guard let consent, let id = await consent.start() else { return }
-        self.consent = nil
+        forgetConsent()
         open(id)
         settle()
     }

@@ -129,6 +129,60 @@ struct MeetingDetectionTests {
         await studio.control.stop()
     }
 
+    @Test func whatIsSaidAfterHangingUpIsNotKept() async throws {
+        let studio = Studio(lastWords: TranscriptEvent(source: .me, text: "Alguém viu minha chave?", start: 25, end: 27, isFinal: true))
+        let id = try await studio.begin()
+        await eventually("the detector") { studio.detector.listeners == 1 }
+        studio.detector.detect(Studio.zoom)
+        await studio.say(.others, "Obrigado, até quinta.", at: 0)
+        await studio.clock.advance(by: 10)
+        studio.detector.detect(nil)
+        await studio.clock.waitForSleeper(in: 15)
+        studio.transcriber.say(.me, "Que cliente difícil, hein.", at: 14)
+        await studio.clock.advance(by: 15)
+        await studio.eventuallyGone()
+        #expect(studio.meetings[id]?.segments.map(\.text) == ["Obrigado, até quinta."])
+        #expect(!studio.text.requests.contains { $0.prompt.contains("cliente difícil") || $0.prompt.contains("chave") })
+    }
+
+    @Test func nothingSaidWhileTheCallWasGoneIsLostWhenItComesBack() async throws {
+        let studio = Studio()
+        try await studio.begin()
+        await eventually("the detector") { studio.detector.listeners == 1 }
+        studio.detector.detect(Studio.zoom)
+        await studio.say(.others, "Vamos ao próximo tema.", at: 0)
+        await studio.clock.advance(by: 10)
+        studio.detector.detect(nil)
+        await studio.clock.waitForSleeper(in: 15)
+        studio.transcriber.say(.me, "Acho que caiu a minha internet.", at: 12)
+        await studio.clock.advance(by: 5)
+        studio.detector.detect(Studio.zoom)
+        await studio.eventuallyLive("the words from the gap") { $0.record.segments.contains { $0.text == "Acho que caiu a minha internet." } }
+        await studio.control.stop()
+    }
+
+    /// The people in the next call were not told about the previous one's transcript.
+    @Test func anotherMeetingInTheSameAppAsksAgain() async throws {
+        let studio = Studio()
+        let watcher = Watcher(studio.control)
+        let id = try await studio.begin()
+        await eventually("the detector") { studio.detector.listeners == 1 }
+        studio.detector.detect(Studio.zoom)
+        await studio.say(.others, "Obrigado, até quinta.", at: 0)
+        await studio.clock.advance(by: 60)
+        let hungUp = studio.clock.now()
+        studio.detector.detect(nil)
+        await studio.clock.waitForSleeper(in: 15)
+        await studio.clock.advance(by: 8)
+        let next = DetectedMeeting(bundleID: "us.zoom.xos", appName: "Zoom", title: "Entrevista com a Ana")
+        studio.detector.detect(next)
+        await studio.eventuallyGone()
+        await eventually("the offer") { watcher.last == next }
+        #expect(studio.transcriber.requests.count == 1)
+        #expect(studio.meetings[id]?.meeting.endedAt == hungUp)
+        watcher.stop()
+    }
+
     @Test func aDetectorThatNeverSawTheCallDoesNotEndIt() async throws {
         let studio = Studio()
         try await studio.begin()
@@ -154,6 +208,40 @@ struct MeetingDetectionTests {
 }
 
 struct ManualStartTests {
+    /// Whoever opens the Mac again, maybe the next day, did not ask to be heard.
+    @Test func aMeetingDoesNotSurviveTheMacSleeping() async throws {
+        let studio = Studio(lastWords: TranscriptEvent(source: .me, text: "Bom dia, família.", start: 31, end: 33, isFinal: true))
+        let id = try await studio.begin(nil)
+        await studio.say(.others, "Vamos lançar na quinta.", at: 0)
+        await studio.clock.waitForSleeper(in: 5)
+        await studio.clock.advance(by: 5)
+        await studio.clock.waitForSleeper(in: 5)
+        let closed = studio.clock.now()
+        await studio.clock.sleepMac(for: 10 * 3600)
+        await studio.eventuallyGone()
+        let record = try #require(studio.meetings[id])
+        #expect(record.meeting.endedAt == closed)
+        #expect(record.segments.map(\.text) == ["Vamos lançar na quinta."])
+        #expect(!record.meeting.summary.isEmpty)
+    }
+
+    @Test func aMacThatIsAwakeDidNotSleep() async throws {
+        let clock = SystemMeetingClock()
+        try await clock.sleep(for: .milliseconds(20))
+        #expect(abs(clock.timeAsleep().seconds) < 0.01)
+    }
+
+    @Test func aShortNapIsForgiven() async throws {
+        let studio = Studio()
+        try await studio.begin(nil)
+        await studio.clock.waitForSleeper(in: 5)
+        await studio.clock.sleepMac(for: 20)
+        await studio.clock.waitForSleeper(in: 5)
+        await studio.say(.others, "Voltei, desculpem.", at: 10)
+        #expect(await studio.live?.status == .listening)
+        await studio.control.stop()
+    }
+
     @Test func aCallNoticedAfterAManualStartEndsTheMeeting() async throws {
         let studio = Studio()
         try await studio.begin(nil)
@@ -282,9 +370,32 @@ struct MentionFlowTests {
         }, answerer: { _, _ in MeetingAnswer(text: "  ") })
         let id = try await studio.begin()
         await studio.say(.others, question, at: 0)
-        await eventually("the second warning") { studio.mentions.withLock { $0.last?.insight.detail } != nil }
-        #expect(await studio.live?.record.insights.first?.detail == nil)
+        await eventually("the second warning") { studio.mentions.withLock { $0.last?.isUnanswered } == true }
+        #expect(studio.mentions.withLock { $0.last?.insight.detail } == nil)
+        let live = try #require(await studio.live)
+        #expect(live.record.insights.first?.detail == nil)
+        #expect(live.unanswered == Set(live.record.insights.map(\.id)))
         #expect(studio.meetings[id]?.insights.first?.detail == nil)
+        await studio.control.stop()
+    }
+
+    @Test func aCallDismissedWhileTheAnswerWasComingStaysDismissed() async throws {
+        let gate = MutexBox(false)
+        let studio = Studio(answerer: { _, _ in
+            while !gate.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(2)) }
+            return MeetingAnswer(text: "Ficou em 0,8%.")
+        })
+        let id = try await studio.begin()
+        await studio.say(.others, question, at: 0)
+        await eventually("the stored call") { studio.meetings[id]?.insights.count == 1 }
+        var insight = try #require(studio.meetings[id]?.insights.first)
+        insight.isDone = true
+        try await studio.meetings.save(insight, in: id)
+        gate.withLock { $0 = true }
+        await eventually("the answer") { studio.meetings[id]?.insights.first?.detail == "Ficou em 0,8%." }
+        #expect(studio.meetings[id]?.insights.first?.isDone == true)
+        #expect(await studio.live?.record.insights.first?.isDone == true)
+        #expect(studio.mentions.withLock { $0.count } == 1)
         await studio.control.stop()
     }
 
@@ -430,7 +541,53 @@ struct MeetingScreenFlowTests {
             await studio.clock.advance(by: 5)
         }
         await studio.eventuallyWarns(.screen)
-        #expect(!studio.clock.hasSleeper(in: 5))
+        for _ in 0..<2 {
+            await studio.clock.waitForSleeper(in: 5)
+            await studio.clock.advance(by: 5)
+        }
+        await studio.clock.waitForSleeper(in: 5)
+        #expect(studio.capture.state.withLock { $0.attempts } == 3)
+
+        // The warning leaves with the setting.
+        studio.settings.withLock { $0.meetings.capturesSharedScreen = false }
+        await studio.clock.advance(by: 5)
+        await studio.eventuallyWarns(nil)
+        await studio.control.stop()
+    }
+
+    @Test func anImageThatWorksBringsTheWatchingBack() async throws {
+        let studio = Studio { $0.meetings.capturesSharedScreen = true }
+        studio.capture.state.withLock { $0.fails = true }
+        try await studio.begin()
+        for _ in 0..<3 {
+            await studio.clock.waitForSleeper(in: 5)
+            await studio.clock.advance(by: 5)
+        }
+        await studio.eventuallyWarns(.screen)
+        studio.capture.state.withLock { $0.fails = false }
+        studio.capture.show(FakeScreen.slide(1), text: "Cronograma")
+        try await studio.control.takeShot()
+        await studio.eventuallyWarns(nil)
+        studio.capture.show(FakeScreen.slide(2), text: "Orçamento de marketing")
+        await eventually("the next slide") {
+            await studio.clock.advance(by: 5)
+            return await studio.live?.record.shots.map(\.recognizedText) == ["Cronograma", "Orçamento de marketing"]
+        }
+        await studio.control.stop()
+    }
+
+    @Test func whenListeningStopsTheScreenIsLeftAlone() async throws {
+        let studio = Studio { $0.meetings.capturesSharedScreen = true }
+        studio.capture.show(FakeScreen.slide(1), text: "Cronograma")
+        try await studio.begin()
+        studio.transcriber.fail(FakeFailure())
+        await studio.eventuallyFails(.transcriptionStopped)
+        for _ in 0..<2 {
+            await studio.clock.waitForSleeper(in: 5)
+            await studio.clock.advance(by: 5)
+        }
+        await studio.clock.waitForSleeper(in: 5)
+        #expect(studio.capture.state.withLock { $0.targets.isEmpty })
         await studio.control.stop()
     }
 
