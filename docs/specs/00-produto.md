@@ -34,6 +34,10 @@ O Nocthly é um copiloto de IA para macOS que vive no notch. Fechado, é indisti
 | R18 | Preferências e primeiro uso dentro do notch | 10 |
 | R19 | Calendário, Lembretes e Atalhos da Apple | 07, 10 |
 | R20 | Interface em pt-BR e inglês | 10 |
+| R21 | Abrir e usar o painel não tira o teclado nem o foco do app da pessoa | 02 |
+| R22 | Navegação por gestos no trackpad | 02 |
+| R23 | Pasta geral de armazenamento, no Mac ou em um drive | 10 |
+| R24 | Interface limpa, com pouco texto, sem caixas dentro de caixas | 03 |
 
 ## Fora desta versão
 

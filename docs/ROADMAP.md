@@ -6,23 +6,29 @@ Estados: `a fazer` · `em curso` · `CI` (compila, testado e visto no CI) · `Ma
 
 | ID | Requisito | Código | Estado |
 |---|---|---|---|
-| R01 | Disfarce no notch | `NocthlyNotch` | em curso |
-| R02 | Atalho global | `NocthlyNotch` | a fazer |
-| R03 | Movimento e leveza | `NocthlyDesign`, `NocthlyNotch` | em curso |
-| R04 | Fundos | `NocthlyDesign` | a fazer |
-| R05 | Rosto e ícone | `NocthlyDesign`, `App` | em curso |
-| R06 | Ocultação e autoteste | `NocthlyNotch` | a fazer |
-| R07 | Provedores de IA | `NocthlyAgents` | a fazer |
-| R08 | Ferramentas e aprovação | `NocthlyAgents`, `AssistantFeature` | a fazer |
-| R09 | Conexões MCP | `NocthlyMCP`, `ConnectionsFeature` | a fazer |
-| R10 | Widgets | `NocthlyMCP`, `NocthlyDesign` | a fazer |
-| R11 | Escuta e transcrição | `NocthlyAudio`, `NocthlyMeetings` | a fazer |
-| R12 | Chamado e resposta | `NocthlyMeetings` | a fazer |
-| R13 | Insights e resumo | `NocthlyMeetings` | a fazer |
-| R14 | Tela da reunião | `NocthlyCapture`, `NocthlyMeetings` | a fazer |
-| R15 | Notas | `NocthlyEditor`, `NotesFeature` | a fazer |
-| R16 | Screenshots | `NocthlyCapture`, `CaptureFeature` | a fazer |
-| R17 | Gravação | `NocthlyCapture`, `CaptureFeature` | a fazer |
-| R18 | Ajustes e primeiro uso | `SettingsFeature` | a fazer |
-| R19 | Calendário, Lembretes, Atalhos | `NocthlySystem`, `App` | a fazer |
-| R20 | Dois idiomas | Todos | em curso |
+| R01 | Disfarce no notch | `NocthlyNotch` | Mac |
+| R02 | Atalhos globais | `NocthlyShortcuts`, `NocthlyShell` | Mac |
+| R03 | Movimento e leveza | `NocthlyDesign`, `NocthlyNotch` | Mac |
+| R04 | Fundos | `NocthlyDesign` | Mac |
+| R05 | Rosto e ícone | `NocthlyDesign`, `App` | CI |
+| R06 | Ocultação e autoteste | `NocthlyNotch` | Mac |
+| R07 | Provedores de IA, modelos e nível de esforço | `NocthlyAgents` | Mac |
+| R08 | Ferramentas e aprovação | `NocthlyAgents`, `AssistantFeature` | CI |
+| R09 | Conexões MCP | `NocthlyMCP`, `ConnectionsFeature` | Mac |
+| R10 | Widgets | `NocthlyMCP`, `NocthlyDesign`, `NocthlyAppViews` | CI |
+| R11 | Escuta e transcrição | `NocthlyAudio`, `NocthlyMeetings` | Mac |
+| R12 | Chamado e resposta | `NocthlyMeetings` | Mac |
+| R13 | Insights e resumo | `NocthlyMeetings` | CI |
+| R14 | Tela da reunião, com imagens automáticas | `NocthlyCapture`, `NocthlyMeetings` | em curso |
+| R15 | Notas | `NocthlyEditor`, `NotesFeature` | Mac |
+| R16 | Screenshots | `NocthlyCapture`, `CaptureFeature` | Mac |
+| R17 | Gravação | `NocthlyCapture`, `CaptureFeature` | Mac |
+| R18 | Ajustes e primeiro uso | `SettingsFeature` | em curso |
+| R19 | Calendário, Lembretes, Atalhos | `NocthlySystem`, `App` | Mac |
+| R20 | Dois idiomas | Todos | CI |
+| R21 | O painel nunca tira a pessoa do app em que ela está | `NocthlyNotch`, `NocthlyDesign` | Mac |
+| R22 | Gestos no trackpad | `NocthlyNotch` | Mac |
+| R23 | Pasta geral e drives | `NocthlySystem`, `SettingsFeature` | em curso |
+| R24 | Visual novo em todas as telas | `*Feature` | em curso |
+
+Nada está `pronto`: isso só acontece depois do roteiro em um Mac de verdade.

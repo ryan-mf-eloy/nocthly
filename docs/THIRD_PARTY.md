@@ -23,6 +23,7 @@ Os textos completos das licenças e os arquivos NOTICE vão dentro do app, em `A
 | [Simple Icons](https://github.com/simple-icons/simple-icons) | CC0-1.0 | Traçado de parte dos logos |
 | [gilbarbara/logos](https://github.com/gilbarbara/logos) | CC0-1.0 | Traçado de parte dos logos |
 | [Lobe Icons](https://github.com/lobehub/lobe-icons) | MIT | Traçado de parte dos logos de IA |
+| [Lucide](https://github.com/lucide-icons/lucide) | ISC | Ícones do filme em `docs/video`. Não vão dentro do app |
 
 As licenças acima cobrem o desenho dos arquivos, não as marcas. Nomes e logos são de seus donos, aparecem só para identificar o serviço e não indicam parceria nem apoio.
 

@@ -1,56 +1,212 @@
-<p align="center"><img src="docs/assets/icon.svg" width="128" alt="Nocthly"></p>
+<p align="center"><img src="docs/assets/icon.svg" width="112" alt="Nocthly"></p>
 <h1 align="center">Nocthly</h1>
-<p align="center">Um copiloto de IA que vive no notch do seu Mac.<br><a href="README.md">Read in English</a></p>
+<p align="center">Um copiloto de IA que vive no notch do seu Mac.</p>
+<p align="center">
+  <a href="https://github.com/ryan-mf-eloy/nocthly/actions/workflows/ci.yml"><img src="https://github.com/ryan-mf-eloy/nocthly/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licen%C3%A7a-MIT-8B7CFF" alt="Licença MIT"></a>
+  <img src="https://img.shields.io/badge/macOS-26%2B-111" alt="macOS 26 ou mais recente">
+  <img src="https://img.shields.io/badge/Swift-6-F05138" alt="Swift 6">
+</p>
+<p align="center"><a href="README.md">Read in English</a></p>
+
+<p align="center"><a href="docs/assets/video/nocthly-pt.mp4"><img src="docs/assets/video/preview-pt.webp" width="860" alt="Prévia animada do filme do Nocthly: o notch abre os olhos, vira um painel, acompanha uma reunião e se fecha de novo"></a></p>
+<p align="center"><a href="docs/assets/video/nocthly-pt.mp4"><b>Ver o filme</b></a> (1 min 19 s, com som)<br><sub>Animação ilustrativa com dados fictícios, <a href="docs/video">feita com código</a>. As imagens abaixo são do app de verdade.</sub></p>
 
 Fechado, ele parece o notch. Aperte um atalho e ele se abre em um assistente que conhece suas notas, suas reuniões e as ferramentas que você conecta. Depois some de novo.
 
-Nativo em Swift, código aberto, sem servidor, sem conta e sem telemetria.
+Nativo em Swift. Código aberto. Sem servidor, sem conta, sem telemetria.
 
-> **Estado: inicial.** Tudo abaixo é compilado e testado pelo CI em Macs virtuais. O que precisa de um Mac real (o notch de verdade, chamadas, 120 Hz, suas contas) está em [docs/TESTE-NO-MAC.md](docs/TESTE-NO-MAC.md) e no [roadmap](docs/ROADMAP.md).
+> [!NOTE]
+> **Versão inicial.** Tudo aqui é compilado e testado pelo CI em Macs virtuais. O que precisa de um Mac real (o notch de verdade, chamadas, o trackpad, 120 Hz, suas contas) está em [docs/TESTE-NO-MAC.md](docs/TESTE-NO-MAC.md) e no [roadmap](docs/ROADMAP.md).
+
+**Nesta página:** [O que ele faz](#o-que-ele-faz) · [Como usar](#como-usar) · [IA](#ia) · [Conexões](#conexões) · [Arquivos e drives](#arquivos-e-drives) · [Permissões](#permissões) · [Ocultação, sem exagero](#ocultação-sem-exagero) · [Privacidade](#privacidade) · [Instalar](#instalar) · [Compilar](#compilar) · [Como é feito](#como-é-feito) · [Contribuir](#contribuir) · [Licença](#licença)
 
 ## O que ele faz
 
-- **Assistente.** Claude, GPT e Gemini com a sua chave de API, ou pelos apps de linha de comando `claude`, `codex` e `agy` que você já usa, ou o modelo da Apple no próprio Mac. Ele lê à vontade e pergunta antes de enviar, mudar ou apagar qualquer coisa.
-- **Reuniões.** Percebe a chamada, pergunta se deve ajudar e transcreve no seu Mac, com você e os outros separados. Quando dizem o seu nome, ele procura nas suas notas e ferramentas e sugere uma resposta que só você vê. No fim, decisões, tarefas e resumo.
-- **Notas.** Editor Markdown com formatação ao vivo, comandos com `/`, links entre notas e IA na seleção. Pode espelhar em uma pasta, como um cofre do Obsidian.
-- **Capturas.** Screenshots com setas, texto, desfoque e reconhecimento de texto. Gravação de tela com microfone e áudio do sistema.
-- **Conexões.** Notion, Granola, Linear e Higgsfield com um clique; Slack, Google, GitHub e Obsidian com as suas credenciais; qualquer outro servidor MCP. Os resultados aparecem como widgets, não como texto.
-- **Oculto em compartilhamentos de tela.** Veja abaixo o que isso quer dizer.
+<p align="center"><img src="docs/assets/screenshots/pt-BR/home.webp" width="780" alt="Início: uma linha para pedir qualquer coisa, o próximo evento e o que você usou por último"></p>
+
+### Assistente
+
+Ele procura nas suas notas, reuniões e ferramentas conectadas e responde com as fontes. Os resultados viram componentes feitos para cada serviço, não blocos de texto. Ler é livre; **enviar, mudar ou apagar sempre espera o seu clique**.
+
+| Responde com fontes | Pergunta antes de agir |
+|---|---|
+| ![Uma conversa que usou o Notion](docs/assets/screenshots/pt-BR/assistant.webp) | ![Uma mensagem do Slack esperando aprovação](docs/assets/screenshots/pt-BR/approval.webp) |
+
+### Reuniões
+
+Ele percebe a chamada e pergunta se deve ajudar. Se você aceitar, transcreve no seu Mac, com você e os outros separados, e guarda imagens do que os outros mostram. Quando dizem o seu nome e esperam uma resposta, ele procura nas suas notas e ferramentas e sugere uma, mostrada só para você. No fim: resumo, decisões e tarefas, que vão para os Lembretes com um clique.
+
+| Durante | Depois |
+|---|---|
+| ![Uma reunião ao vivo com uma resposta sugerida](docs/assets/screenshots/pt-BR/meeting.webp) | ![Resumo, decisões e tarefas](docs/assets/screenshots/pt-BR/summary.webp) |
+
+### Notas, capturas e gravações
+
+| Notas | Capturas |
+|---|---|
+| ![O editor Markdown](docs/assets/screenshots/pt-BR/notes.webp) | ![O editor de capturas](docs/assets/screenshots/pt-BR/captures.webp) |
+| Markdown formatado enquanto você digita, comandos com `/`, checklists, código, `[[links]]` entre notas, busca em tudo e IA na seleção, sempre como prévia. Pode espelhar em uma pasta, como um cofre do Obsidian. | Área, janela ou tela. Setas, formas, texto, números, desfoque que não dá para desfazer, corte e reconhecimento de texto. Gravação com o seu microfone e o som do Mac, e um corte simples no fim. |
+
+## Como usar
+
+Aperte <kbd>⌃</kbd><kbd>⌥</kbd><kbd>N</kbd>. É só isso que você precisa lembrar; o resto está na tela.
+
+| Atalho | O que faz |
+|---|---|
+| <kbd>⌃⌥N</kbd> | Abre e fecha |
+| <kbd>⌃⌥P</kbd> | Abre pronto para perguntar |
+| <kbd>⌃⌥M</kbd> | Nota rápida |
+| <kbd>⌃⌥4</kbd> | Captura uma área |
+| <kbd>⌃⌥5</kbd> | Grava a tela |
+| <kbd>⌃⌥⌘N</kbd> | Esconde tudo na hora |
+| <kbd>⌘1</kbd> a <kbd>⌘7</kbd> | Vai para uma tela, com o teclado no painel |
+
+Todos os globais podem ser trocados ou removidos em Ajustes.
+
+**Com dois dedos no trackpad:** para os lados troca de tela, ou volta de um detalhe; para cima ou uma pinça fecha.
+
+**Ele nunca tira você do que está fazendo.** Abrir o painel não mexe no seu cursor: continue digitando no seu app enquanto clica, rola e desliza no Nocthly. O teclado só é emprestado quando você clica em um lugar de escrever, e volta sozinho ao enviar, com Esc ou com um clique fora.
+
+## IA
+
+Use um ou vários. Nada é escolhido sem você ver.
+
+| Provedor | Com chave de API | Com a sua assinatura |
+|---|---|---|
+| Claude | Sim, o caminho que a Anthropic recomenda para apps de terceiros | Pelo app de linha de comando `claude` que você instalou |
+| GPT | Sim | Pelo `codex` |
+| Gemini | Sim | Pelo `agy` (Antigravity) |
+| Apple | No próprio Mac, sem chave | |
+
+- Os modelos e os níveis de esforço são os que cada serviço oferece de verdade: a lista vem do serviço, e um modelo sem níveis não mostra o controle. No máximo, cada modelo tem um efeito só dele.
+- Os apps de linha de comando rodam como você os instalou, com o seu login. O Nocthly nunca lê, guarda nem repassa os tokens deles.
+- As chaves ficam no Keychain.
+
+## Conexões
+
+<p align="center"><img src="docs/assets/screenshots/pt-BR/connections.webp" width="640" alt="Serviços conectados"></p>
+
+| Como | Serviços |
+|---|---|
+| Com um clique | Notion, Granola, Linear, Higgsfield |
+| Com credenciais que você cria | Slack, Gmail, Google Agenda, Google Drive, GitHub, Obsidian (plugin Local REST API) |
+| Qualquer outro servidor [MCP](https://modelcontextprotocol.io) | Por endereço, por comando ou colando o JSON que outros apps usam |
+
+O servidor diz quais das suas ferramentas só leem. O Nocthly não acredita na palavra dos que você adiciona à mão: neles, tudo começa perguntando. Ferramenta que apaga sempre pergunta.
+
+## Arquivos e drives
+
+Tudo o que o app salva vai para uma pasta só, com uma subpasta para reuniões, capturas e notas. Escolha este Mac ou a pasta de um drive que você já tem instalado: iCloud Drive, Google Drive, Dropbox, OneDrive ou Box. O app do próprio drive leva para a nuvem, então não há conta para conectar. O banco de dados fica sempre no Mac e, se o drive estiver fora do ar, o que falta vai quando ele voltar.
+
+## Permissões
+
+Pedidas uma por vez, quando você usa o que precisa delas. Quando é preciso ir aos Ajustes do Sistema, um cartão pequeno se encosta na janela e mostra qual chave ligar.
+
+| Para | O macOS pede |
+|---|---|
+| Acompanhar reuniões | Microfone e Áudio do Sistema |
+| Capturas, gravações, imagens da reunião, testar a ocultação | Gravação de Tela |
+| O seu dia | Calendários |
+| Guardar tarefas | Lembretes |
 
 ## Ocultação, sem exagero
 
-Toda janela pede ao macOS para ficar fora das capturas, e o app testa no seu Mac se isso funciona. A Apple chama essa opção de legada, alguns métodos antigos de captura a ignoram e uma atualização pode mudar tudo. Os pontos laranja e roxo de microfone e captura de tela sempre aparecem. Não conte com isso para algo que não pode ser visto de jeito nenhum.
+Toda janela pede ao macOS para ficar fora das capturas, e o app **testa no seu Mac** se isso funciona e mostra o resultado. A Apple chama essa opção de legada, alguns métodos antigos de captura a ignoram e uma atualização pode mudar tudo. Os pontos laranja e roxo de microfone e captura de tela sempre aparecem, e também algumas janelas do sistema, como a de escolher arquivos. Não conte com isso para algo que não pode ser visto de jeito nenhum.
 
-Avise as pessoas quando for transcrever. Em muitos lugares é lei. O Nocthly pede essa confirmação antes de cada reunião.
+**Avise as pessoas quando for transcrever.** Em muitos lugares é lei. O Nocthly pede essa confirmação antes de cada reunião e tem uma mensagem pronta para colar.
+
+## Privacidade
+
+| O quê | Para onde vai | Quando |
+|---|---|---|
+| O que você pede e o contexto necessário | O provedor de IA que você escolheu | Ao enviar |
+| Trechos da transcrição | O provedor de IA que você escolheu | Insights, respostas sugeridas e resumo, se ligados |
+| Imagens | O provedor de IA que você escolheu | Se você anexar, ou se as imagens da reunião estiverem ligadas |
+| Chamadas de ferramentas | O serviço conectado | Quando o assistente o usa |
+| Arquivos | A pasta que você escolheu | Ao salvar. Na pasta de um drive, é ele que envia para a nuvem |
+| Áudio | Nenhum lugar. É descartado por padrão | |
+
+Texto de reuniões, ferramentas, web e tela é tratado como não confiável: nunca causa uma ação sem a sua aprovação. Detalhes em [docs/specs/11-privacidade-e-seguranca.md](docs/specs/11-privacidade-e-seguranca.md).
 
 ## Instalar
 
-Precisa do macOS 26 ou mais recente, em Apple silicon.
+Precisa do macOS 26 ou mais recente, em Apple silicon. Em um Mac sem notch, ele desenha uma pílula no lugar.
 
-Ainda não há versão publicada. Baixe o app da última [execução do CI](../../actions/workflows/ci.yml) (artefato `app`) ou compile. Ele não é notarizado: na primeira vez, vá em Ajustes do Sistema > Privacidade e Segurança e escolha **Abrir Mesmo Assim**.
+Ainda não há versão publicada. Baixe o app da última [execução do CI](https://github.com/ryan-mf-eloy/nocthly/actions/workflows/ci.yml) (artefato `app`, precisa de uma conta no GitHub) ou compile. Ele não é notarizado: na primeira vez, vá em Ajustes do Sistema > Privacidade e Segurança e escolha **Abrir Mesmo Assim**.
 
-O atalho é `⌃⌥N`, e você pode trocar.
+<p align="center"><img src="docs/assets/screenshots/pt-BR/welcome.webp" width="640" alt="Primeiro uso"></p>
+
+O primeiro uso leva menos de um minuto: ensina o atalho, encontra os apps de IA que você já tem e oferece as permissões. Tudo pode ser pulado.
 
 ## Compilar
+
+Com o Xcode 26:
 
 ```bash
 open Nocthly.xcodeproj
 ```
 
-Os módulos ficam em `Packages/NocthlyKit`. Os que não usam as interfaces da Apple também compilam e testam no Linux:
+O projeto é gerado a partir de `project.yml`. Depois de mudá-lo ou de adicionar arquivos em `App/`:
+
+```bash
+xcodegen generate
+```
+
+Os módulos ficam em um pacote Swift. No Mac, isto compila e testa todos; no Linux, os que não usam as interfaces da Apple:
 
 ```bash
 swift test --package-path Packages/NocthlyKit
 ```
 
-Especificações em [docs/specs](docs/specs), dependências em [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md).
+Para desenhar todas as telas em PNG, nos dois idiomas, em um Mac:
 
-## Privacidade
+```bash
+swift run --package-path Packages/NocthlyKit nocthly-snapshots artifacts/snapshots
+```
 
-Tudo fica guardado no seu Mac. Texto e imagens vão só para o provedor de IA que você escolher e para as ferramentas que o assistente usar por você. O áudio nunca sai do Mac e é descartado por padrão. As chaves ficam no Keychain. Detalhes em [docs/specs/11-privacidade-e-seguranca.md](docs/specs/11-privacidade-e-seguranca.md).
+## Como é feito
 
-Os apps de linha de comando rodam como você os instalou, com o seu login. O Nocthly nunca lê nem guarda os tokens deles. Para o Claude, a Anthropic recomenda a chave de API em apps de terceiros.
+SwiftUI para o que você vê, AppKit para janelas, texto e captura, concorrência estrita em tudo. `App/` só cria os serviços e abre a casca; o resto está em `Packages/NocthlyKit`.
+
+```mermaid
+flowchart TB
+  App --> Shell[NocthlyShell<br>notch, telas, atalhos, avisos]
+  App --> Services
+  Shell --> Features
+  Features --> Design[NocthlyDesign<br>componentes, rosto, widgets]
+  subgraph Features[Telas]
+    direction LR
+    Home[Início] ~~~ Assistant[Assistente] ~~~ Meetings[Reuniões] ~~~ Notes[Notas] ~~~ Capture[Capturas] ~~~ Connections[Conexões] ~~~ Settings[Ajustes]
+  end
+  subgraph Services[Serviços]
+    direction LR
+    Store[Store<br>SQLite, busca] ~~~ Agents[Agents<br>provedores, ferramentas, aprovação] ~~~ MCP ~~~ MeetingsS[Meetings] ~~~ Audio ~~~ CaptureS[Capture] ~~~ System
+  end
+  Design --> Core
+  Services --> Core[NocthlyCore<br>modelos, contratos, estado do notch]
+```
+
+- Um serviço não conhece outro serviço. Uma tela não conhece um serviço. Eles se encontram nos contratos do `NocthlyCore`.
+- Só uma fábrica cria janelas, para nenhuma nascer visível às capturas. Um teste lê o código para garantir.
+- Fechado e parado, ele não faz nada: nenhum timer, nenhuma animação.
+
+| Onde | O quê |
+|---|---|
+| [docs/specs](docs/specs) | 13 especificações, do produto ao release |
+| [docs/design](docs/design) | Maquetes da direção visual |
+| [docs/video](docs/video) | O filme, em código |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | Cada requisito e em que ponto está |
+| [docs/TESTE-NO-MAC.md](docs/TESTE-NO-MAC.md) | O que conferir em um Mac real |
+| [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md) | Dependências, fontes, logos e suas licenças |
+| [CLAUDE.md](CLAUDE.md) | As regras do código, para pessoas e agentes |
+
+Cada envio compila e testa no Linux e em duas versões do macOS, abre o app de verdade em modo demonstração e guarda as imagens, um vídeo e o `.app`.
+
+## Contribuir
+
+Issues e pull requests são bem-vindos. Leia antes a especificação da área, siga as regras do [CLAUDE.md](CLAUDE.md) e adicione uma cena para cada estado novo de uma tela. Sem código GPL: o projeto é MIT. Se você tem um Mac com notch, percorrer o [docs/TESTE-NO-MAC.md](docs/TESTE-NO-MAC.md) é a ajuda mais útil hoje.
 
 ## Licença
 
-[MIT](LICENSE). Os nomes de produtos são de seus donos; o Nocthly não tem relação com nenhum deles.
+[MIT](LICENSE). Nomes e logos de produtos são de seus donos, aparecem só para identificar cada serviço e não indicam parceria. As dependências estão em [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md).

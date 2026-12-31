@@ -198,14 +198,14 @@ struct NoticeTimeTests {
     }
 
     @Test func theSecondInLineGetsItsFullTime() async throws {
-        let second = notice("2", 0.5)
+        let second = notice("2", 0.5), start = ContinuousClock.now
         notch.send(.show(notice("1", 0.5)))
         notch.send(.show(second))
         try await until { notch.state.peeks.count == 1 }
-        let start = ContinuousClock.now
         #expect(notch.state.phase == .peek(second))
         try await until { notch.state.peeks.isEmpty }
-        #expect(ContinuousClock.now - start > .seconds(0.4))
+        // Both times, one after the other. Counted from the start, so that a busy machine only makes it longer.
+        #expect(ContinuousClock.now - start > .seconds(0.9))
     }
 
     @Test func theGreetingLeavesByItself() async throws {
