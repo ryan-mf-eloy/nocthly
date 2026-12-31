@@ -11,14 +11,16 @@ struct SearchQuery: Hashable, Sendable {
 
     private static let maximumWords = 32
 
-    init(_ text: String) {
+    /// - Parameter findsPunctuation: a word made only of it, e.g. "=>", also has to be there. Otherwise it is skipped.
+    init(_ text: String, findsPunctuation: Bool = false) {
         var terms: [String] = []
         for word in text.split(whereSeparator: { $0.isWhitespace || $0.isControl }).prefix(Self.maximumWords) {
-            if word.unicodeScalars.contains(where: \.isIndexed) {
-                // Inside quotes nothing is an operator, and "foo-bar" means foo followed by bar.
-                terms.append("\"\(word.replacing("\"", with: "\"\""))\"*")
-            }
-            for symbol in word.compactMap(\.searchableSymbol) where !symbols.contains(symbol) { symbols.append(symbol) }
+            let hasTerm = word.unicodeScalars.contains(where: \.isIndexed)
+            // Inside quotes nothing is an operator, and "foo-bar" means foo followed by bar.
+            if hasTerm { terms.append("\"\(word.replacing("\"", with: "\"\""))\"*") }
+            var marks = word.compactMap(\.searchableSymbol)
+            if findsPunctuation, !hasTerm, marks.isEmpty { marks = [String(word)] }
+            for symbol in marks where !symbols.contains(symbol) { symbols.append(symbol) }
         }
         if !terms.isEmpty { pattern = terms.joined(separator: " ") }
     }

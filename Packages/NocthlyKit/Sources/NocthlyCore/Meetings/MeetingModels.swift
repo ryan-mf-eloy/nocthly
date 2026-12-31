@@ -117,15 +117,53 @@ public struct MeetingRecord: Hashable, Sendable {
     }
 }
 
+/// What a line of a list tells about a meeting besides its title and when it was.
+public struct MeetingDigest: Hashable, Sendable {
+    public var openTasks: Int
+    /// Without those the person put aside.
+    public var decisions: Int
+    /// Who was invited or, without an invitation, who was heard, in the order they first spoke.
+    public var people: [String]
+
+    public init(openTasks: Int = 0, decisions: Int = 0, people: [String] = []) {
+        self.openTasks = openTasks
+        self.decisions = decisions
+        self.people = people
+    }
+
+    public init(_ record: MeetingRecord) {
+        self.init(
+            openTasks: record.insights.count { $0.kind == .actionItem && !$0.isDone },
+            decisions: record.insights.count { $0.kind == .decision && !$0.isDone },
+            people: record.meeting.attendees.isEmpty
+                ? Self.people(heard: record.segments.lazy.filter { $0.source == .others }.compactMap(\.speaker)) : record.meeting.attendees
+        )
+    }
+
+    /// Each name once.
+    public static func people(heard speakers: some Sequence<String>) -> [String] {
+        var names: [String] = []
+        for speaker in speakers {
+            let name = speaker.trimmingCharacters(in: .whitespaces)
+            if !name.isEmpty, !names.contains(name) { names.append(name) }
+        }
+        return names
+    }
+}
+
 public protocol MeetingsRepository: Sendable {
     /// - Parameter projectID: `nil` for every project.
     func meetings(in projectID: UUID?, limit: Int) async throws -> [Meeting]
+    /// For the lines of a list. A whole record can have hours of transcript.
+    func digests(of ids: [UUID]) async throws -> [UUID: MeetingDigest]
     func record(id: UUID) async throws -> MeetingRecord?
     /// One that exists keeps its project, so that a copy read before a move does not undo it. Moving is `ProjectsRepository.assign`.
     func save(_ meeting: Meeting) async throws
     func append(_ segments: [TranscriptSegment], to meetingID: UUID) async throws
     func save(_ insight: MeetingInsight, in meetingID: UUID) async throws
     func save(_ shot: MeetingShot, in meetingID: UUID) async throws
+    /// Saving it again brings it back.
+    func deleteInsight(id: UUID, from meetingID: UUID) async throws
     /// Deletes the record and its files.
     func delete(id: UUID) async throws
     /// Deletes one image and its file.
@@ -140,5 +178,12 @@ extension MeetingsRepository {
     public func meetings(limit: Int) async throws -> [Meeting] { try await meetings(in: nil, limit: limit) }
     public func search(_ query: String, limit: Int) async throws -> [(meeting: Meeting, segment: TranscriptSegment)] {
         try await search(query, in: nil, limit: limit)
+    }
+
+    /// For those that have every record at hand.
+    public func digests(of ids: [UUID]) async throws -> [UUID: MeetingDigest] {
+        var digests: [UUID: MeetingDigest] = [:]
+        for id in ids { digests[id] = try await record(id: id).map(MeetingDigest.init) }
+        return digests
     }
 }

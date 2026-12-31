@@ -18,7 +18,7 @@ public final class MeetingsDesk {
     private(set) var request: MeetingStartRequest?
     private(set) var target: Target?
     private(set) var remindedInsights: Set<UUID> = []
-    /// Tasks put aside. They are stored as done; this keeps them out of sight until the app quits.
+    /// What was taken away. It is deleted, but a meeting going on takes a moment to notice.
     private(set) var dismissedInsights: Set<UUID> = []
     @ObservationIgnored private var asking: (request: MeetingStartRequest, choices: ConsentModel.Choices, since: Date)?
     @ObservationIgnored private var askModels: [UUID: AskModel] = [:]

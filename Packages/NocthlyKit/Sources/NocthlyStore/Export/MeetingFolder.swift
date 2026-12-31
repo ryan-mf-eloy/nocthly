@@ -1,19 +1,16 @@
 import Foundation
 import NocthlyCore
 
-/// Writes one meeting to its folder. Only what the manifest says is the app's, and still is as it was left, is replaced
-/// or removed.
+/// What goes in the folder of a meeting. Only what the manifest says is the app's, and still is as it was left, is
+/// replaced or removed.
 struct MeetingFolder: Sendable {
-    let root: URL
     let record: MeetingRecord
     /// Where the app keeps the images.
     let images: URL
     let userName: String
 
     /// Can block for as long as the drive does.
-    func write(_ entry: ExportManifest.Entry?, stamp: String) throws -> ExportManifest.Entry {
-        try FolderAccess.prepare(root)
-        var entry = try located(entry)
+    func write(_ entry: inout ExportManifest.Entry) throws {
         let folder = entry.url
 
         // Images first, since the texts link to them.
@@ -41,8 +38,6 @@ struct MeetingFolder: Sendable {
             try SafeFile.remove(folder.appending(path: file.name), ifStill: file.fingerprint)
             entry.files[role] = nil
         }
-        entry.stamp = stamp
-        return entry
     }
 
     private func write(_ text: String, as role: String, named name: String, in folder: URL, of entry: inout ExportManifest.Entry) throws {
@@ -73,51 +68,13 @@ struct MeetingFolder: Sendable {
         return "\(padded(day.year, 4))-\(padded(day.month, 2))-\(padded(day.day, 2)) " + (title.isEmpty ? L("Reunião", "Meeting") : title)
     }
 
-    private func located(_ entry: ExportManifest.Entry?) throws -> ExportManifest.Entry {
-        let baseName = Self.baseName(for: record.meeting)
-        if var entry, FolderAccess.isFolder(entry.url) {
-            rename(&entry, to: baseName)
-            return entry
-        }
-        // Renamed by the person, or written before the manifest was lost. The day narrows the search when nothing says
-        // that there is one.
-        let day = String(baseName.prefix(10))
-        if let name = try Self.name(of: record.meeting.id, in: root, where: { entry != nil || $0.hasPrefix(day) }) {
-            let isOurs = MirrorFileName.isDerived(name, from: baseName)
-            return .init(root: root.path, folder: name, baseName: isOurs ? baseName : "", files: entry?.files ?? [:])
-        }
-        for name in MirrorFileName.numbered(baseName) {
-            let url = root.appending(path: name, directoryHint: .isDirectory)
-            guard !SafeFile.exists(url) else { continue }
-            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
-            return .init(root: root.path, folder: name, baseName: baseName)
-        }
-        throw CocoaError(.fileWriteUnknown)
-    }
-
-    /// The content is right under any name, so a name that could not change is no reason to stop.
-    private func rename(_ entry: inout ExportManifest.Entry, to baseName: String) {
-        guard baseName != entry.baseName, !entry.baseName.isEmpty, MirrorFileName.isDerived(entry.folder, from: entry.baseName),
-              baseName.lowercased() != entry.baseName.lowercased(),
-              let name = MirrorFileName.numbered(baseName).first(where: { !SafeFile.exists(root.appending(path: $0)) }),
-              (try? FileManager.default.moveItem(at: entry.url, to: root.appending(path: name, directoryHint: .isDirectory))) != nil
-        else { return }
-        entry.folder = name
-        entry.baseName = baseName
-    }
-
-    /// The folder of a meeting, whatever it is called: one of its files says whose it is.
-    static func name(of id: UUID, in root: URL, where isCandidate: (String) -> Bool = { _ in true }) throws -> String? {
-        let line = MeetingDocument.idLine(id)
-        return try FileManager.default.contentsOfDirectory(atPath: root.path).sorted().first { name in
-            guard isCandidate(name), !name.hasPrefix(".") else { return false }
-            return ["Notas.md", "Notes.md"].contains { file in
-                guard let handle = try? FileHandle(forReadingFrom: root.appending(path: "\(name)/\(file)")) else { return false }
-                defer { try? handle.close() }
-                let start = (try? handle.read(upToCount: 512)) ?? Data()
-                return String(decoding: start, as: UTF8.self).contains(line)
-            }
-        }
+    /// Whose folder it is, whatever it is called: one of its files says so.
+    static func id(in folder: URL) -> String? {
+        ["Notas.md", "Notes.md"].lazy.compactMap { file -> String? in
+            guard let handle = try? FileHandle(forReadingFrom: folder.appending(path: file)) else { return nil }
+            defer { try? handle.close() }
+            return MeetingDocument.id(in: String(decoding: (try? handle.read(upToCount: 512)) ?? Data(), as: UTF8.self))
+        }.first
     }
 }
 
@@ -176,8 +133,17 @@ enum SafeFile {
         try FileManager.default.removeItemIfPresent(at: url)
     }
 
+    /// The one thing about a folder that stays when it gets another name.
+    static func number(of url: URL) -> UInt64? {
+        (try? FileManager.default.attributesOfItem(atPath: url.path))?[.systemFileNumber].flatMap { ($0 as? NSNumber)?.uint64Value }
+    }
+
+    /// How the Finder last showed the folder does not count as something in it.
     static func removeIfEmpty(_ folder: URL) {
-        guard (try? FileManager.default.contentsOfDirectory(atPath: folder.path))?.isEmpty == true else { return }
-        try? FileManager.default.removeItem(at: folder)
+        let view = ".DS_Store"
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path), names.allSatisfy({ $0 == view }) else { return }
+        for name in names { try? FileManager.default.removeItem(at: folder.appending(path: name)) }
+        // Unlike `removeItem`, it refuses when something arrived meanwhile.
+        rmdir(folder.path)
     }
 }

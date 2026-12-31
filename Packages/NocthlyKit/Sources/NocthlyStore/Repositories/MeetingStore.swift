@@ -19,6 +19,46 @@ public struct MeetingStore: MeetingsRepository {
         }
     }
 
+    public func digests(of ids: [UUID]) async throws -> [UUID: MeetingDigest] {
+        guard !ids.isEmpty else { return [:] }
+        return try await database.read { db in
+            var digests: [UUID: MeetingDigest] = [:], uninvited: [UUID] = []
+            let rows = try Row.fetchCursor(db, sql: Self.digests(count: ids.count), arguments: StatementArguments(ids))
+            while let row = try rows.next() {
+                let id: UUID = row["id"], digest = MeetingDigest(
+                    openTasks: row["openTasks"], decisions: row["decisions"], people: try JSONColumn.decode(from: row["attendees"])
+                )
+                digests[id] = digest
+                if digest.people.isEmpty { uninvited.append(id) }
+            }
+            guard !uninvited.isEmpty else { return digests }
+            let voices = try Row.fetchAll(db, sql: Self.voices(count: uninvited.count), arguments: StatementArguments(uninvited))
+            for (id, voices) in Dictionary(grouping: voices, by: { $0["meetingID"] as UUID }) {
+                digests[id]?.people = MeetingDigest.people(heard: voices.map { $0["speaker"] })
+            }
+            return digests
+        }
+    }
+
+    // Both only read indexes made for them, besides the line of the meeting itself.
+    static func digests(count: Int) -> String {
+        func open(_ kind: MeetingInsight.Kind) -> String {
+            "(SELECT count(*) FROM insight WHERE meetingID = meeting.id AND kind = '\(kind.rawValue)' AND isDone = 0)"
+        }
+        return """
+            SELECT id, attendees, \(open(.actionItem)) AS openTasks, \(open(.decision)) AS decisions
+            FROM meeting WHERE id IN (\(databaseQuestionMarks(count: count)))
+            """
+    }
+
+    static func voices(count: Int) -> String {
+        """
+        SELECT meetingID, speaker FROM segment
+        WHERE meetingID IN (\(databaseQuestionMarks(count: count))) AND source = '\(AudioSource.others.rawValue)' AND speaker IS NOT NULL
+        GROUP BY meetingID, speaker ORDER BY min(start), min(pk)
+        """
+    }
+
     /// Segments, insights and shots come in the order they happened.
     public func record(id: UUID) async throws -> MeetingRecord? {
         try await database.read { db in
@@ -88,6 +128,12 @@ public struct MeetingStore: MeetingsRepository {
                         fileName = excluded.fileName, time = excluded.time, recognizedText = excluded.recognizedText
                     """, arguments: [meetingID, shot.id, shot.fileName, shot.time, shot.recognizedText])
             }
+        }
+    }
+
+    public func deleteInsight(id: UUID, from meetingID: UUID) async throws {
+        try await database.write([.meetings]) { db in
+            try db.execute(sql: "DELETE FROM insight WHERE meetingID = ? AND id = ?", arguments: [meetingID, id])
         }
     }
 

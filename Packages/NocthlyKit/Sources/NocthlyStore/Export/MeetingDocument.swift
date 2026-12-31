@@ -14,6 +14,11 @@ struct MeetingDocument: Sendable {
 
     static func idLine(_ id: UUID) -> String { "\(idField): \(id.uuidString)" }
 
+    /// The meeting that this is the beginning of the notes of.
+    static func id(in text: String) -> String? {
+        text.range(of: "\(idField): ").flatMap { UUID(uuidString: String(text[$0.upperBound...].prefix(36))) }?.uuidString
+    }
+
     var notes: String {
         let meeting = record.meeting
         var parts = [heading]

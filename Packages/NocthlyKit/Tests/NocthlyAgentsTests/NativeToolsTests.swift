@@ -31,6 +31,7 @@ private struct Meetings: MeetingsRepository {
     func append(_ segments: [TranscriptSegment], to meetingID: UUID) async throws {}
     func save(_ insight: MeetingInsight, in meetingID: UUID) async throws {}
     func save(_ shot: MeetingShot, in meetingID: UUID) async throws {}
+    func deleteInsight(id: UUID, from meetingID: UUID) async throws {}
     func delete(id: UUID) async throws {}
     func deleteShot(id: UUID, from meetingID: UUID) async throws {}
     func search(_ query: String, in projectID: UUID?, limit: Int) async throws -> [(meeting: Meeting, segment: TranscriptSegment)] {

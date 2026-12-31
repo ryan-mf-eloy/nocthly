@@ -44,6 +44,7 @@ struct TextTests {
         #expect(SearchQuery("foo bar").pattern == #""foo"* "bar"*"#)
         #expect(SearchQuery(#"a"b"#).pattern == #""a""b"*"#)
         #expect(SearchQuery("- !").isEmpty)
+        #expect(SearchQuery("a - => 🚀 -", findsPunctuation: true).symbols == ["-", "=>", "🚀"])
         #expect(SearchQuery("🚀 🚀 ❤️").symbols == ["🚀", "❤"])
         #expect(SearchQuery(String(repeating: "x ", count: 1_000)).pattern?.count == 32 * 5 - 1)
     }

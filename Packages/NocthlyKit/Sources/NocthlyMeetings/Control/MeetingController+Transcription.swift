@@ -256,7 +256,8 @@ extension MeetingController {
         }
     }
 
-    /// The person can rename the meeting, move it to another project, tick tasks and delete images while it runs; those changes go to the repository.
+    /// The person can rename the meeting, move it to another project, tick or take away what was found and delete images
+    /// while it runs; those changes go to the repository.
     private func followEdits(of session: MeetingSession) async {
         let changes = meetings.changes()
         // What changed before this began to listen.
@@ -269,8 +270,8 @@ extension MeetingController {
     }
 
     func readEdits(of session: MeetingSession) async {
-        // An image saved after this began may not be in what is read.
-        let shots = Set(session.record.shots.map(\.id))
+        // What is saved after this began, or could not be saved, may not be in what is read.
+        let shots = Set(session.record.shots.map(\.id)), insights = Set(session.record.insights.map(\.id)).subtracting(session.unsavedInsights)
         session.hasUnreadEdits = true
         guard session.pendingSaves == 0, let stored = try? await meetings.record(id: session.id), session.pendingSaves == 0 else { return }
         session.hasUnreadEdits = false
@@ -286,6 +287,14 @@ extension MeetingController {
         let gone = shots.subtracting(stored.shots.map(\.id))
         if !gone.isEmpty {
             session.record.shots.removeAll { gone.contains($0.id) }
+            hasChanged = true
+        }
+        let dismissed = insights.subtracting(stored.insights.map(\.id)), back = stored.insights.filter { session.dismissed.map(\.id).contains($0.id) }
+        if !dismissed.isEmpty || !back.isEmpty {
+            session.dismissed.removeAll { back.map(\.id).contains($0.id) }
+            session.dismissed += session.record.insights.filter { dismissed.contains($0.id) }
+            session.record.insights.removeAll { dismissed.contains($0.id) }
+            session.record.insights += back
             hasChanged = true
         }
         let done = Dictionary(stored.insights.map { ($0.id, $0.isDone) }, uniquingKeysWith: { _, last in last })

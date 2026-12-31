@@ -4,7 +4,7 @@ import NocthlyCore
 /// Names of mirrored files, without the extension.
 enum MirrorFileName {
     /// File systems accept 255 bytes; the rest is room for a number and the extension.
-    private static let maximumBytes = 200
+    static let maximumBytes = 200
 
     static func base(for body: String) -> String {
         let name = safe(PlainText(markdown: body).title)
@@ -12,7 +12,7 @@ enum MirrorFileName {
     }
 
     /// A title as every file system takes it. It can end up empty.
-    static func safe(_ title: String) -> String {
+    static func safe(_ title: String, maximumBytes: Int = maximumBytes) -> String {
         var name = ""
         for character in title {
             switch character {

@@ -209,6 +209,7 @@ nonisolated struct UnreadableMeetings: MeetingsRepository {
     func append(_ segments: [TranscriptSegment], to meetingID: UUID) throws { throw Failure() }
     func save(_ insight: MeetingInsight, in meetingID: UUID) throws { throw Failure() }
     func save(_ shot: MeetingShot, in meetingID: UUID) throws { throw Failure() }
+    func deleteInsight(id: UUID, from meetingID: UUID) throws { throw Failure() }
     func delete(id: UUID) throws { throw Failure() }
     func deleteShot(id: UUID, from meetingID: UUID) throws { throw Failure() }
     func search(_ query: String, in projectID: UUID?, limit: Int) throws -> [(meeting: Meeting, segment: TranscriptSegment)] { throw Failure() }

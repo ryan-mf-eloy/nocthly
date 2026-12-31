@@ -174,6 +174,11 @@ final class FakeMeetings: MeetingsRepository {
         items.withLock { $0[meetingID]?.shots.append(shot) }
         broadcaster.send(())
     }
+    func deleteInsight(id: UUID, from meetingID: UUID) async throws {
+        try check()
+        items.withLock { $0[meetingID]?.insights.removeAll { $0.id == id } }
+        broadcaster.send(())
+    }
     func deleteShot(id: UUID, from meetingID: UUID) async throws {
         try check()
         items.withLock { $0[meetingID]?.shots.removeAll { $0.id == id } }

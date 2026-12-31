@@ -1,14 +1,17 @@
 import Foundation
+import GRDB
 import NocthlyCore
 import Testing
 @testable import NocthlyStore
 
 struct ClipStoreTests {
+    let app: TemporaryFolder
     let database: NocthlyDatabase
     let store: ClipStore
 
     init() throws {
-        database = try .inMemory()
+        app = try TemporaryFolder()
+        database = try NocthlyDatabase(folder: app.url)
         store = ClipStore(database: database)
     }
 
@@ -100,12 +103,143 @@ struct ClipStoreTests {
         #expect(try await store.clips(matching: "velho", kind: nil, limit: 10).isEmpty)
     }
 
+    /// The clipboard is read again and again, and the person may copy the same thing in a hurry.
+    @Test func theSameThingCopiedTwiceAtOnceIsOneClip() async throws {
+        let saved = try await withThrowingTaskGroup(of: UUID.self) { group in
+            for _ in 0..<8 {
+                group.addTask { try await store.save(Clip(kind: .image), payload: payload(Data(repeating: 3, count: 90), type: "public.png")).id }
+            }
+            return try await group.reduce(into: Set<UUID>()) { $0.insert($1) }
+        }
+        #expect(saved.count == 1)
+        #expect(try await store.clips(matching: "", kind: nil, limit: 10).count == 1)
+        #expect(files().count == 2, "its folder and its image")
+    }
+
+    @Test func onlyThePersonCanReadTheFiles() async throws {
+        let heavy = Data(repeating: 9, count: ClipStore.inlineLimit + 1)
+        try await store.save(Clip(kind: .image), payload: ClipPayload(items: [.init(representations: [
+            .init(type: "public.png", data: pngBytes), .init(type: "public.tiff", data: heavy),
+        ])]))
+        #expect(try permissions(of: database.clipsFolder) == 0o700)
+        let modes = try Dictionary(grouping: files()) { try permissions(of: database.clipsFolder.appending(path: $0)) }.mapValues(\.count)
+        #expect(modes == [0o700: 1, 0o600: 2])
+        // The texts are in there.
+        for suffix in ["", "-wal", "-shm"] { #expect(try permissions(of: app.url.appending(path: NocthlyDatabase.fileName + suffix)) == 0o600) }
+    }
+
+    @Test func copiedAgainWithOtherFormatsLeavesNothingOfTheOldOnes() async throws {
+        let plain = ClipPayload.Representation(type: "public.utf8-plain-text", data: Data("igual".utf8))
+        func rich(_ byte: UInt8) -> ClipPayload {
+            ClipPayload(items: [.init(representations: [.init(type: "public.rtf", data: Data(repeating: byte, count: ClipStore.inlineLimit + 1)), plain])])
+        }
+        let clip = try await store.save(Clip(kind: .text, text: "igual", hasFormatting: true), payload: rich(1))
+        try await store.save(Clip(kind: .text, text: "igual", hasFormatting: true), payload: rich(2))
+        #expect(try await store.payload(of: clip.id) == rich(2))
+        #expect(files().count == 2, "its folder and the new file")
+        try await store.save(Clip(kind: .text, text: "igual"), payload: ClipPayload(items: [.init(representations: [plain])]))
+        #expect(try await store.payload(of: clip.id)?.items == [.init(representations: [plain])])
+        #expect(files().isEmpty)
+    }
+
+    @Test func aSaveThatFailsLeavesNoFile() async throws {
+        try await database.write([]) { try $0.execute(sql: "CREATE TRIGGER full BEFORE INSERT ON clip BEGIN SELECT raise(ABORT, 'full'); END") }
+        await #expect(throws: StoreError.self) { try await store.save(Clip(kind: .image), payload: payload(pngBytes, type: "public.png")) }
+        #expect(files().isEmpty)
+    }
+
+    /// More than sixty times, because SQLite's own way to tidy the index stops working then.
+    @Test func nothingOfADeletedOneCanBeRead() async throws {
+        try await copy("fica guardado")
+        func stored() throws -> Data {
+            try ["", "-wal"].reduce(into: Data()) { $0.append(try Data(contentsOf: app.url.appending(path: NocthlyDatabase.fileName + $1))) }
+        }
+        for number in 0..<70 {
+            let clip = try await copy("correcthorse battery \(number)", app: "Cofre")
+            if number == 0 { #expect(try stored().range(of: Data("correcthorse".utf8)) != nil) }
+            try await store.delete(id: clip.id)
+        }
+        // The index leaves out what two words have in common, so an end is looked for too.
+        for word in ["correcthorse", "orrecthorse", "attery", "ofre"] { #expect(try stored().range(of: Data(word.utf8)) == nil, "\(word)") }
+        #expect(try await store.clips(matching: "guardado", kind: nil, limit: 5).count == 1)
+        try await database.write([]) { try $0.execute(sql: "INSERT INTO clip_search(clip_search, rank) VALUES ('integrity-check', 1)") }
+    }
+
+    @Test(arguments: [
+        ("\"", ["diz \"oi\" => C++"]), ("\"oi\"", ["diz \"oi\" => C++"]), ("\"oi", ["diz \"oi\" => C++"]), ("=>", ["diz \"oi\" => C++"]),
+        ("*", ["5 * 3 = {x}"]), ("5 *", ["5 * 3 = {x}"]), ("5 {", ["5 * 3 = {x}"]), ("{", ["5 * 3 = {x}"]), ("{x}", ["5 * 3 = {x}"]), ("*5", ["5 * 3 = {x}"]),
+        ("a", ["AÇÃO", "a"]), ("acao", ["AÇÃO"]), ("ação", ["AÇÃO"]), ("ç", ["diz \"oi\" => C++"]), ("🎂", ["receita"]), ("bolo 🎂", ["receita"]),
+        ("NEAR(a b)", []), ("a OR 5", []), ("text:oi", []), ("%", []), ("' OR 1=1 --", []),
+    ] as [(String, [String])])
+    func whateverIsTypedIsJustWords(query: String, texts: [String]) async throws {
+        for text in ["a", "AÇÃO", "diz \"oi\" => C++", "5 * 3 = {x}"] { try await copy(text) }
+        try await store.save(Clip(kind: .link, text: "receita", title: "Bolo 🎂"), payload: payload(Data("receita".utf8)))
+        #expect(Set(try await store.clips(matching: query, kind: nil, limit: 10).map(\.text)) == Set(texts))
+    }
+
+    @Test func pinnedOnesDoNotTakeThePlaceOfOthers() async throws {
+        for number in 1...3 { try await copy("fixado \(number)", ago: Double(number), pinned: true) }
+        for number in 1...3 { try await copy("solto \(number)", ago: 10 + Double(number)) }
+        try await store.prune(copiedBefore: nil, keeping: 2)
+        #expect(try await store.clips(matching: "", kind: nil, limit: 10).map(\.text) == ["fixado 1", "fixado 2", "fixado 3", "solto 1", "solto 2"])
+        let changes = store.changes()
+        try await store.prune(copiedBefore: .distantPast, keeping: 2)
+        #expect(await !receivesChange(changes))
+    }
+
+    /// With thousands of them no question goes through the whole table or puts all of it in order.
+    @Test func everyQuestionHasItsIndex() async throws {
+        func plan(_ search: String, _ kind: Clip.Kind? = nil) async throws -> String {
+            let request = ClipStore.request(SearchQuery(search), kind: kind, limit: 9)
+            return try await database.plan(request.sql, request.arguments)
+        }
+        let (all, links, word) = (try await plan(""), try await plan("", .link), try await plan("a"))
+        #expect(all.contains("USING INDEX clip_order") && !all.contains("TEMP B-TREE"))
+        #expect(links.contains("SEARCH clip USING INDEX clip_kind (kind=?") && !links.contains("TEMP B-TREE"))
+        #expect(word.contains("SEARCH clip USING INTEGER PRIMARY KEY"))
+        #expect(try await database.plan("SELECT DISTINCT kind FROM clip").contains("USING COVERING INDEX clip_kind"))
+        let old = try await database.plan(ClipStore.old, [0, 9])
+        #expect(old.contains("SEARCH clip USING INDEX clip_order (isPinned=?)") && !old.contains("TEMP B-TREE"))
+    }
+
+    // MARK: After a crash
+
     @Test func aFolderWithoutAClipIsRemovedAndTheOthersStay() async throws {
         let clip = try await store.save(Clip(kind: .image), payload: payload(Data(repeating: 1, count: 9), type: "public.png"))
         let lost = database.clipsFolder.appending(path: UUID().uuidString.lowercased())
         try FileManager.default.createDirectory(at: lost, withIntermediateDirectories: true)
-        #expect(try await store.removeOrphanedFolders(olderThan: -10) == 1)
+        // Right after it happened, and even while a damaged database waits for somebody to look at it.
+        try app.write("x", to: "damaged-1-\(NocthlyDatabase.fileName)")
+        #expect(try await database.removeOrphanedFiles() == 1)
         #expect(!FileManager.default.fileExists(atPath: lost.path))
         #expect(store.imageURL(for: clip.id) != nil)
     }
+
+    /// A backup leaves the files of what is not pinned out.
+    @Test func whatLostItsFilesIsStillPastedAsFarAsPossible() async throws {
+        let plain = ClipPayload.Representation(type: "public.utf8-plain-text", data: Data("oi".utf8))
+        let heavy = ClipPayload.Representation(type: "public.rtf", data: Data(repeating: 9, count: ClipStore.inlineLimit + 1))
+        let text = try await store.save(Clip(kind: .text, text: "oi"), payload: ClipPayload(items: [.init(representations: [heavy, plain])]))
+        let image = try await store.save(Clip(kind: .image), payload: payload(pngBytes, type: "public.png"))
+        try FileManager.default.removeItem(at: database.clipsFolder)
+        #expect(try await store.payload(of: text.id)?.items == [.init(representations: [plain])])
+        #expect(try await store.payload(of: image.id) == nil)
+        #expect(try await store.removeLeftovers() == 1)
+        #expect(try await store.clips(matching: "", kind: nil, limit: 5) == [text])
+    }
+
+    #if os(macOS)
+    @Test func backupsTakeWhatIsPinned() async throws {
+        let clip = try await store.save(Clip(kind: .image), payload: payload(pngBytes, type: "public.png"))
+        func isLeftOut() throws -> Bool? {
+            let folder = try #require(store.imageURL(for: clip.id)).deletingLastPathComponent().path
+            return try URL(filePath: folder).resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup
+        }
+        #expect(try isLeftOut() == true)
+        try await store.setPinned(true, id: clip.id)
+        #expect(try isLeftOut() == false)
+        try await store.setPinned(false, id: clip.id)
+        #expect(try isLeftOut() == true)
+    }
+    #endif
 }

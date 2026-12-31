@@ -60,6 +60,13 @@ func receivesChange(_ stream: AsyncStream<Void>) async -> Bool {
     }
 }
 
+extension NocthlyDatabase {
+    /// How SQLite answers a question: with which index, or reading everything.
+    func plan(_ sql: String, _ arguments: StatementArguments = []) async throws -> String {
+        try await read { try Row.fetchAll($0, sql: "EXPLAIN QUERY PLAN " + sql, arguments: arguments).map { $0["detail"] as String } }.joined(separator: ", ")
+    }
+}
+
 extension Date {
     static func day(_ offset: Double) -> Date { Date(timeIntervalSinceReferenceDate: 800_000_000 + offset * 86_400) }
 }

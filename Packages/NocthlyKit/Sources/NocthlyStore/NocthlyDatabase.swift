@@ -9,7 +9,7 @@ public final class NocthlyDatabase: Sendable {
     public static let fileName = "nocthly.sqlite"
     private static let damagedPrefix = "damaged-"
 
-    /// Holds the database, `Meetings/` and `Attachments/`.
+    /// Holds the database, `Meetings/`, `Attachments/` and `Clips/`.
     public let folder: URL
     let writer: any DatabaseWriter
     private let broadcasters = Dictionary(uniqueKeysWithValues: Area.allCases.map { ($0, ChangeBroadcaster<Void>()) })
@@ -17,8 +17,9 @@ public final class NocthlyDatabase: Sendable {
     /// Opens or creates `nocthly.sqlite` in `folder`, readable only by the current user.
     public convenience init(folder: URL) throws {
         try Self.makePrivateFolder(folder)
-        let path = folder.appending(path: Self.fileName).path
-        try self.init(writer: DatabasePool(path: path, configuration: Self.configuration), folder: folder)
+        let file = folder.appending(path: Self.fileName)
+        try Self.makePrivateFile(file)
+        try self.init(writer: DatabasePool(path: file.path, configuration: Self.configuration), folder: folder)
     }
 
     /// Nothing is written to disk except meeting images and attachments, which go to `folder`.
@@ -98,6 +99,11 @@ public final class NocthlyDatabase: Sendable {
         return value
     }
 
+    /// What was erased is zeros in the file by now, but the log still has it as it was. Waits for whoever is reading.
+    func emptyLog() async {
+        try? await writer.barrierWriteWithoutTransaction { db in _ = try db.checkpoint(.truncate) }
+    }
+
     func changes(in area: Area) -> AsyncStream<Void> {
         broadcasters[area]?.stream() ?? AsyncStream { $0.finish() }
     }
@@ -113,14 +119,27 @@ public final class NocthlyDatabase: Sendable {
         try FileManager.default.setAttributes(permissions, ofItemAtPath: url.path)
     }
 
-    /// Removes attachments and meeting folders that no record refers to. Meant to run once per launch.
-    /// - Parameter age: younger files are kept, because what refers to them may not be saved yet, or may be restored by undo.
-    /// - Returns: how many were removed. None while a damaged database is kept: its records may still need them.
+    static func writePrivateFile(_ data: Data, to url: URL) throws {
+        try data.write(to: url, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+    }
+
+    /// SQLite gives its log the permissions of the database, and takes an empty file for a new one.
+    private static func makePrivateFile(_ url: URL) throws {
+        guard FileManager.default.fileExists(atPath: url.path) else { return try writePrivateFile(Data(), to: url) }
+        for path in ["", "-wal", "-shm"].map({ url.path + $0 }) where FileManager.default.fileExists(atPath: path) {
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path)
+        }
+    }
+
+    /// Removes the files that no record refers to. Meant to run once per launch.
+    /// - Parameter age: younger attachments and meetings are kept, because what refers to them may not be saved yet, or may be restored by undo.
+    /// - Returns: how many were removed. None of those two while a damaged database is kept: its records may still need them.
     @discardableResult
     public func removeOrphanedFiles(olderThan age: TimeInterval = 86_400) async throws -> Int {
         try await NoteAttachments(database: self).removeOrphans(olderThan: age)
             + MeetingStore(database: self).removeOrphanedFolders(olderThan: age)
-            + ClipStore(database: self).removeOrphanedFolders(olderThan: age)
+            + ClipStore(database: self).removeLeftovers()
     }
 }
 

@@ -126,6 +126,10 @@ public final class DemoMeetings: MeetingsRepository {
         broadcaster.send(())
     }
     public func save(_ shot: MeetingShot, in meetingID: UUID) { items.withLock { $0[meetingID]?.shots.append(shot) }; broadcaster.send(()) }
+    public func deleteInsight(id: UUID, from meetingID: UUID) {
+        items.withLock { $0[meetingID]?.insights.removeAll { $0.id == id } }
+        broadcaster.send(())
+    }
     public func delete(id: UUID) { items.withLock { $0[id] = nil }; broadcaster.send(()) }
     public func deleteShot(id: UUID, from meetingID: UUID) {
         items.withLock { $0[meetingID]?.shots.removeAll { $0.id == id } }
