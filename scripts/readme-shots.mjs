@@ -10,7 +10,7 @@ import {execFileSync} from 'node:child_process';
 const SHOTS = {
   home: ['home-next-event', 0], assistant: ['assistant-conversation', 0], approval: ['assistant-approval', 0],
   meeting: ['meetings-live', 1], summary: ['meetings-past', 1], notes: ['notes-list', 2], captures: ['capture-editor', 2],
-  connections: ['connections-list', 0], settings: ['settings-ai', 1], welcome: ['onboarding-1-welcome', 0],
+  connections: ['connections-list', 0], settings: ['settings-ai', 1], welcome: ['onboarding-1-shortcut', 0],
 };
 if (process.argv[2] === '--scenes') { console.log(Object.values(SHOTS).map(s => s[0]).join()); process.exit() }
 
