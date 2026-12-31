@@ -102,6 +102,7 @@ targets += [
         dependencies: [core, design, demo, "NocthlyNotch", "NocthlyAppViews", "NocthlyEditor", "NocthlyShell"] + features.map { .init(stringLiteral: $0) },
         swiftSettings: mainActor
     ),
+    .executableTarget(name: "nocthly-hear", dependencies: [core, "NocthlyAudio"], swiftSettings: strict),
     tests("NocthlyDesign"),
     tests("NocthlyNotch"),
     tests("NocthlyShortcuts", [.product(name: "KeyboardShortcuts", package: "KeyboardShortcuts")]),

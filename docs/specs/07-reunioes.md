@@ -21,8 +21,36 @@
 
 ## Transcrição
 
-- `apple`: um `SpeechAnalyzer` com `SpeechTranscriber` por fonte, resultados voláteis e finais, modelos por `AssetInventory`. Se o idioma não for suportado, `DictationTranscriber`.
-- `multilingual`: FluidAudio, para reuniões que misturam idiomas e para separar falantes. Baixa na primeira vez, com tamanho e licença à vista.
+| Motor | Onde | Para quê |
+|---|---|---|
+| `apple` (de fábrica) | Neste Mac | Um idioma por reunião. Um `SpeechAnalyzer` com `SpeechTranscriber` por fonte, modelos por `AssetInventory`. Idioma que ele não conhece: `DictationTranscriber` |
+| `multilingual` | Neste Mac | Reuniões que misturam idiomas, e quem disse o quê. FluidAudio; baixa 864 MB na primeira vez |
+| `deepgram` | Nuvem, com a chave da pessoa | Nova-3 |
+| `elevenLabs` | Nuvem, com a chave da pessoa | Scribe ao vivo |
+
+### Do som à tela
+
+A palavra aparece enquanto é dita. Nada espera sem motivo:
+
+1. **Captura.** O som é recolhido a cada 40 ms (`AudioPipeline`). A thread de áudio não pode acordar ninguém, então alguém tem de olhar.
+2. **Motor.** Na Apple, `fastResults` além de `volatileResults`: a primeira tentativa vem logo e se corrige. No multilíngue, passos de 560 ms, e o texto sai antes de se saber quem falou.
+3. **Pausa.** Quando alguém para de falar, `finalize(through:)` pede o texto final na hora, em vez de esperar o motor decidir.
+4. **Tela e respostas.** Cada tentativa vai para a tela e para o filtro do chamado assim que chega. O que ainda pode mudar aparece mais claro, na linha onde vai ficar.
+
+**Pronto antes de começar.** Com a tela de consentimento aberta, `warmUp` carrega o modelo (`prepareToAnalyze`), sem ouvir, baixar nem falar com ninguém. Ele fica na memória um pouco depois do fim (`lingering`), para a próxima reunião. No começo, nada espera na fila: o som gravado enquanto o motor carrega fica na `SpeechTape` e é transcrito depois. A agenda é consultada ao lado; só os motores que aceitam nomes esperam por ela, e no máximo 300 ms.
+
+`nocthly-hear` mede isso no Mac: uma voz do sistema fala, o motor ouve na velocidade real, e o programa diz o tempo até o primeiro texto, o atraso típico e o tempo até o final. O CI imprime os números e nunca falha por causa deles.
+
+### Na nuvem
+
+Opcional e desligada de fábrica. A pessoa cola a chave uma vez; ela é testada com uma conexão sem som, e só então o motor muda. Fica nas Chaves do macOS e só vai no cabeçalho da conexão.
+
+- Uma conexão por fonte, com PCM de 16 kHz, resultados parciais e finais, o idioma da reunião e os nomes da agenda como vocabulário.
+- **Falhou, o Mac assume.** Se a rede cair, a conexão é refeita. Se não voltar, ou se o serviço recusar a chave ou o crédito, o motor da Apple continua daquele ponto até o fim, e a tela diz isso. O som que ninguém confirmou fica na `SpeechTape` e é transcrito pelo Mac. O modelo da Apple é baixado no começo da reunião, enquanto há conexão.
+- Uma reunião só usa o serviço que estava escrito no consentimento. Trocar o ajuste, ou continuar depois de uma falha, nunca manda o som para outro lugar.
+- **O que cada um guarda.** À Deepgram, o Nocthly pede `mip_opt_out` (o som só existe pelo tempo do pedido) e `redact_usage`. A ElevenLabs só aceita não guardar (`enable_logging=false`) de contas Enterprise; por isso o app diz que ela pode guardar.
+- O ditado nunca usa a nuvem (spec 05).
+
 - Eco: se o mesmo texto aparece em `me` e `others` com menos de 2 s de diferença e semelhança acima de 80%, vale o de `others`.
 
 ## Chamado
@@ -94,7 +122,7 @@ Durante e depois: um campo responde com base na transcrição, imagens e conexõ
 ## Telas
 
 - **Lista.** Um assunto em cima: a reunião em andamento, a chamada percebida ou o próximo evento, com a hora grande e quanto falta. "Entrar" abre o link com a logo do serviço. Os outros eventos do dia ficam pendurados em uma linha do tempo; clicar em um traz ele para cima. Depois do último evento de hoje, vale amanhã. Embaixo, as reuniões anteriores em uma linha cada: quando, título, pessoas e um número (tarefas abertas, senão decisões, senão duração). A busca olha títulos e transcrições e mostra o trecho. Sem acesso ao Calendário, o pedido aparece no lugar do evento.
-- **Consentimento.** Uma tela: o som de quem é ouvido, com o estado real da permissão e o pedido do macOS no clique; para onde vão o áudio, o texto e as imagens; a mensagem para o chat, que se copia com um clique, em pt ou en; e um botão só, "Avisei a todos, começar". O clique nele é a confirmação: não há tecla nem botão padrão que o acione. A escolha das imagens vale só para aquela reunião, e a mensagem muda com ela.
+- **Consentimento.** Uma tela: o som de quem é ouvido, com o estado real da permissão e o pedido do macOS no clique; para onde vão o áudio, o texto e as imagens, com o nome do serviço quando o áudio sai do Mac; a mensagem para o chat, que se copia com um clique, em pt ou en; e um botão só, "Avisei a todos, começar". O clique nele é a confirmação: não há tecla nem botão padrão que o acione. A escolha das imagens vale só para aquela reunião, e a mensagem muda com ela.
 - **Ao vivo.** À esquerda, a transcrição por pessoa, com o nome de quem usa o app aceso quando é dito. À direita, o que chegou por último: "Diga assim", grande, com as fontes, ou a resposta ao que a pessoa perguntou. Dispensar guarda no histórico, atrás do relógio. Abaixo, tarefas, decisões e perguntas, da mais nova para a mais antiga. Preparar, baixar, falhar e encerrar são estados desta tela.
 - **Imagens.** As três últimas em pilha, quantas são e o estado. Um clique abre a tira; outro, a imagem inteira. Apagar espera o tempo de desfazer. Desligar vale só para a reunião; ligar depois de ter avisado sem elas oferece um segundo aviso para o chat. "Guardar imagem agora" fica no "…".
 - **Anterior.** Resumo primeiro, tarefas e decisões ao lado. Transcrição e imagens trocam no mesmo lugar. O resumo se edita no lugar e se salva sozinho. Seções do resumo que repetem por inteiro as tarefas ou decisões ao lado não aparecem na leitura; continuam na cópia e na nota.

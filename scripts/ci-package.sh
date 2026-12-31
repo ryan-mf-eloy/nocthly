@@ -33,6 +33,10 @@ unwatch
 # Thousands of lines ago, so the end above does not say which.
 if [ "$tests" -ne 0 ]; then echo "::group::Failed tests"; grep -a '✘' artifacts/logs/tests.log | head -100; echo "::endgroup::"; fi
 bin=$(swift build --package-path Packages/NocthlyKit --show-bin-path)
+# How long a voice takes to become text. Only to be read: this Mac may have no model or no voice, which says nothing about the app.
+echo "::group::From the voice to the text"
+"$bin/nocthly-hear" </dev/null 2>&1 | tee artifacts/logs/hearing.log
+echo "::endgroup::"
 mkdir -p build && swiftc -O scripts/ci-screen.swift -o build/ci-screen && build/ci-screen scale 2
 watch 'nocthly-snapshots' 900 "Drawing the screens"
 NOCTHLY_SNAPSHOTS_ON_SCREEN=1 "$bin/nocthly-snapshots" artifacts/snapshots 2>&1 | tee artifacts/logs/snapshots.log | grep -vE '^rendered' | tail -20
