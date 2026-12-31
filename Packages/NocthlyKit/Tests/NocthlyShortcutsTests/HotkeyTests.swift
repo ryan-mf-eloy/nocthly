@@ -26,4 +26,44 @@ struct HotkeyTests {
     @Test func noTwoShortcutsAreTheSame() {
         #expect(Set(Hotkey.allCases.compactMap(\.name.initialShortcut)).count == Hotkey.allCases.count)
     }
+
+    @Test func resettingTakesTheDefaultBackFromTheShortcutThatGotIt() {
+        let store = HotkeyStore.inMemory()
+        let initial = Hotkey.toggle.name.initialShortcut
+        store.set(nil, for: .toggle)
+        store.set(initial, for: .panic)
+
+        store.reset(.toggle)
+
+        #expect(store[.toggle] == initial)
+        #expect(store[.panic] == nil)
+        #expect(store.isDefault(.toggle))
+        #expect(!store.isDefault(.panic))
+    }
+
+    @Test func resettingAllRestoresEveryDefault() {
+        let store = HotkeyStore.inMemory()
+        for hotkey in Hotkey.allCases { store.set(nil, for: hotkey) }
+        store.resetAll()
+        #expect(Hotkey.allCases.allSatisfy { store.isDefault($0) })
+    }
+
+    @Test func rehearsingReportsPressesAndEndsWithTheTask() async {
+        let (events, continuation) = AsyncStream.makeStream(of: KeyboardShortcuts.EventType.self)
+        let store = HotkeyStore(backend: .memory(events: { _ in events }))
+        #expect(!store.isRehearsing(.toggle))
+
+        let (presses, pressed) = AsyncStream.makeStream(of: Void.self)
+        let task = Task { await store.rehearse(.toggle) { pressed.yield() } }
+        continuation.yield(.keyDown)
+        continuation.yield(.keyUp)
+        var iterator = presses.makeAsyncIterator()
+        await iterator.next()
+        #expect(store.isRehearsing(.toggle))
+        #expect(!store.isRehearsing(.panic))
+
+        task.cancel()
+        await task.value
+        #expect(!store.isRehearsing(.toggle))
+    }
 }

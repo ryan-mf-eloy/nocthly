@@ -1,0 +1,78 @@
+import Foundation
+import NocthlyCore
+import NocthlyDemo
+
+// Services frozen in the states the demo ones do not have.
+
+struct ScenePermissions: PermissionsService {
+    var statuses: [PermissionKind: PermissionStatus]
+    var fallback: PermissionStatus = .notDetermined
+
+    func status(of kind: PermissionKind) -> PermissionStatus { kind == .systemAudio ? .unknown : statuses[kind] ?? fallback }
+    func request(_ kind: PermissionKind) -> PermissionStatus { status(of: kind) }
+    func openSettings(for kind: PermissionKind) {}
+}
+
+final class SceneSystem: SystemActions {
+    struct LoginRefused: LocalizedError {
+        var errorDescription: String? { L("Permita o Nocthly em Itens de Início.", "Allow Nocthly in Login Items.") }
+    }
+
+    let stealthStatus: StealthStatus
+    /// The self-test never ends.
+    var isProbing = false
+
+    init(_ stealthStatus: StealthStatus) { self.stealthStatus = stealthStatus }
+
+    func runStealthProbe() async -> StealthStatus {
+        if isProbing { try? await Task.sleep(for: .seconds(3600)) }
+        return stealthStatus
+    }
+
+    func setLaunchAtLogin(_ enabled: Bool) throws { throw LoginRefused() }
+    func open(_ url: URL) {}
+    func copyToClipboard(_ text: String) {}
+    func copyImageToClipboard(_ png: Data) {}
+    func pickFolder(prompt: String) async -> URL? { nil }
+    func pickImage() async -> URL? { nil }
+    func revealInFinder(_ url: URL) {}
+    func beginScreenshot() {}
+    func beginRecording() {}
+    func quit() {}
+}
+
+/// Never finishes checking, or refuses the key.
+struct SceneBackend: AgentBackend {
+    enum Behaviour: Sendable { case checking, refusesKey }
+
+    let id: BackendID
+    let behaviour: Behaviour
+    var runsToolLoop: Bool { false }
+
+    func availability() async -> BackendAvailability {
+        if behaviour == .checking { try? await Task.sleep(for: .seconds(3600)) }
+        return .ready(detail: nil)
+    }
+
+    func models() async throws -> [ModelInfo] { throw AgentError.unauthorized(id) }
+
+    func stream(_ request: AgentRequest) -> AsyncThrowingStream<AgentEvent, any Error> {
+        AsyncThrowingStream { $0.finish(throwing: AgentError.unauthorized(id)) }
+    }
+}
+
+struct SceneUpdates: UpdateChecking {
+    struct Offline: LocalizedError {
+        var errorDescription: String? {
+            L("Não consegui consultar as versões. Tente de novo mais tarde.", "Could not check for new versions. Try again later.")
+        }
+    }
+
+    var isOffline = false
+    var currentVersion: String { "0.1.0" }
+
+    func newerVersion() throws -> AppUpdate? {
+        if isOffline { throw Offline() }
+        return nil
+    }
+}
