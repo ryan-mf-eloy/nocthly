@@ -1,8 +1,10 @@
 import Foundation
 import NocthlyCore
 
-/// Reads data it knows nothing about: objects with titles become a list, other objects a table, one object its
-/// fields, media a gallery, and text a document.
+/// Reads data from services it knows nothing about, by what it is made of. A start and an end make an event, a state
+/// and somebody responsible an issue, a subject and a sender mail, an author and a text a message, a number for each
+/// day a chart. Other objects with titles become a list, the rest a table, one object its fields, media a gallery, and
+/// text a document.
 enum GenericMapper {
     static let titleKeys = [
         "title", "name", "summary", "subject", "displayName", "fullName", "headline", "label", "question",
@@ -76,11 +78,35 @@ enum GenericMapper {
         if isGallery, media.count * 2 >= objects.count {
             return context.widget(.media(Array(media.prefix(MediaFinder.limit))), title: title)
         }
+        if let known = CalendarMapper.list(objects, context) ?? MailMapper.list(objects, context) ?? IssueMapper.list(objects, context)
+            ?? ChatMapper.list(objects, context) ?? NumberMapper.series(objects, context, title: title) {
+            return known
+        }
+        if objects.allSatisfy(DocumentMapper.isFile) {
+            return context.list(objects.enumerated().map { DocumentMapper.file($1, index: $0, context) }, title: title, place: context.place(nil))
+        }
+        // Several numbers about each thing are there to be compared.
+        if measures(objects) >= 2, let table = table(objects, context, title: title) { return table }
         let titled = objects.count { $0.find(titleKeys) != nil }
         if titled * 2 >= objects.count {
             return context.list(objects.enumerated().map { row($1, index: $0, context) }, title: title)
         }
         return table(objects, context, title: title) ?? object(objects[0], context)
+    }
+
+    /// How many of the values that all of them have are numbers.
+    private static func measures(_ objects: [JSONValue]) -> Int {
+        (objects.first?.objectValue ?? [:]).count { key, _ in
+            !isIdentifier(key) && !["number", "priority", "position", "order", "index"].contains(JSONValue.normalized(key))
+                && objects.allSatisfy { object in
+                    switch object.objectValue?[key] {
+                    // Dates come as numbers too.
+                    case .int(let value)?: abs(value) < 1_000_000_000
+                    case .double?: true
+                    default: false
+                    }
+                }
+        }
     }
 
     private static func isMedia(_ object: JSONValue) -> Bool {
@@ -107,7 +133,7 @@ enum GenericMapper {
         return text.uppercased()
     }
 
-    private static func table(_ objects: [JSONValue], _ context: WidgetContext, title: String?) -> WidgetModel? {
+    static func table(_ objects: [JSONValue], _ context: WidgetContext, title: String? = nil) -> WidgetModel? {
         let sample = objects.prefix(WidgetContext.rowLimit)
         var uses: [String: Int] = [:]
         for object in sample {
@@ -129,10 +155,15 @@ enum GenericMapper {
         guard let members = object.objectValue, !object.isBlank else { return nil }
         let title = titleKeys.prefix(4).lazy.compactMap { object.text($0) }.first
 
+        if let free = CalendarMapper.free(object, context) { return free }
         if let list = mainList(members) { return collection(list, context) }
         // A known list with nothing in it means that nothing was found, whatever stands around it.
         if hasEmptyList(members), title == nil { return nil }
 
+        if let known = CalendarMapper.list([object], context) ?? (MailMapper.isMail(object) ? MailMapper.page(object, context) : nil)
+            ?? IssueMapper.page(object, context) ?? NumberMapper.single(object, context) {
+            return known
+        }
         let url = page(object)
         if isMedia(object) || title == nil {
             let media = MediaFinder.all(in: object)
@@ -181,7 +212,7 @@ enum GenericMapper {
         return value?.displayText.map { context.clipped($0, 200) }
     }
 
-    private static func isIdentifier(_ key: String) -> Bool {
+    static func isIdentifier(_ key: String) -> Bool {
         let name = JSONValue.normalized(key)
         return ["id", "uuid", "etag", "object", "cursor", "nextcursor", "nextpagetoken", "hash", "sha"].contains(name)
             || key.hasSuffix("_id") || key.hasSuffix("Id") || key.hasSuffix("ID") || name.hasSuffix("uuid")

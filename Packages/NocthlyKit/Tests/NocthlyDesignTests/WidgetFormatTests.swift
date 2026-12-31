@@ -34,22 +34,33 @@ struct WidgetFormatTests {
         #expect(format.time(of: event("a", 0, isAllDay: true)) == L("Dia inteiro", "All day"))
     }
 
-    @Test func joinIsHighlightedAroundTheMeeting() {
-        #expect(format.isJoinable(event("a", 0.1)))
-        #expect(format.isJoinable(event("a", -0.5)))
-        #expect(!format.isJoinable(event("a", 0.5)))
-        #expect(!format.isJoinable(event("a", -2)))
-        #expect(!format.isJoinable(event("a", 0, isAllDay: true)))
+    @Test func daysAreNamedShortly() {
+        // The present is Friday, 15 January 2027.
+        #expect(format.ago(now) == L("hoje", "today") && format.ago(now.addingTimeInterval(-86_400)) == L("ontem", "yesterday"))
+        #expect(format.ago(now.addingTimeInterval(-3 * 86_400)) == format.weekday(now.addingTimeInterval(-3 * 86_400)))
+        #expect(format.ago(now.addingTimeInterval(-40 * 86_400)).contains("2026") && !format.ago(now.addingTimeInterval(-10 * 86_400)).contains("2027"))
+        #expect(format.moment(now) == "10:42" && format.moment(now.addingTimeInterval(-86_400)) == L("ontem", "yesterday"))
+        #expect(format.heading(ofDay: now) == "sexta, 15")
+        #expect(format.heading(ofDay: now.addingTimeInterval(40 * 86_400)) == "quarta, 24 fev")
     }
 
-    @Test func peopleAndInitials() {
+    /// An event of next year that looks like one of this year would be approved by mistake.
+    @Test func aWholeDayTellsAnotherYear() {
+        #expect(!format.wholeDay(now).contains("2027") && format.wholeDay(now).contains("15"))
+        #expect(format.wholeDay(now.addingTimeInterval(365 * 86_400)).contains("2028"))
+    }
+
+    @Test func hoursAndLengths() {
+        #expect(format.hours(from: now, to: now.addingTimeInterval(3600)) == "10:42 às 11:42" && format.hours(from: now, to: now) == "10:42")
+        #expect(format.hour(now) == "10h")
+        #expect([30.0, 60, 90].map { format.length(from: now, to: now.addingTimeInterval($0 * 60)) } == ["30 min", "1 h", "1 h 30"])
+        #expect([8, 192, 3760, -1, .infinity].map(WidgetFormat.time(ofSeconds:)) == ["0:08", "3:12", "1:02:40", "0:00", "0:00"])
+    }
+
+    @Test func people() {
         #expect(WidgetFormat.people(["Ana", "Bruno", "Caio", "Davi"]) == "Ana, Bruno +2")
         #expect(WidgetFormat.people(["Ana"]) == "Ana")
         #expect(WidgetFormat.people([]).isEmpty)
-        #expect(WidgetFormat.initials(of: "marina de alves") == "MA")
-        #expect(WidgetFormat.initials(of: "Théo") == "T")
-        #expect(WidgetFormat.initials(of: "@bot-user") == "BU")
-        #expect(WidgetFormat.initials(of: "  ") == "?")
     }
 
     @Test func tablesAlignNumbersAndFillGaps() {

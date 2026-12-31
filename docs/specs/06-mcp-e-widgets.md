@@ -35,11 +35,36 @@ Customizadas: HTTP com OAuth, cabeçalho ou sem autenticação; stdio com comand
 Ordem de escolha para o resultado de uma ferramenta:
 
 1. **MCP App**, se a ferramenta declara `ui://`.
-2. **Mapeador do serviço**: página e busca do Notion, reunião do Granola, item do Linear, conversa do Slack, evento da Agenda, mídia do Higgsfield, item do GitHub.
-3. **Genérico**, a partir de `structuredContent` ou JSON no texto: lista de objetos vira lista ou tabela; objeto vira campos; URL de mídia vira galeria; o resto vira documento.
+2. **Mapeador do serviço**, para os do catálogo.
+3. **Genérico**, a partir de `structuredContent` ou JSON no texto. Reconhece pela estrutura: início e fim é evento; estado e responsável (ou prioridade, prazo, número) é tarefa; assunto e remetente é e-mail; autor e texto é mensagem; um número por data ou por nome é gráfico; vários números por item é tabela. O resto vira lista, campos, galeria ou documento.
 4. Nenhum, se o resultado for vazio ou só uma confirmação.
 
-Enquanto a ferramenta roda, o painel mostra um cartão com ícone do serviço e a ação em curso; o widget toma o lugar dele.
+O widget fica sobre o painel como o texto em volta: sem moldura, sem cartão, sem faixa de título. Todo widget começa com `NServiceHead`: a logo do serviço (18 pt) ao lado do nome e, discreto, o lugar (canal, base, projeto, dia).
+
+| Tipo | Forma | De onde vem |
+|---|---|---|
+| Tarefas, pull requests | uma linha cada: prioridade, número, estado desenhado, título, etiquetas, prazo, testes, revisão, responsável. Uma só vira página | `Row.detail = .issue` |
+| Agenda | a linha do tempo (spec 03); vários dias, uma linha fina por dia; horários livres tracejados | `.events`, `freeTimes` |
+| Mensagens | agrupadas por pessoa, com menções, reações e respostas | `.thread`, `.message` |
+| E-mail | remetente, assunto, uma linha; conversa com a última aberta | `.mail` |
+| Páginas, arquivos | emoji ou tipo, título, onde mora, quando; uma só vira leitura | `.page`, `about` |
+| Reuniões | quando, título, pessoas, tarefas e decisões contadas; resumo dobrado | `.meeting` |
+| Mídia | mosaico com a primeira maior; o que ainda está sendo feito mostra o progresso; áudio em linhas | `Media.state` |
+| Números | número grande com variação e tendência, ou linha e barras com o valor sob o ponteiro | `figure` |
+| Tabela, campos, lista | fios finos, números à direita, valores longos dobrados | o resto |
+
+- `WidgetModel` guarda sempre o suficiente para ser lido sem `detail`, `about` ou `figure`: conversas antigas continuam abrindo.
+- Uma linha com endereço é um link inteiro, com uma seta que aparece. Listas crescem no lugar ("Mais 12").
+- As linhas entram uma vez, em sequência; nada se anima de novo enquanto a resposta é escrita.
+- O conteúdo é de fora: endereços passam pelo `LinkPolicy`, imagens de lugares desconhecidos esperam um clique e os limites de tamanho do mapeador valem para os campos novos.
+
+## Prévia da ação
+
+`ActionPreview` desenha o que vai existir se a pessoa aprovar: a mensagem no canal, o e-mail, o evento no dia, a tarefa, a página, o lembrete. Só para ferramentas que criam; as que mudam ou apagam não têm desenho.
+
+- `missingKeys` lista todo argumento que o desenho não mostra por inteiro, e quem usa a prévia mostra esses valores ao lado. Conta como não mostrado: texto cortado (mais de 1.000 caracteres ou 18 linhas), caractere invisível (aparece como �), endereço escondido atrás de uma palavra no Markdown, tabela ou código que rola, data em outro fuso, campo desconhecido e qualquer parte de um objeto que não foi entendida.
+- O endereço de e-mail nunca é trocado pelo nome.
+- Nada na prévia é clicável.
 
 ## MCP Apps
 
@@ -48,4 +73,5 @@ Enquanto a ferramenta roda, o painel mostra um cartão com ícone do serviço e 
 - CSP montada a partir dos domínios declarados; sem declaração, sem rede.
 - Links abrem no navegador após confirmação. Navegação do quadro principal é bloqueada.
 - Chamadas `write` feitas pela view passam pela mesma aprovação.
-- O tema (cores, fonte, modo escuro) vai no contexto do host.
+- O tema (cores, Geist, raios, modo escuro) vai no contexto do host. A página recebe as fontes por um endereço da própria origem, sem rede.
+- Sem moldura: a página fica direto sobre o painel e a altura segue o conteúdo. Enquanto abre, uma palavra que só aparece depois de 350 ms; quando algo dá errado, uma linha com um botão.

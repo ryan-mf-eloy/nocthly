@@ -21,8 +21,7 @@ struct AppWidgetView: View {
         }
         .frame(maxWidth: .infinity, alignment: .top)
         .frame(height: height, alignment: .top)
-        .clipShape(shape)
-        .overlay { if session.hasBorder, session.stage == .shown { shape.strokeBorder(NTheme.line) } }
+        .clipped()
         .nAnimation(.route, value: height)
         .nAnimation(.control, value: session.stage)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { session.setWidth($0) }
@@ -39,7 +38,7 @@ struct AppWidgetView: View {
             AppPageView(page: page)
                 .frame(height: session.pageHeight)
                 .transaction { $0.animation = nil }
-                .opacity(session.stage == .shown ? 1 : session.stage == .stuck ? 0.25 : 0)
+                .opacity(session.stage == .shown ? 1 : 0)
                 .allowsHitTesting(session.stage == .shown)
                 .accessibilityHidden(session.stage != .shown)
         }
@@ -48,12 +47,10 @@ struct AppWidgetView: View {
     private var height: CGFloat {
         switch session.stage {
         case .shown: session.pageHeight
-        case .loading: min(session.contentHeight, 120)
-        case .stuck, .closed, .failed: 120
+        case .failed(.some): 52
+        case .loading, .stuck, .closed, .failed: 36
         }
     }
-
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: NTheme.Radius.control, style: .continuous) }
 
     private var words: AppQuestionWords { AppQuestionWords(session.question, serviceName: serviceName) }
 }
@@ -81,7 +78,7 @@ struct AppQuestionWords: Equatable {
     }
 }
 
-/// Everything that is not the page itself.
+/// Everything that is not the page itself, on a line of the conversation.
 struct AppStageView: View {
     let stage: AppSession.Stage
     let onRetry: @MainActor () -> Void
@@ -91,32 +88,47 @@ struct AppStageView: View {
         case .shown:
             EmptyView()
         case .loading:
-            NSpinner()
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(L("Abrindo o app", "Opening the app"))
+            Opening()
         case .stuck:
-            notice(L("O app parou de responder.", "The app stopped responding."), nil, L("Recarregar", "Reload"))
+            notice(L("O app parou de responder", "The app stopped responding"), nil, L("Recarregar", "Reload"))
         case .closed:
-            notice(L("O app terminou.", "The app is done."), nil, L("Abrir de novo", "Open again"))
+            notice(L("O app terminou", "The app is done"), nil, L("Abrir de novo", "Open again"))
         case .failed(let reason):
             notice(
-                reason == nil ? L("O app fechou sozinho.", "The app closed by itself.") : L("O app não abriu.", "The app did not open."),
+                reason == nil ? L("O app fechou sozinho", "The app closed by itself") : L("O app não abriu", "The app did not open"),
                 reason, L("Tentar de novo", "Try again")
             )
         }
     }
 
     private func notice(_ title: String, _ detail: String?, _ action: String) -> some View {
-        VStack(spacing: NTheme.Space.s) {
-            Text(title).font(NTheme.Fonts.label).foregroundStyle(NTheme.textPrimary)
-            if let detail {
-                Text(detail).font(NTheme.Fonts.caption).foregroundStyle(NTheme.textSecondary)
-                    .lineLimit(2).multilineTextAlignment(.center)
+        HStack(spacing: NTheme.Space.m) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).nText(.body, NTheme.textSecondary).lineLimit(1)
+                if let detail { Text(detail).nText(.caption, NTheme.textTertiary).lineLimit(2) }
             }
             NButton(action, size: .small, action: onRetry)
+            Spacer(minLength: 0)
         }
-        .padding(.horizontal, NTheme.Space.l)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+    }
+}
+
+/// Most apps are there before a word could be read, so it only shows up for the slow ones.
+private struct Opening: View {
+    @State private var isSlow = false
+
+    var body: some View {
+        Text(L("Abrindo", "Opening"))
+            .nText(.body, NTheme.textSecondary)
+            .nShimmer(isSlow)
+            .opacity(isSlow ? 1 : 0)
+            .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+            .animation(NMotion.fade, value: isSlow)
+            .task {
+                try? await Task.sleep(for: .milliseconds(350))
+                isSlow = !Task.isCancelled
+            }
+            .accessibilityLabel(L("Abrindo o app", "Opening the app"))
     }
 }

@@ -4,7 +4,7 @@ import SwiftUI
 /// Every component in every state, for the snapshot tool.
 public enum DesignScenes {
     public static func all() -> [SnapshotScene] {
-        foundations + controls + screens + panels + content + widgets
+        foundations + controls + screens + panels + content + WidgetScenes.all()
     }
 
     // MARK: - Foundations
@@ -353,26 +353,6 @@ public enum DesignScenes {
                 NocthlyFace(mood: .thinking, isActive: false).frame(height: 18)
             },
         ]
-    }
-
-    // MARK: - Widgets
-
-    private static var widgets: [SnapshotScene] {
-        [
-            widget("list", DesignSamples.list, height: 360),
-            widget("table", DesignSamples.table, height: 260),
-            widget("fields", DesignSamples.fields, height: 220),
-            widget("document", DesignSamples.widget(L("Plano", "Plan"), "Notion", "notion", .document(markdown: DesignSamples.markdown)), height: 400),
-            widget("events", DesignSamples.widget(L("Agenda", "Calendar"), "Google Calendar", "google-calendar", .events(DesignSamples.events)), height: 390),
-            widget("thread", DesignSamples.thread, height: 260),
-            widget("media", DesignSamples.media, height: 350),
-            widget("app", DesignSamples.app, height: 140),
-            widget("empty", DesignSamples.widget(L("Busca", "Search"), "GitHub", "github", .list([])), height: 140),
-        ]
-    }
-
-    private static func widget(_ name: String, _ model: WidgetModel, height: CGFloat) -> SnapshotScene {
-        scene("design-widget-\(name)", 480, height) { WidgetView(widget: model, onOpen: { _ in }).environment(\.nFixedNow, DesignSamples.now) }
     }
 
     // MARK: - Pieces

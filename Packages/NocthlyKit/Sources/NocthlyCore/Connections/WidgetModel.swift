@@ -13,12 +13,16 @@ public struct WidgetModel: Codable, Hashable, Sendable {
         /// "#RRGGBB"
         public var colorHex: String?
         public var url: URL?
+        /// The moment behind `trailing`, when it is known. Written in words that are right on the day they are read.
+        public var date: Date?
+        /// What kind of thing it is, with what only that kind has. Everything else still says enough without it.
+        public var detail: Detail?
         /// Whether `imageURL` may only be loaded after a click.
         public var imageNeedsClick: Bool { imageURL.map(WidgetModel.needsClick) ?? false }
 
         public init(
             id: String, title: String, subtitle: String? = nil, trailing: String? = nil, symbol: String? = nil,
-            imageURL: URL? = nil, colorHex: String? = nil, url: URL? = nil
+            imageURL: URL? = nil, colorHex: String? = nil, url: URL? = nil, date: Date? = nil, detail: Detail? = nil
         ) {
             self.id = id
             self.title = title
@@ -28,6 +32,8 @@ public struct WidgetModel: Codable, Hashable, Sendable {
             self.imageURL = imageURL
             self.colorHex = colorHex
             self.url = url
+            self.date = date
+            self.detail = detail
         }
     }
 
@@ -45,13 +51,36 @@ public struct WidgetModel: Codable, Hashable, Sendable {
         public var kind: Kind
         public var url: URL
         public var caption: String?
+        /// A still of a video.
+        public var posterURL: URL?
+        /// In seconds.
+        public var duration: Double?
+        /// Width divided by height.
+        public var aspect: Double?
+        /// `nil` for what is ready.
+        public var state: State?
         public var id: URL { url }
         /// Whether `url` may only be loaded after a click.
         public var needsClick: Bool { WidgetModel.needsClick(url) }
-        public init(kind: Kind, url: URL, caption: String? = nil) {
+        public var posterNeedsClick: Bool { posterURL.map(WidgetModel.needsClick) ?? false }
+
+        public enum State: Codable, Hashable, Sendable {
+            /// Still being made: `progress` from 0 to 1, when the service tells it. There is nothing at `url` yet.
+            case making(progress: Double?)
+            case failed
+        }
+
+        public init(
+            kind: Kind, url: URL, caption: String? = nil, posterURL: URL? = nil, duration: Double? = nil,
+            aspect: Double? = nil, state: State? = nil
+        ) {
             self.kind = kind
             self.url = url
             self.caption = caption
+            self.posterURL = posterURL
+            self.duration = duration
+            self.aspect = aspect
+            self.state = state
         }
     }
 
@@ -74,13 +103,28 @@ public struct WidgetModel: Codable, Hashable, Sendable {
     public var serviceID: String?
     public var content: Content
     public var openURL: URL?
+    /// What goes beside the service's name: the channel, the database, the project. Without it, the title does.
+    public var place: String?
+    /// The one thing that `content` belongs to, e.g. the page, the mail or the issue whose text it is.
+    public var about: Row?
+    /// The numbers of `content`, for a drawing in its place.
+    public var figure: Figure?
+    /// Stretches with nothing in them, for `.events`.
+    public var freeTimes: [DateInterval]?
 
-    public init(title: String, serviceName: String, serviceID: String? = nil, content: Content, openURL: URL? = nil) {
+    public init(
+        title: String, serviceName: String, serviceID: String? = nil, content: Content, openURL: URL? = nil,
+        place: String? = nil, about: Row? = nil, figure: Figure? = nil, freeTimes: [DateInterval]? = nil
+    ) {
         self.title = title
         self.serviceName = serviceName
         self.serviceID = serviceID
         self.content = content
         self.openURL = openURL
+        self.place = place
+        self.about = about
+        self.figure = figure
+        self.freeTimes = freeTimes
     }
 }
 

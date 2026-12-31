@@ -27,6 +27,24 @@ extension JSONValue {
         }.first
     }
 
+    /// Whether one of `keys` is there, even with nothing in it: an issue without anybody still has a place for them.
+    func has(_ keys: String...) -> Bool {
+        guard let object = objectValue else { return false }
+        let wanted = Set(keys.map(Self.normalized))
+        return object.keys.contains { wanted.contains(Self.normalized($0)) }
+    }
+
+    /// Names of people or labels, whether they come as text, as objects, or inside a page of a list.
+    func names(_ keys: String..., limit: Int = 8) -> [String] {
+        guard let value = find(keys) else { return [] }
+        let values = value.list ?? value.items("nodes", "items", "edges", "data", "values") ?? [value]
+        let names = values.compactMap { item -> String? in
+            guard let name = (item.find("node") ?? item).displayText else { return nil }
+            return name.count > 60 ? String(name.prefix(60)) + "…" : name
+        }
+        return Array(names.prefix(limit))
+    }
+
     /// The items of an array, as far as a widget could ever show them.
     var list: [JSONValue]? { arrayValue.map { $0.count > 200 ? Array($0.prefix(200)) : $0 } }
 
@@ -63,7 +81,8 @@ extension JSONValue {
             return texts.prefix(3).joined(separator: ", ") + (values.count > 3 ? " +\(values.count - 3)" : "")
         case .object:
             return find(
-                "displayName", "name", "title", "label", "plain_text", "text", "value", "summary", "login", "email"
+                "displayName", "name", "title", "label", "plain_text", "text", "value", "summary", "login", "username", "email",
+                "emailAddress"
             )?.displayText
         }
     }
@@ -114,9 +133,14 @@ struct DateReader: Sendable {
             if text.count >= 10, text.allSatisfy({ $0.isASCII && ($0.isNumber || $0 == ".") }), let number = Double(text) {
                 return epoch(number)
             }
-            return iso(text)
+            return iso(text) ?? english(text)
         case .object:
-            return read(value.find("dateTime", "date_time", "timestamp", "date", "start", "iso", "value"))
+            let inner = value.find("dateTime", "date_time", "timestamp", "date", "start", "iso", "value")
+            // The zone counts for a time that does not have its own.
+            guard let zone = value.text("timeZone").flatMap(TimeZone.init(identifier:)),
+                let local = DateReader(timeZone: zone).read(inner), local.hasTime
+            else { return read(inner) }
+            return local
         case .null, .bool, .array:
             return nil
         }
@@ -144,6 +168,28 @@ struct DateReader: Sendable {
         parts.second = match.6.flatMap { Int($0) }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = match.7.flatMap { offset(String($0)) } ?? timeZone
+        parts.calendar = calendar
+        guard parts.isValidDate, let date = calendar.date(from: parts) else { return nil }
+        return Moment(date: date, hasTime: match.4 != nil)
+    }
+
+    /// `Jan 22, 2026`, `Jan 22, 2026 2:30 PM GMT-3`
+    private func english(_ text: String) -> Moment? {
+        guard let match = text.prefix(40).wholeMatch(
+            of: /([A-Za-z]{3})[a-z]*\.? (\d{1,2}),? (\d{4})(?:,?\s+(?:at )?(\d{1,2}):(\d{2})\s*([AaPp])[Mm](?:\s*(?:GMT|UTC)([+-]\d{1,2})?)?)?/
+        ) else { return nil }
+        let months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+        guard let month = months.firstIndex(of: match.1.lowercased()) else { return nil }
+        var parts = DateComponents()
+        (parts.year, parts.month, parts.day) = (Int(match.3), month + 1, Int(match.2))
+        if let hour = match.4.flatMap({ Int($0) }) {
+            guard (1...12).contains(hour) else { return nil }
+            parts.hour = hour % 12 + (match.6?.lowercased() == "p" ? 12 : 0)
+            parts.minute = match.5.flatMap { Int($0) }
+        }
+        var calendar = Calendar(identifier: .gregorian)
+        let hasZone = text.contains("GMT") || text.contains("UTC")
+        calendar.timeZone = hasZone ? TimeZone(secondsFromGMT: (match.7.flatMap { Int($0) } ?? 0) * 3600) ?? timeZone : timeZone
         parts.calendar = calendar
         guard parts.isValidDate, let date = calendar.date(from: parts) else { return nil }
         return Moment(date: date, hasTime: match.4 != nil)

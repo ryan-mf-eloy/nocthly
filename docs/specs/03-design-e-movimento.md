@@ -109,4 +109,4 @@ O rosto é vetorial, medido da imagem de referência: dois olhos arredondados, n
 | Escrever | `NTextField` (`regular`, `large`, `display`), `NSecureField`, `NTextArea`, `NSearchField` |
 | Agir | `NButton`, `NIconButton`, `NConfirm`, `NToast` |
 | Dizer | `NBanner`, `NEmptyState`, `NTag`, `NStatusDot`, `NStepDots`, `NCheckmark`, `NProgressBar`, `NSpinner`, `nShimmer`, `NShortcutHint`, `NKeycaps` |
-| Mostrar | `ServiceIcon`, `NAvatar`, `NAvatarStack`, `NocthlyFace`, `Waveform`, `MarkdownView`, `WidgetView`, `NotchShape`, `NotchBackground` |
+| Mostrar | `ServiceIcon`, `NAvatar`, `NAvatarStack`, `NocthlyFace`, `Waveform`, `MarkdownView`, `NServiceHead`, `WidgetView`, `NEventLine`, `NDayLines`, `ActionPreview`, `NotchShape`, `NotchBackground` |

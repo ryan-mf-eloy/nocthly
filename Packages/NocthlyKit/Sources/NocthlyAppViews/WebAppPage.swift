@@ -235,7 +235,7 @@ private final class Mailbox: NSObject, WKScriptMessageHandler {
     }
 }
 
-/// Serves the one document of a view, with its headers.
+/// Serves the one document of a view, with its headers, and the letters of the interface.
 private final class DocumentSource: NSObject, WKURLSchemeHandler {
     private let document: URL
     private var body = Data()
@@ -251,12 +251,18 @@ private final class DocumentSource: NSObject, WKURLSchemeHandler {
     }
 
     func webView(_ webView: WKWebView, start urlSchemeTask: any WKURLSchemeTask) {
-        guard let url = urlSchemeTask.request.url, url.path == document.path, url.query == nil,
-            let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers)
+        guard let url = urlSchemeTask.request.url, url.query == nil, let answer = answer(for: url.path),
+            let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: answer.headers)
         else { return urlSchemeTask.didFailWithError(URLError(.fileDoesNotExist)) }
         urlSchemeTask.didReceive(response)
-        urlSchemeTask.didReceive(body)
+        urlSchemeTask.didReceive(answer.body)
         urlSchemeTask.didFinish()
+    }
+
+    private func answer(for path: String) -> (headers: [String: String], body: Data)? {
+        if path == document.path { return (headers, body) }
+        guard let font = AppTheme.fonts[path], let data = try? Data(contentsOf: font, options: .mappedIfSafe) else { return nil }
+        return (["Content-Type": "font/ttf", "X-Content-Type-Options": "nosniff"], data)
     }
 
     /// Everything is sent at once, so there is never anything to stop.
