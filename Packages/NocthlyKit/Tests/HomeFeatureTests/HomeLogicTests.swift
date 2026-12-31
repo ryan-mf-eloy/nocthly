@@ -399,13 +399,30 @@ struct HomeModelTests {
         #expect(model.hasAI == true)
     }
 
-    @Test func stoppingARecordingKeepsIt() async throws {
-        let services = AppServices.demo()
+    /// A long recording takes a while to be kept. Home used to wait for it and then opened the panel, even one that had
+    /// been closed or hidden with everything else by then.
+    @Test(arguments: [NotchState.Event.close, .panic])
+    func aRecordingThatStopsDoesNotBringThePanelBack(_ leaving: NotchState.Event) async {
+        var services = AppServices.demo()
+        let capture = EndingCapture()
+        services.capture = capture
+        let system = RecordingSystem { capture.states.yield(.finishing) }
+        services.system = system
         let model = model(services)
-        try await model.stopRecording()
-        let saved = try await services.captures.captures(limit: 5)
-        #expect(saved.count == 1)
-        #expect(notch.state.route == .captures(capture: saved.first?.id))
+        notch.send(.open(.home))
+        let task = Task { await model.run() }
+        await wait { model.recordingSince != nil }
+        model.stopRecording()
+        #expect(system.presses == 1, "the flow that started it keeps the video and tells where it went")
+        await wait { model.isStoppingRecording }
+        #expect(model.isStoppingRecording && model.recordingSince == nil)
+
+        notch.send(leaving)
+        capture.states.yield(.idle)
+        await wait { !model.isStoppingRecording }
+        task.cancel()
+        #expect(!model.isStoppingRecording)
+        #expect(notch.state.phase == .disguised)
     }
 
     @Test func aNewNoteOpens() async throws {
@@ -468,4 +485,47 @@ struct HomeModelTests {
         model.ask(withImage: Data([1]))
         #expect(services.handoff.take()?.context.projectID == DemoData.clientProjectID)
     }
+}
+
+/// A recording in course, whose end the test tells.
+private struct EndingCapture: CaptureService {
+    let states: AsyncStream<RecordingState>.Continuation
+    private let stream: AsyncStream<RecordingState>
+
+    init() {
+        (stream, states) = AsyncStream.makeStream()
+        states.yield(.recording(startedAt: now))
+    }
+
+    func windows() -> [CapturableWindow] { [] }
+    func screenshot(_ target: CaptureTarget, showsCursor: Bool) -> Data { Data() }
+    func startRecording(_ target: CaptureTarget, settings: AppSettings.Capture) {}
+    func stopRecording() -> CaptureItem { DemoCapture().stopRecording() }
+    func recordingState() -> AsyncStream<RecordingState> { stream }
+    func recognizeText(in imageData: Data) -> String { "" }
+}
+
+@MainActor
+private final class RecordingSystem: SystemActions {
+    private(set) var presses = 0
+    private let onPress: () -> Void
+
+    init(onPress: @escaping () -> Void) { self.onPress = onPress }
+
+    func beginRecording() {
+        presses += 1
+        onPress()
+    }
+
+    func open(_ url: URL) {}
+    func copyToClipboard(_ text: String) {}
+    func copyImageToClipboard(_ png: Data) {}
+    func pickFolder(prompt: String) async -> URL? { nil }
+    func pickImage() async -> URL? { nil }
+    func revealInFinder(_ url: URL) {}
+    func beginScreenshot() {}
+    func setLaunchAtLogin(_ enabled: Bool) throws {}
+    func runStealthProbe() async -> StealthStatus { .hidden }
+    var stealthStatus: StealthStatus { .hidden }
+    func quit() {}
 }

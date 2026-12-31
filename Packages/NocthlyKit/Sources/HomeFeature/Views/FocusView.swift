@@ -5,14 +5,13 @@ import SwiftUI
 /// What is running or comes next, as an object with a number of its own.
 struct FocusView: View {
     let model: HomeModel
-    let onFailure: @MainActor (any Error) -> Void
 
     var body: some View {
         // "in 18 min" has to stay true while the panel is open.
         TimelineView(.everyMinute) { context in
             let focus = model.focus(at: context.date)
             ZStack(alignment: .topLeading) {
-                FocusContent(focus: focus, model: model, time: HomeTime(now: model.now(context.date)), onFailure: onFailure)
+                FocusContent(focus: focus, model: model, time: HomeTime(now: model.now(context.date)))
                     .id(focus.id)
                     .transition(.opacity.combined(with: .offset(y: 6)))
             }
@@ -26,7 +25,6 @@ private struct FocusContent: View {
     let focus: HomeFocus
     let model: HomeModel
     let time: HomeTime
-    let onFailure: @MainActor (any Error) -> Void
 
     var body: some View {
         switch focus {
@@ -35,7 +33,7 @@ private struct FocusContent: View {
         case .meeting(let live):
             MeetingFocus(live: live, model: model)
         case .recording(let start):
-            RecordingFocus(start: start, model: model, onFailure: onFailure)
+            RecordingFocus(start: start, model: model)
         case .working(let conversation, let label):
             FocusObject(title: L("Trabalhando", "Working"), action: { model.open(.assistant(conversation: conversation)) }) {
                 NSpinner(size: 26).frame(height: 40)
@@ -218,7 +216,6 @@ private struct MeetingLevel: View {
 private struct RecordingFocus: View {
     let start: Date
     let model: HomeModel
-    let onFailure: @MainActor (any Error) -> Void
 
     var body: some View {
         FocusObject(title: L("Gravando a tela", "Recording the screen")) {
@@ -228,10 +225,8 @@ private struct RecordingFocus: View {
         } detail: {
             EmptyView()
         } control: {
-            NButton(L("Parar", "Stop"), symbol: "stop.fill", kind: .primary, isLoading: model.isStoppingRecording) {
-                Task { do { try await model.stopRecording() } catch { onFailure(error) } }
-            }
-            .accessibilityLabel(L("Parar a gravação da tela", "Stop recording the screen"))
+            NButton(L("Parar", "Stop"), symbol: "stop.fill", kind: .primary) { model.stopRecording() }
+                .accessibilityLabel(L("Parar a gravação da tela", "Stop recording the screen"))
         }
     }
 }
