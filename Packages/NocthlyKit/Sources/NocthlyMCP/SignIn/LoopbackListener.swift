@@ -24,6 +24,7 @@ final class LoopbackListener: Sendable {
 
     private struct State {
         var expected: String?
+        var answer: URL?
         var issuer: String?
         var outcome: Outcome?
         var waiter: CheckedContinuation<Outcome, any Error>?
@@ -34,10 +35,17 @@ final class LoopbackListener: Sendable {
     private static let headLimit = 16 * 1024
 
     let port: UInt16
+    private let host: String
+    private let path: String
     private let state = MutexBox(State())
     private let source: any DispatchSourceRead
 
-    init() throws {
+    /// - Parameters:
+    ///   - host: the name of this Mac in the address: Microsoft takes any port only of `localhost`.
+    ///   - path: empty for an address that ends with the port.
+    init(host: String = "127.0.0.1", path: String = LoopbackListener.path) throws {
+        self.host = host
+        self.path = path
         let descriptor = try Self.openSocket()
         do {
             port = try Self.boundPort(descriptor)
@@ -67,9 +75,9 @@ final class LoopbackListener: Sendable {
     var redirectURI: URL {
         var components = URLComponents()
         components.scheme = "http"
-        components.host = "127.0.0.1"
+        components.host = host
         components.port = Int(port)
-        components.path = Self.path
+        components.path = path
         return components.url ?? URL(fileURLWithPath: "/")
     }
 
@@ -78,6 +86,9 @@ final class LoopbackListener: Sendable {
     func expect(state expected: String, issuer: String? = nil) {
         state.withLock { ($0.expected, $0.issuer) = (expected, issuer) }
     }
+
+    /// What came with the redirect, for a service that says more than whether it worked.
+    var answer: URL? { state.withLock { $0.answer } }
 
     /// Waits for the expected redirect. Ends early on cancellation or `close()`.
     func waitForRedirect() async throws -> Outcome {
@@ -111,7 +122,7 @@ final class LoopbackListener: Sendable {
 
     private func answer(_ client: Int32) {
         guard let head = Self.readHead(client) else { return }
-        guard let url = Self.requestedURL(head, port: port) else {
+        guard let url = Self.requestedURL(head, port: port, path: path.isEmpty ? "/" : path) else {
             Self.send(client, status: "404 Not Found", page: "")
             return
         }
@@ -124,6 +135,7 @@ final class LoopbackListener: Sendable {
         Self.send(client, status: "200 OK", page: Self.page(for: outcome))
         let waiter = state.withLock { state -> CheckedContinuation<Outcome, any Error>? in
             state.outcome = outcome
+            state.answer = url
             defer { state.waiter = nil }
             return state.waiter
         }
@@ -131,7 +143,7 @@ final class LoopbackListener: Sendable {
     }
 
     /// The URL of a request line such as `GET /callback?code=1 HTTP/1.1`, if it is for the callback.
-    static func requestedURL(_ head: String, port: UInt16) -> URL? {
+    static func requestedURL(_ head: String, port: UInt16, path: String = path) -> URL? {
         guard let line = head.split(whereSeparator: \.isNewline).first else { return nil }
         let words = line.split(separator: " ")
         guard words.count == 3, words[0] == "GET", words[1].hasPrefix("/"), !words[1].hasPrefix("//"),

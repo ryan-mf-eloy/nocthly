@@ -9,15 +9,20 @@ public protocol CalendarConnecting: Sendable {
     /// - Parameter accountID: one that is here and needs the person again.
     /// - Returns: the `id` of the account.
     func signIn(_ route: CalendarAccount.Route, again accountID: String?) async throws -> String
+    /// Where whoever runs the accounts of a company lets the app in, to be sent to them. `nil` when the service has no such page.
+    func approvalPage(for route: CalendarAccount.Route) -> URL?
     func remove(_ accountID: String) async throws
     func removeAll() async throws
+}
+
+extension CalendarConnecting {
+    public func approvalPage(for route: CalendarAccount.Route) -> URL? { nil }
 }
 
 /// Why nobody could sign in, in words for the person.
 public enum CalendarSignInFailure: LocalizedError, Hashable, Sendable {
     /// Only whoever runs the accounts of the company can let the app in.
-    /// - Parameter page: where they do it, to be sent to them.
-    case needsAdministrator(page: URL?)
+    case needsAdministrator
     case refused
     case timedOut
     case offline

@@ -94,11 +94,10 @@ private func account(_ id: String, _ route: CalendarAccount.Route = .mac) -> Cal
     }
 
     @Test func aSignInThatFailedStaysUntilItIsRead() async throws {
-        let page = URL(string: "https://example.com/approve")
-        let door = Door(.failure(CalendarSignInFailure.needsAdministrator(page: page))), desk = desk(Agenda(), own: door)
+        let door = Door(.failure(CalendarSignInFailure.needsAdministrator)), desk = desk(Agenda(), own: door)
         desk.signIn(.outlook, again: "o")
         try await until { desk.phase != .signingIn(.outlook) }
-        #expect(desk.phase == .failed(.outlook, .needsAdministrator(page: page)))
+        #expect(desk.phase == .failed(.outlook, .needsAdministrator))
         #expect(door.asked.withLock { $0 } == ["o"])
 
         door.result.withLock { $0 = .failure(CancellationError()) }

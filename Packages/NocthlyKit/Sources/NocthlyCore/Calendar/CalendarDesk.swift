@@ -54,6 +54,8 @@ public final class CalendarDesk {
     /// Where it is possible to sign in without the Mac.
     public var routes: [CalendarAccount.Route] { own?.routes ?? [] }
 
+    public func approvalPage(for route: CalendarAccount.Route) -> URL? { own?.approvalPage(for: route) }
+
     // MARK: Reading
 
     /// For `.task` of a screen that shows them: it ends with the task.

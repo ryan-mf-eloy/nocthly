@@ -84,7 +84,7 @@ enum CalendarMapper {
     }
 
     /// The colours that Google gives numbers to.
-    private static let googleColors = [
+    static let googleColors = [
         "1": "#7986CB", "2": "#33B679", "3": "#8E24AA", "4": "#E67C73", "5": "#F6BF26", "6": "#F4511E", "7": "#039BE5",
         "8": "#8A8A8A", "9": "#3F51B5", "10": "#0B8043", "11": "#D50000",
     ]
