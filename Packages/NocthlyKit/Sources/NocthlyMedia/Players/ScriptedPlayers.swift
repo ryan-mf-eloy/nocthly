@@ -67,7 +67,9 @@ struct ScriptedPlayers: Sendable {
             players[source] = player
         case .announced(let news):
             guard news.state != .stopped else { players[news.player] = nil; return }
-            let isNew = players[news.player].map { !news.title.isEmpty && ($0.title, $0.artist) != (news.title, news.artist) }
+            // One that was only heard may be in the middle of its song, as if nothing was known of it.
+            let known = players[news.player].flatMap { $0.title.isEmpty ? nil : $0 }
+            let isNew = known.map { !news.title.isEmpty && ($0.title, $0.artist) != (news.title, news.artist) }
             var player = players[news.player] ?? Player(timeline: Timeline(measuredAt: now), since: now)
             if isNew != false {
                 player = Player(timeline: Timeline(measuredAt: now), knowsPosition: isNew == true, isShuffled: player.isShuffled,

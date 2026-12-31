@@ -247,6 +247,19 @@ private let names = ["com.apple.Music": "Música", "com.spotify.client": "Spotif
         #expect(players.current == .tv || players.report.playing?.isPlaying == false)
     }
 
+    @Test mutating func aSongThatWasOnlyHeardBeforeItsNameIsNotAtItsStart() throws {
+        // It played when Nocthly opened, and the person pauses it.
+        players.receive(.sounded(.music, true), at: start)
+        players.receive(try music("Paused"), at: start + 40)
+        #expect(players.report.playing?.isPlaying == false)
+        #expect(players.report.playing?.duration == nil)
+        #expect(players.report.playing?.commands.contains(.seek) == false)
+        // The next one was seen starting.
+        players.receive(try music("Playing", "Glass Rivers"), at: start + 60)
+        #expect(players.report.playing?.duration != nil)
+        #expect(players.report.playing?.position(at: start + 65) == 5)
+    }
+
     @Test mutating func aPlayerItMayNotControlHasNoButtons() throws {
         players.receive(try spotify("Playing"), at: start)
         players.denied = [.spotify]

@@ -152,8 +152,9 @@ public actor NowPlayingService: MediaService {
 
     /// - Parameter isNews: whether the one that is believed said something, or another one is believed now.
     private func follow(isNews: Bool, at now: Date) async {
-        settle(isNews ? playing.receive(routes.playing, at: now) : false)
+        // First where it comes from: whoever sees the song may look at that next.
         updateOrigin()
+        settle(isNews ? playing.receive(routes.playing, at: now) : false)
         guard routes.needsPlayers != isAskingPlayers else { return }
         isAskingPlayers.toggle()
         await scripted.setAsking(isAskingPlayers)
