@@ -161,8 +161,13 @@ struct ConnectionFailure: Sendable {
         return error
     }
 
-    /// For the person. Bodies and headers of the server stay out of it: they can hold secrets.
-    func message(auth: ConnectionAuth) -> String {
+    /// What was being done when it failed. The same number says that there is no server, or only that there is no such event.
+    enum Moment { case connecting, calling }
+
+    /// For the person. Of what the server wrote only its reason is shown, without anything that looks like a key.
+    func message(auth: ConnectionAuth, during moment: Moment = .connecting) -> String {
+        if let reason { return Self.known(reason) ?? L("O serviço recusou: \(reason)", "The service refused: \(reason)") }
+        if moment == .calling, let message = callMessage { return message }
         switch error {
         case let error as ConnectionError:
             return error.errorDescription ?? ""
@@ -198,6 +203,51 @@ struct ConnectionFailure: Sendable {
             }
         default:
             return L("Não foi possível conectar.", "Could not connect.")
+        }
+    }
+
+    /// What the server itself says.
+    private var reason: String? {
+        guard let error = error as? MCPError else { return nil }
+        let text: String? = switch error {
+        case .invalidParams(let detail), .invalidRequest(let detail), .internalError(let detail): detail
+        case .serverError(_, let message, _): message
+        default: nil
+        }
+        return text.flatMap(RefusalReader.tidy)
+    }
+
+    /// Refusals that ask for one step, in the words of the app.
+    static func known(_ reason: String) -> String? {
+        if reason.contains("has not been used in project") || reason.contains("SERVICE_DISABLED") {
+            let page = reason.firstMatch(of: /https:\/\/console\.(developers|cloud)\.google\.com\/[\w\/.?=&%-]+/).map { " \($0.0)" } ?? ""
+            return L("Falta ligar esta API no seu projeto do Google Cloud. Ligue, espere alguns minutos e tente de novo.\(page)",
+                     "This API is not turned on in your Google Cloud project. Turn it on, wait a few minutes and try again.\(page)")
+        }
+        return nil
+    }
+
+    private var callMessage: String? {
+        switch error {
+        case let error as HTTPStatusError:
+            switch error.statusCode {
+            case 400, 422: L("O serviço não aceitou os dados do pedido.", "The service did not accept what was asked.")
+            case 403: L("Esta conta não tem permissão para isso.", "This account is not allowed to do that.")
+            case 404 where !error.isSessionExpired, 410: L("O serviço não encontrou o que foi pedido.", "The service did not find what was asked for.")
+            case 409: L("O serviço diz que isso mudou enquanto isso. Olhe de novo e tente outra vez.",
+                        "The service says it changed in the meantime. Look again and retry.")
+            default: nil
+            }
+        case is DecodingError:
+            L("O serviço respondeu de um jeito que o Nocthly não entendeu. A ação pode ter sido feita: confira.",
+              "The service answered in a way Nocthly did not understand. The action may have been done: check it.")
+        case let error as MCPError:
+            switch error {
+            case .connectionClosed, .notConnected, .unsupportedProtocolVersion, .transportError: nil
+            case .methodNotFound: L("O serviço não tem essa ação.", "The service does not have that action.")
+            default: L("O serviço não conseguiu fazer o que foi pedido.", "The service could not do what was asked.")
+            }
+        default: nil
         }
     }
 

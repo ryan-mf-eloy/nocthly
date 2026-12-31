@@ -146,6 +146,44 @@ struct GoogleCalendar: CalendarSource {
         _ = try await call(tool, ["eventId": .string(String(eventID)), "calendarId": .string(String(calendar)), "responseStatus": .string(status)])
     }
 
+    func create(_ draft: CalendarDraft, in calendarID: String?) async throws -> CalendarEvent {
+        let state = try await ready(), zone = timeZone()
+        guard let tool = tool("create_event", of: state) else { throw ConnectionError.toolUnavailable("create_event") }
+        let calendars = (try? await calendars(of: state)) ?? [], main = main(in: calendars)
+        let known = zip(calendars, items(calendars, main: main))
+        let calendar = known.first { calendarID == nil ? $0.0.id == main : $0.1.id == calendarID }
+        guard calendarID == nil || calendar != nil else { throw CalendarFailure.accountGone }
+        var arguments: [String: JSONValue] = [
+            "summary": .string(draft.title), "startTime": .string(Self.local(draft.start, in: zone)), "endTime": .string(Self.local(draft.end, in: zone)),
+            "timeZone": .string(zone.identifier),
+        ]
+        // Without one, Google takes the main calendar.
+        if let calendarID = calendar?.0.id { arguments["calendarId"] = .string(calendarID) }
+        if draft.isAllDay { arguments["allDay"] = true }
+        if !draft.guests.isEmpty {
+            // The list of addresses is the older way.
+            if tool.inputSchema["properties"]?["attendees"] != nil {
+                arguments["attendees"] = .array(draft.guests.map { ["email": .string($0)] })
+            } else {
+                arguments["attendeeEmails"] = .array(draft.guests.map(JSONValue.string))
+            }
+        }
+        if let location = draft.location { arguments["location"] = .string(location) }
+        if let notes = draft.notes { arguments["description"] = .string(notes) }
+        if draft.wantsCall { arguments["addGoogleMeetUrl"] = true }
+        // The person approved the event before it came here.
+        let made = try await call(tool, arguments)
+        let item = calendar?.1 ?? .init(id: "\(id)/primary", name: state.config.account ?? state.config.name, colorHex: "#039BE5")
+        let event = GoogleEvents.events(
+            ["events": [made]], in: item, of: id, canReply: false, period: DateInterval(start: draft.start, end: max(draft.start, draft.end)), timeZone: zone
+        ).first
+        // Google made it, whatever it answered.
+        return event ?? CalendarEvent(
+            id: UUID().uuidString, title: draft.title, start: draft.start, end: draft.end, isAllDay: draft.isAllDay, calendarName: item.name,
+            colorHex: item.colorHex, attendees: draft.guests, location: draft.location, accountID: id, calendarID: item.id
+        )
+    }
+
     // MARK: Tools
 
     /// What a tool said instead of what was asked.

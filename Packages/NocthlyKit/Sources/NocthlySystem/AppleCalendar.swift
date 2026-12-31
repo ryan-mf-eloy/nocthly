@@ -58,6 +58,25 @@ public actor AppleCalendar: CalendarSource, CalendarSources {
     /// participant information", https://developer.apple.com/documentation/eventkit/ekparticipant
     public func reply(_ reply: EventReply, to event: CalendarEvent) throws { throw CocoaError(.featureUnsupported) }
 
+    public func create(_ draft: CalendarDraft, in calendarID: String?) throws -> CalendarEvent {
+        guard Self.isAllowed else { throw CalendarFailure.nowhereToCreate }
+        guard draft.guests.isEmpty else { throw CalendarFailure.cannotInvite }
+        let named = calendarID.flatMap { store.calendar(withIdentifier: $0) }
+        guard let calendar = named ?? store.defaultCalendarForNewEvents else { throw CalendarFailure.nowhereToCreate }
+        guard calendar.allowsContentModifications else { throw CalendarError.readOnly(calendar.title) }
+        let event = EKEvent(eventStore: store)
+        event.title = draft.title
+        event.startDate = draft.start
+        event.isAllDay = draft.isAllDay
+        // EventKit counts the last day in, and the draft ends at the midnight after it.
+        event.endDate = draft.isAllDay ? max(draft.end.addingTimeInterval(-1), draft.start) : draft.end
+        event.location = draft.location
+        event.notes = draft.notes
+        event.calendar = calendar
+        try store.save(event, span: .thisEvent, commit: true)
+        return convert(event)
+    }
+
     public nonisolated func changes() -> AsyncStream<Void> {
         AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
             let task = Task {
@@ -134,7 +153,13 @@ public actor AppleCalendar: CalendarSource, CalendarSources {
 
 public enum CalendarError: LocalizedError {
     case remindersDenied
+    case readOnly(String)
+
     public var errorDescription: String? {
-        L("O acesso aos Lembretes está desligado nos Ajustes do Sistema.", "Access to Reminders is off in System Settings.")
+        switch self {
+        case .remindersDenied:
+            L("O acesso aos Lembretes está desligado nos Ajustes do Sistema.", "Access to Reminders is off in System Settings.")
+        case .readOnly(let name): L("A agenda “\(name)” é só para leitura.", "The calendar “\(name)” is read-only.")
+        }
     }
 }

@@ -57,6 +57,16 @@ private final class Calendar: CalendarService {
         ranges.withLock { $0.append(start...end) }
         return list
     }
+    let drafts = MutexBox<[(CalendarDraft, String?)]>([])
+    let failure = MutexBox<CalendarFailure?>(nil)
+    func create(_ draft: CalendarDraft, in place: String?) async throws -> CalendarEvent {
+        if let failure = failure.withLock({ $0 }) { throw failure }
+        drafts.withLock { $0.append((draft, place)) }
+        return CalendarEvent(
+            id: "new", title: draft.title, start: draft.start, end: draft.end, isAllDay: draft.isAllDay, calendarName: "Work",
+            joinURL: draft.wantsCall ? URL(string: "https://meet.google.com/abc") : nil
+        )
+    }
     func changes() -> AsyncStream<Void> { AsyncStream { _ in } }
     func addReminder(title: String, notes: String?, due: Date?) async throws {
         reminders.withLock { $0.append("\(title)|\(notes ?? "-")|\(due.map { "\(Int($0.timeIntervalSince1970))" } ?? "-")") }
@@ -114,9 +124,9 @@ private final class Capture: CaptureService {
         let list = await tools().tools()
         #expect(list.map(\.name) == [
             "notes_search", "notes_read", "notes_create", "notes_update", "meetings_search", "meeting_current", "calendar_events",
-            "reminder_create", "screen_capture",
+            "event_create", "reminder_create", "screen_capture",
         ])
-        #expect(list.filter { $0.access == .write }.map(\.name) == ["notes_create", "notes_update", "reminder_create"])
+        #expect(list.filter { $0.access == .write }.map(\.name) == ["notes_create", "notes_update", "event_create", "reminder_create"])
         for tool in list {
             #expect(tool.name.wholeMatch(of: /[a-zA-Z0-9_-]{1,64}/) != nil)
             #expect(tool.inputSchema["type"] == "object")
@@ -257,6 +267,32 @@ private final class Capture: CaptureService {
         #expect(calendar.reminders.withLock { $0 } == ["Ligar|-|1798642800", "Pagar|boleto|-"])
         #expect(try await run("reminder_create", ["title": "x", "due": "logo"]).isError)
         #expect(try await run("reminder_create", ["title": " "]).isError)
+    }
+
+    @Test func createsEvents() async throws {
+        let made = try await run("event_create", [
+            "title": "Review", "start": "2026-12-30T12:00", "end": "2026-12-30T12:45", "attendees": ["ana@acme.test"], "video_call": true, "calendar": "Work",
+        ])
+        #expect(made.text == "Created \"Review\", Wed 2026-12-30 12:00 to Wed 2026-12-30 12:45 [Work]; https://meet.google.com/abc.")
+        #expect(try made.structured?["events"]?.decode([CalendarEvent].self).map(\.id) == ["new"])
+        _ = try await run("event_create", ["title": "Lunch", "start": "2026-12-30T12:00"])
+        #expect(try await run("event_create", ["title": "Trip", "start": "2026-12-30", "end": "2026-12-31"]).text.contains("all day"))
+        let drafts = calendar.drafts.withLock { $0 }
+        #expect(drafts.map(\.1) == ["Work", nil, nil] && drafts[0].0.guests == ["ana@acme.test"] && drafts[0].0.wantsCall)
+        #expect(drafts.map { $0.0.end.timeIntervalSince($0.0.start) / 60 } == [45, 60, 2880] && drafts.map(\.0.isAllDay) == [false, false, true])
+    }
+
+    @Test func anEventThatMakesNoSenseIsNotCreated() async throws {
+        for wrong: JSONValue in [
+            ["title": " ", "start": "2026-12-30"], ["title": "x"], ["title": "x", "start": "soon"], ["title": "x", "start": "2026-12-30", "end": "2026-12-30T10:00"],
+            ["title": "x", "start": "2026-12-30T10:00", "end": "2026-12-30T10:00"], ["title": "x", "start": "2026-12-30T10:00", "attendees": ["Ana"]],
+        ] {
+            #expect(try await run("event_create", wrong).isError)
+        }
+        #expect(calendar.drafts.withLock { $0.isEmpty })
+        // It may be there already, and twice is worse than never.
+        calendar.failure.withLock { $0 = .tooSlow }
+        #expect(try await run("event_create", ["title": "x", "start": "2026-12-30T10:00"]).text.contains("before trying again"))
     }
 
     @Test func capturesTheScreenOrAWindow() async throws {

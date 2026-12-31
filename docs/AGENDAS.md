@@ -94,6 +94,7 @@ O "segredo" do Google vai dentro do app, e quem abre o pacote consegue ler. O Go
 | `client_user_mismatch` no Google | O cliente é pessoal e a conta é outra |
 | `access_denied` no Google | A conta não está em **Test users** |
 | O Google pede para entrar toda semana | O app está em **Testing** |
+| "Falta ligar esta API no seu projeto do Google Cloud" | Uma das duas APIs está desligada. A mensagem traz o link |
 | "Esta cópia do Nocthly não está registrada direito na Microsoft" | O endereço `http://localhost`, o tipo de conta ou o ID estão diferentes do que está acima |
 | O administrador precisa aprovar | Mande a ele o link de **Copiar link** |
 | Conta do Mac: a agenda não chega | Em Contas de Internet, abra a conta e ligue **Calendários** |
@@ -190,6 +191,7 @@ Google's "secret" travels inside the app, and whoever opens the package can read
 | `client_user_mismatch` at Google | The client is personal and the account is another one |
 | `access_denied` at Google | The account is not in **Test users** |
 | Google asks to sign in every week | The app is in **Testing** |
+| "This API is not turned on in your Google Cloud project" | One of the two APIs is off. The message has the link |
 | "This copy of Nocthly is not registered with Microsoft the right way" | The address `http://localhost`, the account type or the ID are not as above |
 | An administrator has to approve | Send them the link from **Copy link** |
 | Account of the Mac: the calendar does not arrive | In Internet Accounts, open the account and turn **Calendars** on |

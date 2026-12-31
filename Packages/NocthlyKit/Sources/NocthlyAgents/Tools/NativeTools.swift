@@ -12,7 +12,7 @@ public struct NativeTools: NativeToolProvider {
     /// Every name the app itself answers to, `find_tools` and `use_tool` included. No connected server may take one.
     public static let names: Set<String> = [
         "notes_search", "notes_read", "notes_create", "notes_update", "meetings_search", "meeting_current",
-        "calendar_events", "reminder_create", "screen_capture", "knowledge_search", MemoryRules.save, MemoryRules.forget,
+        "calendar_events", "event_create", "reminder_create", "screen_capture", "knowledge_search", MemoryRules.save, MemoryRules.forget,
         ToolSearch.findName, ToolSearch.useName,
     ]
 
@@ -63,6 +63,7 @@ public struct NativeTools: NativeToolProvider {
     /// What an approval says the action reaches.
     static func destination(of tool: String) -> String {
         switch tool {
+        case "event_create": L("Agenda", "Calendar")
         case "reminder_create": L("Lembretes", "Reminders")
         case "screen_capture": L("Sua tela", "Your screen")
         case "notes_create", "notes_update": L("Notas", "Notes")
@@ -132,6 +133,19 @@ public struct NativeTools: NativeToolProvider {
                 ]), access: .read
             ),
             ToolDescriptor(
+                name: "event_create", title: L("Criar evento", "Create event"),
+                description: "Creates an event in the person's calendar, in any account they connected: Google, Outlook or the ones of the Mac. Prefer it over the tools of one service. Guests get an invitation. Do not try again after a failure that does not say what to change.",
+                inputSchema: Self.schema([
+                    "title": Self.string("What the event is called."),
+                    "start": Self.string("ISO 8601 date and time in the person's time zone, with no offset. A date alone makes it last the whole day."),
+                    "end": Self.string("The same for when it ends. For whole days, the last day. One hour after start when left out."),
+                    "attendees": ["type": "array", "items": ["type": "string"], "description": "E-mail addresses to invite. Only ones the person gave or that you found; never guess."],
+                    "location": Self.string("Where it is."), "description": Self.string("Details for everybody who sees the event."),
+                    "video_call": ["type": "boolean", "description": "True to add a call link of the service, when the person wants an online meeting."],
+                    "calendar": Self.string("The name of the calendar or the account, only when the person says which one."),
+                ], required: ["title", "start"]), access: .write
+            ),
+            ToolDescriptor(
                 name: "reminder_create", title: L("Criar lembrete", "Create reminder"),
                 description: "Adds a reminder to Apple Reminders.",
                 inputSchema: Self.schema([
@@ -189,6 +203,7 @@ public struct NativeTools: NativeToolProvider {
         case "meetings_search": try await searchMeetings(call, in: project)
         case "meeting_current": await currentMeeting(call, in: project)
         case "calendar_events": try await calendarEvents(call, in: project)
+        case "event_create": try await createEvent(call)
         case "reminder_create": try await createReminder(call)
         case "screen_capture": try await captureScreen(call)
         case "knowledge_search": try await searchKnowledge(call, in: project)
@@ -369,6 +384,37 @@ public struct NativeTools: NativeToolProvider {
             callID: call.id, content: [.text("Events from \(range):\n" + lines.joined(separator: "\n") + gap)],
             structured: ["events": try JSONValue(encoding: events.filter { !isElsewhere($0) })]
         )
+    }
+
+    private func createEvent(_ call: ToolCall) async throws -> ToolResult {
+        let title = text(call, "title")
+        guard !title.isEmpty else { return .text("`title` cannot be empty.", callID: call.id, isError: true) }
+        guard let start = dates.parse(text(call, "start")) else { return badDate(call) }
+        let isAllDay = !start.hasTime
+        guard let end = date(call, "end", default: (isAllDay ? start.date : start.date.addingTimeInterval(3600), start.hasTime)) else { return badDate(call) }
+        guard end.hasTime == start.hasTime else {
+            return .text("`start` and `end` must both be dates, or both have a time.", callID: call.id, isError: true)
+        }
+        let last = isAllDay ? dates.calendar.date(byAdding: .day, value: 1, to: end.date) ?? end.date : end.date
+        guard last > start.date else { return .text("`end` must come after `start`.", callID: call.id, isError: true) }
+        let guests = (call.arguments["attendees"]?.arrayValue ?? []).compactMap(\.stringValue).map { $0.trimmingCharacters(in: .whitespaces) }
+        if let wrong = guests.first(where: { $0.wholeMatch(of: /[^\s@]+@[^\s@]+/) == nil }) {
+            return .text("\"\(wrong)\" is not an e-mail address. Ask the person for it.", callID: call.id, isError: true)
+        }
+        let location = text(call, "location"), notes = text(call, "description"), place = text(call, "calendar")
+        let event: CalendarEvent
+        do {
+            event = try await calendar.create(CalendarDraft(
+                title: title, start: start.date, end: last, isAllDay: isAllDay, guests: guests, location: location.isEmpty ? nil : location,
+                notes: notes.isEmpty ? nil : notes, wantsCall: call.arguments["video_call"]?.boolValue == true
+            ), in: place.isEmpty ? nil : place)
+        } catch CalendarFailure.tooSlow {
+            return .text("The calendar did not answer in time. The event may have been created: look with calendar_events before trying again.", callID: call.id, isError: true)
+        }
+        var line = "Created \"\(event.title)\", \(isAllDay ? "\(dates.text(event.start, withTime: false)), all day" : "\(dates.text(event.start)) to \(dates.text(event.end))")"
+        if !event.calendarName.isEmpty { line += " [\(event.calendarName)]" }
+        if let url = event.joinURL { line += "; \(url.absoluteString)" }
+        return ToolResult(callID: call.id, content: [.text(line + ".")], structured: ["events": [try JSONValue(encoding: event)]])
     }
 
     private func createReminder(_ call: ToolCall) async throws -> ToolResult {

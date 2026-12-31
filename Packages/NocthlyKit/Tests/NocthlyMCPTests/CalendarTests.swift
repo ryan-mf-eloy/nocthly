@@ -183,6 +183,37 @@ private func period(_ start: String, _ end: String) -> DateInterval { DateInterv
         #expect(last.1 == ["eventId": "plan1", "calendarId": "luiza@example.com", "responseStatus": "tentative"])
     }
 
+    @Test func anEventIsWrittenAsTheToolWantsIt() async throws {
+        let asked = MutexBox<[(String, [String: Value])]>([])
+        let create = Tool(name: "create_event", inputSchema: try JSONDecoder().decode(Value.self, from: Data(fixture("google-create-event.json").utf8)))
+        let tools: [Tool] = [.fake("list_calendars", readOnly: true), .fake("list_events", readOnly: true), create]
+        let harness = Harness([.service("google-calendar")], opener: .fake(service(asked, tools: tools)))
+        let source = try await source(harness)
+        let start = date("2026-01-22T18:00:00Z")
+        let event = try await source.create(
+            CalendarDraft(title: "Review", start: start, end: start.addingTimeInterval(1800), guests: ["ana@acme.test"], notes: "Agenda", wantsCall: true), in: nil
+        )
+        let last = try #require(asked.withLock { $0.last })
+        #expect(last.0 == "create_event" && last.1 == [
+            "summary": "Review", "startTime": .string(GoogleCalendar.local(start, in: .current)), "endTime": .string(GoogleCalendar.local(start.addingTimeInterval(1800), in: .current)),
+            "timeZone": .string(TimeZone.current.identifier), "calendarId": "luiza@example.com", "attendees": [["email": "ana@acme.test"]], "description": "Agenda", "addGoogleMeetUrl": true,
+        ])
+        // What came back says nothing about the event, and it was made all the same.
+        #expect(event.title == "Review" && event.start == start && event.accountID == source.id)
+        let shared = "\(source.id)/c_1a2b@group.calendar.google.com"
+        _ = try await source.create(CalendarDraft(title: "Trip", start: start, end: start.addingTimeInterval(86_400), isAllDay: true), in: shared)
+        let trip = try #require(asked.withLock { $0.last?.1 })
+        #expect(trip["calendarId"] == "c_1a2b@group.calendar.google.com" && trip["allDay"] == true && trip["attendees"] == nil)
+    }
+
+    @Test func whatGoogleSaysAboutAnEventIsWhatIsShown() async throws {
+        let refusing = FakeService([.fake("create_event")]) { _ in .init(content: [.text("Invalid start time.")], isError: true) }
+        let source = try await source(Harness([.service("google-calendar")], opener: .fake(refusing)))
+        await #expect {
+            try await source.create(CalendarDraft(title: "x", start: .now, end: .now.addingTimeInterval(60)), in: nil)
+        } throws: { $0.localizedDescription == "Invalid start time." }
+    }
+
     @Test func aCalendarThatIsNoLongerSharedDoesNotTakeTheOthersAlong() async throws {
         let shared = service(MutexBox([]), failing: ["c_1a2b@group.calendar.google.com"])
         let source = try await source(Harness([.service("google-calendar")], opener: .fake(shared)))

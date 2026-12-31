@@ -284,6 +284,57 @@ public actor CalendarHub: CalendarService {
     /// How long an event that was declined here stays.
     static let regret: TimeInterval = 120
 
+    // MARK: Creating
+
+    public func create(_ draft: CalendarDraft, in place: String?) async throws -> CalendarEvent {
+        let (source, calendarID) = try await target(of: draft, named: place)
+        let task = Task { [weak self] () -> Result<CalendarEvent, any Error> in
+            do {
+                let event = try await source.create(draft, in: calendarID)
+                await self?.created(at: source.id)
+                return .success(event)
+            } catch {
+                return .failure(error)
+            }
+        }
+        guard let result = await waited(for: task, atMost: .seconds(40)) else { throw CalendarFailure.tooSlow }
+        return try result.get()
+    }
+
+    /// The one that was named, or the first account that works: one that was signed in to here can invite people, those of
+    /// the Mac cannot.
+    private func target(of draft: CalendarDraft, named place: String?) async throws -> (any CalendarSource, String?) {
+        let sources = await allSources(), macID = await mac?.sources().first?.id
+        var found: [(source: any CalendarSource, accounts: [CalendarAccount])] = []
+        for source in sources { found.append((source, await accounts(of: source))) }
+        let isMac = { (source: any CalendarSource) in source.id == macID }
+        found = found.filter { !isMac($0.source) } + found.filter { isMac($0.source) }
+        guard !found.isEmpty else { throw CalendarFailure.nowhereToCreate }
+        if let place = place?.trimmingCharacters(in: .whitespacesAndNewlines), !place.isEmpty {
+            let isNamed = { (name: String) in name.compare(place, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame }
+            var named: [(any CalendarSource, String?)] = []
+            for (source, accounts) in found {
+                for account in accounts {
+                    if let item = account.calendars.first(where: { isNamed($0.name) || $0.id == place }) { named.append((source, item.id)) }
+                    // Of the many accounts of the Mac, the main calendar is of one of them only.
+                    else if isNamed(account.name) { named.append((source, isMac(source) ? account.calendars.first?.id : nil)) }
+                }
+            }
+            guard let first = named.first(where: { draft.guests.isEmpty || !isMac($0.0) }) else {
+                throw named.isEmpty ? CalendarFailure.noSuchCalendar(place) : .cannotInvite
+            }
+            return first
+        }
+        let working = found.first { found in !found.accounts.contains { $0.problem != nil } } ?? found[0]
+        guard draft.guests.isEmpty || !isMac(working.source) else { throw CalendarFailure.cannotInvite }
+        return (working.source, nil)
+    }
+
+    private func created(at id: String) {
+        startAnew(id)
+        broadcaster.send(())
+    }
+
     // MARK: Reminders
 
     public func addReminder(title: String, notes: String?, due: Date?) async throws { try await remind(title, notes, due) }

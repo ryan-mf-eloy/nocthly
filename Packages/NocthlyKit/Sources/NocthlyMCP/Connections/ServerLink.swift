@@ -74,6 +74,7 @@ struct LinkOpener: Sendable {
         var headers: [String: String] = [:]
         let secret = request.secret.map { HeaderSecret($0) }
         #if canImport(Security)
+        headers[GuardedRequestProtocol.mark] = "1"
         if LocalCertificate.isEligible(url) {
             headers[GuardedRequestProtocol.certificateMark] = try await request.confirmedCertificate(url)
         }
@@ -82,10 +83,7 @@ struct LinkOpener: Sendable {
             headers[GuardedRequestProtocol.keyMark] = "1"
         }
         #endif
-        // Only the marks above ask for it.
-        let configuration = { @Sendable [isGuarded = !headers.isEmpty] in
-            sessionConfiguration(protocolClasses(), isGuarded: isGuarded)
-        }
+        let configuration = { @Sendable in sessionConfiguration(protocolClasses()) }
         if case .header(let name, let prefix) = request.config.auth {
             guard let secret, !secret.key.isEmpty else { throw ConnectionError.missingSecret }
             // The key is not replaced by another spelling of its header, nor what was marked above.
@@ -179,7 +177,7 @@ struct LinkOpener: Sendable {
         return prefix + " " + secret
     }
 
-    private static func sessionConfiguration(_ protocolClasses: [AnyClass], isGuarded: Bool) -> URLSessionConfiguration {
+    private static func sessionConfiguration(_ protocolClasses: [AnyClass]) -> URLSessionConfiguration {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpMaximumConnectionsPerHost = HTTPClientTransport.defaultMaximumConnectionsPerHost
         // The client has its own deadline for every request. This one would only cut idle event streams, and
@@ -188,7 +186,8 @@ struct LinkOpener: Sendable {
         configuration.httpShouldSetCookies = false
         var classes = protocolClasses
         #if canImport(Security)
-        if isGuarded { classes.append(GuardedRequestProtocol.self) }
+        // Only for what has one of its marks.
+        classes.append(GuardedRequestProtocol.self)
         #endif
         if !classes.isEmpty { configuration.protocolClasses = classes + (configuration.protocolClasses ?? []) }
         return configuration

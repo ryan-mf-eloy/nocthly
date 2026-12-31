@@ -120,7 +120,7 @@ struct ServerTool: Hashable, Sendable {
         description = tool.description ?? ""
         let schema = JSONValue(tool.inputSchema)
         // Providers reject a schema that is not an object.
-        inputSchema = schema.objectValue == nil ? ["type": "object", "properties": [:]] : schema
+        inputSchema = schema.objectValue == nil ? ["type": "object", "properties": [:]] : SchemaReader.standalone(schema)
         annotated = ToolRules.annotated(tool.annotations)
         appResourceURI = tool.ui?.resourceURI
         isVisibleToModel = tool.isVisibleToModel

@@ -110,6 +110,7 @@ nonisolated enum ActionText {
         case "meetings_search": return L("Buscando nas reuniões", "Searching your meetings")
         case "meeting_current": return L("Lendo a reunião", "Reading the meeting")
         case "calendar_events": return L("Vendo a agenda", "Looking at your calendar")
+        case "event_create": return L("Criando o evento", "Creating the event")
         case "reminder_create": return L("Criando o lembrete", "Creating the reminder")
         case "screen_capture": return L("Olhando a tela", "Looking at the screen")
         case "knowledge_search": return L("Buscando nos seus arquivos", "Searching your files")

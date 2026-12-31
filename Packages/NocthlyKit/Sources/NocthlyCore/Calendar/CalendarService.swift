@@ -59,6 +59,35 @@ extension CalendarEvent {
     public var isUnanswered: Bool { reply == .pending || awaitsReply == true }
 }
 
+/// An event that is about to be made.
+public struct CalendarDraft: Hashable, Sendable {
+    public var title: String
+    public var start: Date
+    /// For whole days, the midnight after the last one.
+    public var end: Date
+    public var isAllDay: Bool
+    /// Addresses. Each one gets an invitation.
+    public var guests: [String]
+    public var location: String?
+    public var notes: String?
+    /// Asks the service for a call of its own.
+    public var wantsCall: Bool
+
+    public init(
+        title: String, start: Date, end: Date, isAllDay: Bool = false, guests: [String] = [], location: String? = nil,
+        notes: String? = nil, wantsCall: Bool = false
+    ) {
+        self.title = title
+        self.start = start
+        self.end = end
+        self.isAllDay = isAllDay
+        self.guests = guests
+        self.location = location
+        self.notes = notes
+        self.wantsCall = wantsCall
+    }
+}
+
 public protocol CalendarService: Sendable {
     /// Without the calendars that the person hid, and each meeting once. A slow account does not hold the others:
     /// `changes()` tells when its events are here.
@@ -79,6 +108,9 @@ public protocol CalendarService: Sendable {
     func forgetProblem(of accountID: String) async
     /// Answers an invitation whose `reply` is not `nil`.
     func reply(_ reply: EventReply, to event: CalendarEvent) async throws
+    /// Makes an event once. A failure does not say that nothing was made when it is `CalendarFailure.tooSlow`.
+    /// - Parameter place: the name of a calendar, or of an account. `nil` leaves it to the app.
+    func create(_ draft: CalendarDraft, in place: String?) async throws -> CalendarEvent
 }
 
 extension CalendarService {
@@ -91,4 +123,5 @@ extension CalendarService {
     public func hasOwnAccounts() async -> Bool { false }
     public func forgetProblem(of accountID: String) async {}
     public func reply(_ reply: EventReply, to event: CalendarEvent) async throws { throw CocoaError(.featureUnsupported) }
+    public func create(_ draft: CalendarDraft, in place: String?) async throws -> CalendarEvent { throw CocoaError(.featureUnsupported) }
 }

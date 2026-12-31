@@ -11,6 +11,12 @@ public protocol CalendarSource: Sendable {
     /// - Parameter hidden: calendars that need not be asked for.
     func events(from start: Date, to end: Date, hidden: Set<String>) async throws -> [CalendarEvent]
     func reply(_ reply: EventReply, to event: CalendarEvent) async throws
+    /// - Parameter calendarID: `CalendarAccount.Item.id`. `nil` is the main one.
+    func create(_ draft: CalendarDraft, in calendarID: String?) async throws -> CalendarEvent
+}
+
+extension CalendarSource {
+    public func create(_ draft: CalendarDraft, in calendarID: String?) async throws -> CalendarEvent { throw CocoaError(.featureUnsupported) }
 }
 
 /// Sources that come and go, as accounts do.
@@ -30,11 +36,22 @@ public enum CalendarFailure: LocalizedError, Hashable, Sendable {
     /// The account of the event is not connected any more.
     case accountGone
     case tooSlow
+    /// No account can take a new event.
+    case nowhereToCreate
+    /// The accounts of the Mac cannot invite anybody.
+    case cannotInvite
+    case noSuchCalendar(String)
 
     public var errorDescription: String? {
         switch self {
         case .accountGone: L("A conta deste evento não está mais conectada.", "The account of this event is no longer connected.")
         case .tooSlow: L("A agenda demorou demais para responder.", "The calendar took too long to answer.")
+        case .nowhereToCreate:
+            L("Nenhuma agenda conectada. Conecte uma em Conexões.", "No calendar is connected. Connect one in Connections.")
+        case .cannotInvite:
+            L("As contas do Mac não deixam um app convidar pessoas. Entre com o Google ou o Outlook em Conexões, ou crie o evento sem convidados.",
+              "The accounts of the Mac do not let an app invite people. Sign in to Google or Outlook in Connections, or create it without guests.")
+        case .noSuchCalendar(let name): L("Não há uma agenda chamada “\(name)”.", "There is no calendar called “\(name)”.")
         }
     }
 }

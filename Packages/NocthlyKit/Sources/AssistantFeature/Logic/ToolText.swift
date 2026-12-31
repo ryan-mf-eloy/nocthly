@@ -19,6 +19,7 @@ nonisolated enum ToolText {
         case "meetings_search": L("Buscar reuniões", "Search meetings")
         case "meeting_current": L("Reunião atual", "Current meeting")
         case "calendar_events": L("Ver agenda", "See calendar")
+        case "event_create": L("Criar evento", "Create event")
         case "reminder_create": L("Criar lembrete", "Create reminder")
         case "screen_capture": L("Ver a tela", "See the screen")
         case "knowledge_search": L("Buscar no conhecimento", "Search knowledge")

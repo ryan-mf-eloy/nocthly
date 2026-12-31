@@ -15,6 +15,7 @@ nonisolated struct AllowedAction: Identifiable, Equatable, Sendable {
         let (title, serviceID): (String, String?) = switch name {
         case "notes_create": (L("Criar nota", "Create note"), "notes")
         case "notes_update": (L("Editar nota", "Edit note"), "notes")
+        case "event_create": (L("Criar evento", "Create event"), "calendar")
         case "reminder_create": (L("Criar lembrete", "Create reminder"), "calendar")
         case "screen_capture": (L("Ver a tela", "See the screen"), "captures")
         default: (Self.words(of: name), nil)

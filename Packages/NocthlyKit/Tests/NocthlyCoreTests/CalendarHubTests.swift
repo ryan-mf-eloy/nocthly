@@ -27,6 +27,8 @@ private final class Account: CalendarSource {
         var waiting: [CheckedContinuation<Void, Never>] = []
         var replyFailure: (any Error)?
         var problem: String?
+        var calendars: [CalendarAccount.Item] = []
+        var made: [(CalendarDraft, String?)] = []
     }
 
     let id: String
@@ -43,7 +45,7 @@ private final class Account: CalendarSource {
 
     func accounts() async -> [CalendarAccount] {
         await pass()
-        return [CalendarAccount(id: id, route: .google, name: id, problem: state.withLock { $0.problem })]
+        return [CalendarAccount(id: id, route: .google, name: id, calendars: state.withLock { $0.calendars }, problem: state.withLock { $0.problem })]
     }
 
     func events(from start: Date, to end: Date, hidden: Set<String>) async throws -> [CalendarEvent] {
@@ -57,6 +59,12 @@ private final class Account: CalendarSource {
             if let failure = $0.replyFailure { throw failure }
             $0.replies.append((reply, event.id))
         }
+    }
+
+    func create(_ draft: CalendarDraft, in calendarID: String?) async throws -> CalendarEvent {
+        await pass()
+        state.withLock { $0.made.append((draft, calendarID)) }
+        return CalendarEvent(id: "new", title: draft.title, start: draft.start, end: draft.end, accountID: id, calendarID: calendarID)
     }
 
     /// From now on nothing is answered until `release()`.
@@ -107,6 +115,47 @@ private func makeHub(
     CalendarHub(
         mac: mac, own: [own], patience: patience, hidden: { hidden.withLock { $0 } }, now: { now.withLock { $0 } }, remind: { _, _, _ in }
     )
+}
+
+@Suite struct CreatingTests {
+    private let lunch = CalendarDraft(title: "Lunch", start: at(12), end: at(13))
+    private let invitation = CalendarDraft(title: "Lunch", start: at(12), end: at(13), guests: ["ana@acme.test"])
+
+    @Test func anEventGoesToTheFirstAccountThatWorks() async throws {
+        let mac = Account("mac"), google = Account("google"), outlook = Account("outlook")
+        let hub = makeHub(mac: Accounts(mac), own: Accounts(google, outlook))
+        #expect(try await hub.create(lunch, in: nil).accountID == "google")
+        google.state.withLock { $0.problem = "signed out" }
+        #expect(try await hub.create(invitation, in: " ").accountID == "outlook")
+        #expect(try await makeHub(mac: Accounts(mac)).create(lunch, in: nil).accountID == "mac")
+    }
+
+    @Test func aCalendarIsFoundByItsNameOrItsAccount() async throws {
+        let mac = Account("mac"), google = Account("google")
+        google.state.withLock { $0.calendars = [.init(id: "google/1", name: "Família", colorHex: "#000000")] }
+        let hub = makeHub(mac: Accounts(mac), own: Accounts(google))
+        #expect(try await hub.create(lunch, in: "familia").calendarID == "google/1")
+        #expect(try await hub.create(lunch, in: "Mac").accountID == "mac")
+        await #expect(throws: CalendarFailure.noSuchCalendar("Gym")) { try await hub.create(lunch, in: "Gym") }
+        #expect(google.state.withLock { $0.made.count } == 1)
+    }
+
+    /// EventKit makes the event and leaves the guests out, which nobody would notice.
+    @Test func theMacInvitesNobody() async throws {
+        let mac = Account("mac"), hub = makeHub(mac: Accounts(mac))
+        await #expect(throws: CalendarFailure.cannotInvite) { try await hub.create(invitation, in: nil) }
+        await #expect(throws: CalendarFailure.cannotInvite) { try await hub.create(invitation, in: "mac") }
+        await #expect(throws: CalendarFailure.nowhereToCreate) { try await makeHub().create(lunch, in: nil) }
+        #expect(mac.state.withLock { $0.made.isEmpty })
+    }
+
+    @Test func theAgendaShowsItRightAway() async throws {
+        let google = Account("google", freshness: .seconds(60)), hub = makeHub(own: Accounts(google))
+        #expect(try await hub.events(from: at(9), to: at(18)).isEmpty)
+        google.answer([event("Lunch", at: 12, in: "home", of: "google")])
+        _ = try await hub.create(lunch, in: nil)
+        #expect(try await hub.events(from: at(9), to: at(18)).map(\.title) == ["Lunch"])
+    }
 }
 
 @Suite struct CalendarHubTests {

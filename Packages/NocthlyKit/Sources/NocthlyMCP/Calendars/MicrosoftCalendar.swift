@@ -138,6 +138,25 @@ actor MicrosoftCalendar: CalendarSource {
         }
     }
 
+    func create(_ draft: CalendarDraft, in calendarID: String?) async throws -> CalendarEvent {
+        let zone = timeZone(), list = try await list()
+        guard let calendar = calendarID == nil ? list.first : list.first(where: { item($0).id == calendarID }) else { throw CalendarFailure.accountGone }
+        let path = "/me/calendars/\(Self.escaped(calendar.id))/events"
+        // The same number for every try, so that Microsoft makes it once: https://learn.microsoft.com/graph/api/calendar-post-events
+        let body = MicrosoftEvents.body(for: draft, timeZone: zone, number: UUID().uuidString)
+        let made: JSONValue
+        do {
+            made = try await request(path, body: body, timeZone: zone)
+        } catch let error as Refusal where error.status == 400 {
+            // It does not know the zone of this Mac. See `days`.
+            made = try await request(path, body: MicrosoftEvents.body(for: draft, timeZone: draft.isAllDay ? zone : .gmt, sending: .gmt, number: UUID().uuidString))
+        }
+        guard let event = MicrosoftEvents.events(
+            ["value": [made]], in: item(calendar), of: id, canReply: true, timeZone: zone, me: account.name
+        ).first else { throw Refusal(status: 502) }
+        return event
+    }
+
     // MARK: Requests
 
     /// What Graph answered instead of what was asked.

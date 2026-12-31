@@ -94,6 +94,29 @@ enum MicrosoftEvents {
         }
     }
 
+    /// - Parameters:
+    ///   - timeZone: in which the times are written.
+    ///   - sending: the name that goes with them, when Microsoft does not know that one.
+    ///   - number: the same one twice makes a single event.
+    static func body(for draft: CalendarDraft, timeZone: TimeZone, sending: TimeZone? = nil, number: String) -> JSONValue {
+        func time(_ date: Date) -> JSONValue {
+            // Whole days are midnights in any zone.
+            let written = date.formatted(Date.ISO8601FormatStyle(timeZone: timeZone).year().month().day().time(includingFractionalSeconds: false))
+            return ["dateTime": .string(written), "timeZone": .string(sending == nil ? timeZone.identifier : "UTC")]
+        }
+        var body: [String: JSONValue] = [
+            "subject": .string(draft.title), "start": time(draft.start), "end": time(draft.end), "isAllDay": .bool(draft.isAllDay),
+            "transactionId": .string(number),
+        ]
+        if !draft.guests.isEmpty {
+            body["attendees"] = .array(draft.guests.map { ["type": "required", "emailAddress": ["address": .string($0)]] })
+        }
+        if let location = draft.location { body["location"] = ["displayName": .string(location)] }
+        if let notes = draft.notes { body["body"] = ["contentType": "text", "content": .string(notes)] }
+        if draft.wantsCall { body["isOnlineMeeting"] = true }
+        return .object(body)
+    }
+
     static func action(for reply: EventReply) -> String? {
         switch reply {
         case .accepted: "accept"

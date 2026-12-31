@@ -64,18 +64,22 @@ Customizadas: HTTP com OAuth, cabeçalho ou sem autenticação; stdio com comand
 - O certificado local do plugin do Obsidian só é aceito para `127.0.0.1` e depois de a pessoa confirmar a impressão digital.
 - Reconexão com espera crescente e teto de 5 tentativas; depois mostra o erro e um botão.
 - Conecta ao abrir o app se estiver ligada; falhas não atrasam a abertura.
+- **O que o serviço diz não se perde** (`RefusalReader`). Vários servidores, o Google entre eles, respondem à ferramenta que falhou com 400, 403 ou 404 e o motivo no corpo, e o transporte do SDK só guarda o número. O pedido passa por `GuardedRequestProtocol`, que entrega o motivo como resultado da ferramenta: o assistente lê e corrige. Ficam como vieram: 401, `insufficient_scope`, sessão vencida (404 com `Mcp-Session-Id`) e as respostas de sucesso. O motivo tem no máximo 600 caracteres e perde o que parece chave.
+- **O número muda de sentido depois de conectar.** Ao conectar, 404 é "não há servidor MCP aqui". Numa ação, é "o serviço não encontrou o que foi pedido". API desligada no Google Cloud tem texto próprio, com o link para ligar.
+- **Esquemas inteiros** (`SchemaReader`): `$ref` e `$defs` viram o próprio formato, e saem `readOnly`, `deprecated` e `x-…`. Nem todo modelo segue os ponteiros, e sem isso chama a ferramenta com o formato errado. Vale para as APIs e para a ponte dos CLIs.
 
 ## Agendas
 
 O `CalendarHub` (Core) é o `CalendarService` do app: Início, Reuniões, a ferramenta `calendar_events` e a detecção da chamada leem todas as contas por ele. Como registrar o app no Google e na Microsoft está em `docs/AGENDAS.md`.
 
-| Fonte | Quem | Lê | Responde |
-|---|---|---|---|
-| Mac | EventKit, com a permissão de Calendários | contas de Contas de Internet | Não: o EventKit não deixa. O convite abre no app Calendário |
-| Google | cada conexão do catálogo `google-calendar` | `list_calendars`, `list_events` | `respond_to_event`, só na agenda da própria pessoa |
-| Outlook | Microsoft Graph, uma conta por login | `/me/calendars`, `calendarView` | `accept`, `tentativelyAccept`, `decline`, só nas agendas dela |
+| Fonte | Quem | Lê | Responde | Cria |
+|---|---|---|---|---|
+| Mac | EventKit, com a permissão de Calendários | contas de Contas de Internet | Não: o EventKit não deixa. O convite abre no app Calendário | Sim, sem convidados |
+| Google | cada conexão do catálogo `google-calendar` | `list_calendars`, `list_events` | `respond_to_event`, só na agenda da própria pessoa | `create_event`, com Meet |
+| Outlook | Microsoft Graph, uma conta por login | `/me/calendars`, `calendarView` | `accept`, `tentativelyAccept`, `decline`, só nas agendas dela | `POST events`, com Teams e `transactionId` |
 
 - **Junta:** pergunta a todas ao mesmo tempo e espera 1,5 s (10 s na ferramenta do assistente). Quem demora chega depois, como mudança. Uma fonte que falha fica com a última resposta boa, e a conta diz o que houve. O assistente é avisado de que falta agenda, sem saber de quem.
+- **Criar** (`event_create`, sempre com aprovação): na agenda pedida pelo nome, ou na primeira conta própria que funciona, ou na do Mac. Com convidados, nunca na do Mac: o EventKit criaria o evento sem convidar ninguém e sem avisar. O pedido ao Outlook leva um número, então repetir não cria dois. Se a resposta não chega, o assistente é avisado para conferir antes de tentar de novo.
 - **Uma vez só:** o mesmo UID do iCalendar na mesma hora é a mesma reunião; sem UID, título, início, fim e link iguais. Fica a cópia que pode ser respondida, com os convidados e o link que a outra tiver.
 - **Esconder** vale por agenda (`AppSettings.Calendars.hidden`). Uma reunião some só quando todas as agendas dela estão escondidas.
 - **Quando pergunta:** só quando alguém pede. A resposta do Google e do Outlook vale por 1 minuto; a do Mac é lida na hora, e o `refreshSourcesIfNecessary` roda no máximo a cada 5 minutos, junto de um pedido. Nenhum relógio.

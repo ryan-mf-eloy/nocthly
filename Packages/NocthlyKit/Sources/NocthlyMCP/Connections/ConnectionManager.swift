@@ -740,7 +740,7 @@ public actor ConnectionManager: ConnectionManaging {
             default: break
             }
         }
-        return failure.message(auth: id.flatMap { entries[$0]?.config.auth } ?? .none)
+        return failure.message(auth: id.flatMap { entries[$0]?.config.auth } ?? .none, during: .calling)
     }
 
     // MARK: MCP Apps

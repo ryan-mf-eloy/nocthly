@@ -452,6 +452,15 @@ public final class DemoCalendar: CalendarService {
         broadcaster.send(())
     }
 
+    public func create(_ draft: CalendarDraft, in place: String?) -> CalendarEvent {
+        let event = CalendarEvent(
+            id: UUID().uuidString, title: draft.title, start: draft.start, end: draft.end, isAllDay: draft.isAllDay, attendees: draft.guests, location: draft.location
+        )
+        items.withLock { $0.append(event) }
+        broadcaster.send(())
+        return event
+    }
+
     func change(_ change: (inout [CalendarAccount]) -> Void) {
         list.withLock(change)
         broadcaster.send(())

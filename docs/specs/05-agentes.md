@@ -181,7 +181,7 @@ Texto vindo de reunião, MCP, tela, arquivo, web ou do conhecimento entra entre 
 
 ## Ferramentas nativas
 
-`notes_search`, `notes_read`, `notes_create`, `notes_update`, `meetings_search`, `meeting_current`, `calendar_events`, `reminder_create`, `screen_capture` (pede aprovação na primeira vez por conversa), `knowledge_search` (só se há o que buscar), `memory_save` e `memory_forget` (só com a memória ligada).
+`notes_search`, `notes_read`, `notes_create`, `notes_update`, `meetings_search`, `meeting_current`, `calendar_events`, `event_create`, `reminder_create`, `screen_capture` (pede aprovação na primeira vez por conversa), `knowledge_search` (só se há o que buscar), `memory_save` e `memory_forget` (só com a memória ligada).
 
 ## Modelos por finalidade
 

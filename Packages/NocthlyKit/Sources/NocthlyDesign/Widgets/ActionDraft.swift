@@ -138,7 +138,7 @@ nonisolated struct ActionDraft: Equatable {
         values.see("allDay", "isAllDay") { $0 == .bool(event.isAllDay) }
         event.place = values.line("location", "where", "place", limit: 240)
         event.people = values.people(["attendees", "attendeeEmails", "guests", "invitees", "participants"])
-        event.hasCall = values.see("addGoogleMeetUrl", "addGoogleMeet") { $0 == .bool(true) }
+        event.hasCall = values.see("addGoogleMeetUrl", "addGoogleMeet", "videoCall") { $0 == .bool(true) }
         event.text = values.text("description", "notes", "body", "details")
         // "primary" is a word for the service, not for the person.
         return (.event(event), values.line("calendarName", "calendar", "calendarId", unless: { $0 == "primary" }))

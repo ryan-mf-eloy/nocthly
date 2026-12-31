@@ -240,6 +240,32 @@ private final class Microsoft: Sendable {
         await #expect(throws: (any Error).self) { try await microsoft.calendar().events(from: start, to: end, hidden: []) }
     }
 
+    @Test func createsAnEventOnce() async throws {
+        let microsoft = Microsoft()
+        let made = #"{"id":"n1","subject":"Review","isOrganizer":true,"start":{"dateTime":"2026-01-22T15:00:00","timeZone":"America/Sao_Paulo"},"end":{"dateTime":"2026-01-22T15:30:00","timeZone":"America/Sao_Paulo"},"onlineMeeting":{"joinUrl":"https://teams.live.com/meet/1"}}"#
+        microsoft.on("/events", 503, headers: ["Retry-After": "1"], times: 1)
+        microsoft.on("/events", 201, made)
+        let calendar = try await microsoft.calendar(), begin = start
+        let event = try await calendar.create(
+            CalendarDraft(title: "Review", start: begin, end: begin.addingTimeInterval(1800), guests: ["ana@acme.test"], location: "Room", wantsCall: true), in: nil
+        )
+        #expect(event.title == "Review" && event.joinURL?.host() == "teams.live.com" && event.id == "n1@n1")
+        let sent = microsoft.asked.withLock { $0 }.filter { $0.httpMethod == "POST" }
+        let bodies = try sent.map { try JSONValue(parsing: String(decoding: $0.httpBody ?? Data(), as: UTF8.self)) }
+        // The same number both times, so that a try that did arrive does not make another one.
+        #expect(bodies.count == 2 && bodies[0] == bodies[1] && bodies[0]["transactionId"]?.stringValue?.isEmpty == false)
+        #expect(bodies[0]["start"]?["timeZone"] == "America/Sao_Paulo" && bodies[0]["isOnlineMeeting"] == true)
+        #expect(bodies[0]["attendees"]?.arrayValue?.first?["emailAddress"]?["address"] == "ana@acme.test")
+        #expect(sent[0].url?.absoluteString.contains("AAMkMain") == true)
+    }
+
+    @Test func aZoneThatMicrosoftDoesNotKnowIsSentInUTC() {
+        let draft = CalendarDraft(title: "x", start: start, end: start.addingTimeInterval(60))
+        let body = MicrosoftEvents.body(for: draft, timeZone: .gmt, sending: .gmt, number: "1")
+        #expect(body["start"] == ["dateTime": .string(GoogleCalendar.local(start, in: .gmt)), "timeZone": "UTC"])
+        #expect(body["attendees"] == nil && body["isOnlineMeeting"] == nil)
+    }
+
     @Test func waitsForAsLongAsMicrosoftAsks() async throws {
         let microsoft = Microsoft()
         microsoft.on("/me/calendars?", 429, headers: ["Retry-After": "5"], times: 1)
