@@ -478,8 +478,9 @@ import Testing
     @Test func whatIsDrawnWhileSavingIsNotTakenForSaved() async throws {
         let bench = try Bench()
         bench.draw(.rectangle)
-        let saving = Task { await bench.model.save() }
-        while bench.model.work == nil { await Task.yield() }
+        // Runs until it waits for the image, which is made off the main thread.
+        let saving = Task.immediate { await bench.model.save() }
+        #expect(bench.model.work == .saving)
         bench.draw(.blur, CGPoint(x: 200, y: 200), CGPoint(x: 260, y: 260))
         await saving.value
         #expect(bench.model.toast != nil)
