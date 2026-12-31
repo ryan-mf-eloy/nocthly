@@ -255,6 +255,22 @@ import Testing
         screen.close()
     }
 
+    /// Quitting saves what is on screen and tries again what failed. The failed version is older.
+    @Test func theLastWordsWinOverAFailedVersion() async {
+        let first = note("v1"), screen = Screen([first])
+        await screen.load()
+        screen.repository.state.withLock { $0.failsToWrite = true }
+        screen.model.document?.edit("v2")
+        screen.model.saveNow()
+        await screen.model.session.saver.finish()
+        screen.repository.state.withLock { $0.failsToWrite = false }
+        screen.model.document?.edit("v3")
+        await NotesActions.finishSaving()
+        #expect(screen.repository.stored(first.id)?.body == "v3")
+        #expect(screen.model.session.saver.failures.isEmpty)
+        screen.close()
+    }
+
     @Test func anOldReadingNeverUndoesWhatWasWritten() async {
         let first = note("v1"), gate = Gate(), screen = Screen([first])
         await screen.load()

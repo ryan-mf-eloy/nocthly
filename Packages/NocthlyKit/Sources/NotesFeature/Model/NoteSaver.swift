@@ -17,6 +17,7 @@ final class NoteSaver {
             case .pin(let id, _), .delete(let id): id
             }
         }
+        var isSave: Bool { if case .save = self { true } else { false } }
     }
 
     struct Failure: Equatable {
@@ -27,7 +28,7 @@ final class NoteSaver {
 
     /// Notes with changes waiting or being written.
     private(set) var pending: Set<UUID> = []
-    /// Notes whose last version could not be written.
+    /// Notes whose last version could not be written. Never one that a newer version is about to replace.
     private(set) var failures: [UUID: Failure] = [:]
     /// Grows with every change asked for and every change written. A list read from the repository while this number
     /// changed may be older than the screen.
@@ -51,6 +52,7 @@ final class NoteSaver {
     }
 
     func save(_ note: Note) {
+        failures[note.id] = nil
         // A version still waiting is replaced where it is; nobody needs the older one.
         if let last = queue.lastIndex(where: { $0.noteID == note.id }), case .save = queue[last] {
             queue[last] = .save(note)
@@ -91,10 +93,12 @@ final class NoteSaver {
             let change = queue.removeFirst()
             do {
                 try await write(change)
-                if case .save = change { failures[change.noteID] = nil }
             } catch {
                 if case .save(let note) = change {
-                    failures[note.id] = Failure(note: note, message: error.localizedDescription)
+                    // A newer version is already waiting, and has all of this one.
+                    if !queue.contains(where: { $0.noteID == note.id && $0.isSave }) {
+                        failures[note.id] = Failure(note: note, message: error.localizedDescription)
+                    }
                 } else {
                     onFailure?(change, error)
                 }
