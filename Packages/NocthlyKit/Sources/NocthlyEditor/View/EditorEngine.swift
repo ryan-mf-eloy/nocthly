@@ -1182,6 +1182,9 @@ extension EditorEngine {
             model.isReplacing = isReplacing
             openFind()
         case .scrolledToEnd:
+            // Pictures take no space until they are read.
+            try? await Task.sleep(for: .milliseconds(400))
+            growToText()
             textView.scrollRangeToVisible(NSRange(location: document.count, length: 0))
             textView.scroll(NSPoint(x: 0, y: textView.frame.height))
         }
