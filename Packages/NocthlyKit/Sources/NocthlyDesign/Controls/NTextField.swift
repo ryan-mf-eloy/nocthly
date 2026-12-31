@@ -1,3 +1,4 @@
+import AppKit
 import NocthlyCore
 import SwiftUI
 
@@ -120,6 +121,7 @@ public struct NSearchField: View {
     private let collapses: Bool
     private let autofocus: Bool
     private let externalFocus: Binding<Bool>?
+    private let onKey: (@MainActor (KeyPress) -> KeyPress.Result)?
     private let onMove: (@MainActor (Int) -> Void)?
     private let onSubmit: (@MainActor () -> Void)?
     @FocusState private var isFocused: Bool
@@ -129,17 +131,21 @@ public struct NSearchField: View {
 
     /// - Parameters:
     ///   - collapses: just a magnifying glass until it is clicked, for the header of a screen.
+    ///   - onKey: asked about every key before the text gets it, where the field drives something that needs more than
+    ///     `onMove`. Never while a word is composed.
     ///   - onMove: called with -1 and +1 for the up and down arrows.
     ///   - onSubmit: Return.
     public init(
         _ placeholder: String? = nil, text: Binding<String>, collapses: Bool = false, autofocus: Bool = false,
-        isFocused: Binding<Bool>? = nil, onMove: (@MainActor (Int) -> Void)? = nil, onSubmit: (@MainActor () -> Void)? = nil
+        isFocused: Binding<Bool>? = nil, onKey: (@MainActor (KeyPress) -> KeyPress.Result)? = nil,
+        onMove: (@MainActor (Int) -> Void)? = nil, onSubmit: (@MainActor () -> Void)? = nil
     ) {
         self.placeholder = placeholder ?? L("Buscar", "Search")
         _text = text
         self.collapses = collapses
         self.autofocus = autofocus
         externalFocus = isFocused
+        self.onKey = onKey
         self.onMove = onMove
         self.onSubmit = onSubmit
     }
@@ -155,6 +161,10 @@ public struct NSearchField: View {
                 .autocorrectionDisabled()
                 .focused($isFocused)
                 .onSubmit { onSubmit?() }
+                .onKeyPress(phases: [.down, .repeat]) { press in
+                    guard let onKey, NSTextInputContext.current?.client.hasMarkedText() != true else { return .ignored }
+                    return onKey(press)
+                }
                 .onKeyPress(.escape) {
                     guard !text.isEmpty else {
                         guard collapses else { return .ignored }

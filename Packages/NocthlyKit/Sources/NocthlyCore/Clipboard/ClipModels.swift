@@ -160,4 +160,10 @@ public protocol ClipboardService: Sendable {
     func copy(_ id: UUID, asPlainText: Bool) async throws
     /// Where macOS keeps the switch that blocks the reading.
     @MainActor func openSettings()
+    /// Whether nothing from this app is ever kept, whatever the settings say: it is a password manager.
+    func alwaysLeavesOut(_ bundleID: String) -> Bool
+}
+
+extension ClipboardService {
+    public func alwaysLeavesOut(_ bundleID: String) -> Bool { false }
 }

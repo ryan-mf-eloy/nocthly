@@ -9,9 +9,6 @@ struct ErasureFold: View {
     private var erasure: ErasureModel { model.erasure }
 
     var body: some View {
-        @Bindable var erasure = model.erasure
-        let count = erasure.count ?? StoredDataCount()
-        let scope = erasure.asking ?? .conversations
         VStack(alignment: .leading, spacing: 0) {
             SettingsFoldRow(
                 title: SettingID.erasure.title, value: erasure.count.map { ErasureText.amount(.everything, $0) },
@@ -21,14 +18,7 @@ struct ErasureFold: View {
             }
             if let problem = erasure.problem { ProblemText(problem).padding(.bottom, NTheme.Space.s) }
         }
-        .nConfirm(
-            isPresented: $erasure.isAsking,
-            title: ErasureText.question(scope, count),
-            message: ErasureText.consequence(scope, count, isMirrored: model.settings.settings.folder(for: .notes, exists: { _ in true }) != nil),
-            confirmTitle: ErasureText.confirmation(scope), isDestructive: true
-        ) {
-            model.erase(scope)
-        }
+        .modifier(ErasureQuestion(model: model))
     }
 
     private func row(_ scope: DataScope) -> some View {
@@ -46,6 +36,25 @@ struct ErasureFold: View {
                     .disabled(isBlocked || erasure.erasing != nil || (erasure.count?[scope] ?? 0) == 0)
                     .accessibilityLabel(L("Apagar \(ErasureText.title(of: scope))", "Erase \(ErasureText.title(of: scope))"))
             }
+        }
+    }
+}
+
+/// Asks before erasing. For wherever erasing starts.
+struct ErasureQuestion: ViewModifier {
+    let model: SettingsModel
+
+    func body(content: Content) -> some View {
+        @Bindable var erasure = model.erasure
+        let count = erasure.count ?? StoredDataCount()
+        let scope = erasure.asking ?? .conversations
+        content.nConfirm(
+            isPresented: $erasure.isAsking,
+            title: ErasureText.question(scope, count),
+            message: ErasureText.consequence(scope, count, isMirrored: model.settings.settings.folder(for: .notes, exists: { _ in true }) != nil),
+            confirmTitle: ErasureText.confirmation(scope), isDestructive: true
+        ) {
+            model.erase(scope)
         }
     }
 }

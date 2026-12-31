@@ -22,6 +22,7 @@ final class SettingsModel {
     let updates: UpdatesModel
     let calls: CallWatch
     let storage: StorageModel
+    let clipboard: ClipboardOptions
 
     private(set) var page = Page.sections
     /// The parts that were opened. They stay so while the settings are on screen.
@@ -68,6 +69,7 @@ final class SettingsModel {
         updates = UpdatesModel(checker: services.updates)
         calls = CallWatch(control: services.meetingControl)
         storage = StorageModel(storage: services.storage, settings: settings, mover: mover)
+        clipboard = ClipboardOptions(services: services, settings: settings)
     }
 
     // MARK: - Going around
@@ -263,6 +265,15 @@ final class SettingsModel {
         } catch {
             toast = NToastItem(error.localizedDescription, symbol: "exclamationmark.triangle")
             return false
+        }
+    }
+
+    // MARK: - What was copied
+
+    func stopLeavingOut(_ app: MacApp) {
+        guard let index = clipboard.remove(app) else { return }
+        toast = NToastItem(L("O que vier do \(app.name) volta a ser guardado", "What comes from \(app.name) is kept again")) { [clipboard] in
+            clipboard.putBack(app, at: index)
         }
     }
 

@@ -32,6 +32,9 @@ extension DemoData {
         ]
     }
 
+    /// Bundle identifiers of the apps nothing is ever kept from.
+    public static let passwordApps: Set<String> = ["com.apple.Passwords", "com.apple.keychainaccess"]
+
     public static var clips: [(clip: Clip, payload: ClipPayload)] {
         let mail = Clip.Source(bundleID: "com.apple.mail", name: "Mail"), safari = Clip.Source(bundleID: "com.apple.Safari", name: "Safari")
         let figma = Clip.Source(bundleID: "com.figma.Desktop", name: "Figma"), finder = Clip.Source(bundleID: "com.apple.finder", name: "Finder")
@@ -59,7 +62,21 @@ extension DemoData {
             ), from: mail, age: 900, formatted: true),
             clip(64, .text, "let panel = NotchPanel(frame: frame, hiddenFromCapture: true)", from: xcode, age: 2_400),
             clip(65, .files, "/Users/ana/Desktop/roteiro.pdf\n/Users/ana/Desktop/capa.png", from: finder, age: 90_000),
-        ]
+        ] + pictures
+    }
+
+    /// A picture, where there is something to draw it with.
+    private static var pictures: [(clip: Clip, payload: ClipPayload)] {
+        #if canImport(CoreGraphics) && canImport(ImageIO)
+        guard let png = DemoPicture.dusk.png else { return [] }
+        let clip = Clip(
+            id: id(66), kind: .image, source: Clip.Source(bundleID: "com.apple.Preview", name: L("Pré-Visualização", "Preview")),
+            copiedAt: now.addingTimeInterval(-420), pixelWidth: DemoPicture.dusk.width, pixelHeight: DemoPicture.dusk.height, byteCount: png.count
+        )
+        return [(clip, ClipPayload(items: [.init(representations: [.init(type: "public.png", data: png)])]))]
+        #else
+        return []
+        #endif
     }
 
     public static var song: NowPlaying {
@@ -121,7 +138,7 @@ public final class DemoClips: ClipsRepository {
     private let images: [UUID: URL]
     private let broadcaster = ChangeBroadcaster<Void>()
 
-    /// - Parameter images: files for the clips that are pictures.
+    /// - Parameter images: files for the clips that are pictures. Without one, the picture comes from the payload.
     public init(_ clips: [(clip: Clip, payload: ClipPayload)], images: [UUID: URL] = [:]) {
         items = MutexBox(Dictionary(uniqueKeysWithValues: clips.map { ($0.clip.id, $0) }))
         self.images = images
@@ -152,7 +169,16 @@ public final class DemoClips: ClipsRepository {
         return saved
     }
     public func payload(of id: UUID) -> ClipPayload? { items.withLock { $0[id]?.payload } }
-    public func imageURL(for id: UUID) -> URL? { images[id] }
+    public func imageURL(for id: UUID) -> URL? {
+        if let image = images[id] { return image }
+        guard let item = items.withLock({ $0[id] }), item.clip.kind == .image, let data = item.payload.items.first?.representations.first?.data
+        else { return nil }
+        let folder = FileManager.default.temporaryDirectory.appending(path: "nocthly-demo", directoryHint: .isDirectory)
+        let url = folder.appending(path: id.uuidString)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try? data.write(to: url)
+        return url
+    }
     public func setPinned(_ isPinned: Bool, id: UUID) { items.withLock { $0[id]?.clip.isPinned = isPinned }; broadcaster.send(()) }
     public func delete(id: UUID) { items.withLock { $0[id] = nil }; broadcaster.send(()) }
     public func prune(copiedBefore date: Date?, keeping limit: Int) {
@@ -181,6 +207,7 @@ public final class DemoClipboard: ClipboardService {
     public func resume() { set(ClipboardStatus(state: .watching)) }
     public func copy(_ id: UUID, asPlainText: Bool) { copied.withLock { $0.append((id, asPlainText)) } }
     @MainActor public func openSettings() {}
+    public func alwaysLeavesOut(_ bundleID: String) -> Bool { DemoData.passwordApps.contains(bundleID) }
 }
 
 public final class DemoMedia: MediaService {
