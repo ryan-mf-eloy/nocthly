@@ -65,6 +65,97 @@ struct NotchStateTests {
         #expect(state.phase == .disguised)
         state.handle(.toggle)
         #expect(state.phase == .expanded(.home))
+        // A passing notice from the hidden time is old news by now.
+        #expect(state.notice == nil)
+    }
+
+    @Test func aPassingNoticeGoesBeforeOneThatWaitsForAnAnswer() {
+        var state = NotchState()
+        let approval = Peek(symbol: "hand.raised", title: "Allow?", duration: nil)
+        let call = Peek(symbol: "person", title: "You were called", duration: 25)
+        state.handle(.show(approval))
+        state.handle(.show(call))
+        #expect(state.phase == .peek(call))
+        state.handle(.dismissPeek(id: call.id))
+        #expect(state.phase == .peek(approval))
+    }
+
+    @Test func noticesAlsoShowInTheOpenPanelButNotInTheFirstRun() {
+        var state = NotchState()
+        let notice = Peek(symbol: "bell", title: "1")
+        state.handle(.show(notice))
+        state.handle(.open(.onboarding))
+        #expect(state.notice == nil)
+        state.handle(.open(.notes(note: nil)))
+        #expect(state.notice == notice)
+        #expect(state.phase == .expanded(.notes(note: nil)))
+    }
+
+    @Test func aLongNoticeGetsRoomForItsText() {
+        func height(_ message: String) -> CGFloat {
+            NotchLayout.size(for: .peek(Peek(symbol: "x", title: "x", message: message)), notch: CGSize(width: 190, height: 32)).height
+        }
+        #expect(height("One line.") == height(String(repeating: "word ", count: 14)))
+        #expect(height(String(repeating: "word ", count: 40)) > height("One line."))
+        #expect(height(String(repeating: "word ", count: 4000)) < 260)
+    }
+}
+
+/// How long notices stay, with real but short times.
+@MainActor @Suite("Notice time", .timeLimit(.minutes(1)))
+struct NoticeTimeTests {
+    private let notch = NotchModel()
+
+    private func notice(_ title: String, _ duration: TimeInterval?, id: UUID = UUID()) -> Peek {
+        Peek(id: id, symbol: "bell", title: title, duration: duration)
+    }
+
+    private func until(_ condition: () -> Bool) async throws {
+        while !condition() { try await Task.sleep(for: .milliseconds(5)) }
+    }
+
+    @Test func theSecondInLineGetsItsFullTime() async throws {
+        let second = notice("2", 0.5)
+        notch.send(.show(notice("1", 0.5)))
+        notch.send(.show(second))
+        try await until { notch.state.peeks.count == 1 }
+        let start = ContinuousClock.now
+        #expect(notch.state.phase == .peek(second))
+        try await until { notch.state.peeks.isEmpty }
+        #expect(ContinuousClock.now - start > .seconds(0.4))
+    }
+
+    @Test func aNoticeShownAgainStartsOver() async throws {
+        let id = UUID()
+        notch.send(.show(notice("old call", 0.3, id: id)))
+        try await Task.sleep(for: .seconds(0.1))
+        notch.send(.show(notice("new call", nil, id: id)))
+        try await Task.sleep(for: .seconds(0.5))
+        #expect(notch.state.peeks.map(\.title) == ["new call"])
+    }
+
+    @Test func aNoticeUnderThePointerStaysAndKeepsItsPlace() async throws {
+        let approval = notice("Allow?", nil), call = notice("You were called", 0.2)
+        notch.send(.show(approval))
+        notch.holdNotice(true)
+        notch.send(.show(call))
+        #expect(notch.state.phase == .peek(approval))
+        notch.holdNotice(false)
+        #expect(notch.state.phase == .peek(call))
+        notch.holdNotice(true)
+        try await Task.sleep(for: .seconds(0.5))
+        #expect(notch.state.phase == .peek(call))
+        notch.holdNotice(false)
+        try await until { notch.state.phase == .peek(approval) }
+    }
+
+    @Test func aNoticeDoesNotRunOutBehindTheFirstRun() async throws {
+        notch.send(.open(.onboarding))
+        notch.send(.show(notice("x", 0.1)))
+        try await Task.sleep(for: .seconds(0.4))
+        #expect(notch.state.peeks.count == 1)
+        notch.send(.close)
+        try await until { notch.state.peeks.isEmpty }
     }
 }
 

@@ -1,7 +1,6 @@
 import AssistantFeature
 import CaptureFeature
 import NocthlyCore
-import Observation
 
 /// Keeps the closed notch in step with what runs in the background.
 final class ActivityCenter {
@@ -27,12 +26,8 @@ final class ActivityCenter {
             Task { [weak self, stream = services.meetingControl.live()] in
                 for await live in stream { self?.set(Self.activity(of: live), for: .meeting) }
             },
-            Task { [weak self, captures] in
-                for await activity in Observations({ captures.activity }) { self?.set(activity, for: .recording) }
-            },
-            Task { [weak self, assistant] in
-                for await activity in Observations({ assistant.activity }) { self?.set(activity, for: .assistant) }
-            },
+            follow({ [captures] in captures.activity }) { [weak self] in self?.set($0, for: .recording) },
+            follow({ [assistant] in assistant.activity }) { [weak self] in self?.set($0, for: .assistant) },
         ]
     }
 

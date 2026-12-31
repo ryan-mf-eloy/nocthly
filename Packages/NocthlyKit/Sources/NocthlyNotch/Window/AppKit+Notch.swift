@@ -24,7 +24,7 @@ extension ScreenCandidate {
 
 extension NSScreen {
     /// Zero, the null display, when the system does not say.
-    var displayID: CGDirectDisplayID {
+    public var displayID: CGDirectDisplayID {
         (deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? 0
     }
 }

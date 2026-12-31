@@ -1,8 +1,13 @@
+import AppKit
 import Foundation
 import NocthlyCore
 import NocthlyDemo
 import NocthlyMCP
+import NocthlyNotch
+import Observation
+import SwiftUI
 import Testing
+@testable import CaptureFeature
 @testable import NocthlyShell
 
 @MainActor @Suite struct ActivityTests {
@@ -62,6 +67,46 @@ import Testing
         try await until { notch.state.peeks.isEmpty }
     }
 
+    @Test func aCertificateQuestionSurvivesThePanelClosing() async throws {
+        let shell = shell { $0.general.didOnboard = true }, notch = shell.notch
+        shell.alerts.start()
+        defer { shell.alerts.stop() }
+        notch.send(.open(.connections))
+        let answer = Task {
+            await shell.foundation.confirmCertificate(LocalCertificateRequest(
+                connectionName: "Obsidian", address: "127.0.0.1:27124", fingerprint: "A1:B2", isChange: false
+            ))
+        }
+        try await until { shell.foundation.certificates.question != nil }
+        #expect(notch.state.peeks.isEmpty, "the panel shows the question itself")
+        notch.send(.close)
+        try await until { notch.state.notice?.route == .connections }
+        notch.send(.open(.home))
+        try await until { notch.state.peeks.isEmpty }
+        shell.foundation.certificates.answer(false, to: try #require(shell.foundation.certificates.question).id)
+        #expect(await answer.value == false)
+    }
+
+    @Test func quittingWaitsForTheAnswerOfThePerson() throws {
+        let shell = shell(), notch = shell.notch
+        shell.alerts.start()
+        defer { shell.alerts.stop() }
+        var quits = 0
+        shell.foundation.actions.onQuit = { quits += 1 }
+        func answer(_ index: Int) throws {
+            shell.context.askToQuit()
+            let notice = try #require(notch.state.notice)
+            #expect(notice.duration == nil)
+            notch.choose(notice.actions[index], on: notice)
+        }
+        try answer(1)
+        #expect(quits == 0)
+        try answer(0)
+        #expect(quits == 1)
+        #expect(shell.mayQuit())
+        #expect(notch.state.peeks.isEmpty)
+    }
+
     @Test func anUnknownActionIsHarmless() {
         let shell = shell()
         shell.alerts.start()
@@ -70,6 +115,50 @@ import Testing
         shell.notch.send(.show(peek))
         shell.notch.choose(action, on: peek)
         #expect(shell.notch.state.peeks.isEmpty)
+    }
+}
+
+@MainActor @Suite struct FollowTests {
+    @Observable final class Source {
+        var numbers = [1, 1]
+    }
+
+    @Test func onlyChangesArrive() async throws {
+        let source = Source()
+        var seen: [Int] = []
+        let task = follow({ source.numbers[0] }) { seen.append($0) }
+        defer { task.cancel() }
+        try await until { seen == [1] }
+        // The other half of the same property, which `Observations` reports as a change of the first.
+        for number in 2..<6 {
+            source.numbers[1] = number
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        source.numbers[0] = 9
+        try await until { seen.count > 1 }
+        #expect(seen == [1, 9])
+    }
+}
+
+@MainActor @Suite struct CaptureStageTests {
+    /// Windows need the connection to the window server that this opens.
+    init() { _ = NSApplication.shared }
+
+    @Test func anEditorThatOpensAfterThePanicStaysHiddenUntilTheNextOpening() throws {
+        let screen = try #require(NSScreen.screens.first, "needs a display")
+        let stage = ShellCaptureStage(factory: StealthWindowFactory(hidesFromCapture: true)) { screen }
+        let window = CaptureEditorWindow(
+            id: UUID(), title: "t", size: CGSize(width: 400, height: 300), minSize: CGSize(width: 200, height: 200),
+            content: AnyView(Color.clear)
+        )
+        func isVisible() -> Bool { NSApplication.shared.windows.contains { $0.title == "t" && $0.isVisible } }
+        stage.setHidden(true)
+        stage.openEditor(window)
+        #expect(!isVisible())
+        stage.setHidden(false)
+        #expect(isVisible())
+        stage.closeEditor(window.id)
+        #expect(!isVisible())
     }
 }
 

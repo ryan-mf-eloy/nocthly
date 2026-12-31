@@ -3,7 +3,6 @@ import NocthlyCore
 import NocthlyDemo
 import NocthlyShell
 import NocthlySystem
-import Observation
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -14,14 +13,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var wakeObserver: (any NSObjectProtocol)?
     private var notesTask: Task<Void, Never>?
     private let probe = PerformanceProbe()
+    private var isTerminating = false
     private var didFinishTerminating = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if !options.isDemo, let running = runningCopy { return handOver(to: running) }
         do {
             try launch()
         } catch {
             // Nothing works without a place to keep things in memory. macOS shows the crash report with this message.
             fatalError("Nocthly could not start: \(error)")
+        }
+    }
+
+    /// Another copy that was already open, e.g. one in Downloads and one in Applications. Two would answer the same
+    /// shortcuts and write the same files.
+    private var runningCopy: NSRunningApplication? {
+        guard let identifier = Bundle.main.bundleIdentifier else { return nil }
+        return NSRunningApplication.runningApplications(withBundleIdentifier: identifier)
+            .first { $0 != .current && $0.isFinishedLaunching && !$0.isTerminated }
+    }
+
+    /// Opening an app that is already running makes it show its panel.
+    private func handOver(to running: NSRunningApplication) {
+        FileHandle.standardError.write(Data("Nocthly is already open.\n".utf8))
+        guard let url = running.bundleURL else { return NSApplication.shared.terminate(nil) }
+        Task {
+            _ = try? await NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+            NSApplication.shared.terminate(nil)
         }
     }
 
@@ -57,20 +76,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         if let live {
             live.start()
-            if let notice = live.storageNotice {
-                shell.notch.send(.show(Peek(
-                    symbol: "externaldrive.badge.exclamationmark", title: L("Seus dados", "Your data"), message: notice, duration: nil
-                )))
-            }
+            if let notice = live.storageNotice { shell.notch.send(.show(notice)) }
             wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
                 forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
             ) { [weak live] _ in
                 MainActor.assumeIsolated { live?.reconnect() }
             }
             // Notes edited in another app show up as soon as the person looks at them.
-            notesTask = Task { [notch = shell.notch, weak live] in
-                let isOpen = Observations { notch.state.isExpanded && notch.state.route.tab == .notes }
-                for await isOpen in isOpen where isOpen { live?.syncNotes() }
+            notesTask = follow({ [notch = shell.notch] in notch.state.isExpanded && notch.state.route.tab == .notes }) {
+                [weak live] isOpen in if isOpen { live?.syncNotes() }
             }
         }
         if options.hasTour {
@@ -87,13 +101,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard let live else {
+        // The person can ask again while the first request is still saving.
+        if isTerminating { return .terminateLater }
+        guard let live, let shell else {
             shell?.stop()
             return .terminateNow
         }
+        guard shell.mayQuit() else { return .terminateCancel }
+        isTerminating = true
         Task {
-            await shell?.finishWork()
-            shell?.stop()
+            await shell.finishWork()
+            shell.stop()
             await live.shutdown()
             finishTerminating()
         }
@@ -118,7 +136,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.sortedKeys]
             if let line = try? encoder.encode(report) { FileHandle.standardOutput.write(line + Data("\n".utf8)) }
-            NSApplication.shared.terminate(nil)
+            shell.services.system.quit()
         }
     }
 }

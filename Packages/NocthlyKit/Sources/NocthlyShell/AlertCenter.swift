@@ -4,7 +4,6 @@ import ConnectionsFeature
 import Foundation
 import MeetingsFeature
 import NocthlyCore
-import Observation
 
 /// Turns what happens in the background into notices, and their buttons into actions.
 final class AlertCenter {
@@ -17,6 +16,14 @@ final class AlertCenter {
     private var tasks: [Task<Void, Never>] = []
     private var call: DetectedMeeting?
     private var certificateNotice: UUID?
+    private let quitNotice = UUID()
+    /// The person's answers to `askToQuit`.
+    var onQuitAnyway: () -> Void = {}
+    var onReviewEditors: () -> Void = {}
+
+    private enum ActionID {
+        static let quit = "shell.quit", review = "shell.review", stay = "shell.stay"
+    }
 
     init(
         services: AppServices, notch: NotchModel, settings: SettingsStore, assistant: AssistantSession,
@@ -40,8 +47,9 @@ final class AlertCenter {
             Task { [notch, stream = services.meetingControl.mentions()] in
                 for await mention in stream { MeetingPeeks.announce(mention, in: notch) }
             },
-            Task { [weak self, certificates] in
-                for await question in Observations({ certificates.question }) { self?.certificateQuestionChanged(to: question) }
+            // The question is drawn over the open panel, whatever the screen. With the panel closed, a notice leads there.
+            follow({ [notch, certificates] in notch.state.isExpanded ? nil : certificates.question }) { [weak self] in
+                self?.announce($0)
             },
         ]
     }
@@ -52,11 +60,35 @@ final class AlertCenter {
         notch.onPeekAction = nil
     }
 
-    /// The question is drawn over the open panel, whatever the screen. With the panel closed, a notice leads there.
-    private func certificateQuestionChanged(to question: CertificateQuestion?) {
+    /// Asks before quitting. Annotations that were not saved would be lost; everything else is saved on the way out.
+    func askToQuit() {
+        let losesAnnotations = captures.unsavedEditors > 0
+        notch.send(.show(Peek(
+            id: quitNotice, symbol: losesAnnotations ? "pencil.and.outline" : "power",
+            title: losesAnnotations
+                ? L("Há anotações não salvas", "Some annotations are not saved") : L("Encerrar o Nocthly?", "Quit Nocthly?"),
+            message: losesAnnotations
+                ? L("Se você encerrar agora, elas se perdem.", "If you quit now, they are lost.")
+                : notch.state.activities.isEmpty
+                ? L("Os atalhos param até você abrir o app de novo.", "The shortcuts stop until you open the app again.")
+                : L("O que está em curso é salvo e termina aqui.", "What is in progress is saved and ends here."),
+            actions: losesAnnotations
+                ? [
+                    Peek.Action(id: ActionID.review, title: L("Ver anotações", "See them"), isPrimary: true),
+                    Peek.Action(id: ActionID.quit, title: L("Encerrar assim mesmo", "Quit anyway")),
+                ]
+                : [
+                    Peek.Action(id: ActionID.quit, title: L("Encerrar", "Quit"), isPrimary: true),
+                    Peek.Action(id: ActionID.stay, title: L("Cancelar", "Cancel")),
+                ],
+            duration: nil
+        )))
+    }
+
+    private func announce(_ question: CertificateQuestion?) {
         if let certificateNotice { notch.send(.dismissPeek(id: certificateNotice)) }
         certificateNotice = nil
-        guard let question, !notch.state.isExpanded else { return }
+        guard let question else { return }
         let name = question.connectionName
         let notice = Peek(
             symbol: "lock.shield", title: L("Confirme a conexão com \(name)", "Confirm the connection to \(name)"),
@@ -76,6 +108,12 @@ final class AlertCenter {
     }
 
     private func perform(_ action: Peek.Action, on peek: Peek) {
+        switch action.id {
+        case ActionID.quit: return onQuitAnyway()
+        case ActionID.review: return onReviewEditors()
+        case ActionID.stay: return
+        default: break
+        }
         _ = assistant.perform(action, of: peek) || captures.perform(action, on: peek)
             || MeetingPeeks.perform(action, on: peek, call: call, services: services, notch: notch)
     }

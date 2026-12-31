@@ -7,7 +7,6 @@ import NocthlyDesign
 import NocthlyNotch
 import NocthlyShortcuts
 import NotesFeature
-import Observation
 import SwiftUI
 
 /// The app as the person knows it: the notch with its screens, the shortcuts, the notices and the activities.
@@ -26,6 +25,7 @@ public final class Shell {
     let activities: ActivityCenter
     let alerts: AlertCenter
     private var panicTask: Task<Void, Never>?
+    private var quitsAnyway = false
 
     /// - Parameter widget: draws a tool result of a stored conversation, the same function the live ones use.
     public init(_ foundation: ShellFoundation, services: AppServices, widget: AssistantSession.WidgetBuilder? = nil) {
@@ -44,7 +44,8 @@ public final class Shell {
         )
         context = ShellContext(
             services: services, notch: notch, settings: settings, certificates: foundation.certificates,
-            assistant: assistant, captures: captures, widgetAppView: AppViews.widgetAppView(services: services, notch: notch)
+            assistant: assistant, captures: captures, widgetAppView: AppViews.widgetAppView(services: services, notch: notch),
+            askToQuit: { [weak alerts] in alerts?.askToQuit() }
         )
         controller = NotchController(
             model: foundation.notch, settings: foundation.settings, factory: foundation.factory, slots: context.slots
@@ -54,6 +55,11 @@ public final class Shell {
         foundation.actions.onScreenshot = { [weak captures] in captures?.beginScreenshot() }
         foundation.actions.onRecording = { [weak captures] in captures?.toggleRecording() }
         stage.onEditorClosed = { [weak captures] in captures?.editorWindowClosed($0) }
+        alerts.onReviewEditors = { [weak stage] in stage?.bringEditorsToFront() }
+        alerts.onQuitAnyway = { [weak self] in
+            self?.quitsAnyway = true
+            self?.foundation.actions.quit()
+        }
     }
 
     /// Draws a camera housing of this size on screens without one. Only before `start`.
@@ -68,10 +74,8 @@ public final class Shell {
         captures.start()
         activities.start()
         alerts.start()
-        panicTask = Task { [notch, stage] in
-            for await isPanicked in Observations({ notch.state.isPanicked }) where !isPanicked { stage.setEditorsHidden(false) }
-        }
-        hotkeys.on(.toggle) { [notch] in notch.send(.toggle) }
+        panicTask = follow({ [notch] in notch.state.isPanicked }) { [stage] in if !$0 { stage.setHidden(false) } }
+        hotkeys.on(.toggle) { [weak self] in self?.toggle() }
         hotkeys.on(.panic) { [weak self] in self?.panic() }
         hotkeys.on(.quickNote) { [weak self] in self?.newNote() }
         hotkeys.on(.screenshot) { [foundation] in foundation.actions.beginScreenshot() }
@@ -89,6 +93,14 @@ public final class Shell {
         controller.stop()
     }
 
+    /// Whether the app may quit now. With annotations that were not saved it may not: a notice asks the person, and
+    /// their yes comes back as another request to quit.
+    public func mayQuit() -> Bool {
+        if quitsAnyway || captures.unsavedEditors == 0 { return true }
+        alerts.askToQuit()
+        return false
+    }
+
     /// Writes what is still only in memory: a recording in course and the last words of a note.
     public func finishWork() async {
         async let recording: Void = captures.prepareToQuit()
@@ -99,19 +111,39 @@ public final class Shell {
     // MARK: Entry points
 
     /// Opens an empty note, ready to type.
-    public func newNote() { NotesActions.openQuickNote(in: notch) }
+    public func newNote() {
+        leaveSelection()
+        NotesActions.openQuickNote(in: notch)
+    }
 
     /// Opens the panel where the person left it, e.g. when they open the app again from the Finder.
     public func open() {
         if case .expanded = notch.state.phase { return }
+        toggle()
+    }
+
+    /// Opens the assistant and sends it a question.
+    public func ask(_ question: String) {
+        leaveSelection()
+        services.handoff.ask(AssistantDraft(text: question, sendsNow: true), in: notch)
+    }
+
+    private func toggle() {
+        leaveSelection()
         notch.send(.toggle)
+    }
+
+    /// The panel would open below the overlay of a capture, and take the keyboard from it.
+    private func leaveSelection() {
+        if captures.phase == .preparing || captures.phase == .choosing { captures.cancel(restoresPanel: false) }
     }
 
     /// Everything goes at once, the windows of a capture included.
     private func panic() {
         controller.panic()
         captures.cancel(restoresPanel: false)
-        stage.setEditorsHidden(true)
+        stage.setHidden(true)
+        foundation.actions.closePicker()
     }
 
     /// Repeats the self-test after an update of macOS, when it needs no new permission.

@@ -137,6 +137,8 @@ public struct NotchState: Hashable, Sendable {
     public private(set) var peeks: [Peek] = []
     public private(set) var activities: [LiveActivity] = []
     public private(set) var isPanicked = false
+    /// The notice the pointer is over. Nothing takes its place, or a click would land on another one's button.
+    public internal(set) var heldNotice: UUID?
     /// Keeps the panel open on outside clicks.
     public var isPinned = false
     public var closesOnOutsideClick = true
@@ -146,9 +148,16 @@ public struct NotchState: Hashable, Sendable {
     public var phase: NotchPhase {
         if isPanicked { return .disguised }
         if isExpanded { return .expanded(route) }
-        if let peek = peeks.first { return .peek(peek) }
+        if let notice { return .peek(notice) }
         if let activity = activities.max(by: { $0.priority < $1.priority }) { return .compact(activity) }
         return .disguised
+    }
+
+    /// The notice in front, below the closed notch or inside the open panel. One that leaves by itself goes before
+    /// those that wait for an answer: behind them it would never be seen. The first run is not interrupted.
+    public var notice: Peek? {
+        if isPanicked || (isExpanded && route == .onboarding) { return nil }
+        return peeks.first { $0.id == heldNotice } ?? peeks.first { $0.duration != nil } ?? peeks.first
     }
 
     public mutating func handle(_ event: Event) {
@@ -167,9 +176,12 @@ public struct NotchState: Hashable, Sendable {
             if isExpanded, closesOnOutsideClick, !isPinned, route != .onboarding { close() }
         case .show(let peek):
             peeks.removeAll { $0.id == peek.id }
+            // While everything is hidden, only what still matters later waits.
+            if isPanicked, peek.duration != nil { return }
             peeks.append(peek)
         case .dismissPeek(let id):
             peeks.removeAll { $0.id == id }
+            if heldNotice == id { heldNotice = nil }
         case .activities(let activities):
             self.activities = activities
         case .panic:
@@ -177,16 +189,20 @@ public struct NotchState: Hashable, Sendable {
             isExpanded = false
             isPinned = false
             peeks = []
+            heldNotice = nil
         }
     }
 
     private mutating func open(_ route: NotchRoute) {
+        // The notices move into the panel, away from the pointer.
+        if !isExpanded { heldNotice = nil }
         isPanicked = false
         isExpanded = true
         self.route = route
     }
 
     private mutating func close() {
+        if isExpanded { heldNotice = nil }
         isExpanded = false
         isPinned = false
     }

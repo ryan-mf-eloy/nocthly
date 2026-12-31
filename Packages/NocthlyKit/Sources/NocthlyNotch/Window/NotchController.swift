@@ -104,10 +104,10 @@ public final class NotchController: NSObject {
         hideAtOnce()
     }
 
-    /// Gives the keyboard back to an open panel, e.g. after a system file picker.
+    /// Gives the keyboard back to an open panel, e.g. after a system file picker. If the panel closed meanwhile, the
+    /// keyboard goes to the app the person came from.
     public func focus() {
-        guard model.state.phase.isExpanded else { return }
-        updateWindow()
+        if model.state.phase.isExpanded { updateWindow() } else { reactivatePreviousApp() }
     }
 
     private func apply(_ settings: AppSettings) {
@@ -336,8 +336,15 @@ public final class NotchController: NSObject {
         pressTask = nil
     }
 
+    /// A notice waits for a pointer that moves over it. One that was already resting there does not count: the notice
+    /// would never leave.
+    private func holdNotice() {
+        if case .peek = model.state.phase { model.holdNotice(isPointerInside) }
+    }
+
     private func handleGlobal(_ event: NSEvent) {
         followPointer()
+        holdNotice()
         switch event.type {
         case .leftMouseDown, .rightMouseDown, .otherMouseDown:
             // A click can arrive before the movement that led to it.
@@ -367,6 +374,7 @@ public final class NotchController: NSObject {
         case .mouseMoved, .leftMouseUp, .rightMouseUp, .otherMouseUp:
             endPress()
             followPointer()
+            holdNotice()
             return event
         default:
             followPointer()

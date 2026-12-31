@@ -8,13 +8,18 @@ public final class ShellActions: SystemActions {
     public var onLaunchAtLogin: (Bool) throws -> Void = { _ in }
     public var onScreenshot: () -> Void = {}
     public var onRecording: () -> Void = {}
-    public var onQuit: () -> Void = { NSApplication.shared.terminate(nil) }
+    /// From the run loop and never from a task: while the app saves, `terminate` spins the run loop, and what waits for
+    /// the main actor does not run in there if a task made the call.
+    public var onQuit: () -> Void = {
+        RunLoop.main.perform { MainActor.assumeIsolated { NSApplication.shared.terminate(nil) } }
+    }
     /// Gives the keyboard back to the panel after a picker.
     var focusPanel: () -> Void = {}
 
     private let notch: NotchModel
     private let factory: StealthWindowFactory
     private let probe: StealthProbe
+    private weak var picker: NSOpenPanel?
 
     init(notch: NotchModel, factory: StealthWindowFactory, probe: StealthProbe) {
         self.notch = notch
@@ -61,13 +66,18 @@ public final class ShellActions: SystemActions {
         // Clicks in the picker are outside the notch and must not close it.
         let wasPinned = notch.isPinned
         notch.isPinned = true
+        picker = panel
         defer {
-            notch.isPinned = wasPinned
+            // A panel that closed meanwhile lost its pin, and the next opening starts without one.
+            if notch.state.isExpanded { notch.isPinned = wasPinned }
             focusPanel()
         }
         NSApplication.shared.activate()
         return await panel.begin() == .OK ? panel.url : nil
     }
+
+    /// For the panic shortcut.
+    func closePicker() { picker?.cancel(nil) }
 
     // MARK: App
 
