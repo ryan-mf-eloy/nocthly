@@ -1,0 +1,102 @@
+import Foundation
+import NocthlyCore
+
+/// Tool names and arguments in words a person reads.
+nonisolated enum ToolText {
+    struct Field: Hashable, Sendable {
+        var label: String
+        var value: String
+    }
+
+    static func nativeTitle(of name: String) -> String? {
+        switch name {
+        case "notes_search": L("Buscar notas", "Search notes")
+        case "notes_read": L("Ler nota", "Read note")
+        case "notes_create": L("Criar nota", "Create note")
+        case "notes_update": L("Editar nota", "Edit note")
+        case "meetings_search": L("Buscar reuniões", "Search meetings")
+        case "meeting_current": L("Reunião atual", "Current meeting")
+        case "calendar_events": L("Ver agenda", "See calendar")
+        case "reminder_create": L("Criar lembrete", "Create reminder")
+        case "screen_capture": L("Ver a tela", "See the screen")
+        default: nil
+        }
+    }
+
+    /// "send_message", "sendMessage" and "send-message" become "Send message".
+    static func humanized(_ name: String) -> String {
+        var text = ""
+        var previous: Character = " "
+        for character in name {
+            if "_-./".contains(character) {
+                text.append(" ")
+            } else {
+                if character.isUppercase, previous.isLowercase { text.append(" ") }
+                text.append(character.isUppercase && previous.isLowercase ? Character(character.lowercased()) : character)
+            }
+            previous = character
+        }
+        let words = text.split(separator: " ").joined(separator: " ")
+        return words.prefix(1).uppercased() + words.dropFirst()
+    }
+
+    /// In a single line.
+    static func mainValue(of arguments: JSONValue) -> String? {
+        guard let object = arguments.objectValue else { return nil }
+        let preferred = ["query", "q", "search", "title", "name", "subject", "question", "text", "message", "content", "url", "path", "channel", "to"]
+        let keys = preferred + object.keys.sorted()
+        for key in keys {
+            guard let text = object[key]?.stringValue else { continue }
+            let line = text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            if !line.isEmpty { return String(line.prefix(160)) }
+        }
+        return nil
+    }
+
+    /// Every argument, required ones first. Nothing is left out: the person decides from what they read here.
+    static func fields(of arguments: JSONValue, schema: JSONValue = .null) -> [Field] {
+        guard let object = arguments.objectValue else {
+            return arguments.isNull ? [] : [Field(label: L("Conteúdo", "Content"), value: text(of: arguments))]
+        }
+        let required = schema["required"]?.arrayValue?.compactMap(\.stringValue) ?? []
+        let keys = required.filter { object[$0] != nil } + object.keys.sorted().filter { !required.contains($0) }
+        return keys.compactMap { key in
+            guard let value = object[key], !value.isNull else { return nil }
+            let title = schema["properties"]?[key]?["title"]?.stringValue
+            return Field(label: label(of: key) ?? title ?? humanized(key), value: text(of: value))
+        }
+    }
+
+    private static func label(of key: String) -> String? {
+        switch key.lowercased() {
+        case "channel", "channel_id", "channelid": L("Canal", "Channel")
+        case "text", "message": L("Mensagem", "Message")
+        case "body", "content", "markdown": L("Conteúdo", "Content")
+        case "title", "name": L("Título", "Title")
+        case "subject": L("Assunto", "Subject")
+        case "to", "recipients": L("Para", "To")
+        case "cc": "Cc"
+        case "query", "q": L("Busca", "Search")
+        case "url": L("Endereço", "Address")
+        case "description": L("Descrição", "Description")
+        case "due", "due_date", "duedate": L("Prazo", "Due")
+        case "date": L("Data", "Date")
+        case "start", "start_time": L("Início", "Start")
+        case "end", "end_time": L("Fim", "End")
+        case "amount": L("Valor", "Amount")
+        case "notes": L("Notas", "Notes")
+        default: nil
+        }
+    }
+
+    private static func text(of value: JSONValue) -> String {
+        switch value {
+        case .string(let text): return text.isEmpty ? L("(vazio)", "(empty)") : text
+        case .bool(let flag): return flag ? L("Sim", "Yes") : L("Não", "No")
+        case .array(let items) where items.allSatisfy({ $0.arrayValue == nil && $0.objectValue == nil }):
+            return items.isEmpty ? L("(vazio)", "(empty)") : items.map(text(of:)).joined(separator: ", ")
+        case .null, .int, .double: return value.jsonString
+        case .array, .object: return value.prettyString
+        }
+    }
+}
