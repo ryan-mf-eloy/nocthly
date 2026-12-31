@@ -112,13 +112,15 @@ Settings > Assistant has four things: your **preferences** (name, tone, length o
 
 | How | Services |
 |---|---|
-| One click | Notion, Granola, Linear, Higgsfield, Atlassian, Todoist, ClickUp, Airtable, Sentry, Intercom, Stripe |
+| One click | Notion, Granola, Linear, Higgsfield, Atlassian, Todoist, ClickUp, Airtable, GitLab, Sentry, PostHog, Intercom, Stripe, Superhuman, vidIQ |
 | With credentials you create | Slack, Gmail, Google Calendar, Google Drive, GitHub, Obsidian (Local REST API plugin) |
 | Any other [MCP](https://modelcontextprotocol.io) server | By address, by command or by pasting the JSON other apps use |
 
 **Several accounts of the same service** live side by side: each one says whose it is, and approvals and widgets say which one is acting.
 
 **Your calendars** come from the accounts of the Mac (System Settings > Internet Accounts), or by signing in to Google or Outlook straight from the app. The second way needs whoever builds the app to register it once: [docs/AGENDAS.md](docs/AGENDAS.md#english). A meeting that is in both shows once.
+
+**GitHub** takes a token or a sign-in in the browser: [docs/GITHUB.md](docs/GITHUB.md#english).
 
 A server says which of its tools only read. Nocthly does not take the word of the ones you add by hand: there, everything starts by asking. A tool that deletes always asks.
 

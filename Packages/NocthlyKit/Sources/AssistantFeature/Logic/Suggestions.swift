@@ -93,7 +93,9 @@ nonisolated struct Suggestion: Hashable, Identifiable, Sendable {
         case "linear": L("Quais tarefas do Linear estão comigo?", "Which Linear issues are assigned to me?")
         case "slack": L("O que espera resposta minha no Slack?", "What is waiting for my reply in Slack?")
         case "github": L("Quais pull requests esperam minha revisão?", "Which pull requests are waiting for my review?")
-        case "gmail": L("Quais e-mails precisam de resposta hoje?", "Which emails need a reply today?")
+        case "gitlab": L("Quais merge requests esperam minha revisão?", "Which merge requests are waiting for my review?")
+        case "posthog": L("Como foi a semana no PostHog?", "How was the week in PostHog?")
+        case "gmail", "superhuman": L("Quais e-mails precisam de resposta hoje?", "Which emails need a reply today?")
         case "google-calendar": L("Como está minha semana?", "What does my week look like?")
         default: L("O que há de novo em \(name)?", "What is new in \(name)?")
         }

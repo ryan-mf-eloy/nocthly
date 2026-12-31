@@ -83,7 +83,8 @@ final class LiveServices {
 
         let connections = ConnectionManager(
             repository: ConnectionStore(database: database), secrets: secrets, approvals: approvals,
-            reservedToolNames: NativeTools.names, clientVersion: version, confirmCertificate: confirmCertificate,
+            reservedToolNames: NativeTools.names, clientVersion: version,
+            registration: ServiceRegistration(info: Bundle.main.infoDictionary ?? [:]), confirmCertificate: confirmCertificate,
             openURL: { url in await system.open(url) }
         )
 

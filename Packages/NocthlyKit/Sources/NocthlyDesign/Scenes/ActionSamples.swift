@@ -60,6 +60,24 @@ enum ActionSamples {
         return model
     }
 
+    // MARK: - GitLab
+
+    static var mergeRequest: WidgetModel {
+        let thing = "acme/app!42", place: JSONValue = ["project_id": "acme/app", "merge_request_iid": 42]
+        let row = WidgetModel.Row(
+            id: "42", title: L("Desenha a agenda numa linha", "Draw the calendar on a line"), url: URL(string: "https://example.com/42"),
+            detail: .issue(.init(key: "#42", state: .open, assignees: ["Marina Alves"], isPullRequest: true, checks: .passed)), thing: thing, actions: [
+                action(.approve, on: thing, "save_merge_request_review", place, name: thing), action(.merge, on: thing, "accept_merge_request", place, name: thing),
+                action(.comment, on: thing, "save_note", place, input: text(), name: thing), action(.close, on: thing, "save_merge_request", place, name: thing),
+            ]
+        )
+        return WidgetModel(
+            title: "#42", serviceName: "GitLab", serviceID: "gitlab", connectionID: connection, content: .document(markdown: L(
+                "Troca a lista de compromissos por uma linha do tempo.", "Replaces the list of events with a line of time."
+            )), openURL: row.url, place: "acme/app", about: row
+        )
+    }
+
     static func deed(_ kind: WidgetAction.Kind, on thing: String = pull, said: String? = nil) -> WidgetDeed {
         WidgetDeed(date: WidgetSamples.now, action: action(kind, on: thing, ""), said: said, service: "GitHub")
     }

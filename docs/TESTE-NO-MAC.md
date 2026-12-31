@@ -72,6 +72,9 @@ Faça uma chamada com outra pessoa, ou com você em outro aparelho, e **avise qu
 - [ ] "Crie um lembrete para amanhã às 9h" pede aprovação antes.
 - [ ] Notion, Granola, Linear e Higgsfield: um clique, login no navegador, volta sozinho. Pergunte algo que esteja lá e veja o widget.
 - [ ] Atlassian, Todoist, ClickUp, Airtable, Sentry, Intercom e Stripe, os que você usar: o mesmo. O login de cada um nunca foi testado com uma conta de verdade.
+- [ ] **GitLab, PostHog, Superhuman e vidIQ** (aguardando teste no Mac): um clique, login, e a conta certa aparece na linha. No GitLab, abra um merge request de teste: aprove, comente, mescle, feche; cada um pede permissão. No PostHog, "usuários ativos por dia" vira um gráfico e ler não pergunta nada. No Superhuman (plano Business), anote se os e-mails viram cartões e se "Arquivar" e "Excluir" aparecem. No vidIQ, cada pergunta gasta créditos.
+- [ ] **GitHub de dois jeitos** (aguardando teste no Mac): crie o app pelo guia ([GITHUB](GITHUB.md)) e entre; adicione outra conta e veja o navegador perguntar qual. Depois "Usar um token". Uma conexão antiga por token continua funcionando sem mexer em nada.
+- [ ] GitLab da empresa (aguardando teste no Mac), se você tiver: cole `gitlab.empresa.com` no campo.
 - [ ] Uma ferramenta que pede mais permissão do que o primeiro login deu: o Nocthly pede para entrar de novo e a chamada funciona depois.
 - [ ] Cole um comando com dois cabeçalhos: os dois chegam ao servidor.
 - [ ] Feche o app no meio de uma resposta e abra de novo: a conversa diz que ela foi interrompida.

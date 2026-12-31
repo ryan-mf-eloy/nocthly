@@ -57,7 +57,12 @@ enum IssueMapper {
     static func key(of item: JSONValue) -> String? {
         let named = [item.text("identifier"), item.text("key"), item.text("id"), item.text("customId")].compactMap { $0 }
             .first { $0.wholeMatch(of: /[A-Z][A-Z0-9]*-\d+/) != nil }
-        return named ?? (item.find("number", "iid")?.intValue).map { "#\($0)" }
+        return named ?? number(of: item).map { "#\($0)" }
+    }
+
+    /// GitLab writes its own as text in some answers.
+    static func number(of item: JSONValue) -> Int? {
+        item.find("number")?.intValue ?? item.find("iid").flatMap { $0.intValue ?? $0.stringValue.flatMap { Int($0) } }
     }
 
     static func page(of item: JSONValue) -> URL? {
@@ -68,6 +73,8 @@ enum IssueMapper {
     static func repository(of item: JSONValue) -> String? {
         if let name = item.find("repository")?.text("full_name", "nameWithOwner", "name") { return name }
         let address = item.text("repository_url") ?? page(of: item)?.absoluteString
+        // Everything of a project of GitLab is after a dash, however many groups it is in.
+        if let match = address?.firstMatch(of: /^https?:\/\/[^\/\s]+\/([^\s?#]+?)\/-\/(?:merge_requests|issues|work_items|epics)\//) { return String(match.1) }
         guard let match = address?.firstMatch(of: /github\.com\/(?:repos\/)?([^\/\s]+\/[^\/\s]+)/) else { return nil }
         return String(match.1)
     }

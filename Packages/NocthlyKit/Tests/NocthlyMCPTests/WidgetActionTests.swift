@@ -335,3 +335,141 @@ private let where_ = #""owner":{"type":"string"},"repo":{"type":"string"}"#
         #expect(row.actions?.allSatisfy { $0.arguments["repo"] == "app" && $0.arguments["issue_number"] == 12 } == true)
     }
 }
+
+/// The shapes are those of the tools of GitLab 19.5, in `app/services/mcp/tools` of its source.
+@Suite struct GitLabTests {
+    private static let place = #""url":{"type":"string"},"project_id":{"type":"string"},"merge_request_iid":{"type":"integer"}"#
+    private static let tools = [
+        ("get_merge_request", #"{"type":"object","required":[],"properties":{\#(place),"include":{"type":"array"}}}"#),
+        ("accept_merge_request", #"{"type":"object","properties":{\#(place),"sha":{"type":"string"},"squash":{"type":"boolean"}},"required":["sha"]}"#),
+        ("save_merge_request_review", #"{"type":"object","properties":{\#(place),"method":{"type":"string","enum":["create_note","submit_review","approve","unapprove"]},"body":{"type":"string"},"sha":{"type":"string"}},"required":["method"]}"#),
+        ("save_merge_request", #"{"type":"object","properties":{\#(place),"state_event":{"type":"string","enum":["close","reopen"]}},"required":["project_id"]}"#),
+        ("save_note", #"{"type":"object","properties":{\#(place),"group_id":{"type":"string"},"work_item_iid":{"type":"integer"},"method":{"type":"string","enum":["create_note","reply_discussion","resolve_discussion"]},"body":{"type":"string"}},"required":["method"]}"#),
+        ("save_work_item", #"{"type":"object","properties":{"url":{"type":"string"},"project_id":{"type":"string"},"group_id":{"type":"string"},"work_item_iid":{"type":"integer"},"state":{"type":"string","enum":["opened","closed"]}}}"#),
+    ]
+    private static let access: [String: ToolAccess] = [
+        "get_merge_request": .read, "accept_merge_request": .destructive, "save_merge_request_review": .destructive, "save_merge_request": .destructive,
+        "save_note": .destructive, "save_work_item": .destructive,
+    ]
+    private static let list = #"""
+        {"nodes":[
+          {"id":"gid://gitlab/MergeRequest/9","iid":"42","title":"Agenda on a line","state":"opened","webUrl":"https://gitlab.com/acme/tools/app/-/merge_requests/42","sourceBranch":"line","targetBranch":"main","draft":false,"author":{"username":"theo"},"reviewers":{"nodes":[]},"labels":["design"],"updatedAt":"2026-01-20T10:00:00Z"},
+          {"id":"gid://gitlab/MergeRequest/8","iid":"41","title":"Fonts","state":"merged","webUrl":"https://gitlab.com/acme/tools/app/-/merge_requests/41","sourceBranch":"fonts","targetBranch":"main","draft":false,"author":{"username":"ana"},"labels":[]}
+        ],"pageInfo":{"hasNextPage":false}}
+        """#
+
+    private func gitLab() throws -> Service { try Service("gitlab", Self.tools, access: Self.access) }
+
+    @Test func mergeRequestsAreCardsLikeAnyOther() throws {
+        let made = try #require(try gitLab().widget("list_merge_requests", Self.list))
+        guard case .issue(let first)? = made.rows.first?.detail, case .issue(let last)? = made.rows.last?.detail else { return #expect(Bool(false)) }
+        #expect(first.key == "#42" && first.state == .open && first.isPullRequest && first.project == "acme/tools/app" && last.state == .merged)
+        #expect(first.labels.map(\.name) == ["design"] && made.place == "acme/tools/app")
+        #expect(made.rows.first?.kinds == [.approve, .merge, .comment, .close, .reopen])
+    }
+
+    @Test func whatWasSeenIsWhatIsMerged() throws {
+        let service = try gitLab()
+        let seen = try service.thing("get_merge_request", #"{"iid":"42","title":"Agenda","state":"opened","webUrl":"https://gitlab.com/acme/app/-/merge_requests/42","sourceBranch":"line","diffHeadSha":"4f2a","description":"One line","labels":{"nodes":[{"title":"design"}]},"pipelines":{"nodes":[{"status":"SUCCESS"},{"status":"FAILED"}]}}"#)
+        guard case .issue(let issue)? = seen.detail else { return #expect(Bool(false)) }
+        #expect(issue.checks == .passed && issue.labels.map(\.name) == ["design"])
+        let merge = try seen.action(.merge)
+        #expect(merge.arguments == ["project_id": "acme/app", "merge_request_iid": 42, "sha": "4f2a"] && merge.question == nil && merge.input == nil)
+        #expect(try seen.action(.approve).arguments == ["method": "approve", "project_id": "acme/app", "merge_request_iid": 42, "sha": "4f2a"])
+
+        // A list does not say the commit, so it is asked for when the person opens the action.
+        let listed = try service.thing("list_merge_requests", Self.list).action(.merge)
+        #expect(listed.question?.tool == "get_merge_request" && listed.question?.arguments == ["project_id": "acme/tools/app", "merge_request_iid": 42])
+        #expect(try listed.answered(#"{"iid":"42","diffHeadSha":"99aa"}"#, by: "GitLab").arguments["sha"] == "99aa")
+        #expect(throws: WidgetActionError.unknown) { try listed.answered(#"{"iid":"42"}"#, by: "GitLab") }
+    }
+
+    @Test func issuesAreCommentedAndClosed() throws {
+        let service = try gitLab()
+        let row = try service.thing("get_work_item", #"""
+            {"workItem":{"id":"gid://gitlab/WorkItem/3","iid":"7","title":"The notch is gone","state":"OPEN","webUrl":"https://gitlab.com/acme/app/-/work_items/7",
+             "description":"After sleep","author":{"username":"ana"},"features":{"assignees":{"assignees":{"nodes":[{"name":"Theo Brandt","username":"theo"}]}},
+             "labels":{"labels":{"nodes":[{"title":"bug","color":"#dc143c"}]}},"startAndDueDate":{"dueDate":"2026-02-01"}}}}
+            """#)
+        guard case .issue(let issue)? = row.detail else { return #expect(Bool(false)) }
+        #expect(issue.assignees == ["Theo Brandt"] && issue.labels == [.init("bug", colorHex: "#DC143C")] && issue.due != nil && !issue.isPullRequest)
+        // The card leaves out what the state has no use for.
+        #expect(row.kinds == [.comment, .close, .reopen])
+        #expect(try row.action(.comment).arguments == ["method": "create_note", "project_id": "acme/app", "work_item_iid": 7])
+        #expect(try row.action(.close).arguments == ["project_id": "acme/app", "work_item_iid": 7, "state": "closed"])
+
+        let closed = try service.thing("list_work_items", #"{"work_items":[{"iid":"7","title":"The notch","state":"CLOSED","webUrl":"https://gitlab.com/acme/app/-/work_items/7"}]}"#)
+        guard case .issue(let done)? = closed.detail else { return #expect(Bool(false)) }
+        #expect(done.state == .done)
+        // An epic belongs to a group, and what works for an issue would be refused.
+        let epic = try service.thing("list_work_items", #"{"work_items":[{"iid":"3","title":"Launch","state":"OPEN","webUrl":"https://gitlab.com/groups/acme/-/epics/3"}]}"#)
+        #expect(epic.actions == nil)
+    }
+
+    /// A company's own is not in the catalogue, and works the same.
+    @Test func oneOfOnesOwnIsKnownByItsPath() throws {
+        var service = try gitLab()
+        service.connection = ConnectionConfig(
+            id: service.connection.id, name: "GitLab", transport: .http(url: URL(string: "https://gitlab.acme.test/api/v4/mcp")!), auth: .oauth
+        )
+        let row = try service.thing("get_merge_request", #"{"iid":"1","title":"x","state":"opened","webUrl":"https://gitlab.acme.test/a/b/-/merge_requests/1","diffHeadSha":"1"}"#)
+        #expect(row.kinds == [.approve, .merge, .comment, .close, .reopen] && row.thing == "a/b!1")
+    }
+}
+
+@Suite struct SuperhumanTests {
+    private static let threads = #"{"threads":[{"thread_id":"t1","subject":"Contract","from":"Carla <carla@acme.test>","snippet":"Final version","unread":true}]}"#
+
+    /// What the tools take is not published, so there is an action only where the server says it takes these.
+    @Test func mailCanBeArchivedWhereTheServerTakesIt() throws {
+        let id = #""thread_id":{"type":"string"}"#
+        let service = try Service("superhuman", [
+            ("update_thread", #"{"type":"object","properties":{\#(id),"mark_done":{"type":"boolean"}},"required":["thread_id"]}"#),
+            ("trash_thread", #"{"type":"object","properties":{\#(id)},"required":["thread_id"]}"#),
+        ])
+        let row = try service.thing("list_threads", Self.threads)
+        guard case .mail(let mail)? = row.detail else { return #expect(Bool(false)) }
+        #expect(mail.sender == "Carla" && mail.isUnread && row.title == "Contract")
+        #expect(row.kinds == [.archive, .trash])
+        #expect(try row.action(.archive).arguments == ["thread_id": "t1", "mark_done": true])
+
+        let other = try Service("superhuman", [("update_thread", #"{"type":"object","properties":{"id":{"type":"string"}}}"#)])
+        #expect(try other.thing("list_threads", Self.threads).actions == nil)
+        #expect(service.widget("list_threads", #"{"threads":[],"total":0}"#) == nil)
+    }
+}
+
+/// The text is that of `TrendsResultsFormatter`, and the data that of a trend in the API.
+@Suite struct PostHogTests {
+    private func made(_ command: String, _ answer: String) throws -> WidgetModel? {
+        try Service("posthog").widget("exec-read", answer, arguments: ["command": .string(command)])
+    }
+
+    @Test func aNumberForEachDayIsALine() throws {
+        let made = try #require(try made(
+            "call query-trends {\"series\":[]}", "Date|$pageview\n2026-01-19|241\n2026-01-20|263\n2026-01-21 (partial)|90\n\nThe last day is still counting."
+        ))
+        #expect(made.figure?.style == .line && made.figure?.points.map(\.value) == [241, 263, 90] && made.title == "Query trends")
+        let json = try #require(try self.made(
+            "call --json query-trends {}", #"{"results":[{"label":"$pageview","count":504,"data":[241,263,0],"days":["2026-01-19","2026-01-20","2026-01-21"],"labels":["a","b","c"]}],"_posthogUrl":"https://us.posthog.com/insights/new"}"#
+        ))
+        #expect(json.figure?.points.map(\.value) == [241, 263, 0])
+    }
+
+    @Test func severalLinesAreATable() throws {
+        let found = try made(
+            "call query-trends {}", "Previous period:\nDate|A|B\n2026-01-12|1|2\n\nCurrent period:\nDate|A|B\n2026-01-19|3|4"
+        )
+        guard case .table(let columns, let rows)? = found?.content else { return #expect(Bool(false)) }
+        #expect(columns == ["Date", "A", "B"] && rows == [["2026-01-19", "3", "4"]])
+    }
+
+    @Test(arguments: ["search trends", "info query-trends", "schema query-trends series", "tools", ""])
+    func lookingForAToolIsNothingToSee(_ command: String) throws {
+        #expect(try made(command, #"{"name":"query-trends","description":"Runs a trend","inputSchema":{"type":"object"}}"#) == nil)
+    }
+
+    @Test func itsOwnFormatForModelsIsNotForPeople() throws {
+        #expect(try made("call feature-flag-get-all {}", "[2]{id,key,active}:\n  1,new-notch,true\n  2,old,false") == nil)
+    }
+}

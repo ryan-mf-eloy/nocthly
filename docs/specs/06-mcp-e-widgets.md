@@ -14,15 +14,25 @@ Base: `modelcontextprotocol/swift-sdk` 1.0, que cobre as revisões 2024-11-05 a 
 | Todoist | `https://ai.todoist.net/mcp` | OAuth, um clique |
 | ClickUp | `https://mcp.clickup.com/mcp` | OAuth, um clique |
 | Airtable | `https://mcp.airtable.com/mcp` | OAuth, um clique |
+| GitLab | `https://gitlab.com/api/v4/mcp` | OAuth, um clique |
 | Sentry | `https://mcp.sentry.dev/mcp` | OAuth, um clique |
+| PostHog | `https://mcp.posthog.com/mcp` | OAuth, um clique |
 | Intercom | `https://mcp.intercom.com/mcp` | OAuth, um clique |
 | Stripe | `https://mcp.stripe.com` | OAuth, um clique |
+| Superhuman | `https://mcp.mail.superhuman.com/mcp` | OAuth, um clique. Plano Business ou maior |
+| vidIQ | `https://mcp.vidiq.com/mcp` | OAuth, um clique. As consultas gastam créditos da pessoa |
 | Slack | `https://mcp.slack.com/mcp` | Cliente OAuth da pessoa |
 | Gmail / Agenda / Drive | `https://{gmailmcp,calendarmcp,drivemcp}.googleapis.com/mcp/v1` | Cliente OAuth da pessoa |
-| GitHub | `https://api.githubcopilot.com/mcp/` | Token pessoal no cabeçalho |
+| GitHub | `https://api.githubcopilot.com/mcp/` | Entrar com o GitHub (app da pessoa, ou um clique se o build trouxer o app) ou token pessoal |
 | Obsidian | `https://127.0.0.1:27124/mcp/` | Chave do plugin Local REST API |
 
-O catálogo guarda também o caminho de cada serviço (`SetupStep`): a página a abrir, já preenchida, e o formato dos valores que ela devolve. O Slack cria o app a partir do manifesto no link; o Google usa a página de cliente pessoal, que liga as APIs e serve para os três serviços; o GitHub pergunta o que o token pode fazer (ler e comentar, ou também merge e CI) e abre a página com as permissões da escolha (`SetupStep.choices`); o Obsidian abre o plugin.
+O catálogo guarda também o caminho de cada serviço (`SetupStep`): a página a abrir, já preenchida, e o formato dos valores que ela devolve. O Slack cria o app a partir do manifesto no link; o Google usa a página de cliente pessoal, que liga as APIs e serve para os três serviços; o GitHub, com token, pergunta o que ele pode fazer (ler e comentar, ou também merge e CI) e abre a página com as permissões da escolha (`SetupStep.choices`); o Obsidian abre o plugin.
+
+**Dois caminhos no mesmo serviço.** `CatalogEntry.ways` guarda as outras formas de entrar, cada uma como seria a entrada só com ela. O GitHub tem duas: entrar pelo navegador e token. A tela abre na primeira e a outra é um botão discreto no canto; um token colado em qualquer uma vai para o lugar certo. `way(of:)` diz por qual caminho uma conexão salva entrou, então as que já tinham token continuam iguais e trocam a chave, não o app. O GitHub não registra clientes sozinho e exige o segredo mesmo com PKCE: sem `NocthlyGitHubClientID` e `NocthlyGitHubClientSecret` no build, o guia leva a pessoa a criar o app dela; com os dois, é um clique, e o `ConnectionManager` põe o segredo no Keychain só para o app do build no endereço do catálogo (`ServiceRegistration`). Passo a passo em `docs/GITHUB.md`.
+
+**GitLab próprio.** Colar `gitlab.empresa.com` no campo leva a `https://gitlab.empresa.com/api/v4/mcp`. Qualquer servidor com esse caminho ganha os cartões e as ações do GitLab.
+
+Ao PostHog vão `x-posthog-mcp-mode: cli` e `x-posthog-split-writes: true`: em vez de centenas de ferramentas, duas, `exec-read`, que só lê, e `exec-write`, que pede permissão sempre.
 
 Ao GitHub vai também o cabeçalho `X-MCP-Toolsets: default,actions`: as ferramentas de sempre e as das execuções do CI. O que o token não permite, o GitHub recusa.
 
@@ -47,9 +57,9 @@ Customizadas: HTTP com OAuth, cabeçalho ou sem autenticação; stdio com comand
 
 ## Contas
 
-- **De quem é:** depois do login, a conexão pergunta ao próprio serviço, só pelo que ele documenta e com as permissões que já tem (`AccountLookup`). Google: perfil do Gmail, agenda principal, `about` do Drive. Slack: `auth.test`. Outros: a ferramenta de leitura do servidor (`get_me` no GitHub, `notion-get-self`, `atlassianUserInfo`, `whoami` no Sentry, `user-info` no Todoist, `get_account_info` no Granola, `clickup_get_user`, `get_stripe_account_info`). Linear, Airtable, Intercom e Higgsfield não documentam nenhuma: vale o nome que a pessoa der. Uma ferramenta que a pessoa bloqueou não é usada. Conexões antigas ganham a conta sozinhas, sem entrar de novo. A resposta vem de fora: vira uma linha curta e sem caracteres invisíveis.
-- **Outra conta:** o Google mostra a escolha de conta (`prompt=select_account consent`); quem entra de novo numa conta conhecida vai direto a ela (`login_hint`). O app que a pessoa criou para a primeira conta serve às outras, e aos outros serviços da mesma empresa: ID, escopos e segredo passam de uma para a outra dentro do gerenciador (`save(_:clientOf:)`), nunca pela tela. Se a empresa recusa a conta (o app pessoal do Google só aceita quem o criou; o do Slack é de um workspace), "Criar app" abre o guia.
-- **A mesma conta duas vezes:** a conexão que já existia fica com o login novo, a nova sai e a tela avisa. Uma conexão antiga que entra na conta de outra não funciona até entrar com a sua. No GitHub, Atlassian, Sentry, ClickUp e Stripe, uma pessoa pode dar acessos diferentes a cada login, então só a mesma chave conta como repetida.
+- **De quem é:** depois do login, a conexão pergunta ao próprio serviço, só pelo que ele documenta e com as permissões que já tem (`AccountLookup`). Google: perfil do Gmail, agenda principal, `about` do Drive. Slack: `auth.test`. Outros: a ferramenta de leitura do servidor (`get_me` no GitHub, `notion-get-self`, `atlassianUserInfo`, `whoami` no Sentry, `user-info` no Todoist, `get_account_info` no Granola, `clickup_get_user`, `get_stripe_account_info`, `get_user` com `me` no GitLab, `vidiq_user_channels`, que não gasta créditos). Superhuman e PostHog: a página `userinfo` do login. Linear, Airtable, Intercom e Higgsfield não documentam nenhuma: vale o nome que a pessoa der. Uma ferramenta que a pessoa bloqueou não é usada. Conexões antigas ganham a conta sozinhas, sem entrar de novo. A resposta vem de fora: vira uma linha curta e sem caracteres invisíveis.
+- **Outra conta:** o Google mostra a escolha de conta (`prompt=select_account consent`), e o GitHub também (`select_account`); quem entra de novo numa conta conhecida vai direto a ela (`login_hint`). O app que a pessoa criou para a primeira conta serve às outras, e aos outros serviços da mesma empresa: ID, escopos e segredo passam de uma para a outra dentro do gerenciador (`save(_:clientOf:)`), nunca pela tela. Se a empresa recusa a conta (o app pessoal do Google só aceita quem o criou; o do Slack é de um workspace), "Criar app" abre o guia.
+- **A mesma conta duas vezes:** a conexão que já existia fica com o login novo, a nova sai e a tela avisa. Uma conexão antiga que entra na conta de outra não funciona até entrar com a sua. No GitHub, Atlassian, Sentry, ClickUp, Stripe e PostHog, uma pessoa pode dar acessos diferentes a cada login, então só a mesma chave conta como repetida.
 - **Os nomes das ferramentas são para sempre** (`ConnectionConfig.toolKey`): a primeira conta tem `gmail_…`, as seguintes `gmail-2_…`, `gmail-3_…`. Remover, desligar ou reordenar contas não muda o nome das outras, e um nome que já foi usado nunca vai para outra conta (tabela `used_tool_key`), nem depois de remover: uma conversa antiga pode citá-lo. Conexões salvas antes disso guardam exatamente os nomes que tinham. Entrar com outra pessoa na mesma conexão troca o nome.
 - **O modelo sabe de quem é cada ferramenta** só quando o serviço tem mais de uma conta: na descrição, ou, acima do limite de ferramentas, em `find_tools`, que junta a mesma ferramenta de todas as contas em uma resposta. Quando importa qual conta usar e a pessoa não disse, ele pergunta. Em um projeto, só ouve falar das contas que o projeto permite.
 - **`ServiceAccounts`** diz como chamar cada conta (o nome que a pessoa deu, ou o endereço) e é o mesmo em aprovações, widgets, notas, projetos e ajustes. Com uma conta só, ninguém vê nada a mais.
@@ -125,6 +135,8 @@ O widget fica sobre o painel como o texto em volta: sem moldura, sem cartão, se
 - As linhas entram uma vez, em sequência; nada se anima de novo enquanto a resposta é escrita.
 - O conteúdo é de fora: endereços passam pelo `LinkPolicy`, imagens de lugares desconhecidos esperam um clique e os limites de tamanho do mapeador valem para os campos novos. Uma imagem dentro do texto (`data:`) só vale inteira e com o tipo dos seus bytes; o resto vira `[image left out]`.
 
+**PostHog.** Só a resposta de `call …` vira desenho: um número por dia é uma linha, várias séries são uma tabela. A ajuda, a busca e o esquema das ferramentas, e o formato que ele escreve para modelos, não aparecem.
+
 ## Ações
 
 O que dá para fazer com a coisa que está na tela, ali mesmo: aprovar um pull request, responder um convite, mudar o status de uma tarefa. Uma `WidgetAction` é uma chamada já preenchida a uma ferramenta da mesma conexão de onde a coisa veio.
@@ -133,17 +145,20 @@ O que dá para fazer com a coisa que está na tela, ali mesmo: aprovar um pull r
 |---|---|---|
 | GitHub | pull request | rodar de novo o que falhou, aprovar, mesclar (squash, merge ou rebase), comentar, pedir mudanças, fechar, reabrir |
 | GitHub | issue | comentar, fechar, reabrir, atribuir a mim |
+| GitLab | merge request | aprovar, mesclar, comentar, fechar, reabrir |
+| GitLab | issue | comentar, fechar, reabrir |
 | Linear, ClickUp | tarefa | mudar status, comentar, atribuir a mim |
 | Jira | tarefa | mudar status (só se o servidor listar as transições), comentar, atribuir a mim |
 | Todoist, Asana | tarefa | concluir, comentar, reabrir, atribuir a mim |
 | Gmail | conversa | responder (vira rascunho), arquivar, excluir |
+| Superhuman | conversa | arquivar, excluir, só se o esquema do servidor aceitar (ele não publica os argumentos) |
 | Google Calendar | evento | vou, talvez, não vou |
 | Notion | página | comentar |
 | Slack | conversa | responder ali |
 
 **Quando existe.** `ActionRules` é uma tabela por serviço: para cada tipo de coisa, os nomes que a ferramenta pode ter e de onde sai cada argumento. A ação só aparece se a conexão tem a ferramenta agora, se o esquema dela aceita esses argumentos, se a pessoa não a bloqueou e se o estado permite (ninguém aprova o próprio pull request, reabre o que está aberto ou mescla um rascunho). Rodar o CI de novo aparece quando algo falhou ou quando o serviço não diz como foram as verificações; nesse caso fica por último, e a pergunta ao serviço diz se há o que rodar. A ação guarda a chave das ferramentas da conta (`toolKey`): se outra pessoa entrou na mesma conexão, o cartão antigo não age. Isso é decidido quando o cartão é desenhado, outra vez a cada mudança da conexão, e outra vez ao rodar. Uma conversa antiga de uma conexão que sumiu continua legível, sem ações.
 
-**O que vai.** `Things` lê a identidade nos dados do resultado (dono, repositório, número, commit, conversa, agenda) e nunca no `Row.id`, que pode ter sufixo. Falta algo, como os status possíveis, quem é a pessoa, o último e-mail ou o commit de uma linha de lista: a ação leva uma `question` a uma ferramenta que só lê, feita quando a pessoa abre a ação. Mesclar leva o commit visto, e o GitHub recusa se alguém enviou outro no meio.
+**O que vai.** `Things` lê a identidade nos dados do resultado (dono, repositório, número, commit, conversa, agenda) e nunca no `Row.id`, que pode ter sufixo. Falta algo, como os status possíveis, quem é a pessoa, o último e-mail ou o commit de uma linha de lista: a ação leva uma `question` a uma ferramenta que só lê, feita quando a pessoa abre a ação. Mesclar leva o commit visto, e o GitHub ou o GitLab recusa se alguém enviou outro no meio. O GitLab marca tudo o que escreve como destrutivo, então cada ação passa também pela permissão, e ele mescla logo depois de responder.
 
 **Na tela.** `ActionPanel` fica logo abaixo do título da coisa; na agenda, os convites ficam sob a linha do tempo; numa mensagem de um canal, o botão aparece sob o ponteiro. Até três à mão, as outras atrás de "mais". Um clique troca o mesmo lugar pela confirmação: o que vai acontecer, com o nome real da coisa, a marca do serviço, a conta e o que mais segue junto, e nunca o título que veio de fora quando há um nome. Se precisa de texto, o campo pega o teclado emprestado e o devolve ao confirmar ou voltar. Depois vem o trabalho, o resultado e o novo estado no próprio cartão, ou o motivo em palavras do serviço com "Tentar de novo" e "Abrir no…". O texto escrito não se perde ao voltar, ao falhar nem ao fechar o painel: `WidgetDesk` é da conversa, não da tela.
 

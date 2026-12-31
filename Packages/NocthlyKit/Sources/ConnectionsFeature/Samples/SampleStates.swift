@@ -34,9 +34,11 @@ nonisolated enum SampleStates {
     }
 
     static var github: ConnectionState {
-        state("github", id: 3, status: .failed(message: L(
+        var github = state("github", id: 3, status: .failed(message: L(
             "O servidor recusou a chave. Confira se ela está certa.", "The server refused the key. Check that it is right."
         )))
+        github.config.auth = SampleCatalog.gitHubByToken.auth
+        return github
     }
 
     static var linear: ConnectionState { state("linear", id: 4, status: .authorizing) }

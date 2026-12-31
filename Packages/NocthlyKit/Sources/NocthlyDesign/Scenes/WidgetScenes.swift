@@ -61,6 +61,7 @@ enum WidgetScenes {
                 "Head branch was modified. Review and try the merge again.", canRetry: true
             ))),
             action("pull-request-merged", pull, 236, ActionSamples.desk(after: [ActionSamples.deed(.approve), ActionSamples.deed(.merge)])),
+            action("merge-request", ActionSamples.mergeRequest, 236),
             action("pull-requests-open", ActionSamples.pullRequests, 260, ActionSamples.desk(after: [ActionSamples.deed(.approve, on: "nocthly/app#212")])),
             action("issues-status", ActionSamples.issues, 420, ActionSamples.desk(.setStatus, of: ActionSamples.taskActions, serviceID: "linear", choice: "4")),
             action("mail-answer", ActionSamples.conversation, 440, ActionSamples.desk(.reply, of: ActionSamples.mailActions, title: subject, serviceID: "gmail", text: L(
@@ -116,6 +117,7 @@ enum WidgetScenes {
     private static var numbers: [SnapshotScene] {
         [
             widget("number", WidgetSamples.number, 150),
+            widget("line-posthog", WidgetSamples.users, 250),
             widget("line", WidgetSamples.line, 240),
             widget("line-entrance", WidgetSamples.line, 240, entrance: 0.5),
             widget("bars", WidgetSamples.bars, 240),

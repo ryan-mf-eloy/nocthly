@@ -9,7 +9,7 @@ enum MailMapper {
             let areThreads = json.items("threads") != nil
             return context.list(threads.compactMap { item in
                 guard var row = row(ofThread: item, context) else { return nil }
-                if areThreads { context.mark(&row, as: Things.mail(thread: item["id"]?.stringValue, messages: nil, context)) }
+                if areThreads { context.mark(&row, as: Things.mail(thread: item.find("threadId", "id")?.stringValue, messages: nil, context)) }
                 return row
             }, place: context.place(nil))
         }
@@ -17,7 +17,7 @@ enum MailMapper {
         let message = json.find("message", "draft") ?? json
         var made = page(message, context)
         if json.find("draft") == nil, var row = made?.about {
-            context.mark(&row, as: Things.mail(thread: message["threadId"]?.stringValue, messages: nil, context))
+            context.mark(&row, as: Things.mail(thread: message.find("threadId")?.stringValue, messages: nil, context))
             made?.about = row
         }
         return made
@@ -53,7 +53,7 @@ enum MailMapper {
             return row
         }
         var made = context.thread(rows, title: messages.first?.text("subject"), url: GenericMapper.page(json), place: "")
-        if let thing = Things.mail(thread: json["id"]?.stringValue, messages: all, context), let title = made?.title {
+        if let thing = Things.mail(thread: json.find("threadId", "id")?.stringValue, messages: all, context), let title = made?.title {
             var about = WidgetModel.Row(id: thing.id, title: title, url: made?.openURL)
             context.mark(&about, as: thing)
             made?.about = about
@@ -70,7 +70,7 @@ enum MailMapper {
             .map { context.clipped(Markup.decoded($0), 160) }
         guard subject != nil || snippet != nil else { return nil }
         var row = row(last, subject: subject ?? L("(sem assunto)", "(no subject)"), text: snippet, context)
-        row.id = item.text("id", "threadId") ?? row.id
+        row.id = item.text("threadId", "id") ?? row.id
         row.url = GenericMapper.page(item) ?? row.url
         if case .mail(var mail)? = row.detail {
             mail.isUnread = mail.isUnread || messages.contains(where: isUnread)

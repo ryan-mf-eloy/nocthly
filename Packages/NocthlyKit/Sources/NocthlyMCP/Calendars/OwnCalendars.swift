@@ -21,11 +21,7 @@ public struct CalendarRegistration: Sendable {
 
     /// From the `Info.plist` of the app.
     public init(info: [String: Any]) {
-        func value(_ key: String) -> String {
-            let text = (info[key] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            // A setting that nobody defined stays as it was written.
-            return text.contains("$(") || text.contains("${") ? "" : text
-        }
+        func value(_ key: String) -> String { ServiceRegistration.value(key, in: info) }
         self.init(google: value("NocthlyGoogleClientID"), googleSecret: value("NocthlyGoogleClientSecret"), microsoft: value("NocthlyMicrosoftClientID"))
     }
 }

@@ -39,8 +39,8 @@ if [ -n "${NOTARY_KEY_P8:-}" ] && ! $is_developer_id; then
   echo "Apple only notarizes what is signed with a Developer ID Application certificate"; exit 1
 fi
 
-# What this copy is called at Google and Microsoft, as docs/AGENDAS.md says. What is missing here comes from the project.
-for name in GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET MICROSOFT_CLIENT_ID; do
+# What this copy is called at Google, Microsoft and GitHub, as docs/AGENDAS.md and docs/GITHUB.md say. What is missing here comes from the project.
+for name in GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET MICROSOFT_CLIENT_ID GH_CLIENT_ID GH_CLIENT_SECRET; do
   [ -z "${!name:-}" ] || echo "$name = ${!name}"
 done > "$work/registration.xcconfig"
 

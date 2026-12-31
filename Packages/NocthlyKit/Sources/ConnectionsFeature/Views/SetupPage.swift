@@ -14,6 +14,7 @@ struct SetupPage: View {
                 .padding(.top, NTheme.Space.l)
             NPages(page, depth: page.depth) { page in
                 switch page {
+                case .step where setup.steps.isEmpty: SignInView(setup: setup)
                 case .step(let step): SetupStepView(model: model, setup: setup, step: step)
                 case .attempt: AttemptView(model: model, setup: setup)
                 }
@@ -27,6 +28,7 @@ struct SetupPage: View {
         .frame(maxWidth: .infinity)
         .fitsPanel(model.notch)
         .frame(maxHeight: .infinity, alignment: .top)
+        .overlay(alignment: .bottomLeading) { ways.padding(.leading, NTheme.Space.inset - NTheme.Space.s).padding(.bottom, NTheme.Space.m) }
         .overlay(alignment: .bottomTrailing) { shortcuts.padding(.trailing, NTheme.Space.inset - NTheme.Space.s).padding(.bottom, NTheme.Space.m) }
         .nAnimation(.page, value: page)
     }
@@ -41,6 +43,15 @@ struct SetupPage: View {
     /// With the app of another account there is nothing to fill in, even when the attempt fails.
     private var page: Page { setup.isBusy || setup.lender != nil ? .attempt : .step(setup.step) }
 
+    /// The same service with a token instead of the browser, or the other way around.
+    private var ways: some View {
+        HStack(spacing: NTheme.Space.xs) {
+            ForEach(setup.otherWays, id: \.auth) { way in
+                NButton(ConnectionWords.use(way), kind: .ghost) { setup.use(way) }
+            }
+        }
+    }
+
     /// For who has been here before.
     @ViewBuilder
     private var shortcuts: some View {
@@ -51,6 +62,22 @@ struct SetupPage: View {
 }
 
 // MARK: - A page
+
+/// Nothing to fill in: the browser does it all.
+private struct SignInView: View {
+    let setup: SetupModel
+
+    var body: some View {
+        VStack(spacing: NTheme.Space.l) {
+            if case .failed(let message) = setup.phase {
+                Text(message).nText(.body, NTheme.textPrimary).multilineTextAlignment(.center).lineLimit(4)
+                    .fixedSize(horizontal: false, vertical: true).frame(maxWidth: 440)
+            }
+            NButton(ConnectionWords.signIn(to: setup.form.entry), symbol: "arrow.up.right", kind: .primary, size: .large) { setup.submit() }
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
 
 private struct SetupStepView: View {
     let model: ConnectionsModel
@@ -77,6 +104,9 @@ private struct SetupStepView: View {
                     model.services.system.open(page.url)
                     setup.advance()
                 }
+            } else if step < setup.steps.count - 1 {
+                // Several things to copy, one at a time: only the person knows when the last one is there.
+                NButton(L("Continuar", "Continue"), kind: .primary, size: .large) { setup.advance() }
             }
             if step == setup.steps.count - 1 { ValueField(model: model, setup: setup) }
         }

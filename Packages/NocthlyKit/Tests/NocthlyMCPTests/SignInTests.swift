@@ -70,6 +70,9 @@ import FoundationNetworking
         #expect(BrowserSignIn.adjusted(bare, account: "ana+x@acme.test").query == "a=1&access_type=offline&prompt=consent&login_hint=ana%2Bx%40acme%2Etest")
         let other = URL(string: "https://auth.test/authorize?a=1")!
         #expect(BrowserSignIn.adjusted(other) == other)
+        let gitHub = URL(string: "https://github.com/login/oauth/authorize?a=1")!
+        #expect(BrowserSignIn.adjusted(gitHub).query == "a=1&prompt=select_account")
+        #expect(BrowserSignIn.adjusted(gitHub, account: "ana-dev").query == "a=1&login=ana%2Ddev")
     }
 }
 

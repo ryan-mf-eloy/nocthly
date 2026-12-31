@@ -7,8 +7,8 @@ struct AccountLookup: Sendable {
     enum Way: Sendable {
         /// A page of the same company, which takes the token of the connection.
         case page(URL)
-        /// A tool of the server that only reads and needs nothing.
-        case tool(String)
+        /// A tool of the server that only reads and costs nothing.
+        case tool(String, JSONValue = [:])
     }
 
     var way: Way
@@ -36,15 +36,21 @@ struct AccountLookup: Sendable {
             "sentry": AccountLookup(way: .tool("whoami"), person: ["user.email", "email", "user.name"], isWhole: false),
             "clickup": AccountLookup(way: .tool("clickup_get_user"), person: ["email", "user.email", "username", "user.username"], isWhole: false),
             "stripe": AccountLookup(way: .tool("get_stripe_account_info"), person: ["display_name", "email", "account_id", "id"], isWhole: false),
+            // The token is only for the MCP server, so the user page of the API is closed to it.
+            "gitlab": AccountLookup(way: .tool("get_user", ["me": true]), person: ["username"]),
+            "vidiq": AccountLookup(way: .tool("vidiq_user_channels"), person: ["authenticatedAs"]),
         ]
-        func page(_ id: String, _ address: String, person: [String], place: [String] = []) {
-            known[id] = URL(string: address).map { AccountLookup(way: .page($0), person: person, place: place) }
+        func page(_ id: String, _ address: String, person: [String], place: [String] = [], isWhole: Bool = true) {
+            known[id] = URL(string: address).map { AccountLookup(way: .page($0), person: person, place: place, isWhole: isWhole) }
         }
         page("gmail", "https://gmail.googleapis.com/gmail/v1/users/me/profile", person: ["emailAddress"])
         // The main calendar has the address of the account for its id.
         page("google-calendar", "https://www.googleapis.com/calendar/v3/users/me/calendarList/primary", person: ["id"])
         page("google-drive", "https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)", person: ["user.emailAddress"])
         page("slack", "https://slack.com/api/auth.test", person: ["user"], place: ["team"])
+        page("superhuman", "https://mcp.auth.mail.superhuman.com/oauth2/userinfo", person: ["email"])
+        // Each sign-in can be for other projects.
+        page("posthog", "https://oauth.posthog.com/oauth/userinfo/", person: ["email", "name"], isWhole: false)
         return known
     }()
 

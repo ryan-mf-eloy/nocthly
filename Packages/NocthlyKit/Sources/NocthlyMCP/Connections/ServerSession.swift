@@ -71,9 +71,9 @@ struct ServerSession: Sendable {
             case .page(let page):
                 guard let data = try await link.read?(page) else { return nil }
                 return lookup.account(in: String(decoding: data, as: UTF8.self))
-            case .tool(let name):
+            case .tool(let name, let arguments):
                 guard tools.contains(where: { $0.name == name && $0.annotated != .destructive }) else { return nil }
-                let result = ToolResult(callID: "", try await client.callTool(name: name, arguments: [:]))
+                let result = ToolResult(callID: "", try await client.callTool(name: name, arguments: (arguments.objectValue ?? [:]).mapValues(Value.init)))
                 guard !result.isError else { return nil }
                 return lookup.account(in: result.structured?.jsonString ?? result.text)
             }

@@ -74,8 +74,8 @@ in_order "^xcodebuild .*MARKETING_VERSION=[0-9.]+ " \
   "^codesign --force --sign - .*--options runtime --entitlements .*Nocthly.app$" "^hdiutil create .*UDZO" "^ditto -c -k .*zip$"
 never "^xcrun|^spctl|Nocthly.app.dmg|^xcconfig"
 
-run "with the names of the calendars" ok GOOGLE_CLIENT_ID=1-a.apps.googleusercontent.com MICROSOFT_CLIENT_ID=
-expect "^xcconfig GOOGLE_CLIENT_ID = 1-a.apps.googleusercontent.com$"; never "^xcconfig MICROSOFT|^xcodebuild .*googleusercontent"
+run "with the names of the services" ok GOOGLE_CLIENT_ID=1-a.apps.googleusercontent.com MICROSOFT_CLIENT_ID= GH_CLIENT_ID=Ov23liA
+expect "^xcconfig GOOGLE_CLIENT_ID = 1-a.apps.googleusercontent.com$"; expect "^xcconfig GH_CLIENT_ID = Ov23liA$"; never "^xcconfig MICROSOFT|^xcodebuild .*googleusercontent"
 
 secrets=(SIGNING_CERT_P12=eA== SIGNING_CERT_PASSWORD=x NOTARY_KEY_P8=k NOTARY_KEY_ID=i NOTARY_ISSUER=s)
 apple="Developer ID Application: Someone (TEAM)"

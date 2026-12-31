@@ -80,6 +80,8 @@ GOOGLE_CLIENT_SECRET = GOCSPX-exemplo
 MICROSOFT_CLIENT_ID = 00000000-0000-0000-0000-000000000000
 ```
 
+O login do GitHub fica no mesmo arquivo: veja [GITHUB.md](GITHUB.md).
+
 Depois `xcodegen generate` e compile. As mesmas três palavras também valem como variáveis de ambiente para `scripts/release.sh`.
 
 **No GitHub**, para o app que as Actions montam: **Settings > Secrets and variables > Actions**. Em **Variables**, `GOOGLE_CLIENT_ID` e `MICROSOFT_CLIENT_ID`. Em **Secrets**, `GOOGLE_CLIENT_SECRET`.
@@ -176,6 +178,8 @@ GOOGLE_CLIENT_ID = 1234567890-example.apps.googleusercontent.com
 GOOGLE_CLIENT_SECRET = GOCSPX-example
 MICROSOFT_CLIENT_ID = 00000000-0000-0000-0000-000000000000
 ```
+
+Signing in with GitHub goes in the same file: see [GITHUB.md](GITHUB.md#english).
 
 Then `xcodegen generate` and build. The same three names also work as environment variables for `scripts/release.sh`.
 
