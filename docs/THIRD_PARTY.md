@@ -11,11 +11,11 @@
 
 O [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter) (BSD-3-Clause) lê o que toca em qualquer app. Não é um pacote: o código da versão 0.9.1 fica em `Vendor/mediaremote-adapter`, sem mudanças, e vai dentro do app como um framework e um script.
 
-O pacote MCP traz junto swift-nio, swift-crypto, swift-log e outros pacotes da Apple (Apache-2.0) e Yams (MIT).
+O pacote MCP traz junto swift-nio, swift-crypto, swift-log e outros pacotes da Apple (Apache-2.0) e Yams (MIT), que contém o [LibYAML](https://github.com/yaml/libyaml) (MIT).
 
 O FluidAudio entra só com o trait `Diarizer`. O trait `TTS`, ligado por padrão, traz um dicionário sob GPL-3.0: não ligue.
 
-Os textos completos das licenças e os arquivos NOTICE vão dentro do app, em `App/Resources/THIRD_PARTY_NOTICES.txt`. Rode `scripts/notices.sh` depois de mudar uma dependência.
+Os textos completos das licenças e os arquivos NOTICE vão dentro do app, em `App/Resources/THIRD_PARTY_NOTICES.txt`. Rode `scripts/notices.sh` depois de mudar uma dependência. O que o pacote não traz sozinho fica em `scripts/licences`.
 
 ## Fontes, desenhos e dados
 

@@ -47,9 +47,9 @@ private struct SettingsBody: View {
                 .padding(.leading, NTheme.Space.inset)
                 .padding(.top, 6)
             VStack(alignment: .leading, spacing: 0) {
-                if let problem = model.settings.saveProblem {
+                if let problem = model.saveProblem {
                     // Said in every section: without it, a choice that will be lost looks like any other.
-                    ProblemText(L("As mudanças só valem até fechar o app. \(problem)", "Changes only last until the app closes. \(problem)"))
+                    ProblemText(problem)
                         .padding(.leading, SettingsPage<EmptyView>.bleed)
                         .padding(.trailing, NTheme.Space.inset)
                         .padding(.vertical, NTheme.Space.xs)
@@ -66,7 +66,7 @@ private struct SettingsBody: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
         }
-        .nAnimation(.control, value: model.settings.saveProblem)
+        .nAnimation(.control, value: model.saveProblem)
         .nAnimation(.page, value: section)
         .nAnimation(.control, value: model.isSearching)
     }

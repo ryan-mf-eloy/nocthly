@@ -170,6 +170,13 @@ final class SettingsModel {
         }
     }
 
+    /// The reason macOS gives comes in the language of the Mac and says nothing the person can use.
+    var saveProblem: String? {
+        guard settings.saveProblem != nil else { return nil }
+        return L("Não consegui salvar os ajustes. As mudanças só valem até fechar o app.",
+                 "The settings could not be saved. Changes only last until the app closes.")
+    }
+
     // MARK: - Folders
 
     func chooseFolder(for target: FolderTarget) {

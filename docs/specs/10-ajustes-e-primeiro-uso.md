@@ -17,12 +17,12 @@ Uma coluna de nomes à esquerda, sem ícones, e o conteúdo à direita, direto n
 | Tocando agora | Ligar, capa e barras com o notch fechado, nome de cada faixa, de onde vem |
 | Privacidade | Ocultação com o resultado do teste, o que fica e o que sai, permissões, o que roda sem perguntar, apagar dados. No rodapé: versão, licenças, apresentação e atualização |
 
-- Mudanças valem na hora, sem botão de salvar.
+- Mudanças valem na hora, sem botão de salvar. Se o disco recusar, toda seção diz que elas só valem até fechar o app, nas palavras do app: o erro do sistema vem no idioma do Mac.
 - Cada linha tem nome e controle. Uma segunda linha só quando a pessoa não teria como saber a consequência.
 - Um provedor aparece uma vez só, com o caminho que funciona: a assinatura pelo CLI, quando ele está instalado e conectado, ou a chave. Ver spec 05. Quando falta entrar na conta, "Entrar" copia o comando, abre o Terminal e o app percebe sozinho quando deu certo.
 - Colar uma chave em qualquer campo de IA reconhece de quem ela é pelo formato, guarda no Keychain, testa e a linha ganha um visto. A chave nunca volta a aparecer. Remover a chave também esquece o modelo e o esforço escolhidos naquele serviço.
 - O que pouca gente muda fica atrás de "Mais" ou de uma linha que abre. As licenças têm uma página própria, lida de `THIRD_PARTY_NOTICES.txt`.
-- "Procurar atualização" consulta a página pública de versões do GitHub só quando a pessoa aperta o botão, e leva à página de download. O app não se atualiza sozinho: as janelas de um atualizador pronto (Sparkle) são do sistema e apareceriam em compartilhamentos.
+- "Procurar atualização" consulta a última versão publicada no GitHub (`GET /repos/…/releases/latest`, que ignora rascunhos e prévias) só quando a pessoa aperta o botão, e leva à página de download. Quem não aperta não fica sabendo de uma versão nova: o app não consulta nada por conta própria. O app não se atualiza sozinho: as janelas de um atualizador pronto (Sparkle) são do sistema e apareceriam em compartilhamentos.
 
 ## Onde guardar
 
@@ -93,6 +93,15 @@ Enquanto o macOS pergunta, o painel se recolhe para não cobrir o aviso e o notc
 
 A transcrição roda no Mac com o `SpeechAnalyzer`, que não pede a permissão de Reconhecimento de Fala. Ela não existe no app.
 
+| O que o app usa | Documentado pela Apple? |
+|---|---|
+| Pedir e ler Microfone (`AVAudioApplication`), Calendário e Lembretes (`EKEventStore`), abrir no login (`SMAppService`, que também abre a página certa) | Sim |
+| Pedir a Gravação de Tela (`CGRequestScreenCaptureAccess`) | Sim |
+| Saber agora se ela foi dada, pelo nome das janelas dos outros apps | Não. Sem janela para olhar, vale `CGPreflightScreenCaptureAccess`, que é documentada mas repete a primeira resposta até reabrir o app |
+| Saber do Áudio do Sistema | Não há consulta. Iniciar a captura é o caminho documentado |
+| Abrir uma página dos Ajustes do Sistema (`x-apple.systempreferences:`) | Não. São tentados dois endereços, e o guia e os textos dizem o caminho por escrito |
+| Saber na hora que uma permissão mudou (`com.apple.tcc.access.changed`) | Não. Só adianta: sem o aviso, o app confere a cada segundo durante um pedido e quando a pessoa volta dos Ajustes |
+
 **O guia** (`NocthlyNotch/Guide`). Quando é preciso ir aos Ajustes do Sistema, um cartão preto sai do notch, se encosta na janela deles e acompanha se ela se mexer. Ele mostra uma réplica da linha do Nocthly com a chave ligando três vezes e uma frase: "Ligue o Nocthly". Quando a permissão chega, a chave vira um visto, o cartão volta para o notch, os Ajustes se fecham se foi o app que abriu, e o painel volta de onde parou.
 
 - O cartão fica ao lado da janela, na altura da lista: à direita, à esquerda, embaixo ou, sem espaço, sobre a barra lateral. Nunca sobre as chaves.
@@ -111,7 +120,7 @@ A transcrição roda no Mac com o `SpeechAnalyzer`, que não pede a permissão d
 ## Apple
 
 - Calendário e Lembretes por EventKit.
-- App Intents para Atalhos e Spotlight: abrir o Nocthly, perguntar ao assistente, criar nota, capturar área.
+- App Intents para Atalhos, Siri e Spotlight: abrir o Nocthly, perguntar ao assistente, criar nota, capturar, gravar. Rodam em segundo plano (o padrão de `supportedModes`), para o painel não trazer o app à frente. Não há Serviços nem endereço próprio (`nocthly://`).
 
 ## Idioma
 

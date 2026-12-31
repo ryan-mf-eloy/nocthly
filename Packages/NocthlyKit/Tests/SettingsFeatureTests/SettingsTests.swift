@@ -92,6 +92,23 @@ struct SettingsModelTests {
         #expect(model.loginProblem == nil)
     }
 
+    /// What macOS says comes in the language of the Mac, not in the one of the app.
+    @Test func settingsThatCannotBeSavedAreToldInTheWordsOfTheApp() throws {
+        let blocker = FileManager.default.temporaryDirectory.appending(path: "nocthly-\(UUID())")
+        try Data().write(to: blocker)
+        defer { try? FileManager.default.removeItem(at: blocker) }
+        let settings = SettingsStore(fileURL: blocker.appending(path: "settings.json"))
+        let model = SettingsModel(services: .demo(), notch: NotchModel(), settings: settings, hotkeys: .inMemory())
+        #expect(model.saveProblem == nil)
+        settings.settings.general.userName = "Ana"
+        let reason = try #require(settings.saveProblem)
+        for language in AppLanguage.allCases {
+            let said = try #require(inLanguage(language) { model.saveProblem })
+            #expect(!said.contains(reason))
+        }
+        #expect(inLanguage(.english) { model.saveProblem } != inLanguage(.portuguese) { model.saveProblem })
+    }
+
     /// The person can change it in System Settings too.
     @Test func openAtLoginShowsWhatMacOSSays() {
         let system = FakeSystem()
@@ -312,6 +329,21 @@ struct LicencesTests {
         let nio = try #require(licences.first { $0.name == "swift-nio" })
         #expect(nio.kind == "Apache-2.0")
         #expect(nio.texts.count == 2)
+    }
+
+    /// The file of the app, against the packages it is built from. `scripts/notices.sh` writes it.
+    @Test func theAppCarriesTheLicenceOfEveryPackage() throws {
+        struct Pins: Decodable {
+            struct Pin: Decodable { var identity: String }
+            var pins: [Pin]
+        }
+        let kit = (0..<3).reduce(URL(filePath: #filePath).resolvingSymlinksInPath()) { folder, _ in folder.deletingLastPathComponent() }
+        let resolved = try JSONDecoder().decode(Pins.self, from: Data(contentsOf: kit.appending(path: "Package.resolved")))
+        let notices = try String(contentsOf: kit.appending(path: "../../App/Resources/THIRD_PARTY_NOTICES.txt"), encoding: .utf8).lowercased()
+        // The last one is C code inside Yams, whose own licence does not mention it.
+        for name in resolved.pins.map(\.identity) + ["fluidaudio", "keyboardshortcuts", "swift-markdown", "swift-cmark", "libyaml"] {
+            #expect(notices.contains("=\n\(name)"), "\(name)")
+        }
     }
 
     /// The speech models are not in the file: they are only downloaded if the person wants them.

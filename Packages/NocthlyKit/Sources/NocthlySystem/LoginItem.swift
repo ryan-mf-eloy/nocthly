@@ -9,12 +9,13 @@ public enum LoginItem {
         let item = SMAppService.mainApp
         guard enabled else {
             // Turned off by the person in System Settings, it is still registered.
-            if item.status == .enabled || item.status == .requiresApproval { try item.unregister() }
+            guard item.status == .enabled || item.status == .requiresApproval else { return }
+            do { try item.unregister() } catch { throw LoginItemError.refused }
             return
         }
         guard item.status != .enabled else { return }
         do { try item.register() } catch {
-            guard item.status == .requiresApproval else { throw error }
+            guard item.status == .requiresApproval else { throw LoginItemError.refused }
         }
         // Only the person can turn it back on.
         if item.status == .requiresApproval {
@@ -26,7 +27,14 @@ public enum LoginItem {
 
 public enum LoginItemError: LocalizedError {
     case needsApproval
+    /// The reason of macOS comes in the language of the Mac, so it is not shown.
+    case refused
     public var errorDescription: String? {
-        L("ligue o Nocthly em Ajustes do Sistema > Geral > Itens de Início e tente de novo.", "turn on Nocthly in System Settings > General > Login Items and try again.")
+        switch self {
+        case .needsApproval:
+            L("ligue o Nocthly em Ajustes do Sistema > Geral > Itens de Início e tente de novo.", "turn on Nocthly in System Settings > General > Login Items and try again.")
+        case .refused:
+            L("mude em Ajustes do Sistema > Geral > Itens de Início.", "change it in System Settings > General > Login Items.")
+        }
     }
 }
