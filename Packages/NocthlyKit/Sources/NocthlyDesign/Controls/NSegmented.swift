@@ -24,8 +24,7 @@ public struct NSegmented<Value: Hashable>: View {
             ForEach(options) { option in segment(option) }
         }
         .padding(2)
-        .background(NTheme.surface, in: Capsule())
-        .overlay { Capsule().strokeBorder(NTheme.line) }
+        .background(NTheme.textPrimary.opacity(0.07), in: Capsule())
         .focusRing(forced?.isFocused ?? isFocused, in: Capsule())
         .opacity(isEnabled ? 1 : 0.4)
         .nAnimation(.control, value: selection)
@@ -46,18 +45,19 @@ public struct NSegmented<Value: Hashable>: View {
             selection = option.value
         } label: {
             HStack(spacing: 6) {
-                if let symbol = option.symbol { Image(systemName: symbol).imageScale(.small) }
+                if let symbol = option.symbol { Image(systemName: symbol).font(NTheme.Fonts.symbol(12)) }
                 Text(option.title).lineLimit(1)
             }
-            .font(NTheme.Fonts.label)
+            .nText(.label)
         } surface: { content, state in
             content
                 .foregroundStyle(isSelected || state.isHovered ? NTheme.textPrimary : NTheme.textSecondary)
-                .padding(.horizontal, 14)
-                .frame(maxWidth: fillsWidth ? .infinity : nil, minHeight: NTheme.minimumTarget)
+                .padding(.horizontal, 12)
+                // The two points around it are part of the target too.
+                .frame(maxWidth: fillsWidth ? .infinity : nil, minHeight: 24)
                 .background {
                     if isSelected {
-                        Capsule().fill(NTheme.surfaceActive).matchedGeometryEffect(id: "selection", in: namespace)
+                        Capsule().fill(NTheme.textPrimary.opacity(0.18)).matchedGeometryEffect(id: "selection", in: namespace)
                     }
                 }
                 .contentShape(Capsule())
@@ -76,7 +76,7 @@ public struct NSegmented<Value: Hashable>: View {
     }
 }
 
-/// The floating navigation bar: icons, with a capsule that slides to the current one.
+/// The floating navigation bar. The current screen shows its name; the others are icons until the pointer rests on them.
 public struct NPill<Value: Hashable>: View {
     private let options: [NOption<Value>]
     private let selection: Value?
@@ -87,7 +87,7 @@ public struct NPill<Value: Hashable>: View {
     @Environment(\.nForcedState) private var forced
 
     /// - Parameters:
-    ///   - options: each needs a `symbol`; `title` is its tooltip and VoiceOver name.
+    ///   - options: each needs a `symbol`; `title` is its name, its tooltip and what VoiceOver says.
     ///   - selection: `nil` when the current screen is not in the bar.
     public init(
         _ options: [NOption<Value>], selection: Value?, label: String, onSelect: @escaping @MainActor (Value) -> Void
@@ -102,9 +102,9 @@ public struct NPill<Value: Hashable>: View {
         HStack(spacing: 2) {
             ForEach(options) { option in item(option) }
         }
-        .padding(4)
+        .padding(5)
         .background(NTheme.panel.opacity(0.86), in: Capsule())
-        .overlay { Capsule().strokeBorder(NTheme.line) }
+        .overlay { Capsule().strokeBorder(NTheme.line, lineWidth: NTheme.hairline) }
         .focusRing(forced?.isFocused ?? isFocused, in: Capsule())
         .nAnimation(.route, value: selection)
         .focusable(true, interactions: .activate)
@@ -127,20 +127,31 @@ public struct NPill<Value: Hashable>: View {
         return StatefulButton {
             onSelect(option.value)
         } label: {
-            Image(systemName: option.symbol ?? "circle")
-                .font(.system(size: 13, weight: .medium))
+            HStack(spacing: 6) {
+                Image(systemName: option.symbol ?? "circle")
+                    .symbolVariant(isSelected ? .fill : .none)
+                    .font(NTheme.Fonts.symbol(14))
+                    .contentTransition(.symbolEffect(.replace))
+                    .frame(width: 18)
+                if isSelected {
+                    Text(option.title).nText(.label).lineLimit(1).fixedSize()
+                        .transition(.opacity.combined(with: .offset(x: -6)))
+                }
+            }
         } surface: { icon, state in
             icon
                 .foregroundStyle(isSelected || state.isHovered ? NTheme.textPrimary : NTheme.textSecondary)
-                .frame(width: 38, height: NTheme.minimumTarget)
+                .padding(.horizontal, isSelected ? 11 : 7)
+                .frame(height: NTheme.minimumTarget)
                 .overlay(alignment: .topTrailing) {
-                    if option.hasBadge {
-                        Circle().fill(NTheme.accent).frame(width: 6, height: 6).padding(.top, 5).padding(.trailing, 7)
+                    if option.hasBadge, !isSelected {
+                        Circle().fill(NTheme.accent).frame(width: 6, height: 6).padding(.top, 5).padding(.trailing, 5)
+                            .transition(.scale)
                     }
                 }
                 .background {
                     if isSelected {
-                        Capsule().fill(NTheme.surfacePressed).matchedGeometryEffect(id: "selection", in: namespace)
+                        Capsule().fill(NTheme.textPrimary.opacity(0.16)).matchedGeometryEffect(id: "selection", in: namespace)
                     }
                 }
                 .contentShape(Capsule())
@@ -148,7 +159,7 @@ public struct NPill<Value: Hashable>: View {
         }
         .disabled(!option.isEnabled)
         .focusable(false)
-        .nTooltip(option.title)
+        .nTooltip(isSelected ? "" : option.title)
         .accessibilityLabel(option.title)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }

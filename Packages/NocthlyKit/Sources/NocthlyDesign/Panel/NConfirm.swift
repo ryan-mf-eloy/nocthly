@@ -34,10 +34,10 @@ public struct NConfirm: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: NTheme.Space.l) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(title).font(NTheme.Fonts.title).foregroundStyle(NTheme.textPrimary).accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).nText(.title, NTheme.textPrimary).accessibilityAddTraits(.isHeader)
                 if let message {
-                    Text(message).font(NTheme.Fonts.body).foregroundStyle(NTheme.textSecondary)
+                    Text(message).nText(.body, NTheme.textSecondary)
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -50,8 +50,8 @@ public struct NConfirm: View {
             }
         }
         .padding(NTheme.Space.xl)
-        .frame(maxWidth: 360)
-        .floatingSurface(cornerRadius: NTheme.Radius.card)
+        .frame(maxWidth: 340)
+        .floatingSurface()
         .focusable()
         .focused($isFocused)
         .focusEffectDisabled()

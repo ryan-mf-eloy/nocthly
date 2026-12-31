@@ -10,6 +10,10 @@ final class NotchPresentation {
     private(set) var metrics: NotchMetrics
     private(set) var notchSize: CGSize
     private(set) var hasPhysicalNotch: Bool
+    /// The height the open screen asked for, or `nil` for the usual one.
+    private(set) var panelHeight: CGFloat?
+    /// Which way the last change of screen went along the navigation bar: 1 to the right, -1 to the left.
+    private(set) var direction: CGFloat = 0
     /// Nothing moves. While disguised, this swaps the background for plain black, blur included.
     private(set) var isSettled = true
     /// Identity of the drawing. A new value replaces it whole, along with any animation in progress.
@@ -35,18 +39,34 @@ final class NotchPresentation {
 
     /// Moves to a phase from wherever the shape is now.
     /// - Returns: how long the movement takes to end.
-    func show(_ phase: NotchPhase) -> TimeInterval {
-        let target = NotchMetrics(phase: phase, notch: notchSize, isPhysical: hasPhysicalNotch)
+    func show(_ phase: NotchPhase, panelHeight: CGFloat? = nil) -> TimeInterval {
+        let target = NotchMetrics(phase: phase, notch: notchSize, isPhysical: hasPhysicalNotch, panelHeight: panelHeight)
         guard let motion = NotchMotion.between(self.phase, phase, reducesMotion: reducesMotion) else {
             self.phase = phase
-            metrics = target
-            return 0
+            return target == metrics ? 0 : fit(panelHeight)
         }
-        isSettled = false
+        let direction = NotchMotion.direction(from: self.phase, to: phase)
+        // Everything in one transaction: a change outside of it would be drawn first, without the spring.
         withAnimation(motion.animation) {
+            isSettled = false
             // Without springs the old and the new drawing crossfade, so nothing travels.
             if motion == .fade { stage += 1 }
+            self.direction = direction
             self.phase = phase
+            self.panelHeight = panelHeight
+            metrics = target
+        }
+        return motion.settleTime
+    }
+
+    /// The open screen grows or shrinks. Its content is laid out in the new height at once and the shape follows.
+    /// - Returns: how long the movement takes to end.
+    func fit(_ panelHeight: CGFloat?) -> TimeInterval {
+        let target = NotchMetrics(phase: phase, notch: notchSize, isPhysical: hasPhysicalNotch, panelHeight: panelHeight)
+        let motion: NotchMotion = reducesMotion ? .fade : .fit
+        withAnimation(motion.animation) {
+            isSettled = false
+            self.panelHeight = panelHeight
             metrics = target
         }
         return motion.settleTime
@@ -61,6 +81,7 @@ final class NotchPresentation {
         withTransaction(transaction) {
             stage += 1
             self.phase = phase
+            panelHeight = nil
             metrics = NotchMetrics(phase: phase, notch: notchSize, isPhysical: hasPhysicalNotch)
             isSettled = true
         }
@@ -70,7 +91,7 @@ final class NotchPresentation {
     func place(notchSize: CGSize, hasPhysicalNotch: Bool) {
         self.notchSize = notchSize
         self.hasPhysicalNotch = hasPhysicalNotch
-        metrics = NotchMetrics(phase: phase, notch: notchSize, isPhysical: hasPhysicalNotch)
+        metrics = NotchMetrics(phase: phase, notch: notchSize, isPhysical: hasPhysicalNotch, panelHeight: panelHeight)
     }
 }
 

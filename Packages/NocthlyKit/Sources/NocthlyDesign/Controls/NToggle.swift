@@ -34,13 +34,13 @@ public struct NToggle: View {
                     SettingText(title: title, detail: detail)
                     Spacer(minLength: NTheme.Space.s)
                 }
-                track
+                Track(isOn: isOn)
             }
         } surface: { label, state in
             label
                 .frame(minWidth: NTheme.minimumTarget, minHeight: NTheme.minimumTarget)
                 .contentShape(Rectangle())
-                .brightness(state.isPressed ? -0.08 : state.isHovered ? 0.05 : 0)
+                .environment(\.isPressingToggle, state.isPressed)
                 .focusRing(state.isFocused && showsTitle, in: RoundedRectangle(cornerRadius: NTheme.Radius.small))
                 .focusRing(state.isFocused && !showsTitle, in: Capsule())
                 .opacity(isEnabled ? 1 : 0.4)
@@ -50,14 +50,37 @@ public struct NToggle: View {
         }
     }
 
-    private var track: some View {
+}
+
+/// White when on, with a black knob that stretches towards where it is going while the button is held.
+private struct Track: View {
+    @Environment(\.isPressingToggle) private var isPressed
+    let isOn: Bool
+
+    var body: some View {
         Capsule()
-            .fill(isOn ? NTheme.accent : NTheme.textPrimary.opacity(0.18))
-            .frame(width: 36, height: 21)
+            .fill(NTheme.textPrimary.opacity(isOn ? 1 : 0.17))
+            .frame(width: 34, height: 20)
             .overlay(alignment: isOn ? .trailing : .leading) {
-                Circle().fill(.white).padding(2.5)
+                Capsule()
+                    .fill(isOn ? NTheme.textOnLight : NTheme.textPrimary.opacity(0.75))
+                    .frame(width: isPressed ? 20 : 16, height: 16)
+                    .padding(2)
             }
             .nAnimation(.control, value: isOn)
+            .nAnimation(.control, value: isPressed)
+    }
+}
+
+private nonisolated struct PressingToggleKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+private nonisolated extension EnvironmentValues {
+    /// The state of the button, for the track inside its label.
+    var isPressingToggle: Bool {
+        get { self[PressingToggleKey.self] }
+        set { self[PressingToggleKey.self] = newValue }
     }
 }
 
@@ -68,9 +91,9 @@ struct SettingText: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(NTheme.Fonts.body).foregroundStyle(NTheme.textPrimary)
+            Text(title).nText(.body, NTheme.textPrimary)
             if let detail {
-                Text(detail).font(NTheme.Fonts.caption).foregroundStyle(NTheme.textSecondary)
+                Text(detail).nText(.caption, NTheme.textSecondary)
             }
         }
         .multilineTextAlignment(.leading)

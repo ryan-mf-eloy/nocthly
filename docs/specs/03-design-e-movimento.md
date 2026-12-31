@@ -1,20 +1,59 @@
 # 03 · Design e movimento
 
-## Linguagem
+As maquetes que servem de alvo estão em [`docs/design/`](../design/).
 
-Preto do hardware como base, conteúdo em branco com hierarquia por opacidade, uma cor de destaque por serviço. Cantos contínuos. Nada de bordas pesadas ou sombras dentro do painel.
+## Princípios
+
+1. **Uma superfície só.** O conteúdo fica direto no preto do painel. Agrupe com espaço e, se precisar, com um fio de meio ponto. Nunca uma caixa dentro de outra. Só têm fundo os controles (botão, campo de busca, alça) e os objetos (mensagem, evento, imagem, aviso que flutua).
+2. **Uma coisa por vez.** Cada tela tem um foco e no máximo um botão branco. O que é raro fica no menu "…" ou aparece ao passar o ponteiro.
+3. **Mostrar em vez de explicar.** Estado vira ponto, ícone, miniatura ou número. Uma frase de apoio só existe quando muda a decisão da pessoa. Se tirar o texto não faz falta, tire.
+4. **Automático primeiro.** Detecte, preencha e siga. Peça só o que não dá para descobrir, num campo só, que aceita o que a pessoa tem na mão.
+5. **Ida e volta sempre iguais.** O cabeçalho diz onde você está ou para onde volta. Entrar desliza da direita, voltar desliza da esquerda.
+6. **Quase sem cor.** A interface é branca sobre preto. A cor vem do conteúdo: logos, eventos, pessoas, imagens. O roxo do Nocthly é só para o próprio Nocthly e para o que está ao vivo.
+
+## Cores, medidas e texto
 
 | Token | Valor |
 |---|---|
-| texto primário / secundário / terciário | branco 100% / 62% / 38% |
-| superfície / superfície ativa / linha | branco 7% / 13% / 9% |
-| destaque | `#8B7CFF` |
-| sucesso / atenção / perigo | `#34D399` / `#FBBF24` / `#FF6B6B` |
-| raio: painel / cartão / controle | 30 / 16 / 10 |
-| espaço | múltiplos de 4 |
-| fonte | SF Pro; título 15 semibold, corpo 13, legenda 11; números tabulares |
+| texto primário / secundário / terciário | branco 100% / 60% / 38% |
+| superfície / ativa / pressionada | branco 8% / 14% / 18% |
+| fio (0,5 pt) | branco 13% |
+| flutuante | branco 8,5% opaco, com fio |
+| Nocthly e ao vivo | `#8B7CFF`, texto `#B4AAFF` |
+| sucesso / atenção / perigo | `#34D399` / `#FBBF24` / `#FF7373` |
+| raio: painel / flutuante / objeto / controle / pequeno | 28 / 16 / 14 / 11 / 6 |
+| margem lateral do conteúdo | 28 |
+| altura de linha de lista | 40 |
+| alvo de clique mínimo | 28 |
 
-Contraste mínimo de 4,5:1 para texto que se lê; o terciário só serve para apoio. Alvos de clique de 28 pt ou mais. Tudo tem rótulo de acessibilidade e funciona por teclado.
+Fonte: **Geist**, com **Geist Mono** para código. Vai dentro do app (OFL-1.1). Dígitos tabulares onde o número muda.
+
+| Estilo | Tamanho | Uso |
+|---|---|---|
+| `hero` | 40 | um número ou hora que é o assunto da tela |
+| `display` | 24 | a linha de escrever do Início, os títulos do primeiro uso |
+| `heading` | 19 | o nome da coisa numa tela de detalhe |
+| `title` | 14 médio | o nome da tela, no cabeçalho |
+| `reading` | 14 | texto para ler: respostas, resumos |
+| `label` / `body` | 13 médio / 13 | nomes e linhas |
+| `caption` / `captionStrong` | 11,5 | horas, lugares, apoio |
+| `code` | 12 mono | código |
+
+Use `.nText(_:)`, que também acerta o espaço entre letras. O negrito é raro: a hierarquia vem do tamanho e da opacidade.
+
+Contraste mínimo de 4,5:1 para o que se lê. O terciário é só para apoio. Tudo tem rótulo de acessibilidade e funciona por teclado.
+
+## Estrutura de uma tela
+
+- `NScreen` monta o cabeçalho na faixa do notch: à esquerda o nome da tela ou "‹ Lugar"; à direita, de 0 a 3 ações em ícone; no meio nada, porque ali é o hardware.
+- Numa tela de detalhe o nome da coisa vem no conteúdo, em `heading`, com uma linha de apoio em `caption`.
+- `NPages` troca as telas de um mesmo lugar, com direção. Esc e ⌘[ voltam.
+- A pílula abaixo do painel mostra só ícones. O da tela aberta se abre em ícone e nome.
+- Listas usam `NRow`, com ícone, nome e, na mesma linha ou abaixo, no máximo um apoio. O destaque do ponteiro passa 12 pt do texto dos dois lados, então o texto fica alinhado com o resto da tela.
+
+## Marcas
+
+Os logos de serviços e provedores são vetores, sem placa e na cor deles. Marcas que são pretas no original aparecem em branco. Um serviço fora do catálogo é reconhecido pelas palavras do nome ou do endereço; se não for, ganha a inicial numa cor estável. As marcas são de seus donos e só identificam o serviço (ver `docs/THIRD_PARTY.md`).
 
 ## Fundos
 
@@ -27,19 +66,34 @@ O rosto é vetorial, medido da imagem de referência: dois olhos arredondados, n
 
 ## Movimento
 
-| Transição | Mola (resposta, amortecimento) |
+| Movimento | Mola (resposta · amortecimento) |
 |---|---|
 | abrir | 0,42 · 0,78 |
 | fechar | 0,34 · 0,92 |
-| trocar de rota | 0,38 · 0,86 |
+| trocar de aba | 0,38 · 0,86 |
+| painel que cresce ou encolhe | 0,32 · 0,9 |
 | compacto e aviso | 0,40 · 0,74 |
+| ir e voltar entre páginas | 0,36 · 0,92 |
+| controle muda de estado | 0,28 · 0,9 |
+| apertar | 0,18 · 0,9 |
 
+- Forma, conteúdo e navegação saem do mesmo contorno interpolado, então nunca se desencontram.
 - Toda animação é interrompível: abrir durante o fechamento parte de onde está.
-- O conteúdo entra depois da forma (atraso de 60 ms) com opacidade, desfoque de 8 → 0 e escala 0,97 → 1. Sai antes dela.
-- Listas entram em sequência de 18 ms por item, até 8 itens.
+- O conteúdo entra depois da forma (60 ms) com opacidade e desfoque de 8 → 0, e sai antes dela. Ao trocar de aba, desliza 44 pt no sentido da pílula.
+- A navegação cai de baixo do painel, por último.
+- Ícones que mudam de sentido trocam com `symbolEffect(.replace)`. Números rolam com `numericText`. O que foi concluído desenha um visto (`NCheckmark`).
+- Espera: até 300 ms nada; depois o botão vira um anel, o texto que vem recebe um brilho (`nShimmer`) ou o rosto pensa. Nunca um esqueleto cinza.
+- Listas entram em sequência de 18 ms por item, até 8 itens, só na primeira vez que aparecem.
 - "Reduzir movimento" (do sistema ou do app) troca molas por esmaecimento de 150 ms. O app lê isso de uma chave própria, `\.nocthlyReduceMotion`.
 - Nenhum `TimelineView`, timer ou animação contínua na fase `disguised`.
 
 ## Componentes (`NocthlyDesign`)
 
-`NotchShape`, `NotchBackground`, `FaceView`, `NTheme`, `NButton`, `NIconButton`, `NPill`, `NSegmented`, `NTextField`, `NSearchField`, `NToggle`, `NSlider`, `NMenu` (desenhado no painel), `NRow`, `NCard`, `NEmptyState`, `NBanner`, `NProgress`, `Waveform`, `MarkdownView`, `WidgetView`, `ServiceIcon`, `SnapshotScene`.
+| Grupo | Componentes |
+|---|---|
+| Estrutura | `NScreen`, `NPanelHeader`, `NBack`, `NPages`, `NScroll`, `NDivider`, `NSectionHeader`, `NRow`, `NCard` (só objetos) |
+| Escolher | `NPill`, `NSegmented`, `NMenu`, `NPopover`, `NPicker`, `NChoice` (miniaturas), `NStepSlider` (níveis), `NToggle`, `NSlider`, `NStepper` |
+| Escrever | `NTextField` (`regular`, `large`, `display`), `NSecureField`, `NTextArea`, `NSearchField` |
+| Agir | `NButton`, `NIconButton`, `NConfirm`, `NToast` |
+| Dizer | `NBanner`, `NEmptyState`, `NTag`, `NStatusDot`, `NStepDots`, `NCheckmark`, `NProgressBar`, `NSpinner`, `nShimmer`, `NShortcutHint`, `NKeycaps` |
+| Mostrar | `ServiceIcon`, `NAvatar`, `NAvatarStack`, `NocthlyFace`, `Waveform`, `MarkdownView`, `WidgetView`, `NotchShape`, `NotchBackground` |

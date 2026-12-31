@@ -24,13 +24,14 @@ public struct NotchContainer: View {
         // The outgoing drawing keeps the values it had while it leaves, so they are passed, not observed.
         ZStack(alignment: .top) {
             NotchStage(
+                presentation: presentation,
                 phase: presentation.phase,
                 metrics: presentation.metrics,
+                panelHeight: presentation.panelHeight,
                 notchSize: presentation.notchSize,
                 hasPhysicalNotch: presentation.hasPhysicalNotch,
                 isSettled: presentation.isSettled,
-                slots: slots,
-                onNavigationSize: { [presentation] in presentation.navigationSize = $0 }
+                slots: slots
             )
             .transition(.opacity)
             .id(presentation.stage)
@@ -48,27 +49,23 @@ public struct NotchContainer: View {
 }
 
 private struct NotchStage: View {
+    let presentation: NotchPresentation
     let phase: NotchPhase
     let metrics: NotchMetrics
+    let panelHeight: CGFloat?
     let notchSize: CGSize
     let hasPhysicalNotch: Bool
     let isSettled: Bool
     let slots: NotchSlots
-    let onNavigationSize: (CGSize) -> Void
 
-    private var size: CGSize { NotchLayout.size(for: phase, notch: notchSize) }
+    private var size: CGSize { NotchLayout.size(for: phase, notch: notchSize, panelHeight: panelHeight) }
 
     var body: some View {
-        ZStack(alignment: .top) {
-            NotchSurface(
-                metrics: metrics, phase: phase, notchSize: notchSize, hasPhysicalNotch: hasPhysicalNotch,
-                background: phase == .disguised && isSettled ? nil : slots.background
-            )
-            content
-                .frame(width: NotchLayout.canvas.width, height: NotchLayout.canvas.height, alignment: .top)
-                .clipShape(NotchSilhouette(metrics: metrics))
-            navigation
-        }
+        MovingShape(
+            metrics: metrics, phase: phase, notchSize: notchSize, hasPhysicalNotch: hasPhysicalNotch,
+            background: phase == .disguised && isSettled ? nil : slots.background,
+            content: content, navigation: navigation
+        )
         .frame(width: NotchLayout.canvas.width, height: NotchLayout.canvas.height, alignment: .top)
     }
 
@@ -87,18 +84,18 @@ private struct NotchStage: View {
                     slots.compactTrailing(activity)
                         .frame(width: NotchLayout.compactEarWidth, height: notchSize.height)
                 }
-                .transition(.notchContent)
+                .transition(.notchContent(presentation))
                 .id(phase.contentKey)
             case .peek(let peek):
                 slots.peek(peek)
                     .frame(width: size.width, height: max(0, size.height - notchSize.height))
                     .padding(.top, notchSize.height)
-                    .transition(.notchContent)
+                    .transition(.notchContent(presentation))
                     .id(phase.contentKey)
             case .expanded(let route):
                 slots.expanded(route)
                     .frame(width: size.width, height: size.height)
-                    .transition(.notchContent)
+                    .transition(.notchContent(presentation))
                     .id(phase.contentKey)
             }
         }
@@ -109,27 +106,51 @@ private struct NotchStage: View {
             if phase.hasNavigation, case .expanded(let route) = phase {
                 slots.navigation(route)
                     .fixedSize()
-                    .onGeometryChange(for: CGSize.self) { $0.size } action: { onNavigationSize($0) }
-                    .transition(.notchContent)
+                    .onGeometryChange(for: CGSize.self) { $0.size } action: { [presentation] in presentation.navigationSize = $0 }
+                    .transition(.notchNavigation)
             }
         }
-        .offset(y: metrics.height + NotchHitRegion.navigationGap)
     }
 }
 
-/// Background of the shape. SwiftUI calls it once per frame with the interpolated size.
-private struct NotchSurface: View, Animatable {
+/// The black shape, what is inside it and what hangs below it, all placed from the same interpolated outline. SwiftUI
+/// calls it once per frame; the views it receives are already built, so only their place changes.
+private struct MovingShape<Content: View, Navigation: View>: View, Animatable {
     var metrics: NotchMetrics
     let phase: NotchPhase
     let notchSize: CGSize
     let hasPhysicalNotch: Bool
     /// `nil` draws plain black: a closed notch has no blur to pay for.
     let background: ((NotchBackdrop) -> AnyView)?
+    let content: Content
+    let navigation: Navigation
 
     nonisolated var animatableData: NotchMetrics.Vector {
         get { metrics.vector }
         set { metrics.vector = newValue }
     }
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            NotchSurface(
+                metrics: metrics, phase: phase, notchSize: notchSize, hasPhysicalNotch: hasPhysicalNotch, background: background
+            )
+            content
+                .frame(width: NotchLayout.canvas.width, height: NotchLayout.canvas.height, alignment: .top)
+                .clipShape(NotchSilhouette(metrics: metrics))
+            navigation
+                .offset(y: metrics.height + NotchHitRegion.navigationGap)
+        }
+    }
+}
+
+/// Background of the shape in the size of the current frame.
+private struct NotchSurface: View {
+    let metrics: NotchMetrics
+    let phase: NotchPhase
+    let notchSize: CGSize
+    let hasPhysicalNotch: Bool
+    let background: ((NotchBackdrop) -> AnyView)?
 
     var body: some View {
         let drawable = metrics.drawable
@@ -154,29 +175,14 @@ private struct NotchSurface: View, Animatable {
 }
 
 /// The shape at the top centre of the canvas, to clip content that is larger than it.
-private struct NotchSilhouette: Shape {
-    private var width: CGFloat
-    private var height: CGFloat
-    private var outline: NotchShape
-
-    init(metrics: NotchMetrics) {
-        width = metrics.width
-        height = metrics.height
-        outline = NotchShape(topRadius: metrics.topRadius, bottomRadius: metrics.bottomRadius)
-    }
-
-    nonisolated var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, NotchShape.AnimatableData> {
-        get { AnimatablePair(AnimatablePair(width, height), outline.animatableData) }
-        set {
-            width = newValue.first.first
-            height = newValue.first.second
-            outline.animatableData = newValue.second
-        }
-    }
+nonisolated private struct NotchSilhouette: Shape {
+    let metrics: NotchMetrics
 
     nonisolated func path(in rect: CGRect) -> Path {
-        let width = max(0, width)
-        return outline.path(in: CGRect(x: rect.midX - width / 2, y: rect.minY, width: width, height: max(0, height)))
+        let drawable = metrics.drawable
+        return NotchShape(topRadius: drawable.topRadius, bottomRadius: drawable.bottomRadius).path(
+            in: CGRect(x: rect.midX - drawable.width / 2, y: rect.minY, width: drawable.width, height: drawable.height)
+        )
     }
 }
 
@@ -195,23 +201,52 @@ nonisolated extension NotchMetrics {
 }
 
 private struct NotchContentFade: ViewModifier {
-    /// 0 = out, 1 = in place.
+    let presentation: NotchPresentation
+    /// 0 is in place, 1 has not come yet, -1 has gone.
+    let side: CGFloat
+
+    func body(content: Content) -> some View {
+        // Read from the presentation and not kept here: the content that leaves was built before the way was known.
+        let direction = presentation.direction, distance = abs(side)
+        content
+            .opacity(1 - distance)
+            .blur(radius: 8 * distance)
+            .scaleEffect(direction == 0 ? 1 - 0.03 * distance : 1, anchor: .top)
+            .offset(x: side * direction * 44)
+    }
+}
+
+private struct NotchNavigationFade: ViewModifier {
     let presence: CGFloat
 
     func body(content: Content) -> some View {
         content
             .opacity(presence)
-            .blur(radius: 8 * (1 - presence))
-            .scaleEffect(0.97 + 0.03 * presence, anchor: .top)
+            .scaleEffect(0.9 + 0.1 * presence, anchor: .top)
+            .offset(y: -14 * (1 - presence))
     }
 }
 
 extension AnyTransition {
-    /// Comes in after the shape and is gone before it.
-    fileprivate static var notchContent: AnyTransition {
-        let fade = AnyTransition.modifier(active: NotchContentFade(presence: 0), identity: NotchContentFade(presence: 1))
+    /// Comes in after the shape and is gone before it. Between screens it also slides, the way the bar was followed.
+    fileprivate static func notchContent(_ presentation: NotchPresentation) -> AnyTransition {
+        func fade(_ side: CGFloat) -> AnyTransition {
+            .modifier(
+                active: NotchContentFade(presentation: presentation, side: side),
+                identity: NotchContentFade(presentation: presentation, side: 0)
+            )
+        }
         return .asymmetric(
-            insertion: fade.animation(.easeOut(duration: 0.26).delay(NotchMotion.contentDelay)),
+            insertion: fade(1).animation(.spring(response: 0.36, dampingFraction: 0.92).delay(NotchMotion.contentDelay)),
+            removal: fade(-1).animation(.easeOut(duration: NotchMotion.contentExit))
+        )
+    }
+
+    /// Drops out from under the panel.
+    fileprivate static var notchNavigation: AnyTransition {
+        let fade = AnyTransition.modifier(active: NotchNavigationFade(presence: 0), identity: NotchNavigationFade(presence: 1))
+        return .asymmetric(
+            insertion: fade.animation(.spring(response: 0.42, dampingFraction: 0.8).delay(NotchMotion.contentDelay * 2)),
             removal: fade.animation(.easeOut(duration: NotchMotion.contentExit))
         )
     }

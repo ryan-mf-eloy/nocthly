@@ -1,10 +1,27 @@
 import NocthlyCore
 import SwiftUI
 
+/// A line half a point thick. It separates; it never encloses.
+public struct NDivider: View {
+    private let isVertical: Bool
+
+    public init(isVertical: Bool = false) { self.isVertical = isVertical }
+
+    public var body: some View {
+        Rectangle()
+            .fill(NTheme.line)
+            .frame(width: isVertical ? NTheme.hairline : nil, height: isVertical ? nil : NTheme.hairline)
+            .accessibilityHidden(true)
+    }
+}
+
 /// A list row. With an action the whole row is a button; without one it is just a layout.
+///
+/// The text starts where the content of the screen starts. The highlight reaches a little beyond it on both sides.
 public struct NRow<Leading: View, Trailing: View, Actions: View>: View {
-    private let title: String
+    private let title: AttributedString
     private let subtitle: String?
+    private let isInline: Bool
     private let isSelected: Bool
     private let showsDivider: Bool
     private let action: (@MainActor () -> Void)?
@@ -16,21 +33,38 @@ public struct NRow<Leading: View, Trailing: View, Actions: View>: View {
     @Environment(\.nForcedState) private var forced
 
     /// - Parameters:
+    ///   - subtitle: what helps to tell this row from the others. Leave out what the person already knows.
+    ///   - isInline: the subtitle goes beside the title instead of below it.
     ///   - showsDivider: hairline below, for lists without selection.
     ///   - action: click or Return.
     ///   - leading: an icon or image.
     ///   - trailing: part of the button when there is an action, so put only text or icons in it. Without an
     ///     action it can hold controls.
-    ///   - actions: buttons that show up while the pointer is over the row or the row is selected.
+    ///   - actions: buttons that take the place of `trailing` while the pointer is over the row or the row is selected.
     public init(
-        _ title: String, subtitle: String? = nil, isSelected: Bool = false, showsDivider: Bool = false,
+        _ title: String, subtitle: String? = nil, isInline: Bool = false, isSelected: Bool = false, showsDivider: Bool = false,
         action: (@MainActor () -> Void)? = nil,
+        @ViewBuilder leading: () -> Leading = { EmptyView() },
+        @ViewBuilder trailing: () -> Trailing = { EmptyView() },
+        @ViewBuilder actions: () -> Actions = { EmptyView() }
+    ) {
+        self.init(
+            attributed: AttributedString(title), subtitle: subtitle, isInline: isInline, isSelected: isSelected,
+            showsDivider: showsDivider, action: action, leading: leading, trailing: trailing, actions: actions
+        )
+    }
+
+    /// - Parameter attributed: a title with a part that stands out, such as what was searched for.
+    public init(
+        attributed title: AttributedString, subtitle: String? = nil, isInline: Bool = false, isSelected: Bool = false,
+        showsDivider: Bool = false, action: (@MainActor () -> Void)? = nil,
         @ViewBuilder leading: () -> Leading = { EmptyView() },
         @ViewBuilder trailing: () -> Trailing = { EmptyView() },
         @ViewBuilder actions: () -> Actions = { EmptyView() }
     ) {
         self.title = title
         self.subtitle = subtitle
+        self.isInline = isInline
         self.isSelected = isSelected
         self.showsDivider = showsDivider
         self.action = action
@@ -54,33 +88,40 @@ public struct NRow<Leading: View, Trailing: View, Actions: View>: View {
             } else {
                 content
             }
-            if showsActions { actions.padding(.trailing, NTheme.Space.xs) }
+            if showsActions { actions.transition(.opacity.combined(with: .offset(x: 6))) }
         }
-        .background(background, in: shape)
+        .background { shape.fill(background).padding(.horizontal, -NRowMetrics.bleed) }
         .overlay(alignment: .bottom) {
-            if showsDivider { Rectangle().fill(NTheme.line).frame(height: 1).padding(.leading, NTheme.Space.m) }
+            if showsDivider { NDivider().opacity(hovered && action != nil ? 0 : 1) }
         }
-        .opacity(isEnabled ? 1 : 0.4)
-        .contentShape(Rectangle())
+        .opacity(isEnabled ? 1 : 0.38)
+        .contentShape(Rectangle().inset(by: -NRowMetrics.bleed))
         .onHover { isHovered = $0 }
-        .animation(NMotion.hover, value: isHovered)
+        .nAnimation(.press, value: showsActions)
+        .nAnimation(.press, value: hovered)
+        .nAnimation(.control, value: isSelected)
     }
 
     private var content: some View {
-        HStack(spacing: NTheme.Space.m - 2) {
+        HStack(spacing: NTheme.Space.m) {
             leading
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(NTheme.Fonts.label).foregroundStyle(NTheme.textPrimary).lineLimit(1)
-                if let subtitle, !subtitle.isEmpty {
-                    Text(subtitle).font(NTheme.Fonts.caption).foregroundStyle(NTheme.textSecondary).lineLimit(1)
-                }
+            if isInline {
+                HStack(alignment: .firstTextBaseline, spacing: NTheme.Space.m - 2) { texts }
+            } else {
+                VStack(alignment: .leading, spacing: 1) { texts }
             }
             Spacer(minLength: NTheme.Space.s)
-            trailing.font(NTheme.Fonts.caption).foregroundStyle(NTheme.textSecondary)
+            if !showsActions { trailing.nText(.caption, NTheme.textTertiary) }
         }
-        .padding(.horizontal, NTheme.Space.m - 2)
-        .padding(.vertical, 7)
-        .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, minHeight: NTheme.Space.row, alignment: .leading)
+    }
+
+    @ViewBuilder private var texts: some View {
+        Text(title).nText(.body, NTheme.textPrimary).lineLimit(1)
+        if let subtitle, !subtitle.isEmpty {
+            Text(subtitle).nText(.caption, NTheme.textSecondary).lineLimit(1)
+        }
     }
 
     private var hovered: Bool { forced?.isHovered ?? isHovered }
@@ -88,12 +129,18 @@ public struct NRow<Leading: View, Trailing: View, Actions: View>: View {
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: NTheme.Radius.control, style: .continuous) }
 
     private var background: Color {
-        if isSelected { return NTheme.surfaceActive }
-        return action != nil && hovered && isEnabled ? NTheme.surface : .clear
+        if isSelected { return NTheme.textPrimary.opacity(0.1) }
+        return NTheme.textPrimary.opacity(action != nil && hovered && isEnabled ? 0.07 : 0)
     }
 }
 
-/// A quiet surface that groups content, with an optional glow of colour in one corner.
+nonisolated enum NRowMetrics {
+    /// How far the highlight of a row goes beyond its text.
+    static let bleed: CGFloat = 12
+}
+
+/// An object with a body of its own: a message, an event, a picture with its name. Not for grouping things on a
+/// screen, which takes only space and a hairline.
 public struct NCard<Content: View>: View {
     private let tint: Color?
     private let padding: CGFloat
@@ -109,15 +156,7 @@ public struct NCard<Content: View>: View {
         content
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background {
-                shape.fill(NTheme.surface)
-                if let tint {
-                    shape.fill(RadialGradient(
-                        colors: [tint.opacity(0.32), tint.opacity(0.08), .clear], center: .topLeading,
-                        startRadius: 0, endRadius: 280
-                    ))
-                }
-            }
+            .background((tint ?? NTheme.textPrimary).opacity(tint == nil ? 0.08 : 0.16), in: shape)
             .clipShape(shape)
     }
 
@@ -136,10 +175,7 @@ public struct NSectionHeader<Trailing: View>: View {
 
     public var body: some View {
         HStack(spacing: NTheme.Space.s) {
-            Text(title)
-                .font(NTheme.Fonts.captionStrong)
-                .foregroundStyle(NTheme.textSecondary)
-                .accessibilityAddTraits(.isHeader)
+            Text(title).nText(.caption, NTheme.textSecondary).accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
             trailing
         }
@@ -147,7 +183,7 @@ public struct NSectionHeader<Trailing: View>: View {
     }
 }
 
-/// What a screen shows when it has nothing yet.
+/// What a screen shows when it has nothing yet: one sentence and the way to start.
 public struct NEmptyState: View {
     private let title: String
     private let message: String?
@@ -155,7 +191,9 @@ public struct NEmptyState: View {
     private let actionTitle: String?
     private let action: (@MainActor () -> Void)?
 
-    /// - Parameter symbol: SF Symbol; without one the Nocthly face is shown.
+    /// - Parameters:
+    ///   - message: only when the title is not enough to know what to do.
+    ///   - symbol: SF Symbol; without one the Nocthly face is shown.
     public init(
         _ title: String, message: String? = nil, symbol: String? = nil,
         actionTitle: String? = nil, action: (@MainActor () -> Void)? = nil
@@ -168,26 +206,26 @@ public struct NEmptyState: View {
     }
 
     public var body: some View {
-        VStack(spacing: NTheme.Space.m) {
+        VStack(spacing: NTheme.Space.l) {
             Group {
                 if let symbol {
-                    Image(systemName: symbol).font(.system(size: 26, weight: .regular))
+                    Image(systemName: symbol).font(NTheme.Fonts.symbol(26, weight: .light))
                 } else {
-                    FaceView().frame(height: 34)
+                    NocthlyFace().frame(height: 32)
                 }
             }
             .foregroundStyle(NTheme.textTertiary)
             .accessibilityHidden(true)
-            VStack(spacing: NTheme.Space.xs) {
-                Text(title).font(NTheme.Fonts.headline).foregroundStyle(NTheme.textPrimary)
+            VStack(spacing: NTheme.Space.xs + 2) {
+                Text(title).nText(.heading, NTheme.textPrimary)
                 if let message {
-                    Text(message).font(NTheme.Fonts.body).foregroundStyle(NTheme.textSecondary)
+                    Text(message).nText(.body, NTheme.textSecondary)
                 }
             }
             .multilineTextAlignment(.center)
-            .frame(maxWidth: 320)
+            .frame(maxWidth: 340)
             if let actionTitle, let action {
-                NButton(actionTitle, size: .small, action: action).padding(.top, NTheme.Space.xs)
+                NButton(actionTitle, kind: .primary, action: action)
             }
         }
         .padding(NTheme.Space.xxl)
@@ -195,14 +233,14 @@ public struct NEmptyState: View {
     }
 }
 
-/// A message that stays in the page: something failed, or needs attention.
+/// A message that stays in the page: something failed, or needs attention. It lies on the panel like the rest.
 public struct NBanner: View {
     public enum Kind: CaseIterable, Sendable {
         case info, success, warning, danger
 
         var color: Color {
             switch self {
-            case .info: NTheme.accent
+            case .info: NTheme.textSecondary
             case .success: NTheme.success
             case .warning: NTheme.warning
             case .danger: NTheme.danger
@@ -211,10 +249,10 @@ public struct NBanner: View {
 
         var symbol: String {
             switch self {
-            case .info: "info.circle.fill"
-            case .success: "checkmark.circle.fill"
-            case .warning: "exclamationmark.triangle.fill"
-            case .danger: "xmark.octagon.fill"
+            case .info: "info.circle"
+            case .success: "checkmark.circle"
+            case .warning: "exclamationmark.triangle"
+            case .danger: "exclamationmark.circle"
             }
         }
     }
@@ -240,11 +278,11 @@ public struct NBanner: View {
 
     public var body: some View {
         HStack(alignment: .center, spacing: NTheme.Space.m) {
-            Image(systemName: kind.symbol).foregroundStyle(kind.color).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(NTheme.Fonts.label).foregroundStyle(NTheme.textPrimary)
+            Image(systemName: kind.symbol).font(NTheme.Fonts.symbol(15)).foregroundStyle(kind.color).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).nText(.body, NTheme.textPrimary)
                 if let message {
-                    Text(message).font(NTheme.Fonts.caption).foregroundStyle(NTheme.textSecondary)
+                    Text(message).nText(.caption, NTheme.textSecondary)
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -257,9 +295,6 @@ public struct NBanner: View {
                 NIconButton("xmark", label: L("Fechar aviso", "Dismiss"), action: onClose)
             }
         }
-        .padding(.leading, NTheme.Space.m)
-        .padding(.trailing, NTheme.Space.s)
-        .padding(.vertical, NTheme.Space.s)
-        .background(kind.color.opacity(0.13), in: RoundedRectangle(cornerRadius: NTheme.Radius.control + 2, style: .continuous))
+        .frame(minHeight: NTheme.Space.row)
     }
 }

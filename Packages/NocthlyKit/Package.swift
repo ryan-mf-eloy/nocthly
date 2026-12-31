@@ -8,8 +8,10 @@ let strict: [SwiftSetting] = [
 /// UI modules run on the main actor unless a declaration opts out.
 let mainActor: [SwiftSetting] = strict + [.defaultIsolation(MainActor.self)]
 
-func module(_ name: String, _ dependencies: [Target.Dependency] = [], ui: Bool = false) -> Target {
-    .target(name: name, dependencies: dependencies, swiftSettings: ui ? mainActor : strict)
+func module(
+    _ name: String, _ dependencies: [Target.Dependency] = [], resources: [Resource] = [], ui: Bool = false
+) -> Target {
+    .target(name: name, dependencies: dependencies, resources: resources, swiftSettings: ui ? mainActor : strict)
 }
 
 func tests(_ name: String, _ dependencies: [Target.Dependency] = [], fixtures: Bool = false) -> Target {
@@ -63,7 +65,10 @@ let features = [
 ]
 
 targets += [
-    module("NocthlyDesign", [core, .product(name: "Markdown", package: "swift-markdown")], ui: true),
+    module(
+        "NocthlyDesign", [core, .product(name: "Markdown", package: "swift-markdown")],
+        resources: [.copy("Resources/Fonts")], ui: true
+    ),
     module("NocthlyNotch", [core, design], ui: true),
     module("NocthlyShortcuts", [core, design, .product(name: "KeyboardShortcuts", package: "KeyboardShortcuts")], ui: true),
     module("NocthlyAppViews", [core, design, "NocthlyMCP"], ui: true),

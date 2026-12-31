@@ -4,6 +4,8 @@ import NocthlyCore
 /// Which movement takes the notch from one phase to the next.
 nonisolated enum NotchMotion: CaseIterable, Sendable {
     case open, close, route, compact
+    /// The open screen changes height.
+    case fit
     /// Replaces every spring when motion is reduced.
     case fade
 
@@ -19,6 +21,7 @@ nonisolated enum NotchMotion: CaseIterable, Sendable {
         case .close: (0.34, 0.92)
         case .route: (0.38, 0.86)
         case .compact: (0.40, 0.74)
+        case .fit: (0.32, 0.9)
         case .fade: nil
         }
     }
@@ -40,6 +43,14 @@ nonisolated enum NotchMotion: CaseIterable, Sendable {
         default: .compact
         }
         return motion.map { reducesMotion ? .fade : $0 }
+    }
+
+    /// 1 when the new screen is further right in the navigation bar, -1 when it is further left, 0 for anything else.
+    static func direction(from old: NotchPhase, to new: NotchPhase) -> CGFloat {
+        guard case .expanded(let from) = old, case .expanded(let to) = new else { return 0 }
+        let tabs = NotchRoute.Tab.allCases
+        guard let start = from.tab.flatMap(tabs.firstIndex(of:)), let end = to.tab.flatMap(tabs.firstIndex(of:)) else { return 0 }
+        return CGFloat((end - start).signum())
     }
 }
 

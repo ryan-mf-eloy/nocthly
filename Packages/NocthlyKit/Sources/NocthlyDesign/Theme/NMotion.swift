@@ -7,6 +7,10 @@ public nonisolated enum NMotion: CaseIterable, Sendable {
     case compact
     /// Small things inside the panel: selection, toggles, menus.
     case control
+    /// One screen giving way to another inside the same tab.
+    case page
+    /// A button under the pointer.
+    case press
 
     public var response: Double {
         switch self {
@@ -15,6 +19,8 @@ public nonisolated enum NMotion: CaseIterable, Sendable {
         case .route: 0.38
         case .compact: 0.40
         case .control: 0.28
+        case .page: 0.36
+        case .press: 0.18
         }
     }
 
@@ -25,6 +31,8 @@ public nonisolated enum NMotion: CaseIterable, Sendable {
         case .route: 0.86
         case .compact: 0.74
         case .control: 0.88
+        case .page: 0.92
+        case .press: 0.9
         }
     }
 

@@ -34,15 +34,14 @@ KeyboardShortcuts 3.x. Padrões: abrir `⌃⌥N`, pânico `⌃⌥⌘N`, screensh
 
 ## Tamanhos
 
-| Rota | Largura × altura |
-|---|---|
-| início | 660 × 232 |
-| assistente | 640 × 460 |
-| reuniões | 780 × 480 |
-| notas | 700 × 500 |
-| capturas | 700 × 440 |
-| conexões | 720 × 480 |
-| ajustes | 740 × 500 |
-| primeiro uso | 640 × 440 |
+Toda tela tem **720 pt** de largura, então trocar de aba não mexe nas laterais nem no cabeçalho. Só a altura muda.
 
-A faixa do topo, na altura do notch, só recebe conteúdo dos lados: título ou voltar à esquerda, ações à direita. A navegação é uma pílula flutuante de ícones abaixo do painel.
+| Tela | Altura inicial |
+|---|---|
+| início | 236 |
+| primeiro uso | 330 |
+| demais | 480 |
+
+Uma tela pede outra altura com `NotchModel.fitPanel(height:)`, de 160 a 600 pt, e o painel cresce ou encolhe com mola. Ao trocar de aba ou fechar, volta à altura inicial.
+
+A faixa do topo, na altura do notch, só recebe conteúdo dos lados: o nome da tela ou a volta à esquerda, ações à direita. A navegação é uma pílula flutuante abaixo do painel: só ícones, e o da tela aberta mostra também o nome.

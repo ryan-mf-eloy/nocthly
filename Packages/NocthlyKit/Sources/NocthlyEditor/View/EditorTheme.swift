@@ -24,8 +24,8 @@ final class EditorTheme {
 
     init(fontSize: CGFloat) {
         self.fontSize = fontSize
-        body = .systemFont(ofSize: fontSize)
-        mono = .monospacedSystemFont(ofSize: (fontSize * 0.87).rounded(), weight: .regular)
+        body = NTypeface.platformFont(fontSize)
+        mono = NTypeface.platformMono((fontSize * 0.87).rounded())
         digitWidth = ("0" as NSString).size(withAttributes: [.font: mono]).width
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineSpacing = Self.lineSpacing(fontSize)
@@ -107,12 +107,9 @@ final class EditorTheme {
         let isBold = level != nil || line.kind == .tableHeader || style.contains(.bold)
         let key = FontKey(size: size.rounded(), isMono: isMono, isBold: isBold, isItalic: style.contains(.italic))
         if let font = fonts[key] { return font }
-        let weight: NSFont.Weight = isBold ? .semibold : .regular
-        var font = isMono ? NSFont.monospacedSystemFont(ofSize: key.size, weight: weight) : .systemFont(ofSize: key.size, weight: weight)
-        if key.isItalic {
-            let descriptor = font.fontDescriptor.withSymbolicTraits(font.fontDescriptor.symbolicTraits.union(.italic))
-            font = NSFont(descriptor: descriptor, size: key.size) ?? font
-        }
+        let weight: NTypeface.Weight = isBold ? .semibold : .regular
+        let font = isMono
+            ? NTypeface.platformMono(key.size, weight) : NTypeface.platformFont(key.size, weight, italic: key.isItalic)
         fonts[key] = font
         return font
     }

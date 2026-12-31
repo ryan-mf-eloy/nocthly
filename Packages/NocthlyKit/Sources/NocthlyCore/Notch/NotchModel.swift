@@ -13,6 +13,11 @@ public final class NotchModel {
     public var notchSize = CGSize(width: 190, height: 32)
     public var hasPhysicalNotch = false
 
+    /// The height the open screen asked for. `nil` is the usual one of its route.
+    public private(set) var panelHeight: CGFloat?
+
+    /// Called when the open screen asks for another height. Set by the window layer.
+    @ObservationIgnored public var onFit: (() -> Void)?
     /// Called after every change, with the previous phase. Set by the window layer.
     @ObservationIgnored public var onChange: ((NotchPhase) -> Void)?
     /// Called when the user picks a peek action.
@@ -32,6 +37,18 @@ public final class NotchModel {
         if state.heldNotice != id { change { $0.heldNotice = id } }
     }
 
+    /// Makes the panel as tall as its content needs, with a spring. It goes back to the usual height by itself when
+    /// another screen opens or the panel closes.
+    /// - Parameter height: from the top of the screen, the header included. `nil` for the usual one.
+    public func fitPanel(height: CGFloat?) {
+        guard case .expanded = state.phase else { return }
+        let range = NotchLayout.panelHeights
+        let new = height.map { min(max($0.rounded(.up), range.lowerBound), range.upperBound) }
+        guard new != panelHeight else { return }
+        panelHeight = new
+        onFit?()
+    }
+
     private func change(_ body: (inout NotchState) -> Void) {
         var next = state
         body(&next)
@@ -39,6 +56,7 @@ public final class NotchModel {
         guard next != state else { return }
         let previous = state.phase
         state = next
+        if panelHeight != nil, !previous.isSameScreen(as: next.phase) { panelHeight = nil }
         runClock()
         if state.phase != previous { onChange?(previous) }
     }

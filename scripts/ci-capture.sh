@@ -43,8 +43,9 @@ kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
 # The motion, at the speed people see it.
 "$bin" --tour --fake-notch --visible-to-capture 2>> "$log" & pid=$!
 sleep 3
-(for _ in 1 2 3 4 5 6; do sleep 0.9; kill -USR1 "$pid"; done) &
-screencapture -v -V 7 "$screens/motion.mov" 2>&1 | tail -1
+# It starts recording before the first step, so the opening is in the video.
+(sleep 2.5; for _ in $(seq 1 12); do kill -USR1 "$pid"; sleep 0.9; done) &
+screencapture -v -V 14 "$screens/motion.mov" 2>&1 | tail -1
 kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
 
 # Hidden, as it ships. The panel is open and the capture has to be the same as without the app.

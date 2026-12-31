@@ -59,6 +59,7 @@ public final class NotchController: NSObject {
     public func start() {
         guard settingsTask == nil else { return }
         model.onChange = { [weak self] previous in self?.phaseChanged(from: previous) }
+        model.onFit = { [weak self] in self?.fitPanel() }
 
         let center = NotificationCenter.default, workspace = NSWorkspace.shared.notificationCenter
         center.addObserver(
@@ -84,6 +85,7 @@ public final class NotchController: NSObject {
 
     public func stop() {
         model.onChange = nil
+        model.onFit = nil
         settingsTask?.cancel()
         settingsTask = nil
         transitionTask?.cancel()
@@ -141,8 +143,17 @@ public final class NotchController: NSObject {
 
         // The window first: views in a window that is not on screen do not animate.
         updateWindow()
-        let duration = presentation.show(phase)
+        settle(after: presentation.show(phase, panelHeight: model.panelHeight))
+    }
+
+    private func fitPanel() {
+        guard geometry != nil else { return }
+        settle(after: presentation.fit(model.panelHeight))
+    }
+
+    private func settle(after duration: TimeInterval) {
         followPointer()
+        transitionTask?.cancel()
         transitionTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(duration))
             guard !Task.isCancelled else { return }

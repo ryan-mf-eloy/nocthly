@@ -47,9 +47,9 @@ public struct NToast: View {
     public var body: some View {
         HStack(spacing: NTheme.Space.s) {
             if let symbol = item.symbol {
-                Image(systemName: symbol).imageScale(.small).foregroundStyle(NTheme.textSecondary)
+                Image(systemName: symbol).font(NTheme.Fonts.symbol(12)).foregroundStyle(NTheme.textSecondary)
             }
-            Text(item.message).font(NTheme.Fonts.label).foregroundStyle(NTheme.textPrimary).lineLimit(2)
+            Text(item.message).nText(.body, NTheme.textPrimary).lineLimit(2)
             if let action = item.action {
                 NButton(item.actionTitle ?? L("Desfazer", "Undo"), size: .small) {
                     action()

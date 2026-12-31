@@ -8,6 +8,7 @@ public struct NMenuItem {
     let kind: Kind
     let title: String
     let symbol: String?
+    let service: String?
     let detail: String?
     let shortcut: String?
     let isSelected: Bool
@@ -16,16 +17,17 @@ public struct NMenuItem {
     let action: @MainActor () -> Void
 
     /// - Parameters:
+    ///   - service: catalog id of a service whose mark is shown instead of a symbol.
     ///   - detail: second line.
     ///   - shortcut: shown on the right, e.g. "⌘K". It is only a hint.
     ///   - isSelected: shows a check mark.
     public init(
-        _ title: String, symbol: String? = nil, detail: String? = nil, shortcut: String? = nil,
+        _ title: String, symbol: String? = nil, service: String? = nil, detail: String? = nil, shortcut: String? = nil,
         isSelected: Bool = false, isDestructive: Bool = false, isEnabled: Bool = true,
         action: @escaping @MainActor () -> Void
     ) {
         self.init(
-            kind: .item, title: title, symbol: symbol, detail: detail, shortcut: shortcut,
+            kind: .item, title: title, symbol: symbol, service: service, detail: detail, shortcut: shortcut,
             isSelected: isSelected, isDestructive: isDestructive, isEnabled: isEnabled, action: action
         )
     }
@@ -39,13 +41,14 @@ public struct NMenuItem {
     }
 
     private init(
-        kind: Kind, title: String, symbol: String? = nil, detail: String? = nil, shortcut: String? = nil,
+        kind: Kind, title: String, symbol: String? = nil, service: String? = nil, detail: String? = nil, shortcut: String? = nil,
         isSelected: Bool = false, isDestructive: Bool = false, isEnabled: Bool = true,
         action: @escaping @MainActor () -> Void = {}
     ) {
         self.kind = kind
         self.title = title
         self.symbol = symbol
+        self.service = service
         self.detail = detail
         self.shortcut = shortcut
         self.isSelected = isSelected
@@ -115,7 +118,7 @@ public struct NMenu<Label: View>: View {
         } surface: { content, state in
             content
                 .opacity(state.isPressed ? 0.7 : 1)
-                .brightness(state.isHovered ? 0.08 : 0)
+                .environment(\.isHoveringTrigger, state.isHovered)
                 .contentShape(Rectangle())
                 .focusRing(state.isFocused, in: RoundedRectangle(cornerRadius: NTheme.Radius.control, style: .continuous))
         }
@@ -152,6 +155,7 @@ extension NMenu where Label == MenuTrigger {
 
 /// The standard trigger of an `NMenu`.
 public struct MenuTrigger: View {
+    @Environment(\.isHoveringTrigger) private var isHovered
     let title: String
     let symbol: String?
     let isOpen: Bool
@@ -160,24 +164,50 @@ public struct MenuTrigger: View {
     public var body: some View {
         if isIcon {
             Image(systemName: symbol ?? "ellipsis")
-                .font(.system(size: 12, weight: .medium))
+                .font(NTheme.Fonts.symbol(13.5))
+                .foregroundStyle(isOpen || isHovered ? NTheme.textPrimary : NTheme.textSecondary)
                 .frame(width: NTheme.minimumTarget, height: NTheme.minimumTarget)
-                .background(isOpen ? NTheme.surfaceActive : .clear, in: Circle())
+                .background(NTheme.textPrimary.opacity(isOpen ? 0.14 : isHovered ? 0.08 : 0), in: Circle())
         } else {
             HStack(spacing: 6) {
-                if let symbol { Image(systemName: symbol).imageScale(.small) }
+                if let symbol { Image(systemName: symbol).font(NTheme.Fonts.symbol(12.5)) }
                 Text(title).lineLimit(1)
-                Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(NTheme.textSecondary)
+                Chevron(isOpen: isOpen)
             }
-            .font(NTheme.Fonts.label)
+            .nText(.label)
             .padding(.horizontal, NTheme.Space.m)
-            .frame(minHeight: 32)
-            .background(isOpen ? NTheme.surfacePressed : NTheme.surfaceActive, in: Capsule())
+            .frame(minHeight: 30)
+            .background(NTheme.textPrimary.opacity(isOpen ? 0.18 : isHovered ? 0.15 : 0.09), in: Capsule())
         }
     }
 }
 
-/// A form field that opens a menu to choose one of the options.
+/// Turns over while the menu is open.
+struct Chevron: View {
+    let isOpen: Bool
+
+    var body: some View {
+        Image(systemName: "chevron.down")
+            .font(NTheme.Fonts.symbol(9, weight: .semibold))
+            .foregroundStyle(NTheme.textTertiary)
+            .rotationEffect(.degrees(isOpen ? 180 : 0))
+            .nAnimation(.control, value: isOpen)
+    }
+}
+
+private nonisolated struct HoveringTriggerKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+nonisolated extension EnvironmentValues {
+    /// True inside the trigger of a menu while the pointer is over it.
+    var isHoveringTrigger: Bool {
+        get { self[HoveringTriggerKey.self] }
+        set { self[HoveringTriggerKey.self] = newValue }
+    }
+}
+
+/// The current choice as plain text, which opens a menu with the others.
 public struct NPicker<Value: Hashable>: View {
     private let options: [NOption<Value>]
     @Binding private var selection: Value
@@ -203,33 +233,49 @@ public struct NPicker<Value: Hashable>: View {
         let current = options.first { $0.value == selection }
         let title = current?.title ?? placeholder ?? L("Escolher", "Choose")
         NMenu(items, label: label, alignment: fillsWidth ? .leading : .trailing) { isOpen in
-            HStack(spacing: NTheme.Space.s) {
-                if let symbol = current?.symbol { Image(systemName: symbol).imageScale(.small) }
-                Text(title).lineLimit(1).foregroundStyle(current == nil ? NTheme.textSecondary : NTheme.textPrimary)
-                if fillsWidth { Spacer(minLength: 0) }
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(NTheme.textSecondary)
-            }
-            .font(NTheme.Fonts.body)
-            .padding(.horizontal, NTheme.Space.m)
-            .frame(maxWidth: fillsWidth ? .infinity : nil, minHeight: 32)
-            .background(isOpen ? NTheme.surfaceActive : NTheme.surface, in: shape)
-            .overlay { shape.strokeBorder(NTheme.line) }
+            PickerLabel(option: current, title: title, isOpen: isOpen, fillsWidth: fillsWidth)
         }
-        .opacity(isEnabled ? 1 : 0.4)
+        // The text, not the space around it, lines up with what is beside it.
+        .padding(.horizontal, fillsWidth ? 0 : -NTheme.Space.s)
+        .nAnimation(.control, value: selection)
+        .opacity(isEnabled ? 1 : 0.38)
         .accessibilityValue(title)
     }
-
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: NTheme.Radius.control, style: .continuous) }
 
     private var items: [NMenuItem] {
         options.map { option in
             NMenuItem(
-                option.title, symbol: option.symbol, detail: option.detail,
+                option.title, symbol: option.symbol, service: option.service, detail: option.detail,
                 isSelected: option.value == selection, isEnabled: option.isEnabled
             ) { selection = option.value }
         }
+    }
+}
+
+private struct PickerLabel<Value: Hashable>: View {
+    @Environment(\.isHoveringTrigger) private var isHovered
+    let option: NOption<Value>?
+    let title: String
+    let isOpen: Bool
+    let fillsWidth: Bool
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if let service = option?.service {
+                ServiceIcon(id: service, name: service, size: 14).accessibilityHidden(true)
+            } else if let symbol = option?.symbol {
+                Image(systemName: symbol).font(NTheme.Fonts.symbol(12.5)).foregroundStyle(NTheme.textSecondary)
+            }
+            Text(title).lineLimit(1).foregroundStyle(option == nil ? NTheme.textSecondary : NTheme.textPrimary)
+                .contentTransition(.opacity)
+            if fillsWidth { Spacer(minLength: 0) }
+            Image(systemName: "chevron.up.chevron.down").font(NTheme.Fonts.symbol(9, weight: .medium)).foregroundStyle(NTheme.textTertiary)
+        }
+        .nText(.label)
+        .padding(.horizontal, NTheme.Space.s)
+        .frame(maxWidth: fillsWidth ? .infinity : nil, minHeight: NTheme.minimumTarget)
+        .background(NTheme.textPrimary.opacity(isOpen ? 0.12 : isHovered ? 0.07 : 0), in: Capsule())
+        .nAnimation(.press, value: isHovered)
     }
 }
 
@@ -282,25 +328,24 @@ struct MenuList: View {
                 line(item, at: index).id(index)
             }
         }
-        .padding(4)
+        .padding(5)
     }
 
     @ViewBuilder
     private func line(_ item: NMenuItem, at index: Int) -> some View {
         switch item.kind {
         case .separator:
-            Rectangle().fill(NTheme.line).frame(height: 1).padding(.vertical, 4).padding(.horizontal, 8)
+            NDivider().padding(.vertical, 5).padding(.horizontal, 10)
         case .header:
             Text(item.title)
-                .font(NTheme.Fonts.captionStrong)
-                .foregroundStyle(NTheme.textSecondary)
+                .nText(.caption, NTheme.textTertiary)
                 .padding(.horizontal, 10)
                 .padding(.top, 6)
                 .padding(.bottom, 2)
                 .accessibilityAddTraits(.isHeader)
         case .item:
             Button { choose(item) } label: {
-                MenuLine(item: item, isHighlighted: navigator.highlighted == index, reservesCheck: items.contains(where: \.isSelected))
+                MenuLine(item: item, isHighlighted: navigator.highlighted == index)
             }
             .buttonStyle(PlainPressStyle())
             .disabled(!item.isEnabled)
@@ -342,32 +387,34 @@ struct MenuList: View {
 private struct MenuLine: View {
     let item: NMenuItem
     let isHighlighted: Bool
-    let reservesCheck: Bool
 
     var body: some View {
-        HStack(spacing: NTheme.Space.s) {
-            if reservesCheck {
-                Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)).opacity(item.isSelected ? 1 : 0)
-            }
-            if let symbol = item.symbol {
-                Image(systemName: symbol).imageScale(.small).frame(width: 16)
+        HStack(spacing: NTheme.Space.m - 2) {
+            if let service = item.service {
+                ServiceIcon(id: service, name: service, size: 16).accessibilityHidden(true)
+            } else if let symbol = item.symbol {
+                Image(systemName: symbol).font(NTheme.Fonts.symbol(13)).frame(width: 16)
+                    .foregroundStyle(item.isDestructive ? NTheme.danger : isHighlighted ? NTheme.textPrimary : NTheme.textSecondary)
             }
             VStack(alignment: .leading, spacing: 1) {
-                Text(item.title).font(NTheme.Fonts.body).lineLimit(1)
+                Text(item.title).nText(.body).lineLimit(1)
                 if let detail = item.detail {
-                    Text(detail).font(NTheme.Fonts.caption).foregroundStyle(NTheme.textSecondary).lineLimit(2)
+                    Text(detail).nText(.caption, NTheme.textSecondary).lineLimit(2)
                 }
             }
             Spacer(minLength: NTheme.Space.s)
             if let shortcut = item.shortcut {
-                Text(shortcut).font(NTheme.Fonts.caption).foregroundStyle(NTheme.textSecondary)
+                Text(shortcut).nText(.caption, NTheme.textTertiary)
+            }
+            if item.isSelected {
+                Image(systemName: "checkmark").font(NTheme.Fonts.symbol(11, weight: .semibold))
             }
         }
         .foregroundStyle(item.isDestructive ? NTheme.danger : NTheme.textPrimary)
         .opacity(item.isEnabled ? 1 : 0.4)
         .padding(.horizontal, 10)
         .padding(.vertical, item.detail == nil ? 0 : 6)
-        .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
         .background(
             isHighlighted ? NTheme.surfaceActive : .clear,
             in: RoundedRectangle(cornerRadius: NTheme.Radius.control - 2, style: .continuous)

@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The camera-housing silhouette: flares outwards where it meets the screen edge, rounds inwards at the bottom.
-public struct NotchShape: Shape {
+public nonisolated struct NotchShape: Shape {
     public var topRadius: CGFloat
     public var bottomRadius: CGFloat
 
@@ -10,7 +10,7 @@ public struct NotchShape: Shape {
         self.bottomRadius = bottomRadius
     }
 
-    public nonisolated var animatableData: AnimatablePair<CGFloat, CGFloat> {
+    public var animatableData: AnimatablePair<CGFloat, CGFloat> {
         get { AnimatablePair(topRadius, bottomRadius) }
         set {
             topRadius = newValue.first
@@ -18,7 +18,7 @@ public struct NotchShape: Shape {
         }
     }
 
-    public nonisolated func path(in rect: CGRect) -> Path {
+    public func path(in rect: CGRect) -> Path {
         let top = min(topRadius, rect.width / 4, rect.height / 2)
         let bottom = min(bottomRadius, (rect.width - 2 * top) / 2, rect.height - top)
         let left = rect.minX + top

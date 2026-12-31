@@ -8,20 +8,23 @@ public enum NotchLayout {
     /// Room for the largest panel, the navigation pill below it and the spring's overshoot.
     public static let canvas = CGSize(width: 900, height: 740)
 
+    /// Every screen has the same width, so going from one to another never moves the sides or the header.
+    public static let panelWidth: CGFloat = 720
+    /// How far a screen may stretch. See `NotchModel.fitPanel(height:)`.
+    public static let panelHeights: ClosedRange<CGFloat> = 160...600
+
+    /// The size a screen starts with.
     public static func size(for route: NotchRoute) -> CGSize {
-        switch route {
-        case .home: CGSize(width: 660, height: 232)
-        case .assistant: CGSize(width: 640, height: 460)
-        case .meetings: CGSize(width: 780, height: 480)
-        case .notes: CGSize(width: 700, height: 500)
-        case .captures: CGSize(width: 700, height: 440)
-        case .connections: CGSize(width: 720, height: 480)
-        case .settings: CGSize(width: 740, height: 500)
-        case .onboarding: CGSize(width: 640, height: 440)
+        let height: CGFloat = switch route {
+        case .home: 236
+        case .onboarding: 330
+        case .assistant, .meetings, .notes, .captures, .connections, .settings: 480
         }
+        return CGSize(width: panelWidth, height: height)
     }
 
-    public static func size(for phase: NotchPhase, notch: CGSize) -> CGSize {
+    /// - Parameter panelHeight: the height that the open screen asked for, instead of its usual one.
+    public static func size(for phase: NotchPhase, notch: CGSize, panelHeight: CGFloat? = nil) -> CGSize {
         switch phase {
         case .disguised:
             notch
@@ -30,7 +33,7 @@ public enum NotchLayout {
         case .peek(let peek):
             size(of: peek, notch: notch)
         case .expanded(let route):
-            size(for: route)
+            CGSize(width: panelWidth, height: panelHeight ?? size(for: route).height)
         }
     }
 
@@ -57,7 +60,7 @@ public enum NotchLayout {
         switch phase {
         case .disguised, .compact: (6, 11)
         case .peek: (12, 24)
-        case .expanded: (18, 30)
+        case .expanded: (18, 28)
         }
     }
 }

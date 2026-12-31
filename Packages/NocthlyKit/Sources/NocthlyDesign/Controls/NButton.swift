@@ -4,11 +4,12 @@ import SwiftUI
 /// A text button.
 public struct NButton: View {
     public enum Kind: CaseIterable, Sendable {
-        /// White. One per screen.
+        /// White. One per screen: the step that most people will take.
         case primary
         case secondary
-        /// No surface until hovered.
+        /// Quiet text until hovered.
         case ghost
+        /// Takes something away. The text is red, the button is not: it must not call for the click.
         case danger
     }
 
@@ -18,8 +19,8 @@ public struct NButton: View {
         var height: CGFloat {
             switch self {
             case .small: 28
-            case .regular: 32
-            case .large: 40
+            case .regular: 30
+            case .large: 36
             }
         }
 
@@ -27,15 +28,7 @@ public struct NButton: View {
             switch self {
             case .small: 12
             case .regular: 14
-            case .large: 20
-            }
-        }
-
-        var font: Font {
-            switch self {
-            case .small: .system(size: 12, weight: .medium)
-            case .regular: NTheme.Fonts.label
-            case .large: .system(size: 14, weight: .semibold)
+            case .large: 22
             }
         }
     }
@@ -44,6 +37,7 @@ public struct NButton: View {
     @Environment(\.nocthlyReduceMotion) private var reduceMotion
     private let title: String
     private let symbol: String?
+    private let service: String?
     private let kind: Kind
     private let size: Size
     private let isLoading: Bool
@@ -52,14 +46,16 @@ public struct NButton: View {
 
     /// - Parameters:
     ///   - symbol: SF Symbol shown before the title.
-    ///   - isLoading: shows a spinner and ignores clicks.
+    ///   - service: catalog id of a service whose mark is shown before the title, instead of a symbol.
+    ///   - isLoading: the title gives way to a spinner, the width stays, and clicks are ignored.
     ///   - fillsWidth: takes the whole width available.
     public init(
-        _ title: String, symbol: String? = nil, kind: Kind = .secondary, size: Size = .regular,
+        _ title: String, symbol: String? = nil, service: String? = nil, kind: Kind = .secondary, size: Size = .regular,
         isLoading: Bool = false, fillsWidth: Bool = false, action: @escaping @MainActor () -> Void
     ) {
         self.title = title
         self.symbol = symbol
+        self.service = service
         self.kind = kind
         self.size = size
         self.isLoading = isLoading
@@ -70,26 +66,31 @@ public struct NButton: View {
     public var body: some View {
         StatefulButton(action: { if !isLoading { action() } }) {
             HStack(spacing: 6) {
-                if isLoading {
-                    NSpinner(size: 12, color: foreground)
+                if let service {
+                    ServiceIcon(id: service, name: service, size: 15).accessibilityHidden(true)
                 } else if let symbol {
-                    Image(systemName: symbol).imageScale(.small)
+                    Image(systemName: symbol).font(NTheme.Fonts.symbol(12.5, weight: .medium)).contentTransition(.symbolEffect(.replace))
                 }
-                Text(title).lineLimit(1)
+                Text(title).lineLimit(1).contentTransition(.opacity)
             }
-            .font(size.font)
+            .nText(size == .large ? .title : .label)
+            .opacity(isLoading ? 0 : 1)
+            .scaleEffect(isLoading && !reduceMotion ? 0.92 : 1)
+            .overlay { if isLoading { NSpinner(size: 14, color: foreground).transition(.opacity.combined(with: .scale(scale: 0.6))) } }
         } surface: { label, state in
             label
-                .foregroundStyle(foreground)
-                .padding(.horizontal, size.padding)
+                .foregroundStyle(kind == .ghost && !state.isHovered ? NTheme.textSecondary : foreground)
+                .padding(.horizontal, kind == .ghost ? NTheme.Space.s : size.padding)
                 .frame(maxWidth: fillsWidth ? .infinity : nil, minHeight: size.height)
                 .background(background(state), in: Capsule())
                 .focusRing(state.isFocused, in: Capsule())
                 .contentShape(Capsule())
-                .scaleEffect(state.isPressed && !reduceMotion ? 0.98 : 1)
-                .opacity(isEnabled || isLoading ? 1 : 0.4)
-                .animation(NMotion.hover, value: state)
+                .scaleEffect(state.isPressed && !reduceMotion ? 0.97 : 1)
+                .opacity(isEnabled || isLoading ? 1 : 0.38)
+                .nAnimation(.press, value: state)
         }
+        .nAnimation(.control, value: isLoading)
+        .nAnimation(.control, value: title)
         .allowsHitTesting(!isLoading)
         .accessibilityLabel(title)
         .accessibilityValue(isLoading ? L("Carregando", "Loading") : "")
@@ -105,10 +106,9 @@ public struct NButton: View {
 
     private func background(_ state: ControlState) -> Color {
         switch kind {
-        case .primary: NTheme.textPrimary.opacity(state.isPressed ? 0.78 : state.isHovered ? 0.88 : 1)
-        case .secondary: NTheme.textPrimary.opacity(state.isPressed ? 0.24 : state.isHovered ? 0.18 : 0.13)
-        case .ghost: NTheme.textPrimary.opacity(state.isPressed ? 0.16 : state.isHovered ? 0.09 : 0)
-        case .danger: NTheme.danger.opacity(state.isPressed ? 0.32 : state.isHovered ? 0.24 : 0.16)
+        case .primary: NTheme.textPrimary.opacity(state.isPressed ? 0.8 : state.isHovered ? 0.9 : 1)
+        case .secondary, .danger: NTheme.textPrimary.opacity(state.isPressed ? 0.2 : state.isHovered ? 0.15 : 0.09)
+        case .ghost: NTheme.textPrimary.opacity(state.isPressed ? 0.14 : state.isHovered ? 0.08 : 0)
         }
     }
 }
@@ -136,7 +136,7 @@ public struct NIconButton: View {
     private let action: @MainActor () -> Void
 
     /// - Parameters:
-    ///   - symbol: SF Symbol name.
+    ///   - symbol: SF Symbol name. When it changes, one symbol turns into the other.
     ///   - label: what the button does, in the interface language.
     ///   - side: diameter; never smaller than 28.
     ///   - isSelected: for buttons that stay on, like pin.
@@ -156,9 +156,11 @@ public struct NIconButton: View {
     public var body: some View {
         StatefulButton(action: { if !isLoading { action() } }) {
             if isLoading {
-                NSpinner(size: side * 0.42, color: foreground(ControlState()))
+                NSpinner(size: side * 0.46, color: foreground(ControlState()))
             } else {
-                Image(systemName: symbol).font(.system(size: side * 0.43, weight: .medium))
+                Image(systemName: symbol)
+                    .font(NTheme.Fonts.symbol(side * 0.48, weight: kind == .primary ? .medium : .regular))
+                    .contentTransition(.symbolEffect(.replace))
             }
         } surface: { icon, state in
             icon
@@ -167,10 +169,12 @@ public struct NIconButton: View {
                 .background(background(state), in: Circle())
                 .focusRing(state.isFocused, in: Circle())
                 .contentShape(Circle())
-                .scaleEffect(state.isPressed && !reduceMotion ? 0.94 : 1)
+                .scaleEffect(state.isPressed && !reduceMotion ? 0.9 : 1)
                 .opacity(isEnabled || isLoading ? 1 : 0.35)
-                .animation(NMotion.hover, value: state)
+                .nAnimation(.press, value: state)
         }
+        .nAnimation(.control, value: symbol)
+        .nAnimation(.control, value: isLoading)
         .allowsHitTesting(!isLoading)
         .nTooltip(label)
         .accessibilityLabel(label)
@@ -182,7 +186,8 @@ public struct NIconButton: View {
         switch kind {
         case .primary: NTheme.textOnLight
         case .danger: NTheme.danger
-        case .surface, .ghost: isSelected || state.isHovered ? NTheme.textPrimary : NTheme.textPrimary.opacity(0.78)
+        case .surface: NTheme.textPrimary
+        case .ghost: isSelected || state.isHovered ? NTheme.textPrimary : NTheme.textSecondary
         }
     }
 
@@ -190,9 +195,8 @@ public struct NIconButton: View {
         let lift = state.isPressed ? 0.12 : state.isHovered ? 0.06 : 0
         return switch kind {
         case .primary: NTheme.textPrimary.opacity(1 - lift * 1.6)
-        case .surface: NTheme.textPrimary.opacity((isSelected ? 0.18 : 0.09) + lift)
-        case .ghost: NTheme.textPrimary.opacity((isSelected ? 0.13 : 0) + lift * 1.4)
-        case .danger: NTheme.danger.opacity(0.16 + lift * 1.6)
+        case .surface, .danger: NTheme.textPrimary.opacity((isSelected ? 0.18 : 0.12) + lift)
+        case .ghost: NTheme.textPrimary.opacity((isSelected ? 0.12 : 0) + lift * 1.4)
         }
     }
 }

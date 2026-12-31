@@ -138,6 +138,22 @@ struct NotchMotionTests {
         #expect(NotchMotion.contentExit < motion.settleTime)
     }
 
+    @Test func screensSlideTheWayTheBarIsFollowed() {
+        let tabs = NotchRoute.Tab.allCases
+        let first = NotchPhase.expanded(NotchRoute(tab: tabs[0])), last = NotchPhase.expanded(NotchRoute(tab: tabs[tabs.count - 1]))
+        #expect(NotchMotion.direction(from: first, to: last) == 1)
+        #expect(NotchMotion.direction(from: last, to: first) == -1)
+        #expect(NotchMotion.direction(from: first, to: first) == 0)
+        #expect(NotchMotion.direction(from: .disguised, to: last) == 0)
+        #expect(NotchMotion.direction(from: .expanded(.onboarding), to: first) == 0)
+    }
+
+    @Test func theShapeFollowsTheHeightAScreenAsksFor() {
+        let metrics = NotchMetrics(phase: .expanded(.home), notch: notch, isPhysical: true, panelHeight: 384)
+        #expect(metrics.height == 384)
+        #expect(NotchMetrics(phase: .peek(peek), notch: notch, isPhysical: true, panelHeight: 384).height != 384)
+    }
+
     @Test func navigationSkipsTheFirstRun() {
         #expect(NotchPhase.expanded(.home).hasNavigation)
         #expect(!NotchPhase.expanded(.onboarding).hasNavigation)

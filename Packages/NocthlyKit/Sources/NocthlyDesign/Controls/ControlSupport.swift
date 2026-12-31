@@ -6,6 +6,8 @@ public nonisolated struct NOption<Value: Hashable>: Identifiable {
     public var title: String
     /// SF Symbol name.
     public var symbol: String?
+    /// Catalog id of a service or a `BackendID` whose mark is shown instead of a symbol.
+    public var service: String?
     /// Second line, shown in menus only.
     public var detail: String?
     public var isEnabled: Bool
@@ -14,12 +16,13 @@ public nonisolated struct NOption<Value: Hashable>: Identifiable {
     public var id: Value { value }
 
     public init(
-        _ value: Value, _ title: String, symbol: String? = nil, detail: String? = nil,
+        _ value: Value, _ title: String, symbol: String? = nil, service: String? = nil, detail: String? = nil,
         isEnabled: Bool = true, hasBadge: Bool = false
     ) {
         self.value = value
         self.title = title
         self.symbol = symbol
+        self.service = service
         self.detail = detail
         self.isEnabled = isEnabled
         self.hasBadge = hasBadge
@@ -122,7 +125,7 @@ extension View {
     public func focusRing(_ isVisible: Bool, in shape: some InsettableShape) -> some View {
         overlay {
             if isVisible {
-                shape.stroke(NTheme.accent, lineWidth: 2).padding(-2).allowsHitTesting(false)
+                shape.stroke(NTheme.textPrimary.opacity(0.7), lineWidth: 1.5).padding(-2.5).allowsHitTesting(false)
             }
         }
     }

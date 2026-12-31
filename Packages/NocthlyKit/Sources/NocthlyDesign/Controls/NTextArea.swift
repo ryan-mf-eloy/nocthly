@@ -7,6 +7,7 @@ public struct NTextArea: View {
     private let placeholder: String
     @Binding private var text: String
     private let lines: ClosedRange<Int>
+    private let style: NTextStyle
     private let isBordered: Bool
     private let autofocus: Bool
     private let externalFocus: Binding<Bool>?
@@ -19,17 +20,19 @@ public struct NTextArea: View {
 
     /// - Parameters:
     ///   - lines: smallest and largest height, in lines; past the largest it scrolls.
-    ///   - isBordered: false to place it inside your own card.
+    ///   - style: the size of the text.
+    ///   - isBordered: a quiet surface behind it, for long text such as instructions.
     ///   - onPasteImage: PNG data of an image pasted into the box. Without it, images are ignored.
     ///   - onSubmit: Return. Without it, Return breaks the line.
     public init(
-        _ placeholder: String, text: Binding<String>, lines: ClosedRange<Int> = 1...8, isBordered: Bool = true,
+        _ placeholder: String, text: Binding<String>, lines: ClosedRange<Int> = 1...8, style: NTextStyle = .body, isBordered: Bool = true,
         autofocus: Bool = false, isFocused: Binding<Bool>? = nil,
         onPasteImage: (@MainActor (Data) -> Void)? = nil, onSubmit: (@MainActor () -> Void)? = nil
     ) {
         self.placeholder = placeholder
         _text = text
         self.lines = lines
+        self.style = style
         self.isBordered = isBordered
         self.autofocus = autofocus
         externalFocus = isFocused
@@ -39,15 +42,14 @@ public struct NTextArea: View {
 
     public var body: some View {
         ComposerText(
-            text: $text, height: $contentHeight, isFocused: $isFocused, placeholder: placeholder,
+            text: $text, height: $contentHeight, isFocused: $isFocused, placeholder: placeholder, style: style,
             isEnabled: isEnabled, onPasteImage: onPasteImage, onSubmit: onSubmit
         )
         .frame(height: height)
         .overlay(alignment: .topLeading) {
             if text.isEmpty {
                 Text(placeholder)
-                    .font(NTheme.Fonts.body)
-                    .foregroundStyle(NTheme.textTertiary)
+                    .nText(style, NTheme.textTertiary)
                     .lineLimit(1)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
@@ -57,11 +59,11 @@ public struct NTextArea: View {
         .padding(.vertical, isBordered ? 9 : 0)
         .background { if isBordered { shape.fill(NTheme.surface) } }
         .overlay {
-            if isBordered { shape.strokeBorder(hasFocus ? NTheme.accent.opacity(0.8) : NTheme.line) }
+            if isBordered { shape.strokeBorder(NTheme.textPrimary.opacity(hasFocus ? 0.35 : 0), lineWidth: NTheme.hairline * 2) }
         }
         .contentShape(Rectangle())
         .onTapGesture { isFocused = true }
-        .opacity(isEnabled ? 1 : 0.4)
+        .opacity(isEnabled ? 1 : 0.38)
         .animation(NMotion.hover, value: hasFocus)
         .onChange(of: isFocused) { _, new in
             if let externalFocus, externalFocus.wrappedValue != new { externalFocus.wrappedValue = new }
@@ -78,7 +80,7 @@ public struct NTextArea: View {
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: NTheme.Radius.control, style: .continuous) }
 
     private var height: CGFloat {
-        TextAreaMath.height(content: contentHeight, line: ComposerText.lineHeight, lines: lines)
+        TextAreaMath.height(content: contentHeight, line: ComposerText.lineHeight(style), lines: lines)
     }
 }
 
@@ -95,22 +97,23 @@ private struct ComposerText: NSViewRepresentable {
     @Binding var height: CGFloat
     @Binding var isFocused: Bool
     let placeholder: String
+    let style: NTextStyle
     let isEnabled: Bool
     let onPasteImage: (@MainActor (Data) -> Void)?
     let onSubmit: (@MainActor () -> Void)?
 
-    static let font = NSFont.systemFont(ofSize: 13)
-    static let lineHeight = NSLayoutManager().defaultLineHeight(for: font)
+    static func lineHeight(_ style: NTextStyle) -> CGFloat { NSLayoutManager().defaultLineHeight(for: style.platformFont) }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeNSView(context: Context) -> NSScrollView {
         let view = context.coordinator.textView
         view.delegate = context.coordinator
-        view.font = Self.font
+        view.font = style.platformFont
+        view.typingAttributes[.kern] = style.tracking
         view.textColor = .white
         view.insertionPointColor = .white
-        view.selectedTextAttributes = [.backgroundColor: NSColor(srgbRed: 0.55, green: 0.49, blue: 1, alpha: 0.45)]
+        view.selectedTextAttributes = [.backgroundColor: NSColor(white: 1, alpha: 0.24)]
         view.isRichText = false
         view.allowsUndo = true
         view.drawsBackground = false

@@ -87,12 +87,14 @@ private struct PanelHost: ViewModifier {
             content
                 .environment(\.nHasPanelHost, true)
                 .overlayPreferenceValue(PanelOverlayKey.self) { overlays in
-                    if !overlays.isEmpty {
-                        GeometryReader { proxy in
-                            ZStack {
-                                ForEach(overlays) { overlay in PanelOverlayView(overlay: overlay, anchor: proxy[overlay.anchor]) }
+                    // Always there, so what leaves can fade. Empty, it takes no clicks.
+                    GeometryReader { proxy in
+                        ZStack {
+                            ForEach(overlays) { overlay in
+                                PanelOverlayView(overlay: overlay, anchor: proxy[overlay.anchor]).transition(.floating)
                             }
                         }
+                        .nAnimation(.control, value: overlays.map(\.id))
                     }
                 }
         }
@@ -207,27 +209,76 @@ private struct PanelOverlayRequest<Overlay: View>: ViewModifier {
 }
 
 extension View {
-    /// The surface of everything that floats: opaque, hairline border, quick entrance.
-    public func floatingSurface(cornerRadius: CGFloat = NTheme.Radius.control + 2) -> some View {
+    /// Any content in the panel's top layer, next to this view, until a click outside or Esc.
+    ///
+    /// It never opens a window, unlike `.popover`, so it stays hidden from screen sharing.
+    public func nPopover(
+        isPresented: Binding<Bool>, alignment: NMenuAlignment = .leading, @ViewBuilder content: @escaping () -> some View
+    ) -> some View {
+        panelOverlay(
+            isPresented: isPresented.wrappedValue, placement: .attached(alignment.attachment),
+            onOutsideClick: { isPresented.wrappedValue = false }
+        ) {
+            PopoverSurface(content: content()) { isPresented.wrappedValue = false }
+        }
+    }
+
+    /// The surface of everything that floats: opaque, with a hairline border.
+    public func floatingSurface(cornerRadius: CGFloat = NTheme.Radius.popover) -> some View {
         modifier(FloatingSurface(cornerRadius: cornerRadius))
     }
 }
 
+private struct PopoverSurface<Content: View>: View {
+    @FocusState private var isFocused: Bool
+    let content: Content
+    let onClose: @MainActor () -> Void
+
+    var body: some View {
+        content
+            .floatingSurface()
+            .focusable()
+            .focused($isFocused)
+            .focusEffectDisabled()
+            .onKeyPress(.escape) {
+                onClose()
+                return .handled
+            }
+            .onExitCommand { onClose() }
+            .task { isFocused = true }
+            .accessibilityElement(children: .contain)
+            .accessibilityAddTraits(.isModal)
+            .accessibilityAction(.escape) { onClose() }
+    }
+}
+
 private struct FloatingSurface: ViewModifier {
-    @Environment(\.nocthlyReduceMotion) private var reduceMotion
-    @State private var isShown = false
     let cornerRadius: CGFloat
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         content
             .background(NTheme.surfaceRaised, in: shape)
-            .overlay { shape.strokeBorder(NTheme.surfaceActive) }
+            .overlay { shape.strokeBorder(NTheme.line, lineWidth: NTheme.hairline) }
             .clipShape(shape)
-            .opacity(isShown ? 1 : 0)
-            .scaleEffect(isShown || reduceMotion ? 1 : 0.97)
-            .onAppear {
-                withAnimation(NMotion.control.animation(reduced: reduceMotion)) { isShown = true }
-            }
+    }
+}
+
+private struct FloatingPresence: ViewModifier {
+    @Environment(\.nocthlyReduceMotion) private var reduceMotion
+    let isIn: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(isIn ? 1 : 0)
+            .scaleEffect(isIn || reduceMotion ? 1 : 0.97)
+            .blur(radius: isIn || reduceMotion ? 0 : 4)
+    }
+}
+
+extension AnyTransition {
+    /// How what floats comes and goes.
+    static var floating: AnyTransition {
+        .modifier(active: FloatingPresence(isIn: false), identity: FloatingPresence(isIn: true))
     }
 }

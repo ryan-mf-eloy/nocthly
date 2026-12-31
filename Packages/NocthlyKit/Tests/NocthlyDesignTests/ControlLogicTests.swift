@@ -154,23 +154,65 @@ struct WaveformTests {
 }
 
 struct ServiceStyleTests {
-    @Test func everyKnownColorIsValidAndWhiteReadsOnIt() throws {
-        for hex in ServiceStyle.catalog.values.map(\.hex) + ServiceStyle.palette {
-            let color = try #require(NColorValue(hex: hex))
-            // The glyph is large and bold, so 3:1 is the rule.
-            #expect(NColorValue(white: 1).contrast(on: color) >= 3, "\(hex)")
+    @Test func everyMarkCanBeDrawn() throws {
+        for key in BrandArt.sources.keys {
+            let art = try #require(BrandArt.named(key), "\(key)")
+            #expect(!art.layers.isEmpty, "\(key)")
         }
+    }
+
+    @Test func aServiceIsRecognisedByItsIdOrByTheWordsOfItsName() {
+        #expect(ServiceStyle.resolve(id: "slack", name: "Slack").glyph == .brand("slack"))
+        #expect(ServiceStyle.resolve(id: "claudeCLI", name: "Claude Code").glyph == .brand("claude"))
+        #expect(ServiceStyle.resolve(id: nil, name: "Figma (dev)").glyph == .brand("figma"))
+        #expect(ServiceStyle.resolve(id: "mcp.linear.app", name: "Trabalho").glyph == .brand("linear"))
+        #expect(ServiceStyle.resolve(id: nil, name: "Google Calendar").glyph == .brand("google-calendar"))
+        #expect(ServiceStyle.brand(in: "Meu servidor MCP") == nil)
     }
 
     @Test func unknownServicesGetAStableInitialAndColor() {
         let style = ServiceStyle.resolve(id: nil, name: "  acme tools")
-        #expect(style.monogram == "A" && style.symbol == nil)
+        #expect(style.glyph == .monogram("A"))
         #expect(style == ServiceStyle.resolve(id: "something-new", name: "  acme tools"))
         #expect(ServiceStyle.color(for: "Acme") == ServiceStyle.color(for: "ACME"))
-        #expect(ServiceStyle.resolve(id: nil, name: "").monogram == "?")
+        #expect(ServiceStyle.resolve(id: nil, name: "").glyph == .monogram("?"))
     }
 
-    @Test func catalogServicesUseTheirOwnGlyph() {
-        #expect(ServiceStyle.resolve(id: "slack", name: "Slack").symbol == "number")
+    @Test func coloursReadOnBlack() throws {
+        for hex in Array(ServiceStyle.tints.values) + ServiceStyle.palette {
+            let color = try #require(NColorValue(hex: hex))
+            #expect(color.readable().contrast(on: NColorValue(white: 0)) >= 4.5, "\(hex)")
+        }
+    }
+}
+
+struct StepSliderTests {
+    @Test func theNearestStopWins() {
+        let stops = [0, 100, 200, 300].map { StepMath.step(at: CGFloat($0) + StepMath.knob / 2, count: 4, travel: 300) }
+        #expect(stops == [0, 1, 2, 3])
+        #expect(StepMath.step(at: 160 + StepMath.knob / 2, count: 4, travel: 300) == 2)
+        #expect(StepMath.step(at: -40, count: 4, travel: 300) == 0)
+        #expect(StepMath.step(at: 900, count: 4, travel: 300) == 3)
+        #expect(StepMath.step(at: 10, count: 1, travel: 300) == 0)
+    }
+
+    @Test func theKnobStopsUnderItsLabel() {
+        #expect((0..<4).map { StepMath.position(of: $0, count: 4, travel: 300) } == [0, 100, 200, 300])
+        #expect(StepMath.position(of: 0, count: 1, travel: 300) == 0)
+    }
+}
+
+@MainActor
+struct PageWayTests {
+    @Test func deeperPagesComeFromTheRightAndBackFromTheLeft() {
+        let way = PageWay()
+        way.go(to: 0)
+        #expect(way.direction == 0)
+        way.go(to: 1)
+        #expect(way.direction == 1)
+        way.go(to: 1)
+        #expect(way.direction == 1)
+        way.go(to: 0)
+        #expect(way.direction == -1)
     }
 }

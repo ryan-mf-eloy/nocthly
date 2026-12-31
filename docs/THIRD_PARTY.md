@@ -10,6 +10,17 @@
 
 O pacote MCP traz junto swift-nio, swift-crypto, swift-log e outros pacotes da Apple (Apache-2.0) e Yams (MIT).
 
+## Fontes e desenhos
+
+| Item | Licença | Uso |
+|---|---|---|
+| [Geist e Geist Mono](https://github.com/vercel/geist-font) | OFL-1.1, texto em `NocthlyDesign/Resources/Fonts/OFL.txt` | Fonte da interface |
+| [Simple Icons](https://github.com/simple-icons/simple-icons) | CC0-1.0 | Traçado de parte dos logos |
+| [gilbarbara/logos](https://github.com/gilbarbara/logos) | CC0-1.0 | Traçado de parte dos logos |
+| [Lobe Icons](https://github.com/lobehub/lobe-icons) | MIT | Traçado de parte dos logos de IA |
+
+As licenças acima cobrem o desenho dos arquivos, não as marcas. Nomes e logos são de seus donos, aparecem só para identificar o serviço e não indicam parceria nem apoio.
+
 ## Modelos baixados pela pessoa
 
 Não vão dentro do app. Só são baixados se ela escolher o motor multilíngue em Ajustes > Reuniões.

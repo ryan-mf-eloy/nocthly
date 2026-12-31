@@ -16,8 +16,8 @@ nonisolated struct NotchMetrics: Equatable, Sendable {
         self.bottomRadius = bottomRadius
     }
 
-    init(phase: NotchPhase, notch: CGSize, isPhysical: Bool) {
-        let size = NotchLayout.size(for: phase, notch: notch)
+    init(phase: NotchPhase, notch: CGSize, isPhysical: Bool, panelHeight: CGFloat? = nil) {
+        let size = NotchLayout.size(for: phase, notch: notch, panelHeight: panelHeight)
         let radii = NotchLayout.radii(for: phase)
         topRadius = radii.top
         bottomRadius = radii.bottom

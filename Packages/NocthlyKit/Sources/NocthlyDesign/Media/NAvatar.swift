@@ -1,0 +1,79 @@
+import NocthlyCore
+import SwiftUI
+
+/// A person, or a service without a mark, as initials on a soft colour that is always the same for the same name.
+public struct NAvatar: View {
+    private let initials: String
+    private let color: Color
+    private let side: CGFloat
+    private let name: String?
+
+    /// - Parameter isMe: the person who uses the app is white.
+    public init(name: String, side: CGFloat = 22, isMe: Bool = false) {
+        initials = Self.initials(of: name)
+        color = isMe ? .white : ServiceStyle.color(for: name).color
+        self.side = side
+        self.name = name
+    }
+
+    init(initials: String, color: Color, side: CGFloat) {
+        self.initials = initials
+        self.color = color
+        self.side = side
+        name = nil
+    }
+
+    public var body: some View {
+        Text(initials)
+            .font(NTypeface.font(side * (initials.count > 1 ? 0.4 : 0.46), .semibold))
+            .foregroundStyle(NTheme.textOnLight)
+            .lineLimit(1)
+            .fixedSize()
+            .frame(width: side, height: side)
+            .background(color, in: Circle())
+            .accessibilityElement()
+            .accessibilityLabel(name ?? initials)
+            .accessibilityHidden(name == nil)
+    }
+
+    /// First letters of the first and the last name: "Marina Alves Costa" is "MC".
+    nonisolated static func initials(of name: String) -> String {
+        let words = name.split { !$0.isLetter && !$0.isNumber }
+        let picked = words.count > 1 ? [words.first, words.last] : [words.first]
+        let letters = picked.compactMap { $0?.first }.map { String($0).uppercased() }.joined()
+        return letters.isEmpty ? "?" : letters
+    }
+}
+
+/// People side by side, each partly behind the next one, and how many more there are.
+public struct NAvatarStack: View {
+    private let names: [String]
+    private let side: CGFloat
+    private let limit: Int
+
+    public init(_ names: [String], side: CGFloat = 22, limit: Int = 4) {
+        self.names = names
+        self.side = side
+        self.limit = limit
+    }
+
+    public var body: some View {
+        HStack(spacing: -side * 0.27) {
+            ForEach(Array(names.prefix(shown).enumerated()), id: \.offset) { index, name in
+                NAvatar(name: name, side: side)
+                    // A gap in the colour of the panel, as if cut out by the next one.
+                    .overlay { Circle().stroke(NTheme.panel, lineWidth: 1.5).padding(-0.75) }
+                    .zIndex(Double(names.count - index))
+            }
+            if names.count > shown {
+                Text("+\(names.count - shown)")
+                    .nText(.caption, NTheme.textSecondary)
+                    .padding(.leading, side * 0.27 + NTheme.Space.xs)
+            }
+        }
+        .accessibilityElement()
+        .accessibilityLabel(names.formatted(.list(type: .and).locale(AppLanguage.current.locale)))
+    }
+
+    private var shown: Int { names.count > limit + 1 ? limit : names.count }
+}

@@ -6,16 +6,16 @@ public nonisolated enum NTheme {
     public enum Palette {
         public static let panel = NColorValue(white: 0)
         public static let textPrimary = NColorValue(white: 1)
-        public static let textSecondary = NColorValue(white: 1, opacity: 0.62)
+        public static let textSecondary = NColorValue(white: 1, opacity: 0.6)
         public static let textTertiary = NColorValue(white: 1, opacity: 0.38)
-        public static let surface = NColorValue(white: 1, opacity: 0.07)
-        public static let surfaceActive = NColorValue(white: 1, opacity: 0.13)
-        public static let line = NColorValue(white: 1, opacity: 0.09)
+        public static let surface = NColorValue(white: 1, opacity: 0.08)
+        public static let surfaceActive = NColorValue(white: 1, opacity: 0.14)
+        public static let line = NColorValue(white: 1, opacity: 0.13)
         public static let accent = NColorValue(red: 0x8B / 255, green: 0x7C / 255, blue: 1)
         public static let accentText = NColorValue(red: 0xB4 / 255, green: 0xAA / 255, blue: 1)
         public static let success = NColorValue(red: 0x34 / 255, green: 0xD3 / 255, blue: 0x99 / 255)
         public static let warning = NColorValue(red: 0xFB / 255, green: 0xBF / 255, blue: 0x24 / 255)
-        public static let danger = NColorValue(red: 1, green: 0x6B / 255, blue: 0x6B / 255)
+        public static let danger = NColorValue(red: 1, green: 0x73 / 255, blue: 0x73 / 255)
     }
 
     /// The hardware black of the panel.
@@ -26,15 +26,18 @@ public nonisolated enum NTheme {
     public static let textTertiary = Palette.textTertiary.color
     /// Text on a white primary button.
     public static let textOnLight = Palette.panel.color
+    /// Only for controls and for objects such as a message or an event. Content lies on the panel itself.
     public static let surface = Palette.surface.color
     /// Hovered or selected surface.
     public static let surfaceActive = Palette.surfaceActive.color
     /// Pressed surface.
     public static let surfacePressed = NColorValue(white: 1, opacity: 0.18).color
-    /// Opaque version of a card, for things that float over other content.
-    public static let surfaceRaised = NColorValue(white: 0.11).color
+    /// Opaque, for things that float over other content.
+    public static let surfaceRaised = NColorValue(white: 0.085).color
+    /// Levels that were not reached, on a line of the same colour as the panel.
+    static let surfaceStep = NColorValue(white: 0.36).color
     public static let line = Palette.line.color
-    /// For fills, borders and icons.
+    /// Nocthly itself and what is live. Controls are white; other colours come from the content.
     public static let accent = Palette.accent.color
     /// A lighter accent for links and other text, readable on every surface.
     public static let accentText = Palette.accentText.color
@@ -45,9 +48,12 @@ public nonisolated enum NTheme {
     public static let scrim = NColorValue(white: 0, opacity: 0.6).color
 
     public enum Radius {
-        public static let panel: CGFloat = 30
-        public static let card: CGFloat = 16
-        public static let control: CGFloat = 10
+        public static let panel: CGFloat = 28
+        /// Menus and other things that float.
+        public static let popover: CGFloat = 16
+        /// Images, events, messages.
+        public static let card: CGFloat = 14
+        public static let control: CGFloat = 11
         public static let small: CGFloat = 6
     }
 
@@ -60,31 +66,37 @@ public nonisolated enum NTheme {
         public static let xl: CGFloat = 20
         public static let xxl: CGFloat = 24
         public static let xxxl: CGFloat = 32
+        /// From the side of the panel to the content of every screen.
+        public static let inset: CGFloat = 28
+        /// The height of a row in a list.
+        public static let row: CGFloat = 40
     }
 
+    /// Shorthands of `NTextStyle`, for places that take a font. Use `nText(_:)` where a view is styled: it also sets
+    /// the spacing between letters.
     public enum Fonts {
-        /// 22 semibold: first run and big numbers.
-        public static let display = Font.system(size: 22, weight: .semibold)
-        /// 15 semibold: screen and card titles.
-        public static let title = Font.system(size: 15, weight: .semibold)
-        /// 13 semibold: titles inside a card.
-        public static let headline = Font.system(size: 13, weight: .semibold)
-        /// 13 medium: rows and buttons.
-        public static let label = Font.system(size: 13, weight: .medium)
-        /// 13 regular.
-        public static let body = Font.system(size: 13)
-        /// 11 regular: subtitles, times, help.
-        public static let caption = Font.system(size: 11)
-        /// 11 semibold: section headers and tags.
-        public static let captionStrong = Font.system(size: 11, weight: .semibold)
-        /// 12 monospaced: code.
-        public static let code = Font.system(size: 12, design: .monospaced)
+        public static let display = NTextStyle.display.font
+        public static let heading = NTextStyle.heading.font
+        public static let title = NTextStyle.title.font
+        public static let headline = NTextStyle.label.font
+        public static let label = NTextStyle.label.font
+        public static let body = NTextStyle.body.font
+        public static let reading = NTextStyle.reading.font
+        public static let caption = NTextStyle.caption.font
+        public static let captionStrong = NTextStyle.captionStrong.font
+        public static let code = NTextStyle.code.font
         /// Digits that do not dance while they change.
-        public static func number(_ size: CGFloat = 13, weight: Font.Weight = .medium) -> Font {
-            Font.system(size: size, weight: weight).monospacedDigit()
+        public static func number(_ size: CGFloat = 13, weight: NTypeface.Weight = .medium) -> Font {
+            NTypeface.font(size, weight).monospacedDigit()
+        }
+        /// Symbols of the interface.
+        public static func symbol(_ size: CGFloat = 14, weight: Font.Weight = .regular) -> Font {
+            .system(size: size, weight: weight)
         }
     }
 
     /// Smallest clickable side.
     public static let minimumTarget: CGFloat = 28
+    /// Half a point: one pixel on a Retina screen.
+    public static let hairline: CGFloat = 0.5
 }

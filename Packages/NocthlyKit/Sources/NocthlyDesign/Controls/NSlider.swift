@@ -66,12 +66,12 @@ public struct NSlider: View {
             let travel = max(proxy.size.width - Self.knob, 1)
             let position = SliderMath.fraction(of: value, in: range) * travel
             ZStack(alignment: .leading) {
-                Capsule().fill(NTheme.textPrimary.opacity(0.16)).frame(height: 4)
-                Capsule().fill(NTheme.accent).frame(width: position + Self.knob / 2, height: 4)
+                Capsule().fill(NTheme.textPrimary.opacity(0.15)).frame(height: 2)
+                Capsule().fill(NTheme.textPrimary).frame(width: position + Self.knob / 2, height: 2)
                 Circle()
                     .fill(.white)
                     .frame(width: Self.knob, height: Self.knob)
-                    .scaleEffect(state.isPressed ? 1.12 : state.isHovered ? 1.06 : 1)
+                    .scaleEffect(state.isPressed ? 1.15 : state.isHovered ? 1.08 : 1)
                     .focusRing(state.isFocused, in: Circle())
                     .offset(x: position)
             }
@@ -149,6 +149,8 @@ public struct NStepper: View {
                 .disabled(value <= range.lowerBound)
             Text(format(value))
                 .font(NTheme.Fonts.number())
+                .contentTransition(.numericText(value: Double(value)))
+                .nAnimation(.control, value: value)
                 .foregroundStyle(NTheme.textPrimary)
                 .lineLimit(1)
                 .frame(minWidth: 34)
@@ -156,8 +158,7 @@ public struct NStepper: View {
                 .disabled(value >= range.upperBound)
         }
         .padding(2)
-        .background(NTheme.surface, in: Capsule())
-        .overlay { Capsule().strokeBorder(NTheme.line) }
+        .background(NTheme.textPrimary.opacity(0.07), in: Capsule())
         .opacity(isEnabled ? 1 : 0.4)
         .accessibilityElement()
         .accessibilityLabel(label)

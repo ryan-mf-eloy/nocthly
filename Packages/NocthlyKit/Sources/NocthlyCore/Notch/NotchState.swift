@@ -115,6 +115,12 @@ public enum NotchPhase: Hashable, Sendable {
     case compact(LiveActivity)
     case peek(Peek)
     case expanded(NotchRoute)
+
+    /// Both are the open panel on the same tab.
+    func isSameScreen(as other: NotchPhase) -> Bool {
+        guard case .expanded(let route) = self, case .expanded(let another) = other else { return false }
+        return route.tab == another.tab
+    }
 }
 
 /// Pure transition rules. The window layer sends events and animates to the resulting `phase`.

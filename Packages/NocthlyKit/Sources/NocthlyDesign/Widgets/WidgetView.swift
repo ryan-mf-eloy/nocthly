@@ -188,7 +188,7 @@ private struct ListItemRow: View {
             if let text = row.trailing { Text(text).lineLimit(1) }
             if link != nil {
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 9, weight: .semibold))
+                    .font(NTheme.Fonts.symbol(9, weight: .semibold))
                     .foregroundStyle(NTheme.textTertiary)
             }
         }
@@ -214,7 +214,7 @@ private struct ItemMark: View {
                 .accessibilityHidden(true)
         } else if let symbol = row.symbol {
             Image(systemName: symbol)
-                .font(.system(size: 13, weight: .medium))
+                .font(NTheme.Fonts.symbol(13))
                 .foregroundStyle(tint ?? NTheme.textSecondary)
                 .frame(width: 20)
                 .accessibilityHidden(true)
@@ -254,7 +254,7 @@ private struct FieldsContent: View {
                         Text(field.label).font(NTheme.Fonts.caption).foregroundStyle(NTheme.textSecondary)
                     }
                     .padding(.top, 2)
-                    Text(MarkdownStyle.attributed(WidgetFormat.plain(field.value), font: NTheme.Fonts.body))
+                    Text(MarkdownStyle.attributed(WidgetFormat.plain(field.value), .body))
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -339,7 +339,7 @@ private struct ThreadMessage: View {
                     }
                 }
                 if let text = row.subtitle, !text.isEmpty {
-                    Text(MarkdownStyle.attributed(WidgetFormat.plain(text), font: NTheme.Fonts.body))
+                    Text(MarkdownStyle.attributed(WidgetFormat.plain(text), .body))
                         .lineSpacing(2)
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
@@ -366,7 +366,7 @@ private struct ThreadMessage: View {
     private var initials: some View {
         let color = row.colorHex.flatMap(NColorValue.init(hex:)) ?? ServiceStyle.color(for: row.title)
         return color.color.overlay {
-            Text(WidgetFormat.initials(of: row.title)).font(.system(size: 10, weight: .semibold)).foregroundStyle(.white)
+            Text(WidgetFormat.initials(of: row.title)).font(NTypeface.font(10, .semibold)).foregroundStyle(.white)
         }
     }
 }
@@ -432,7 +432,7 @@ private struct MediaTile: View {
         case .video, .audio:
             NTheme.surfaceActive.overlay {
                 Image(systemName: item.kind == .video ? "play.fill" : "waveform")
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(NTheme.Fonts.symbol(18))
                     .frame(width: 44, height: 44)
                     .background(NTheme.surfaceActive, in: Circle())
             }

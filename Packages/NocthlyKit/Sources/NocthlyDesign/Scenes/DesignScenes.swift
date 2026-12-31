@@ -4,14 +4,14 @@ import SwiftUI
 /// Every component in every state, for the snapshot tool.
 public enum DesignScenes {
     public static func all() -> [SnapshotScene] {
-        foundations + controls + panels + content + widgets
+        foundations + controls + screens + panels + content + widgets
     }
 
     // MARK: - Foundations
 
     private static var foundations: [SnapshotScene] {
         [
-            scene("design-theme", 640, 300) { ThemeGallery() },
+            scene("design-theme", 720, 400) { ThemeGallery() },
             scene("design-face", 640, 250) {
                 HStack(spacing: NTheme.Space.xxl) {
                     ForEach(NocthlyFace.Mood.allCases, id: \.self) { mood in
@@ -33,12 +33,16 @@ public enum DesignScenes {
                 .padding(NTheme.Space.l)
                 .nocthlyEnvironment()
             },
-            scene("design-services", 640, 220) {
-                let ids = ["notion", "granola", "linear", "higgsfield", "slack", "gmail", "google-calendar", "google-drive", "github", "obsidian"]
-                HStack(spacing: NTheme.Space.m) { ForEach(ids, id: \.self) { ServiceIcon(id: $0, name: $0, size: 40) } }
-                HStack(spacing: NTheme.Space.m) {
-                    ForEach(BackendID.allCases, id: \.self) { ServiceIcon(id: $0.rawValue, name: $0.rawValue, size: 32) }
-                    ForEach(["Figma", "Asana", "Todoist", "Airtable"], id: \.self) { ServiceIcon(id: nil, name: $0, size: 32) }
+            scene("design-services", 720, 420) {
+                let known = BrandArt.sources.keys.sorted()
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: NTheme.Space.l), count: 12), spacing: NTheme.Space.xl) {
+                    ForEach(known, id: \.self) { ServiceIcon(id: $0, name: $0, size: 28) }
+                }
+                HStack(spacing: NTheme.Space.xl) {
+                    ForEach(["notes", "meetings", "calendar", "captures", "reminders"], id: \.self) { ServiceIcon(id: $0, name: $0) }
+                    ForEach(["Acme", "Estúdio Sol", "Zeta"], id: \.self) { ServiceIcon(id: nil, name: $0) }
+                    NAvatarStack(["Marina Alves", "Theo Brandt", "Priya Nair", "Sam Lee", "Ana", "Rui"])
+                    NAvatar(name: "Marina Alves", side: 32, isMe: true)
                 }
                 HStack(spacing: NTheme.Space.xl) {
                     Waveform(levels: (0..<48).map { Float(abs(sin(Double($0) * 0.55)) * (0.35 + 0.65 * abs(cos(Double($0) * 0.13)))) })
@@ -75,12 +79,37 @@ public enum DesignScenes {
                 }
             },
             scene("design-navigation", 720, 300) {
-                NPill(screens, selection: 1, label: "") { _ in }
-                NPill(screens, selection: nil, label: "") { _ in }
+                NPill(tabs, selection: 1, label: "") { _ in }
+                NPill(tabs, selection: nil, label: "") { _ in }
                 states { NSegmented(views, selection: .constant(0), label: "") }
                 NSegmented(views, selection: .constant(1), label: "", fillsWidth: true)
+                NStepDots(count: 3, current: 1)
             },
-            scene("design-fields", 720, 400) {
+            scene("design-choices", 720, 330) {
+                NChoice(
+                    [NOption(0, L("Sólido", "Solid")), NOption(1, L("Gradiente", "Gradient")), NOption(2, L("Vidro", "Glass"), isEnabled: false)],
+                    selection: .constant(1), label: ""
+                ) { value in
+                    LinearGradient(
+                        colors: [.black, value == 0 ? .black : NTheme.accent.opacity(0.7)], startPoint: .top, endPoint: .bottom
+                    )
+                    .frame(width: 150, height: 92)
+                }
+                NStepSlider(levels, selection: .constant(2), label: "").frame(width: 360)
+                NStepSlider(levels, selection: .constant(0), label: "").frame(width: 360)
+                    .environment(\.nForcedState, ControlState(isFocused: true))
+            },
+            scene("design-keys", 720, 200) {
+                HStack(spacing: NTheme.Space.xxxl) {
+                    NKeycaps("⌃⌥N")
+                    NKeycaps("⌃⌥N", pressed: ["⌃", "⌥"])
+                    NCheckmark(size: 28)
+                    NStatusDot(label: "")
+                    NStatusDot(NTheme.accent, isLive: true, label: "")
+                }
+                Text(L("Lendo a agenda…", "Reading the calendar…")).nText(.reading).nShimmer()
+            },
+            scene("design-fields", 720, 460) {
                 HStack(alignment: .top, spacing: NTheme.Space.xl) {
                     VStack(spacing: NTheme.Space.l) {
                         NTextField("Marina", text: .constant(""), label: L("Nome", "Name"))
@@ -91,6 +120,8 @@ public enum DesignScenes {
                             error: L("Comece com https://", "Start with https://")
                         )
                         NTextField("", text: .constant(L("Desativado", "Disabled"))).disabled(true)
+                        NTextField(L("Como te chamam?", "What do people call you?"), text: .constant(""), size: .large)
+                        NTextField("", text: .constant("Marina"), size: .display)
                     }
                     VStack(spacing: NTheme.Space.l) {
                         NSecureField(L("Cole sua chave", "Paste your key"), text: .constant(""), label: L("Chave", "Key"))
@@ -157,6 +188,38 @@ public enum DesignScenes {
                     NShortcutHint("⌘ Return")
                     TooltipBubble(text: L("Fixar painel", "Pin panel"))
                 }
+            },
+        ]
+    }
+
+    // MARK: - Screens
+
+    private static var screens: [SnapshotScene] {
+        let notch = NotchModel()
+        return [
+            SnapshotScene("design-screen", size: CGSize(width: 720, height: 300)) {
+                NScreen(notch, title: L("Reuniões", "Meetings")) {
+                    NSearchField(text: .constant(""), collapses: true)
+                    NIconButton("plus", label: "") {}
+                } content: {
+                    listRows.padding(.horizontal, NTheme.Space.inset).padding(.top, NTheme.Space.s)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                }
+                .nocthlyEnvironment()
+            },
+            SnapshotScene("design-screen-detail", size: CGSize(width: 720, height: 300)) {
+                NScreen(notch, back: NBack(L("Reuniões", "Meetings")) {}) {
+                    NIconButton("square.and.arrow.up", label: "") {}
+                    NMenu(icon: "ellipsis", label: "", items: menuItems)
+                } content: {
+                    VStack(alignment: .leading, spacing: NTheme.Space.s) {
+                        Text(L("Revisão de lançamento", "Launch review")).nText(.heading)
+                        Text(L("Hoje, 10:00 · 48 min", "Today, 10:00 · 48 min")).nText(.caption, NTheme.textSecondary)
+                    }
+                    .padding(.horizontal, NTheme.Space.inset).padding(.top, NTheme.Space.m)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                }
+                .nocthlyEnvironment()
             },
         ]
     }
@@ -373,13 +436,19 @@ public enum DesignScenes {
             .overlay(alignment: .bottom) { caption(name).padding(.bottom, NTheme.Space.l) }
     }
 
-    private static var screens: [NOption<Int>] {
+    private static var tabs: [NOption<Int>] {
         [
             NOption(0, L("Início", "Home"), symbol: "house"),
             NOption(1, L("Assistente", "Assistant"), symbol: "sparkles"),
             NOption(2, L("Reuniões", "Meetings"), symbol: "waveform", hasBadge: true),
             NOption(3, L("Notas", "Notes"), symbol: "note.text"),
             NOption(4, L("Capturas", "Captures"), symbol: "camera.viewfinder", isEnabled: false),
+        ]
+    }
+
+    private static var levels: [NOption<Int>] {
+        [
+            NOption(0, L("Baixo", "Low")), NOption(1, L("Médio", "Medium")), NOption(2, L("Alto", "High")), NOption(3, L("Máximo", "Maximum")),
         ]
     }
 
@@ -394,8 +463,8 @@ public enum DesignScenes {
     private static var menuItems: [NMenuItem] {
         [
             .header(L("Modelo", "Model")),
-            NMenuItem(L("Rápido", "Fast"), symbol: "hare", detail: L("Para perguntas curtas", "For short questions"), isSelected: true) {},
-            NMenuItem(L("Cuidadoso", "Careful"), symbol: "tortoise", detail: L("Pensa antes de responder", "Thinks before answering")) {},
+            NMenuItem("Claude", service: "claude", detail: L("Pensa antes de responder", "Thinks before answering"), isSelected: true) {},
+            NMenuItem("GPT", service: "openai", detail: L("Para perguntas curtas", "For short questions")) {},
             NMenuItem(L("No aparelho", "On device"), symbol: "laptopcomputer", isEnabled: false) {},
             .separator,
             NMenuItem(L("Copiar conversa", "Copy conversation"), symbol: "doc.on.doc", shortcut: "⌘C") {},
@@ -408,15 +477,11 @@ private struct ThemeGallery: View {
     var body: some View {
         HStack(alignment: .top, spacing: NTheme.Space.xxxl) {
             VStack(alignment: .leading, spacing: NTheme.Space.s) {
-                Text(verbatim: "Display 22").font(NTheme.Fonts.display)
-                Text(verbatim: "Title 15").font(NTheme.Fonts.title)
-                Text(verbatim: "Headline 13").font(NTheme.Fonts.headline)
-                Text(verbatim: "Label 13").font(NTheme.Fonts.label)
-                Text(verbatim: "Body 13").font(NTheme.Fonts.body)
-                Text(verbatim: "Caption 11").font(NTheme.Fonts.caption)
-                Text(verbatim: "Caption strong 11").font(NTheme.Fonts.captionStrong)
-                Text(verbatim: "let code = 12").font(NTheme.Fonts.code)
+                ForEach(NTextStyle.allCases, id: \.self) { style in
+                    Text(verbatim: style == .hero ? "10:42" : "\(style)".capitalized + " \(style.size.formatted())").nText(style)
+                }
                 Text(verbatim: "01:23:45").font(NTheme.Fonts.number())
+                Text(verbatim: "Ação, coração, ünïcode 0123456789").nText(.reading)
             }
             VStack(alignment: .leading, spacing: NTheme.Space.s) {
                 Text(verbatim: "Primary").foregroundStyle(NTheme.textPrimary)

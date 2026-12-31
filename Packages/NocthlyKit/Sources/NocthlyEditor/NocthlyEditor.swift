@@ -168,7 +168,7 @@ public struct MarkdownEditor: View {
 
     private var hint: some View {
         Text(placeholder)
-            .font(.system(size: fontSize))
+            .font(NTypeface.font(fontSize))
             .foregroundStyle(NTheme.textTertiary)
             // Where the first letter will be.
             .padding(.horizontal, 4)

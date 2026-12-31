@@ -139,7 +139,7 @@ struct NotchPresentationTests {
         #expect(presentation.isSettled)
         #expect(presentation.show(.expanded(.home)) > 0)
         #expect(!presentation.isSettled)
-        #expect(presentation.metrics.height == 232)
+        #expect(presentation.metrics.height == NotchLayout.size(for: .home).height)
         #expect(presentation.stage == 0)
         presentation.settle()
         #expect(presentation.isSettled)

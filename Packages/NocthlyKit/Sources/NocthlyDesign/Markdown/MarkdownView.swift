@@ -88,23 +88,23 @@ extension CodeHighlighter.Kind {
 }
 
 enum MarkdownStyle {
-    static func headingFont(_ level: Int) -> Font {
-        switch level {
-        case 1: .system(size: 17, weight: .semibold)
-        case 2: NTheme.Fonts.title
-        default: NTheme.Fonts.headline
-        }
+    /// Headings stand out by weight more than by size: an answer is not a page.
+    static func attributed(heading text: MarkdownText, level: Int) -> AttributedString {
+        attributed(text, size: level == 1 ? 17 : level == 2 ? 15 : NTextStyle.reading.size, weight: .semibold)
     }
 
-    /// - Parameter font: base font; styles are applied on top of it.
-    static func attributed(_ text: MarkdownText, font: Font) -> AttributedString {
+    static func attributed(_ text: MarkdownText, _ style: NTextStyle = .reading) -> AttributedString {
+        attributed(text, size: style.size, weight: style.weight)
+    }
+
+    private static func attributed(_ text: MarkdownText, size: CGFloat, weight: NTypeface.Weight) -> AttributedString {
         var result = AttributedString()
         for run in text.runs {
             var attributes = AttributeContainer()
-            var runFont = run.style.contains(.code) ? NTheme.Fonts.code : font
-            if run.style.contains(.bold) { runFont = runFont.weight(.semibold) }
-            if run.style.contains(.italic) { runFont = runFont.italic() }
-            attributes[AttributeScopes.SwiftUIAttributes.FontAttribute.self] = runFont
+            let runWeight: NTypeface.Weight = run.style.contains(.bold) ? .semibold : weight
+            attributes[AttributeScopes.SwiftUIAttributes.FontAttribute.self] = run.style.contains(.code)
+                ? NTypeface.mono((size * 0.9).rounded(), runWeight == .regular ? .regular : .medium)
+                : NTypeface.font(size, runWeight, italic: run.style.contains(.italic))
             if run.style.contains(.code) {
                 attributes[AttributeScopes.SwiftUIAttributes.BackgroundColorAttribute.self] = NTheme.surfaceActive
             }
@@ -163,13 +163,13 @@ private struct MarkdownBlockView: View, nonisolated Equatable {
     var body: some View {
         switch block {
         case .heading(let level, let text):
-            Text(MarkdownStyle.attributed(text, font: MarkdownStyle.headingFont(level)))
+            Text(MarkdownStyle.attributed(heading: text, level: level))
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, isFirst ? 0 : level < 3 ? 8 : 4)
                 .accessibilityAddTraits(.isHeader)
         case .paragraph(let text):
-            Text(MarkdownStyle.attributed(text, font: NTheme.Fonts.body))
-                .lineSpacing(3)
+            Text(MarkdownStyle.attributed(text))
+                .lineSpacing(5)
                 .fixedSize(horizontal: false, vertical: true)
         case .code(let language, let code):
             CodeBlock(language: language, code: code, canCopy: canCopy, isGrowing: isGrowing)
@@ -177,7 +177,7 @@ private struct MarkdownBlockView: View, nonisolated Equatable {
             MarkdownBlocks(blocks: blocks, canCopy: canCopy, isGrowing: isGrowing, spacing: 6)
                 .foregroundStyle(NTheme.textSecondary)
                 .padding(.leading, NTheme.Space.m)
-                .overlay(alignment: .leading) { Capsule().fill(NTheme.textTertiary).frame(width: 3) }
+                .overlay(alignment: .leading) { Capsule().fill(NTheme.textTertiary).frame(width: 2) }
         case .list(let list):
             ListBlock(list: list, canCopy: canCopy, isGrowing: isGrowing)
         case .table(let table):
@@ -185,7 +185,7 @@ private struct MarkdownBlockView: View, nonisolated Equatable {
         case .image(let alt, let url):
             ImageLink(alt: alt, url: url)
         case .rule:
-            Rectangle().fill(NTheme.line).frame(height: 1).padding(.vertical, 4).accessibilityHidden(true)
+            NDivider().padding(.vertical, 6)
         }
     }
 }
@@ -212,14 +212,14 @@ private struct ListBlock: View {
     @ViewBuilder
     private func marker(for item: MarkdownList.Item, at index: Int) -> some View {
         if let isChecked = item.isChecked {
-            Image(systemName: isChecked ? "checkmark.square.fill" : "square")
-                .font(.system(size: 12))
-                .foregroundStyle(isChecked ? NTheme.accent : NTheme.textSecondary)
+            Image(systemName: isChecked ? "checkmark.circle.fill" : "circle")
+                .font(NTheme.Fonts.symbol(13))
+                .foregroundStyle(isChecked ? NTheme.textPrimary : NTheme.textTertiary)
                 .accessibilityLabel(isChecked ? L("Feito", "Done") : L("Por fazer", "To do"))
         } else if let start = list.start {
-            Text(verbatim: "\(start + index).").font(NTheme.Fonts.number(weight: .regular)).foregroundStyle(NTheme.textSecondary)
+            Text(verbatim: "\(start + index)").font(NTheme.Fonts.number(NTextStyle.reading.size, weight: .regular)).foregroundStyle(NTheme.textTertiary)
         } else {
-            Text(verbatim: "•").foregroundStyle(NTheme.textSecondary).accessibilityHidden(true)
+            Text(verbatim: "–").foregroundStyle(NTheme.textTertiary).accessibilityHidden(true)
         }
     }
 
@@ -269,7 +269,7 @@ private struct CodeBlock: View {
                     .padding(.bottom, NTheme.Space.m)
             }
         }
-        .background(NTheme.surface, in: RoundedRectangle(cornerRadius: NTheme.Radius.control + 2, style: .continuous))
+        .background(NTheme.surface, in: RoundedRectangle(cornerRadius: NTheme.Radius.card, style: .continuous))
         .task(id: copies) {
             guard copies > 0 else { return }
             hasCopied = true
@@ -309,35 +309,35 @@ struct DataTable: View {
             Grid(alignment: .topLeading, horizontalSpacing: 0, verticalSpacing: 0) {
                 GridRow {
                     ForEach(Array(table.header.enumerated()), id: \.offset) { column, text in
-                        cell(text, font: NTheme.Fonts.captionStrong, column: column)
+                        cell(text, .caption, column: column)
                             .foregroundStyle(NTheme.textSecondary)
                             .gridColumnAlignment(alignment(of: column))
                             .accessibilityAddTraits(.isHeader)
                     }
                 }
                 ForEach(Array(table.rows.enumerated()), id: \.offset) { _, row in
-                    Rectangle().fill(NTheme.line).frame(height: 1).gridCellUnsizedAxes(.horizontal)
+                    NDivider().gridCellUnsizedAxes(.horizontal)
                     GridRow {
                         ForEach(Array(row.enumerated()), id: \.offset) { column, text in
-                            cell(text, font: NTheme.Fonts.body, column: column)
+                            cell(text, .body, column: column)
                         }
                     }
                     .accessibilityElement(children: .combine)
                 }
             }
         }
-        .background(NTheme.surface, in: RoundedRectangle(cornerRadius: NTheme.Radius.control + 2, style: .continuous))
-        .clipShape(RoundedRectangle(cornerRadius: NTheme.Radius.control + 2, style: .continuous))
     }
 
-    private func cell(_ text: MarkdownText, font: Font, column: Int) -> some View {
+    private func cell(_ text: MarkdownText, _ style: NTextStyle, column: Int) -> some View {
         FitWidth(maximum: 260) {
-            Text(MarkdownStyle.attributed(text, font: font))
+            Text(MarkdownStyle.attributed(text, style))
                 .multilineTextAlignment(textAlignment(of: column))
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.horizontal, NTheme.Space.m)
-        .padding(.vertical, 7)
+        // Text at the edge of the table is in line with the text around it.
+        .padding(.leading, column == 0 ? 0 : NTheme.Space.m)
+        .padding(.trailing, column == table.header.count - 1 ? 0 : NTheme.Space.m)
+        .padding(.vertical, 8)
     }
 
     private func alignment(of column: Int) -> HorizontalAlignment {

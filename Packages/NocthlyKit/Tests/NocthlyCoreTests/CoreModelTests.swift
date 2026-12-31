@@ -317,3 +317,39 @@ struct NoticeTests {
         #expect(notch.state.peeks.isEmpty)
     }
 }
+
+@MainActor
+struct PanelHeightTests {
+    @Test func aScreenAsksForAHeightAndKeepsItUntilItIsLeft() {
+        let notch = NotchModel()
+        var calls = 0
+        notch.onFit = { calls += 1 }
+        notch.fitPanel(height: 300)
+        #expect(notch.panelHeight == nil, "nothing is open")
+        notch.send(.open(.home))
+        notch.fitPanel(height: 384.2)
+        #expect(notch.panelHeight == 385)
+        notch.fitPanel(height: 385)
+        #expect(calls == 1)
+        notch.fitPanel(height: 5_000)
+        #expect(notch.panelHeight == NotchLayout.panelHeights.upperBound)
+        notch.send(.open(.settings(.general)))
+        #expect(notch.panelHeight == nil)
+    }
+
+    @Test func aDetailOfTheSameScreenDoesNotChangeTheHeight() {
+        let notch = NotchModel()
+        notch.send(.open(.notes(note: nil)))
+        notch.fitPanel(height: 520)
+        notch.send(.open(.notes(note: UUID())))
+        #expect(notch.panelHeight == 520)
+        notch.fitPanel(height: nil)
+        #expect(notch.panelHeight == nil)
+    }
+
+    @Test func everyScreenHasTheSameWidth() {
+        for tab in NotchRoute.Tab.allCases {
+            #expect(NotchLayout.size(for: NotchRoute(tab: tab)).width == NotchLayout.panelWidth)
+        }
+    }
+}

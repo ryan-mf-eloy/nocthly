@@ -1,12 +1,38 @@
 import NocthlyCore
 import SwiftUI
 
+/// How large a field is. All of them are a line on the panel, never a box.
+public nonisolated enum NFieldSize: CaseIterable, Sendable {
+    case regular
+    /// One line that takes anything, such as a link to paste.
+    case large
+    /// The line that is the point of the screen. It has no rule below.
+    case display
+
+    var style: NTextStyle {
+        switch self {
+        case .regular: .body
+        case .large: .reading
+        case .display: .display
+        }
+    }
+
+    var height: CGFloat {
+        switch self {
+        case .regular: 34
+        case .large: 42
+        case .display: 44
+        }
+    }
+}
+
 /// A one-line text field, with an optional caption above and an error below.
 public struct NTextField: View {
     private let placeholder: String
     @Binding private var text: String
     private let label: String?
     private let symbol: String?
+    private let size: NFieldSize
     private let error: String?
     private let autofocus: Bool
     private let externalFocus: Binding<Bool>?
@@ -14,19 +40,21 @@ public struct NTextField: View {
 
     /// - Parameters:
     ///   - label: caption above the field; also its VoiceOver name.
-    ///   - symbol: SF Symbol inside the field.
-    ///   - error: shown below in red, with a red border.
+    ///   - symbol: SF Symbol before the text.
+    ///   - error: shown below in red, with a red rule.
     ///   - autofocus: takes the keyboard when it appears.
     ///   - isFocused: reads and moves the keyboard focus.
     ///   - onSubmit: Return.
     public init(
-        _ placeholder: String, text: Binding<String>, label: String? = nil, symbol: String? = nil, error: String? = nil,
-        autofocus: Bool = false, isFocused: Binding<Bool>? = nil, onSubmit: (@MainActor () -> Void)? = nil
+        _ placeholder: String, text: Binding<String>, label: String? = nil, symbol: String? = nil,
+        size: NFieldSize = .regular, error: String? = nil, autofocus: Bool = false, isFocused: Binding<Bool>? = nil,
+        onSubmit: (@MainActor () -> Void)? = nil
     ) {
         self.placeholder = placeholder
         _text = text
         self.label = label
         self.symbol = symbol
+        self.size = size
         self.error = error
         self.autofocus = autofocus
         externalFocus = isFocused
@@ -34,9 +62,10 @@ public struct NTextField: View {
     }
 
     public var body: some View {
-        FieldFrame(label: label, error: error, autofocus: autofocus, externalFocus: externalFocus) { focus in
+        FieldFrame(label: label, size: size, error: error, autofocus: autofocus, externalFocus: externalFocus) { focus in
             if let symbol {
-                Image(systemName: symbol).imageScale(.small).foregroundStyle(NTheme.textSecondary)
+                Image(systemName: symbol).font(NTheme.Fonts.symbol(14)).foregroundStyle(NTheme.textSecondary)
+                    .contentTransition(.symbolEffect(.replace))
             }
             TextField(label ?? placeholder, text: $text, prompt: fieldPrompt(placeholder))
                 .textFieldStyle(.plain)
@@ -52,18 +81,20 @@ public struct NSecureField: View {
     private let placeholder: String
     @Binding private var text: String
     private let label: String?
+    private let size: NFieldSize
     private let error: String?
     private let autofocus: Bool
     private let externalFocus: Binding<Bool>?
     private let onSubmit: (@MainActor () -> Void)?
 
     public init(
-        _ placeholder: String, text: Binding<String>, label: String? = nil, error: String? = nil,
+        _ placeholder: String, text: Binding<String>, label: String? = nil, size: NFieldSize = .regular, error: String? = nil,
         autofocus: Bool = false, isFocused: Binding<Bool>? = nil, onSubmit: (@MainActor () -> Void)? = nil
     ) {
         self.placeholder = placeholder
         _text = text
         self.label = label
+        self.size = size
         self.error = error
         self.autofocus = autofocus
         externalFocus = isFocused
@@ -71,8 +102,8 @@ public struct NSecureField: View {
     }
 
     public var body: some View {
-        FieldFrame(label: label, error: error, autofocus: autofocus, externalFocus: externalFocus) { focus in
-            Image(systemName: "key.fill").imageScale(.small).foregroundStyle(NTheme.textSecondary)
+        FieldFrame(label: label, size: size, error: error, autofocus: autofocus, externalFocus: externalFocus) { focus in
+            Image(systemName: "key").font(NTheme.Fonts.symbol(13)).foregroundStyle(NTheme.textSecondary)
             SecureField(label ?? placeholder, text: $text, prompt: fieldPrompt(placeholder))
                 .textFieldStyle(.plain)
                 .autocorrectionDisabled()
@@ -82,10 +113,11 @@ public struct NSecureField: View {
     }
 }
 
-/// The search capsule. Esc clears it; the arrows can drive a list below through `onMove`.
+/// The search line. Esc clears it; the arrows can drive a list below through `onMove`.
 public struct NSearchField: View {
     private let placeholder: String
     @Binding private var text: String
+    private let collapses: Bool
     private let autofocus: Bool
     private let externalFocus: Binding<Bool>?
     private let onMove: (@MainActor (Int) -> Void)?
@@ -95,14 +127,16 @@ public struct NSearchField: View {
     @Environment(\.nForcedState) private var forced
 
     /// - Parameters:
+    ///   - collapses: just a magnifying glass until it is clicked, for the header of a screen.
     ///   - onMove: called with -1 and +1 for the up and down arrows.
     ///   - onSubmit: Return.
     public init(
-        _ placeholder: String? = nil, text: Binding<String>, autofocus: Bool = false, isFocused: Binding<Bool>? = nil,
-        onMove: (@MainActor (Int) -> Void)? = nil, onSubmit: (@MainActor () -> Void)? = nil
+        _ placeholder: String? = nil, text: Binding<String>, collapses: Bool = false, autofocus: Bool = false,
+        isFocused: Binding<Bool>? = nil, onMove: (@MainActor (Int) -> Void)? = nil, onSubmit: (@MainActor () -> Void)? = nil
     ) {
-        self.placeholder = placeholder ?? L("Buscar…", "Search…")
+        self.placeholder = placeholder ?? L("Buscar", "Search")
         _text = text
+        self.collapses = collapses
         self.autofocus = autofocus
         externalFocus = isFocused
         self.onMove = onMove
@@ -110,15 +144,20 @@ public struct NSearchField: View {
     }
 
     public var body: some View {
-        HStack(spacing: NTheme.Space.s) {
-            Image(systemName: "magnifyingglass").imageScale(.medium).foregroundStyle(NTheme.textSecondary)
+        HStack(spacing: isOpen ? NTheme.Space.xs : 0) {
+            NIconButton("magnifyingglass", label: isOpen ? "" : placeholder) { isFocused = true }
+                .allowsHitTesting(!isOpen)
             TextField(placeholder, text: $text, prompt: fieldPrompt(placeholder))
                 .textFieldStyle(.plain)
                 .autocorrectionDisabled()
                 .focused($isFocused)
                 .onSubmit { onSubmit?() }
                 .onKeyPress(.escape) {
-                    guard !text.isEmpty else { return .ignored }
+                    guard !text.isEmpty else {
+                        guard collapses else { return .ignored }
+                        isFocused = false
+                        return .handled
+                    }
                     text = ""
                     return .handled
                 }
@@ -127,81 +166,86 @@ public struct NSearchField: View {
                     onMove(press.key == .upArrow ? -1 : 1)
                     return .handled
                 }
+                // Kept in the tree while closed, or it could not take the keyboard when it opens.
+                .frame(maxWidth: isOpen ? .infinity : 0)
+                .opacity(isOpen ? 1 : 0)
+                .clipped()
             if !text.isEmpty {
-                NIconButton("xmark.circle.fill", label: L("Limpar busca", "Clear search")) { text = "" }
+                NIconButton("xmark", label: L("Limpar busca", "Clear search")) { text = "" }
+                    .transition(.opacity.combined(with: .scale(scale: 0.6)))
             }
         }
-        .font(NTheme.Fonts.body)
-        .padding(.leading, 14)
-        .padding(.trailing, 4)
-        .frame(minHeight: 34)
-        .background(NTheme.surface, in: Capsule())
-        .overlay { Capsule().strokeBorder(hasFocus ? NTheme.accent.opacity(0.8) : NTheme.line) }
+        .nText(.body)
+        .frame(minHeight: NTheme.minimumTarget)
+        .frame(maxWidth: isOpen ? (collapses ? 200 : .infinity) : NTheme.minimumTarget)
+        .background(NTheme.textPrimary.opacity(isOpen ? 0.08 : 0), in: Capsule())
         .contentShape(Capsule())
         .onTapGesture { isFocused = true }
         .suppressesSystemMenu()
-        .opacity(isEnabled ? 1 : 0.4)
-        .animation(NMotion.hover, value: hasFocus)
+        .opacity(isEnabled ? 1 : 0.38)
+        .nAnimation(.control, value: isOpen)
+        .nAnimation(.control, value: text.isEmpty)
         .modifier(FocusBridge(isFocused: $isFocused, external: externalFocus, autofocus: autofocus))
     }
 
-    private var hasFocus: Bool { forced?.isFocused ?? isFocused }
+    private var isOpen: Bool { !collapses || forced?.isFocused ?? isFocused || !text.isEmpty }
 }
 
 private func fieldPrompt(_ text: String) -> Text {
     Text(text).foregroundStyle(NTheme.textTertiary)
 }
 
-/// Caption, surface, border and error shared by the text fields.
+/// Caption, text, the rule that lights up with the keyboard, and the error.
 private struct FieldFrame<Content: View>: View {
     @FocusState private var isFocused: Bool
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.nForcedState) private var forced
     let label: String?
+    let size: NFieldSize
     let error: String?
     let autofocus: Bool
     let externalFocus: Binding<Bool>?
     @ViewBuilder let content: (FocusState<Bool>.Binding) -> Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 0) {
             if let label {
-                Text(label).font(NTheme.Fonts.caption).foregroundStyle(NTheme.textSecondary).accessibilityHidden(true)
+                Text(label).nText(.caption, NTheme.textSecondary).accessibilityHidden(true)
             }
-            HStack(spacing: NTheme.Space.s) { content($isFocused) }
-                .font(NTheme.Fonts.body)
-                .padding(.horizontal, NTheme.Space.m)
-                .frame(minHeight: 34)
-                .background(NTheme.surface, in: shape)
-                .overlay { shape.strokeBorder(border) }
-                .contentShape(shape)
+            HStack(spacing: NTheme.Space.m - 2) { content($isFocused) }
+                .nText(size.style)
+                .frame(minHeight: size.height)
+                .contentShape(Rectangle())
                 .onTapGesture { isFocused = true }
                 .suppressesSystemMenu()
+            if size != .display { rule }
             if let error {
-                message(error)
+                message(error).padding(.top, 6).transition(.opacity.combined(with: .offset(y: -4)))
             }
         }
-        .opacity(isEnabled ? 1 : 0.4)
-        .animation(NMotion.hover, value: hasFocus)
+        .opacity(isEnabled ? 1 : 0.38)
+        .nAnimation(.control, value: hasFocus)
+        .nAnimation(.control, value: error)
         .modifier(FocusBridge(isFocused: $isFocused, external: externalFocus, autofocus: autofocus))
     }
 
     private var hasFocus: Bool { forced?.isFocused ?? isFocused }
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: NTheme.Radius.control, style: .continuous) }
 
-    private var border: Color {
-        if error != nil { return NTheme.danger.opacity(0.8) }
-        return hasFocus ? NTheme.accent.opacity(0.8) : NTheme.line
+    private var rule: some View {
+        Rectangle().fill(NTheme.line).frame(height: NTheme.hairline)
+            .overlay(alignment: .leading) {
+                // Grows from where the text starts.
+                Rectangle()
+                    .fill(error == nil ? NTheme.textPrimary.opacity(0.7) : NTheme.danger)
+                    .frame(height: 1)
+                    .scaleEffect(x: hasFocus || error != nil ? 1 : 0, anchor: .leading)
+            }
     }
 
     private func message(_ text: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 4) {
-            Image(systemName: "exclamationmark.circle.fill").imageScale(.small)
-            Text(text).fixedSize(horizontal: false, vertical: true)
-        }
-        .font(NTheme.Fonts.caption)
-        .foregroundStyle(NTheme.danger)
-        .accessibilityElement(children: .combine)
+        Text(text)
+            .nText(.caption, NTheme.danger)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 

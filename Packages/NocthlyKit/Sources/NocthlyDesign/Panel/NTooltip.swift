@@ -34,12 +34,11 @@ struct TooltipBubble: View {
 
     var body: some View {
         Text(text)
-            .font(NTheme.Fonts.caption)
-            .foregroundStyle(NTheme.textPrimary)
+            .nText(.caption, NTheme.textPrimary)
             .lineLimit(1)
-            .padding(.horizontal, 8)
+            .padding(.horizontal, 9)
             .padding(.vertical, 5)
-            .floatingSurface(cornerRadius: NTheme.Radius.small + 1)
+            .floatingSurface(cornerRadius: NTheme.Radius.small + 2)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }

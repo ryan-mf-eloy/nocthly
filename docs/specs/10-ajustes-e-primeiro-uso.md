@@ -2,29 +2,50 @@
 
 ## Ajustes
 
+Uma coluna de nomes à esquerda, sem ícones, e o conteúdo à direita, direto no painel. A busca do cabeçalho encontra qualquer ajuste pelo nome e leva até ele.
+
 | Seção | Conteúdo |
 |---|---|
-| Geral | Idioma, abrir no login, tela, fechar ao clicar fora, atalhos |
-| Aparência | Fundo, translucidez com prévia ao vivo, reduzir movimento |
-| IA | Provedores com estado, chaves, modelo por finalidade, instruções |
-| Reuniões | Nome e apelidos, idioma, motor, chamados, insights, tela, áudio |
-| Notas | Tamanho da fonte, pasta espelho |
+| Geral | Atalho principal com teclas grandes, idioma, abrir no login, tela |
+| Aparência | Fundo por miniaturas, transparência com o painel mudando na hora, animações |
+| Inteligência | Provedores juntos, com estado e uma ação; quem responde (modelo e esforço) no assistente e nas reuniões |
+| Reuniões | Como te chamam, idioma, o que fazer quando te chamam, tela, áudio |
 | Capturas | Ver spec 09 |
-| Privacidade | Ocultação e autoteste, permissões, ferramentas sempre permitidas, apagar dados |
-| Sobre | Versão, licenças, repositório, botão "Procurar atualização" |
+| Notas | Tamanho da letra, pasta espelho |
+| Privacidade | Ocultação com o resultado do teste, permissões, apagar dados, versão e licenças |
 
-Mudanças valem na hora. Chaves são mostradas só como "configurada", nunca em texto.
-
-"Procurar atualização" consulta a página pública de versões do GitHub só quando a pessoa aperta o botão, e leva à página de download. O app não se atualiza sozinho: as janelas de um atualizador pronto (Sparkle) são do sistema e apareceriam em compartilhamentos.
+- Mudanças valem na hora, sem botão de salvar.
+- Cada linha tem nome e controle. Uma segunda linha só quando a pessoa não teria como saber a consequência.
+- Um provedor aparece uma vez só, com o caminho que funciona: a assinatura pelo CLI, quando ele está instalado e conectado, ou a chave. Ver spec 05.
+- Colar uma chave em qualquer campo de IA reconhece de quem ela é pelo formato, guarda no Keychain e testa. Ela aparece só como "conectado", nunca em texto.
+- "Procurar atualização" consulta a página pública de versões do GitHub só quando a pessoa aperta o botão, e leva à página de download. O app não se atualiza sozinho: as janelas de um atualizador pronto (Sparkle) são do sistema e apareceriam em compartilhamentos.
 
 ## Primeiro uso
 
-1. O rosto acorda: o que é o Nocthly.
-2. Atalho: escolher e testar ali mesmo.
-3. IA: detecta CLIs instalados e logados, ou recebe uma chave. Pode pular.
-4. Nome e apelidos, para os chamados em reunião.
-5. Permissões, uma a uma, com o motivo. Todas opcionais e pedidas de novo no momento do uso.
-6. Ocultação: autoteste e resultado honesto.
+Três passos de menos de um minuto. Cada um tem uma ação e tudo pode ser pulado.
+
+1. **"Eu moro aqui em cima."** O rosto acorda e mostra o atalho em teclas grandes, que descem quando a pessoa aperta. Apertar o atalho leva ao próximo passo: ela aprende fazendo. Clicar numa tecla permite trocar o atalho.
+2. **"Encontrei o Claude neste Mac."** O app já procurou os CLIs instalados e o modelo do aparelho. O que está pronto vem marcado e um botão usa o melhor. O que falta aceita uma chave colada ali mesmo.
+3. **"O que mais posso fazer?"** Ouvir reuniões, ver a tela e saber da agenda. Cada um pede a permissão com o guia abaixo. "Começar" está sempre disponível.
+
+Não pergunta o que dá para saber: o nome vem da conta do Mac e o idioma vem do sistema. A ocultação é testada quando houver permissão de tela.
+
+## Permissões
+
+O app pede na hora em que a pessoa usa o recurso, uma por vez, e espera sem travar o resto. O pedido tem cinco estados: parado, pedindo, esperando os Ajustes do Sistema, permitido e bloqueado.
+
+| Recurso | Permissão | Como |
+|---|---|---|
+| Ouvir reuniões | Microfone e Áudio do Sistema | Dois avisos do macOS em sequência, mostrados como dois pontos: "Você" e "Os outros" |
+| Capturas, reunião vista na tela, autoteste de ocultação | Gravação de Tela | Aviso do macOS e uma chave nos Ajustes do Sistema, com o guia |
+| Agenda | Calendário | Aviso do macOS, pedido na agenda vazia |
+| Lembretes | Lembretes | Aviso do macOS, ao salvar o primeiro |
+
+**O guia.** Quando é preciso ir aos Ajustes do Sistema, um cartão preto se encosta na janela deles e acompanha se ela se mexer. Ele mostra uma réplica da linha do Nocthly com a chave ligando em laço e uma frase: "Ligue o Nocthly". Quando a permissão chega, a chave vira um visto, o cartão some e o painel volta de onde parou. Sem ação da pessoa por 2 segundos depois do aviso, o app abre a página certa.
+
+- O estado da Gravação de Tela é lido pelo que o app consegue ver (nomes de janelas de outros apps), porque a resposta oficial fica velha até reabrir o app.
+- Áudio do Sistema não tem consulta: iniciar a captura é o que mostra o aviso.
+- Negado: a linha mostra "Bloqueado" e o botão "Abrir Ajustes", que chama o guia.
 
 ## Apple
 
