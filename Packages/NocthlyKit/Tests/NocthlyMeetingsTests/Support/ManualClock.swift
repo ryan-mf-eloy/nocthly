@@ -91,8 +91,11 @@ func eventually(
     _ what: String, _ location: SourceLocation = #_sourceLocation, _ condition: () async throws -> Bool
 ) async rethrows {
     let start = ContinuousClock.now
-    while ContinuousClock.now - start < .seconds(50) {
+    var looks = 0
+    // On a busy machine seconds go by between two looks.
+    while looks < 200 || ContinuousClock.now - start < .seconds(20) {
         if try await condition() { return }
+        looks += 1
         try? await Task.sleep(for: .milliseconds(2))
     }
     Issue.record("Timed out waiting for \(what)", sourceLocation: location)

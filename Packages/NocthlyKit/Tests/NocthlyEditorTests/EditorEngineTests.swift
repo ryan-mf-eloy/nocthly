@@ -358,6 +358,20 @@ struct EditorEngineTests {
         let height = plain.view.frame.height + 200
         for _ in 0..<5_000 where bench.view.frame.height < height { try await Task.sleep(for: .milliseconds(10)) }
         #expect(bench.view.frame.height >= height)
+
+        // The same picture at the end, with an empty line to go on writing: its space is there once, and the line is
+        // as tall as any other.
+        let end = lines + "![](a.png)\n"
+        bench.text = lines
+        for _ in 0..<5_000 where bench.view.frame.height > plain.view.frame.height { try await Task.sleep(for: .milliseconds(10)) }
+        bench.text = end
+        for _ in 0..<5_000 where bench.view.frame.height < height { try await Task.sleep(for: .milliseconds(10)) }
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(bench.view.frame.height >= height)
+        #expect(bench.view.frame.height <= plain.view.frame.height + 280)
+        let last = bench.fragment(at: lines.utf16.count)?.textLineFragments.last
+        #expect(last?.characterRange.length == 0)
+        #expect(last.map { $0.typographicBounds.height >= 12 } == true)
     }
 
     /// What the assistant adds to the end of a note was below what is in sight, with its buttons over other text.

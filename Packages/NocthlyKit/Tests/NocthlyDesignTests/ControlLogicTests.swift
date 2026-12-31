@@ -112,6 +112,21 @@ struct PanelPlacementTests {
         #expect(origin.y == PanelPlacement.top)
     }
 
+    @Test func whatNeedsAllItsHeightGoesOverItsButton() {
+        let anchor = CGRect(x: 150, y: 150, width: 80, height: 20)
+        let room = PanelPlacement.maximumHeight(anchor: anchor, container: container, coversAnchor: true)
+        #expect(room == 252)
+        func top(_ height: CGFloat) -> CGFloat {
+            PanelPlacement.origin(
+                anchor: anchor, size: CGSize(width: 160, height: height), container: container, attachment: .leading, coversAnchor: true
+            ).y
+        }
+        #expect(top(room) == PanelPlacement.top)
+        #expect(top(200) == 92)
+        // Beside it when there is room.
+        #expect(top(100) == 176)
+    }
+
     @Test func neverLeavesThePanel() {
         for attachment in [PanelAttachment.leading, .center, .trailing] {
             for x in stride(from: CGFloat(0), through: 380, by: 20) {

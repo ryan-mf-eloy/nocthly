@@ -281,7 +281,7 @@ struct ToolTests {
     }
 
     @Test func asksInPlainWords() {
-        #expect(ApprovalText.question(for: DemoData.approval) == L("Enviar em #lancamento?", "Send to #lancamento?"))
+        #expect(ApprovalText.question(for: DemoData.approval) == L("Enviar em #lancamento?", "Send to #launch?"))
         #expect(ApprovalText.verb(for: DemoData.approval) == L("Enviar", "Send"))
         var request = DemoData.approval
         request.tool = DemoData.notionTool

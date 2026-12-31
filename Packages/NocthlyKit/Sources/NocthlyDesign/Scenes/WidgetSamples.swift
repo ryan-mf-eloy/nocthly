@@ -141,7 +141,7 @@ enum WidgetSamples {
         func message(_ author: String, _ text: String, _ time: Date, _ detail: WidgetModel.Message = .init()) -> WidgetModel.Row {
             .init(id: "\(time)", title: author, subtitle: text, url: link("message"), date: time, detail: .message(detail))
         }
-        return WidgetModel(title: "#lancamento", serviceName: "Slack", serviceID: "slack", content: .thread([
+        return WidgetModel(title: L("#lancamento", "#launch"), serviceName: "Slack", serviceID: "slack", content: .thread([
             message("Theo Brandt", L("O vídeo ficou pronto: https://example.com/video", "The video is ready: https://example.com/video"), at(10, 12)),
             message("Theo Brandt", L("@Priya consegue revisar até o almoço?", "@Priya can you review it before lunch?"), at(10, 13)),
             message(

@@ -38,10 +38,16 @@ struct ParagraphStyler {
         text.addAttributes([.font: theme.font(for: line), .foregroundColor: theme.lineColor(line)], range: whole)
         let spaceBelow = decoration.picture.map { $0.size.height + EditorTheme.pictureGap * 2 } ?? 0
         let isOnlyImage = document.lines[index].kind == .paragraph && line.quoteDepth == 0 && image?.range == units.trimmingBlanks(line.content)
+        let height = isOpen ? nil : restingHeight(of: line, isOnlyImage: isOnlyImage)
         text.addAttribute(.paragraphStyle, value: theme.paragraphStyle(
-            for: line, metrics: metrics, isFirst: index == 0, height: isOpen ? nil : restingHeight(of: line, isOnlyImage: isOnlyImage),
-            spaceBelow: spaceBelow
+            for: line, metrics: metrics, isFirst: index == 0, height: height, spaceBelow: spaceBelow
         ), range: whole)
+        if height != nil, line.breakLength > 0, line.end == units.count {
+            // The empty last line takes its height from this break too, and somebody is about to write there.
+            text.addAttribute(.paragraphStyle, value: theme.paragraphStyle(
+                for: line, metrics: metrics, isFirst: index == 0, spaceBelow: spaceBelow
+            ), range: NSRange(location: line.textLength, length: line.breakLength))
+        }
         if line.headingLevel != nil, line.breakLength > 0 {
             // An empty last line takes its height from this break, and it is no heading.
             text.addAttribute(.font, value: theme.body, range: NSRange(location: line.textLength, length: line.breakLength))

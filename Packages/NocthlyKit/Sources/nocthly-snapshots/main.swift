@@ -47,6 +47,16 @@ final class ScaledWindow: NSWindow {
     override var backingScaleFactor: CGFloat { scale ?? super.backingScaleFactor }
 }
 
+/// Leaves out what a scene draws outside of the panel, as the panel does. Not off screen: under a mask, `cacheDisplay`
+/// draws grey symbols white.
+struct CutToShape: ViewModifier {
+    let shape: NotchShape
+
+    func body(content: Content) -> some View {
+        if scale == nil { content.mask(shape.padding(.horizontal, -18)) } else { content }
+    }
+}
+
 /// Puts a scene in a window of its own, out of sight.
 func open(_ scene: SnapshotScene) -> NSWindow {
     let margin: CGFloat = 24
@@ -59,7 +69,7 @@ func open(_ scene: SnapshotScene) -> NSWindow {
     let host = NSHostingView(rootView: scene.view
         .frame(width: scene.size.width, height: scene.size.height)
         .background(shape.fill(.black).padding(.horizontal, -18))
-        .mask(shape.padding(.horizontal, -18))
+        .modifier(CutToShape(shape: shape))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(LinearGradient(colors: [.purple, .indigo], startPoint: .top, endPoint: .bottom))
         .environment(\.colorScheme, .dark))

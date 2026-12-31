@@ -72,7 +72,7 @@ private struct WhoAnswers: View {
             NModelChip(model: used.map(info), effort: used.flatMap { ai.efforts[$0] }, isOpen: isOpen) { model.choosing = isOpen ? nil : purpose }
                 .opacity(own == nil && used != nil && !isOpen ? 0.6 : 1)
                 .padding(.trailing, -10)
-                .nPopover(isPresented: $model.choosing[is: purpose], alignment: .trailing) { picker }
+                .nPopover(isPresented: $model.choosing[is: purpose], alignment: .trailing, coversAnchor: true) { picker }
         }
     }
 

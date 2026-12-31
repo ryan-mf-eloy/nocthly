@@ -13,6 +13,8 @@ nonisolated struct PanelOverlay: Identifiable {
     enum Placement: Hashable, Sendable {
         /// Next to the view that asked, below it when there is room.
         case attached(PanelAttachment)
+        /// The same, and over that view when neither side of it has room for all of the content.
+        case over(PanelAttachment)
         /// Centred over a scrim.
         case modal
         /// Floating at the bottom edge.
@@ -40,21 +42,25 @@ nonisolated enum PanelPlacement {
     static let top: CGFloat = 40
 
     /// Room available on the better side of the anchor.
-    static func maximumHeight(anchor: CGRect, container: CGSize) -> CGFloat {
-        max(below(anchor, in: container), above(anchor))
+    static func maximumHeight(anchor: CGRect, container: CGSize, coversAnchor: Bool = false) -> CGFloat {
+        coversAnchor ? container.height - top - margin : max(below(anchor, in: container), above(anchor))
     }
 
     private static func below(_ anchor: CGRect, in container: CGSize) -> CGFloat { container.height - anchor.maxY - gap - margin }
     private static func above(_ anchor: CGRect) -> CGFloat { anchor.minY - gap - top }
 
-    static func origin(anchor: CGRect, size: CGSize, container: CGSize, attachment: PanelAttachment) -> CGPoint {
+    static func origin(anchor: CGRect, size: CGSize, container: CGSize, attachment: PanelAttachment, coversAnchor: Bool = false) -> CGPoint {
         let x = switch attachment {
         case .leading: anchor.minX
         case .center: anchor.midX - size.width / 2
         case .trailing: anchor.maxX - size.width
         }
         let room = below(anchor, in: container)
-        let y = size.height <= room || room >= above(anchor) ? anchor.maxY + gap : anchor.minY - gap - size.height
+        let y = if coversAnchor, size.height > max(room, above(anchor)) {
+            container.height - margin - size.height
+        } else {
+            size.height <= room || room >= above(anchor) ? anchor.maxY + gap : anchor.minY - gap - size.height
+        }
         return CGPoint(
             x: min(max(x, margin), max(container.width - size.width - margin, margin)),
             y: min(max(y, margin), max(container.height - size.height - margin, margin))
@@ -120,6 +126,8 @@ private struct PanelOverlayView: View {
             // A click on what floats is not a click on the field below it.
             case .attached(let attachment):
                 AttachedLayout(anchor: anchor, attachment: attachment) { overlay.content.keyboardZone(false) }
+            case .over(let attachment):
+                AttachedLayout(anchor: anchor, attachment: attachment, coversAnchor: true) { overlay.content.keyboardZone(false) }
             case .modal:
                 overlay.content.keyboardZone(false).padding(NTheme.Space.l)
             case .bottom:
@@ -134,6 +142,7 @@ private struct PanelOverlayView: View {
 private nonisolated struct AttachedLayout: Layout {
     var anchor: CGRect
     var attachment: PanelAttachment
+    var coversAnchor = false
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
         proposal.replacingUnspecifiedDimensions()
@@ -143,10 +152,12 @@ private nonisolated struct AttachedLayout: Layout {
         for subview in subviews {
             let offer = ProposedViewSize(
                 width: max(bounds.width - 2 * PanelPlacement.margin, 0),
-                height: max(PanelPlacement.maximumHeight(anchor: anchor, container: bounds.size), 0)
+                height: max(PanelPlacement.maximumHeight(anchor: anchor, container: bounds.size, coversAnchor: coversAnchor), 0)
             )
             let size = subview.sizeThatFits(offer)
-            let origin = PanelPlacement.origin(anchor: anchor, size: size, container: bounds.size, attachment: attachment)
+            let origin = PanelPlacement.origin(
+                anchor: anchor, size: size, container: bounds.size, attachment: attachment, coversAnchor: coversAnchor
+            )
             subview.place(
                 at: CGPoint(x: bounds.minX + origin.x, y: bounds.minY + origin.y), anchor: .topLeading,
                 proposal: ProposedViewSize(size)
@@ -191,10 +202,11 @@ private struct PanelOverlayRequest<Overlay: View>: ViewModifier {
             }
             .overlay(alignment: fallbackAlignment) {
                 if isPresented, !hasHost {
-                    if case .attached = placement {
+                    switch placement {
+                    case .attached, .over:
                         overlay().fixedSize().alignmentGuide(.top) { $0[.top] - PanelPlacement.gap }
                             .frame(height: 0, alignment: .top)
-                    } else {
+                    case .modal, .bottom:
                         overlay().padding(NTheme.Space.m)
                     }
                 }
@@ -204,9 +216,9 @@ private struct PanelOverlayRequest<Overlay: View>: ViewModifier {
 
     private var fallbackAlignment: Alignment {
         switch placement {
-        case .attached(.leading): .bottomLeading
-        case .attached(.center), .bottom: .bottom
-        case .attached(.trailing): .bottomTrailing
+        case .attached(.leading), .over(.leading): .bottomLeading
+        case .attached(.center), .over(.center), .bottom: .bottom
+        case .attached(.trailing), .over(.trailing): .bottomTrailing
         case .modal: .center
         }
     }
@@ -216,11 +228,13 @@ extension View {
     /// Any content in the panel's top layer, next to this view, until a click outside or Esc.
     ///
     /// It never opens a window, unlike `.popover`, so it stays hidden from screen sharing.
+    /// - Parameter coversAnchor: goes over this view rather than show less, when neither side has room for all of it.
     public func nPopover(
-        isPresented: Binding<Bool>, alignment: NMenuAlignment = .leading, @ViewBuilder content: @escaping () -> some View
+        isPresented: Binding<Bool>, alignment: NMenuAlignment = .leading, coversAnchor: Bool = false, @ViewBuilder content: @escaping () -> some View
     ) -> some View {
         panelOverlay(
-            isPresented: isPresented.wrappedValue, placement: .attached(alignment.attachment),
+            isPresented: isPresented.wrappedValue,
+            placement: coversAnchor ? .over(alignment.attachment) : .attached(alignment.attachment),
             onOutsideClick: { isPresented.wrappedValue = false }
         ) {
             PopoverSurface(content: content()) { isPresented.wrappedValue = false }

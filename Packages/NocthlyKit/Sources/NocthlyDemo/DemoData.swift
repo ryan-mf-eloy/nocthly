@@ -251,10 +251,10 @@ public enum DemoData {
                 .init(label: L("Estado", "Status"), value: L("Em revisão", "In review")), .init(label: L("Responsável", "Assignee"), value: "Theo Brandt"),
                 .init(label: L("Prioridade", "Priority"), value: L("Alta", "High")),
             ])),
-            WidgetModel(title: "#lancamento", serviceName: "Slack", serviceID: "slack", content: .thread([
+            WidgetModel(title: L("#lancamento", "#launch"), serviceName: "Slack", serviceID: "slack", content: .thread([
                 .init(id: "1", title: "Marina Alves", subtitle: L("Consegue confirmar o horário da gravação?", "Can you confirm the recording time?"), trailing: "10:31"),
-                .init(id: "2", title: "Theo Brandt", subtitle: L("Sala livre das 14h às 16h.", "The room is free from 2 to 4 pm."), trailing: "10:33", detail: .message(.init(channel: "#lancamento", reactions: [.init("👍", 2)]))),
-            ]), place: "#lancamento"),
+                .init(id: "2", title: "Theo Brandt", subtitle: L("Sala livre das 14h às 16h.", "The room is free from 2 to 4 pm."), trailing: "10:33", detail: .message(.init(channel: L("#lancamento", "#launch"), reactions: [.init("👍", 2)]))),
+            ]), place: L("#lancamento", "#launch")),
             WidgetModel(title: L("Hoje", "Today"), serviceName: "Google Calendar", serviceID: "google-calendar", content: .events(events)),
             WidgetModel(title: L("Taxa de erro", "Error rate"), serviceName: "Notion", serviceID: "notion", content: .table(
                 columns: [L("Semana", "Week"), L("Erros", "Errors"), L("Meta", "Target")],
@@ -271,7 +271,7 @@ public enum DemoData {
         ApprovalRequest(
             id: id(400), tool: slackTool,
             call: ToolCall(id: "call_2", name: "slack_send_message", arguments: [
-                "channel": "#lancamento", "text": .string(L("Gravo o vídeo hoje às 14h.", "I'll record the video today at 2 pm.")),
+                "channel": .string(L("#lancamento", "#launch")), "text": .string(L("Gravo o vídeo hoje às 14h.", "I'll record the video today at 2 pm.")),
             ]),
             destination: "Slack"
         )

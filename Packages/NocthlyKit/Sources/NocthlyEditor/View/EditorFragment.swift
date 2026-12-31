@@ -30,9 +30,10 @@ nonisolated final class EditorFragment: NSTextLayoutFragment {
 
     // MARK: - Space
 
-    /// The space of a picture is the paragraph's own space below, except in the last line, which has none.
+    /// The space of a picture is the paragraph's own space below, except in the last line of the note, which has none. A
+    /// line break at the end makes another line after this one.
     override var bottomMargin: CGFloat {
-        guard let picture = decoration.picture, isLast else { return super.bottomMargin }
+        guard let picture = decoration.picture, isLast, !endsInBreak else { return super.bottomMargin }
         return picture.size.height + EditorTheme.pictureGap * 2
     }
 
@@ -52,6 +53,8 @@ nonisolated final class EditorFragment: NSTextLayoutFragment {
         guard let end = textElement?.elementRange?.endLocation, let last = textLayoutManager?.documentRange.endLocation else { return true }
         return end.compare(last) == .orderedSame
     }
+
+    private var endsInBreak: Bool { (textElement as? NSTextParagraph)?.attributedString.string.last?.isNewline == true }
 
     /// Without the empty last line of the note, which belongs to the fragment above it but not to its block.
     private var textHeight: CGFloat {

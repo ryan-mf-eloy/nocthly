@@ -185,7 +185,7 @@ private enum AssistantSamples {
 
     static var longApproval: ApprovalRequest {
         var request = DemoData.approval
-        request.call.arguments = ["channel": "#lancamento", "text": .string(L(
+        request.call.arguments = ["channel": .string(L("#lancamento", "#launch")), "text": .string(L(
             """
             Bom dia, time! O que ficou combinado para quinta:
 
