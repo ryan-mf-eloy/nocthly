@@ -51,26 +51,34 @@ private func speaking<Result>(_ language: AppLanguage, _ body: () throws -> Resu
         kind: .recording, fileURL: URL(filePath: "/tmp/Nocthly/a.mp4"), pixelWidth: 1920, pixelHeight: 1080, duration: 72.4
     )
 
-    @Test func aScreenshotSaysWhereItIs() {
+    @Test func aScreenshotShowsItselfAndSaysIfItWasCopied() {
         speaking(.portuguese) {
             let copied = CapturePeeks.screenshot(shot, isOnClipboard: true)
-            #expect(copied.title == "Captura salva")
-            #expect(copied.message == "1440 × 900, pronta para colar.")
-            #expect(copied.actions.map(\.title) == ["Editar", "Mostrar no Finder"])
-            #expect(CapturePeeks.screenshot(shot, isOnClipboard: false).message == "1440 × 900")
+            #expect(copied.title == "Copiada")
+            #expect(copied.picture == Peek.Picture(url: shot.fileURL, ratio: 1.6, duration: nil))
+            #expect(copied.actions.map(\.title) == ["Anotar", "Copiar o texto", "Perguntar ao assistente"])
+            #expect(CapturePeeks.screenshot(shot, isOnClipboard: false).title == "Salva")
         }
         speaking(.english) {
-            #expect(CapturePeeks.screenshot(shot, isOnClipboard: true).message == "1440 × 900, ready to paste.")
+            #expect(CapturePeeks.screenshot(shot, isOnClipboard: true).title == "Copied")
         }
     }
 
-    @Test func aRecordingSaysHowLongItIs() {
+    @Test func aRecordingShowsHowLongItIs() {
         speaking(.english) {
             let peek = CapturePeeks.recording(video)
-            #expect(peek.title == "Recording saved")
-            #expect(peek.message == "1:12 · 1920 × 1080")
-            #expect(peek.actions.map(\.title) == ["Open", "Copy", "Show in Finder"])
+            #expect(peek.title == "Video saved")
+            #expect(peek.picture?.duration == 72.4)
+            #expect(peek.actions.map(\.title) == ["Watch and cut", "Copy", "Show in Finder"])
             #expect(peek.route == .captures(capture: video.id))
+        }
+    }
+
+    @Test func theTextOfAnImageIsShownInOneLine() {
+        speaking(.english) {
+            #expect(CapturePeeks.text("Invoice 2041\nTotal 14,150", of: shot).message == "Invoice 2041 Total 14,150")
+            #expect(CapturePeeks.text(String(repeating: "word ", count: 90), of: shot).message.count == 111)
+            #expect(CapturePeeks.text("", of: shot).title == "No text in the image")
         }
     }
 
@@ -84,8 +92,16 @@ private func speaking<Result>(_ language: AppLanguage, _ body: () throws -> Resu
     func everyNoticeIsCompleteAndHasOneMainAction(language: AppLanguage) {
         speaking(language) {
             let error = CaptureError.captureFailed("x")
+            let pictures = [
+                CapturePeeks.screenshot(shot, isOnClipboard: true), CapturePeeks.screenshot(shot, isOnClipboard: false),
+                CapturePeeks.edited(shot), CapturePeeks.recording(video), CapturePeeks.cut(video),
+            ]
+            for peek in pictures {
+                #expect(!peek.title.isEmpty)
+                #expect(peek.actions.allSatisfy { $0.symbol != nil && !$0.title.isEmpty }, "a drawing without a name cannot be heard")
+            }
             let peeks = [
-                CapturePeeks.screenshot(shot, isOnClipboard: true), CapturePeeks.recording(video), CapturePeeks.savedElsewhere(shot),
+                CapturePeeks.savedElsewhere(shot),
                 CapturePeeks.interrupted(RecordingInterruption(reason: .sourceClosed, item: video)), CapturePeeks.screenPermission(),
                 CapturePeeks.microphonePermission(), CapturePeeks.notCaptured(error), CapturePeeks.notRecorded(error),
                 CapturePeeks.recordingNotSaved(error), CapturePeeks.notSaved(error, isOnClipboard: true),
@@ -93,7 +109,7 @@ private func speaking<Result>(_ language: AppLanguage, _ body: () throws -> Resu
             ]
             for peek in peeks {
                 #expect(!peek.title.isEmpty)
-                #expect(!peek.message.isEmpty)
+                #expect(!peek.message.isEmpty || !peek.actions.isEmpty)
                 #expect(!(peek.title + peek.message).contains("!"))
                 #expect(peek.actions.isEmpty || peek.actions.count(where: \.isPrimary) == 1)
                 #expect(peek.actions.allSatisfy { CapturePeeks.ActionID(rawValue: $0.id) != nil })

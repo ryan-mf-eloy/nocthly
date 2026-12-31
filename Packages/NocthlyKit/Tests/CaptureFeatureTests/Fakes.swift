@@ -158,7 +158,8 @@ final class FakeSystem: SystemActions {
     func open(_ url: URL) { opened.append(url) }
     func copyToClipboard(_ text: String) { texts.append(text) }
     func copyImageToClipboard(_ png: Data) { images.append(png) }
-    func pickFolder(prompt: String) async -> URL? { nil }
+    var folder: URL?
+    func pickFolder(prompt: String) async -> URL? { folder }
     func pickImage() async -> URL? { nil }
     func revealInFinder(_ url: URL) { revealed.append(url) }
     func beginScreenshot() {}
@@ -209,4 +210,18 @@ func eventually(_ condition: () async -> Bool) async -> Bool {
         try? await Task.sleep(for: .milliseconds(5))
     }
     return await condition()
+}
+
+/// Only says whether somebody may be seeing the screen.
+struct FakeCall: MeetingControlling {
+    var isRunning: Bool
+    func isInCall() async -> Bool { isRunning }
+    func live() -> AsyncStream<LiveMeeting?> { AsyncStream { $0.finish() } }
+    func mentions() -> AsyncStream<MeetingMention> { AsyncStream { $0.finish() } }
+    func detected() -> AsyncStream<DetectedMeeting?> { AsyncStream { $0.finish() } }
+    func start(_ meeting: DetectedMeeting?, event: CalendarEvent?) async throws -> UUID { UUID() }
+    func stop() async {}
+    func takeShot() async throws {}
+    func ask(_ question: String, about meetingID: UUID) -> AsyncThrowingStream<String, any Error> { AsyncThrowingStream { $0.finish() } }
+    func summarize(meetingID: UUID) async throws {}
 }

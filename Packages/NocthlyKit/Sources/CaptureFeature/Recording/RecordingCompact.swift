@@ -12,10 +12,10 @@ public struct RecordingCompactLeading: View {
 
     public var body: some View {
         HStack(spacing: 5) {
-            Circle().fill(Color.recording).frame(width: 7, height: 7)
+            Circle().fill(Color.recording).frame(width: 6, height: 6)
             // The system updates it once a second and only while it can be seen.
             Text(timerInterval: CaptureText.elapsed(since: startedAt), countsDown: false)
-                .font(NTheme.Fonts.number(11, weight: .semibold))
+                .font(NTheme.Fonts.number(11.5))
                 .foregroundStyle(NTheme.textPrimary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
@@ -47,7 +47,7 @@ public struct RecordingCompactTrailing: View {
             } else {
                 Button(action: onStop) {
                     RoundedRectangle(cornerRadius: 2.5, style: .continuous)
-                        .fill(.white)
+                        .fill(NTheme.textPrimary)
                         .frame(width: 8, height: 8)
                         .frame(width: 34, height: 20)
                         .background(Color.recording.opacity(isHovered ? 1 : 0.86), in: Capsule())

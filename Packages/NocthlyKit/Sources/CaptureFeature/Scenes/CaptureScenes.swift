@@ -3,35 +3,45 @@ import NocthlyCore
 import NocthlyDesign
 import SwiftUI
 
-/// Every state of the captures screen, the editor, the overlay and the compact notch.
+/// Every state of the captures: the library, the editor, a video, the overlay, the notices and the compact notch.
 public enum CaptureScenes {
     public static func all() -> [SnapshotScene] {
         let samples = CaptureSamples()
-        return history(samples) + editor(samples) + recording(samples) + picker(samples) + compact
+        return library(samples) + editor(samples) + video(samples) + picker(samples) + notices(samples) + compact
     }
 
     private static let panel = NotchLayout.size(for: .captures(capture: nil))
-    private static let notchHeight: CGFloat = 32
 
-    // MARK: History
+    private static func openNotch() -> NotchModel {
+        let notch = NotchModel()
+        notch.send(.open(.captures(capture: nil)))
+        return notch
+    }
 
-    private static func history(_ samples: CaptureSamples) -> [SnapshotScene] {
-        [
-            history("capture-history", samples) { model in
-                let slide = samples.shots[7]
+    private static func defaults() -> UserDefaults { UserDefaults(suiteName: "nocthly.capture-scenes-\(UUID().uuidString)") ?? .standard }
+
+    // MARK: Library
+
+    private static func library(_ samples: CaptureSamples) -> [SnapshotScene] {
+        let brief = Array(samples.shots.prefix(3))
+        return [
+            library("capture-library", samples) { model in
                 model.drafts.keep(.init(document: AnnotationDocument(baseSize: .zero), onDisk: EditorContent()), for: samples.shots[2].item.id)
-                model.selectedID = slide.item.id
             },
-            history("capture-history-empty", samples, services: samples.services(shots: [])),
-            history("capture-history-loading", samples, services: samples.services(captures: SampleBrokenCaptures(fails: false))),
-            history("capture-history-error", samples, services: samples.services(captures: SampleBrokenCaptures(fails: true))),
-            history("capture-history-no-permission", samples, services: samples.services(screen: .denied)),
-            history("capture-history-recording", samples, services: samples.services(recordingSince: Date(timeIntervalSinceNow: -83))),
-            history("capture-history-search", samples) { $0.query = L("fatura", "invoice") },
-            history("capture-history-no-results", samples) { $0.query = L("passaporte", "passport") },
-            history("capture-history-no-videos", samples, services: samples.services(shots: [samples.invoice])) { $0.filter = .videos },
-            history("capture-history-delete", samples) { $0.deleting = samples.invoice.item },
-            history("capture-history-undo", samples) { model in
+            library("capture-library-few", samples, services: samples.services(shots: brief), height: 300) { _ in },
+            library("capture-library-picking", samples) { model in
+                [0, 1, 3].forEach { model.pick(samples.shots[$0].item.id) }
+            },
+            library("capture-library-search", samples) { $0.query = L("fatura", "invoice") },
+            library("capture-library-no-results", samples) { $0.query = L("passaporte", "passport") },
+            library("capture-library-videos", samples) { $0.filter = .videos },
+            library("capture-library-recording", samples, services: samples.services(recordingSince: Date(timeIntervalSinceNow: -83))) { _ in },
+            library("capture-library-empty", samples, services: samples.services(shots: []), height: 250) { _ in },
+            library("capture-library-permission", samples, services: samples.services(shots: [], screen: .denied), height: 230) { _ in },
+            library("capture-library-permission-lost", samples, services: samples.services(screen: .denied)) { _ in },
+            library("capture-library-error", samples, services: samples.services(captures: SampleBrokenCaptures(fails: true))) { _ in },
+            library("capture-library-delete", samples) { $0.deleting = [samples.invoice.item] },
+            library("capture-library-undo", samples) { model in
                 Task {
                     try? await Task.sleep(for: .milliseconds(200))
                     await model.remove(samples.invoice.item)
@@ -40,16 +50,20 @@ public enum CaptureScenes {
         ]
     }
 
-    private static func history(
-        _ name: String, _ samples: CaptureSamples, services: AppServices? = nil, prepare: (CaptureHistoryModel) -> Void = { _ in }
+    private static func library(
+        _ name: String, _ samples: CaptureSamples, services: AppServices? = nil, height: CGFloat = panel.height,
+        prepare: (CaptureHistoryModel) -> Void
     ) -> SnapshotScene {
         let services = services ?? samples.services()
-        let model = CaptureHistoryModel(services: services, thumbnails: samples.thumbnails(), drafts: CaptureDrafts())
+        let model = CaptureHistoryModel(
+            services: services, thumbnails: samples.thumbnails(), drafts: CaptureDrafts(), words: samples.words(), defaults: defaults()
+        )
         prepare(model)
-        let notch = NotchModel()
-        notch.send(.open(.captures(capture: nil)))
-        return SnapshotScene(name, size: panel) {
-            CaptureRootView(services: services, notch: notch, settings: SettingsStore(fileURL: nil), history: model).nocthlyEnvironment()
+        let notch = openNotch()
+        return SnapshotScene(name, size: CGSize(width: panel.width, height: height)) {
+            CaptureRootView(services: services, notch: notch, settings: SettingsStore(fileURL: nil), history: model)
+                .environment(\.captureKeys, CaptureKeys(area: "⌃⌥4", record: "⌃⌥5"))
+                .nocthlyEnvironment()
         }
     }
 
@@ -59,9 +73,19 @@ public enum CaptureScenes {
         [
             editor("capture-editor", samples) { annotate($0) },
             editor("capture-editor-untouched", samples) { _ in },
+            editor("capture-editor-selected", samples) { model in
+                annotate(model)
+                model.choose(.select)
+                _ = model.pointerDown(at: CGPoint(x: 1118, y: 753))
+                model.pointerUp()
+            },
+            editor("capture-editor-shape", samples) { model in
+                model.choose(.rectangle)
+                model.setColor(EditorPalette.colors[2])
+            },
             editor("capture-editor-typing", samples) { model in
                 model.choose(.text)
-                model.setColor(.blue)
+                model.setColor(EditorPalette.colors[3])
                 model.toggleFill()
                 _ = model.pointerDown(at: CGPoint(x: 560, y: 800))
                 model.type(L("Conferir este valor", "Check this amount"))
@@ -72,21 +96,12 @@ public enum CaptureScenes {
                 model.pointerDragged(to: CGPoint(x: 1400, y: 780))
                 model.pointerUp()
             },
+            editor("capture-editor-reading", samples) { $0.text = .reading },
             editor("capture-editor-text", samples) { model in
-                model.foundText = L(
+                model.text = .found(L(
                     "Fatura 2041\nVence em 15 de junho\nIdentidade visual  4.200\nSite, 6 páginas  7.800\nFotografia de produto  2.150\nTotal  14.150",
                     "Invoice 2041\nDue on June 15\nBrand identity  4.200\nWebsite, 6 pages  7.800\nProduct photography  2.150\nTotal  14.150"
-                )
-                model.preview = .found
-            },
-            editor("capture-editor-discard", samples) { model in
-                annotate(model)
-                model.isConfirmingClose = true
-            },
-            editor("capture-editor-saved", samples) { model in
-                annotate(model)
-                model.fileChanged(to: EditorContent(model.document))
-                model.toast = NToastItem(L("Alterações salvas", "Changes saved"), symbol: "checkmark", duration: 60)
+                ))
             },
             editor("capture-editor-missing", samples, hasImage: false) { _ in },
             editor("capture-editor-window", samples, isWindow: true) { annotate($0) },
@@ -98,17 +113,22 @@ public enum CaptureScenes {
         prepare: (AnnotationEditorModel) -> Void
     ) -> SnapshotScene {
         let shot = samples.invoice
+        let notch = openNotch()
         let model = AnnotationEditorModel(
             item: shot.item, image: hasImage ? CapturedImage(image: shot.image, scale: 2) : nil, services: samples.services(),
-            settings: SettingsStore(fileURL: nil), notch: NotchModel(), drafts: CaptureDrafts()
+            settings: SettingsStore(fileURL: nil), notch: notch, drafts: CaptureDrafts(), memory: EditorMemory(defaults: nil)
         )
         prepare(model)
-        let size = isWindow ? EditorMetrics.windowSize(forImage: CGSize(width: 720, height: 450)) : panel
+        let points = CGSize(width: 720, height: 450)
+        let size = if isWindow {
+            EditorMetrics.windowSize(forImage: points)
+        } else if hasImage {
+            CGSize(width: panel.width, height: EditorMetrics.panelHeight(forImage: points, header: notch.notchSize.height + NTheme.Space.xs))
+        } else { panel }
         var onOpenWindow: (@MainActor () -> Void)?
         if !isWindow { onOpenWindow = {} }
         return SnapshotScene(name, size: size) {
-            AnnotationEditorView(model: model, placement: isWindow ? .window : .panel(notchHeight: notchHeight), onOpenWindow: onOpenWindow)
-                .nocthlyEnvironment()
+            AnnotationEditorView(model: model, placement: isWindow ? .window : .panel, onOpenWindow: onOpenWindow).nocthlyEnvironment()
         }
     }
 
@@ -132,16 +152,16 @@ public enum CaptureScenes {
         draw(.arrow, from: CGPoint(x: 1050, y: 790), to: CGPoint(x: 1186, y: 716))
     }
 
-    // MARK: Recording
+    // MARK: Video
 
-    private static func recording(_ samples: CaptureSamples) -> [SnapshotScene] {
+    private static func video(_ samples: CaptureSamples) -> [SnapshotScene] {
         [
-            recording("capture-video", samples) { _ in },
-            recording("capture-video-trim", samples) { model in
+            video("capture-video", samples) { _ in },
+            video("capture-video-trim", samples) { model in
                 model.moveEnd(to: 39)
                 model.moveStart(to: 7.4)
             },
-            recording("capture-video-saving", samples) { model in
+            video("capture-video-saving", samples) { model in
                 model.moveStart(to: 7.4)
                 Task {
                     // Only an open video can be cut.
@@ -149,21 +169,24 @@ public enum CaptureScenes {
                     model.saveCut(replacing: false)
                 }
             },
-            recording("capture-video-missing", samples, media: RecordingMedia(
+            video("capture-video-replace", samples) { model in
+                model.moveStart(to: 7.4)
+                model.isConfirmingReplace = true
+            },
+            video("capture-video-missing", samples, media: RecordingMedia(
                 poster: { _ in throw CaptureFileError.missing }, filmstrip: { _, _ in [] }, makesPlayer: false
             )) { _ in },
         ]
     }
 
-    private static func recording(
+    private static func video(
         _ name: String, _ samples: CaptureSamples, media: RecordingMedia? = nil, prepare: (RecordingDetailModel) -> Void
     ) -> SnapshotScene {
-        let model = RecordingDetailModel(
-            item: samples.demo.item, services: samples.services(), notch: NotchModel(), media: media ?? samples.media()
-        )
+        let notch = openNotch()
+        let model = RecordingDetailModel(item: samples.demo.item, services: samples.services(), notch: notch, media: media ?? samples.media())
         prepare(model)
-        return SnapshotScene(name, size: panel) {
-            RecordingDetailView(model: model, notchHeight: notchHeight, onBack: {}).nocthlyEnvironment()
+        return SnapshotScene(name, size: CGSize(width: panel.width, height: RecordingDetailView.height(of: samples.demo.item, in: notch))) {
+            RecordingDetailView(model: model, notch: notch).nocthlyEnvironment()
         }
     }
 
@@ -171,13 +194,16 @@ public enum CaptureScenes {
 
     private static func picker(_ samples: CaptureSamples) -> [SnapshotScene] {
         [
+            picker("capture-picker-first", samples, .area, .screenshot, pointer: CGPoint(x: 420, y: 250), isNew: true) { _ in },
             picker("capture-picker", samples, .area, .screenshot, pointer: CGPoint(x: 420, y: 250)) { _ in },
             picker("capture-picker-drawing", samples, .area, .screenshot, pointer: CGPoint(x: 350, y: 250)) { model in
                 model.pointer(.down, at: CGPoint(x: 350, y: 250), modifiers: .ignoresSnapping)
                 model.pointer(.dragged, at: CGPoint(x: 868, y: 404), modifiers: .ignoresSnapping)
             },
             picker("capture-picker-window", samples, .window, .screenshot, pointer: CGPoint(x: 600, y: 300)) { _ in },
-            picker("capture-picker-screen", samples, .screen, .screenshot, pointer: CGPoint(x: 600, y: 300)) { _ in },
+            picker("capture-picker-screen", samples, .screen, .recording, pointer: CGPoint(x: 600, y: 300)) { model in
+                model.recordsMicrophone = false
+            },
             picker("capture-picker-recording", samples, .area, .recording, pointer: SampleDesktop.front.origin) { model in
                 model.recordsMicrophone = true
                 model.recordsSystemAudio = true
@@ -198,13 +224,15 @@ public enum CaptureScenes {
     }
 
     private static func picker(
-        _ name: String, _ samples: CaptureSamples, _ mode: CaptureMode, _ purpose: CapturePurpose, pointer: CGPoint,
+        _ name: String, _ samples: CaptureSamples, _ mode: CaptureMode, _ purpose: CapturePurpose, pointer: CGPoint, isNew: Bool = false,
         prepare: (RegionPickerModel) -> Void
     ) -> SnapshotScene {
         let display = CaptureSamples.display
+        let defaults = defaults()
+        if !isNew { defaults.set(RegionPickerModel.hintedCaptures, forKey: RegionPickerModel.capturesKey) }
         let model = RegionPickerModel(
             displays: [display], windows: CaptureSamples.windows, mode: mode, purpose: purpose, pointer: pointer,
-            settings: SettingsStore(fileURL: nil), defaults: UserDefaults(suiteName: "nocthly.capture-scenes") ?? .standard
+            settings: SettingsStore(fileURL: nil), defaults: defaults, microphone: { AsyncStream { $0.yield(0.7) } }
         )
         model.showStill(CapturedImage(image: samples.desktop, scale: 2), of: display.id)
         prepare(model)
@@ -212,6 +240,24 @@ public enum CaptureScenes {
             RegionPickerView(model: model, display: display)
                 .background { Image(decorative: samples.desktop, scale: 2) }
                 .nocthlyEnvironment()
+        }
+    }
+
+    // MARK: Notices
+
+    private static func notices(_ samples: CaptureSamples) -> [SnapshotScene] {
+        [
+            notice("capture-notice", CapturePeeks.screenshot(samples.invoice.item, isOnClipboard: true), samples),
+            notice("capture-notice-tall", CapturePeeks.screenshot(samples.shots[2].item, isOnClipboard: false), samples),
+            notice("capture-notice-edited", CapturePeeks.edited(samples.shots[3].item), samples),
+            notice("capture-notice-video", CapturePeeks.recording(samples.demo.item), samples),
+        ]
+    }
+
+    /// The part of the notch below the camera housing.
+    private static func notice(_ name: String, _ peek: Peek, _ samples: CaptureSamples) -> SnapshotScene {
+        SnapshotScene(name, size: NotchLayout.size(for: .peek(peek), notch: .zero)) {
+            CaptureNotice(peek: peek, thumbnails: samples.thumbnails(), onOpen: {}, onAction: { _ in }, onDismiss: {}).nocthlyEnvironment()
         }
     }
 
@@ -227,7 +273,7 @@ public enum CaptureScenes {
 
     private static func compact(_ name: String, elapsed: TimeInterval, isFinishing: Bool) -> SnapshotScene {
         let ear = NotchLayout.compactEarWidth
-        return SnapshotScene(name, size: CGSize(width: ear * 2 + 185, height: notchHeight)) {
+        return SnapshotScene(name, size: CGSize(width: ear * 2 + 185, height: 32)) {
             HStack(spacing: 0) {
                 RecordingCompactLeading(startedAt: Date(timeIntervalSinceNow: -elapsed)).frame(width: ear)
                 Color.clear

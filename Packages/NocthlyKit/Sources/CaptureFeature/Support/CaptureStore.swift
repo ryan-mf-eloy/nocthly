@@ -35,6 +35,24 @@ nonisolated enum CaptureStore {
 
     @concurrent static func png(_ image: CapturedImage) async throws -> Data { try image.data(as: .png) }
 
+    /// A file of the same name that is there already stays as it is.
+    @concurrent static func copy(_ files: [URL], to folder: URL) async throws -> [URL] {
+        var copies: [URL] = []
+        for file in files {
+            guard exists(file) else { throw CaptureFileError.missing }
+            let name = file.deletingPathExtension().lastPathComponent
+            var target = folder.appending(path: file.lastPathComponent, directoryHint: .notDirectory)
+            var number = 2
+            while exists(target) {
+                target = folder.appending(path: "\(name) \(number).\(file.pathExtension)", directoryHint: .notDirectory)
+                number += 1
+            }
+            do { try FileManager.default.copyItem(at: file, to: target) } catch { throw CaptureError.saveFailed(error.localizedDescription) }
+            copies.append(target)
+        }
+        return copies
+    }
+
     /// Changes whenever the contents of a file do.
     @concurrent static func stamp(of url: URL) async -> Date? { modificationDate(of: url) }
 
@@ -45,6 +63,15 @@ nonisolated enum CaptureStore {
     }
 
     static func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) }
+}
+
+extension AppSettings {
+    /// What captures are made with. Without a folder of their own they go to the general one of the app.
+    nonisolated var captureWithFolder: Capture {
+        var capture = capture
+        capture.folder = folder(for: .captures)
+        return capture
+    }
 }
 
 nonisolated enum CaptureFileError: Error, Hashable, Sendable, LocalizedError {
@@ -75,15 +102,15 @@ final class CaptureClipboard {
 struct CaptureCopier {
     var system: any SystemActions
     var clipboard = CaptureClipboard.shared
-    var copyFile: (URL) -> Void = { url in
+    var copyFiles: ([URL]) -> Void = { urls in
         NSPasteboard.general.clearContents()
-        _ = NSPasteboard.general.writeObjects([url as NSURL])
+        _ = NSPasteboard.general.writeObjects(urls.map { $0 as NSURL })
     }
 
     func copy(_ item: CaptureItem) async throws {
         guard CaptureStore.exists(item.fileURL) else { throw CaptureFileError.missing }
         switch item.kind {
-        case .recording: copyFile(item.fileURL)
+        case .recording: copyFiles([item.fileURL])
         case .screenshot: try await copy(CaptureStore.load(item.fileURL), of: item.id)
         }
     }

@@ -56,7 +56,10 @@ public final class Shell {
         foundation.actions.onScreenshot = { [weak captures] in captures?.beginScreenshot() }
         foundation.actions.onRecording = { [weak captures] in captures?.toggleRecording() }
         stage.onEditorClosed = { [weak captures] in captures?.editorWindowClosed($0) }
-        alerts.onReviewEditors = { [weak stage] in stage?.bringEditorsToFront() }
+        alerts.onReviewEditors = { [weak stage, weak captures] in
+            stage?.bringEditorsToFront()
+            captures?.reviewDrafts()
+        }
         alerts.onQuitAnyway = { [weak self] in
             self?.quitsAnyway = true
             self?.foundation.actions.quit()

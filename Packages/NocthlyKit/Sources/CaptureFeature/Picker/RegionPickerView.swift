@@ -1,3 +1,4 @@
+import AppKit
 import CoreGraphics
 import NocthlyCapture
 import NocthlyCore
@@ -75,34 +76,42 @@ private struct PickerOutline: View {
 
     private func area(_ rect: CGRect) -> some View {
         ZStack(alignment: .topLeading) {
-            // Light and dark together stay visible over anything.
-            Rectangle().strokeBorder(.black.opacity(0.5)).placed(at: rect.insetBy(dx: -2, dy: -2))
-            Rectangle().strokeBorder(.white).placed(at: rect.insetBy(dx: -1, dy: -1))
+            PickerFrame().placed(at: rect.insetBy(dx: -1, dy: -1))
             if model.showsGrips {
                 ForEach(RectHandle.allCases, id: \.self) { handle in
                     let point = handle.position(in: rect)
                     Circle()
-                        .fill(.white)
-                        .overlay { Circle().strokeBorder(.black.opacity(0.35)) }
-                        .placed(at: CGRect(x: point.x - 5, y: point.y - 5, width: 10, height: 10))
+                        .fill(NTheme.textPrimary)
+                        .overlay { Circle().strokeBorder(.black.opacity(0.35), lineWidth: NTheme.hairline) }
+                        .placed(at: CGRect(x: point.x - 4.5, y: point.y - 4.5, width: 9, height: 9))
+                        .transition(.scale(scale: 0.2).combined(with: .opacity))
                 }
             }
         }
+        .nAnimation(.press, value: model.showsGrips)
     }
 
     private func whole(_ rect: CGRect) -> some View {
-        let shape = RoundedRectangle(cornerRadius: model.mode == .window ? 10 : 0, style: .continuous)
-        return shape
-            .fill(NTheme.accent.opacity(model.step == .choosing ? 0.16 : 0))
-            .overlay { shape.strokeBorder(NTheme.accent, lineWidth: 3) }
-            .placed(at: rect)
-            .nAnimation(.control, value: rect)
+        PickerFrame(radius: model.mode == .window ? 10 : 0).placed(at: rect).nAnimation(.control, value: rect)
+    }
+}
+
+/// A thin white line with a dark one around it, which stay visible over anything.
+private struct PickerFrame: View {
+    var radius: CGFloat = 0
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        ZStack {
+            shape.inset(by: -1).strokeBorder(.black.opacity(0.35))
+            shape.strokeBorder(NTheme.textPrimary)
+        }
     }
 }
 
 // MARK: - Aim
 
-/// Guides across the display and the pixels under the pointer.
+/// Guides across the display, the pixels under the pointer and, while an area is drawn, its size.
 private struct PickerAim: View {
     let model: RegionPickerModel
     let display: CaptureDisplay
@@ -113,7 +122,7 @@ private struct PickerAim: View {
             let pointer = display.local(model.selection.pointer)
             ZStack(alignment: .topLeading) {
                 if model.selection.rect == nil { guides(pointer) }
-                magnifier(at: pointer)
+                beside(pointer)
             }
         }
     }
@@ -128,12 +137,22 @@ private struct PickerAim: View {
         }
     }
 
-    @ViewBuilder private func magnifier(at pointer: CGPoint) -> some View {
+    private func beside(_ pointer: CGPoint) -> some View {
+        let digits = model.resultSize(on: display).map(CaptureText.size)
+        let hasStill = model.stills[display.id] != nil
+        let size = CGSize(width: Self.side, height: (hasStill ? Self.side : 0) + (digits == nil ? 0 : 28))
+        return VStack(spacing: 6) {
+            if hasStill { magnifier.frame(width: Self.side, height: Self.side) }
+            if let digits { PickerDigits(text: digits) }
+        }
+        .placed(at: PickerLayout.magnifier(size, at: pointer, in: display.frame.size))
+    }
+
+    @ViewBuilder private var magnifier: some View {
         if let still = model.stills[display.id],
            let area = model.selection.magnifierArea(radius: RegionPickerModel.magnifierRadius),
            let part = PickerLayout.magnified(area, of: still.pixelSize, side: Self.side),
            let pixels = still.image.cropping(to: part.source) {
-            let size = CGSize(width: Self.side, height: Self.side)
             let pixel = Self.side / area.width
             ZStack(alignment: .topLeading) {
                 Rectangle().fill(.black)
@@ -143,9 +162,8 @@ private struct PickerAim: View {
             }
             .frame(width: Self.side, height: Self.side, alignment: .topLeading)
             .clipShape(Circle())
-            .overlay { Circle().strokeBorder(.white.opacity(0.9), lineWidth: 2) }
-            .overlay { Circle().inset(by: -1).strokeBorder(.black.opacity(0.4)) }
-            .placed(at: PickerLayout.magnifier(size, at: pointer, in: display.frame.size))
+            .overlay { Circle().strokeBorder(NTheme.textPrimary.opacity(0.9)) }
+            .overlay { Circle().inset(by: -1).strokeBorder(.black.opacity(0.35)) }
         }
     }
 
@@ -157,45 +175,50 @@ private struct PickerAim: View {
 
 // MARK: - Label
 
-/// The size of the result, with the name of the window when there is one.
+private struct PickerDigits: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(NTheme.Fonts.number(11.5))
+            .foregroundStyle(NTheme.textPrimary)
+            .lineLimit(1)
+            .padding(.horizontal, NTheme.Space.s)
+            .frame(height: 22)
+            .background(NTheme.panel.opacity(0.72), in: Capsule())
+            .fixedSize()
+    }
+}
+
+/// The size of a finished area, or which window it is.
 private struct PickerLabel: View {
     let model: RegionPickerModel
     let display: CaptureDisplay
 
     var body: some View {
         if model.step == .choosing, let rect = model.bright(on: display), let size = model.resultSize(on: display) {
-            if model.mode == .area {
-                Text(CaptureText.size(size))
-                    .font(NTheme.Fonts.number(12))
-                    .modifier(PickerChip())
-                    .placed(at: PickerLayout.label(CGSize(width: 150, height: 28), for: rect, in: display.frame.size, avoiding: bar))
-            } else {
-                VStack(spacing: 3) {
-                    if let window = model.selection.highlightedWindow {
-                        Text(window.appName).font(NTheme.Fonts.title).lineLimit(1)
-                        if !window.title.isEmpty, window.title != window.appName {
-                            Text(window.title).font(NTheme.Fonts.body).foregroundStyle(NTheme.textSecondary).lineLimit(1)
-                        }
-                    } else {
-                        Text(L("Tela inteira", "Entire screen")).font(NTheme.Fonts.title)
-                    }
-                    Text(CaptureText.size(size)).font(NTheme.Fonts.number(12)).foregroundStyle(NTheme.textSecondary)
+            switch model.mode {
+            case .area:
+                // While it is drawn the size goes with the pointer.
+                if !model.isAiming(on: display) {
+                    PickerDigits(text: CaptureText.size(size))
+                        .placed(at: PickerLayout.label(CGSize(width: 120, height: 22), for: rect, in: display.frame.size, avoiding: bar))
                 }
-                .foregroundStyle(NTheme.textPrimary)
-                .padding(.horizontal, NTheme.Space.xl)
-                .padding(.vertical, NTheme.Space.m)
-                .background(NTheme.panel.opacity(0.82), in: RoundedRectangle(cornerRadius: NTheme.Radius.card, style: .continuous))
-                .frame(maxWidth: 320)
-                .placed(at: rect)
-                .id(model.selection.highlightedWindow?.id)
-                .transition(.opacity)
-                .nAnimation(.control, value: model.selection.highlightedWindow?.id)
+            case .window:
+                if let window = model.selection.highlightedWindow {
+                    WindowName(window: window, size: CaptureText.size(size))
+                        .placed(at: rect)
+                        .id(window.id)
+                        .transition(.opacity)
+                        .nAnimation(.control, value: window.id)
+                }
+            case .screen:
+                // A whole screen needs no name, and its size is known.
+                EmptyView()
             }
         }
     }
-}
 
-extension PickerLabel {
     private var bar: CGRect? {
         guard model.activeDisplay == display.id, model.showsBar else { return nil }
         let edge = PickerLayout.barEdge(avoiding: model.selection.localRect(on: display), in: display.frame.size)
@@ -203,15 +226,28 @@ extension PickerLabel {
     }
 }
 
-private struct PickerChip: ViewModifier {
-    func body(content: Content) -> some View {
-        content
-            .foregroundStyle(NTheme.textPrimary)
-            .padding(.horizontal, 10)
-            .frame(height: 24)
-            .background(NTheme.panel.opacity(0.82), in: Capsule())
-            .overlay { Capsule().strokeBorder(.white.opacity(0.14)) }
-            .fixedSize()
+private struct WindowName: View {
+    let window: CapturableWindow
+    let size: String
+
+    var body: some View {
+        HStack(spacing: NTheme.Space.s) {
+            if let icon = Self.icon(of: window.bundleID) {
+                Image(nsImage: icon).resizable().frame(width: 20, height: 20)
+            }
+            Text(window.appName).nText(.label, NTheme.textPrimary).lineLimit(1)
+            Text(size).font(NTheme.Fonts.number(11.5)).foregroundStyle(NTheme.textSecondary).lineLimit(1)
+        }
+        .padding(.leading, NTheme.Space.s)
+        .padding(.trailing, NTheme.Space.m)
+        .frame(height: 32)
+        .background(NTheme.panel.opacity(0.78), in: Capsule())
+        .frame(maxWidth: 300)
+        .fixedSize(horizontal: true, vertical: true)
+    }
+
+    private static func icon(of bundleID: String) -> NSImage? {
+        NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first?.icon
     }
 }
 
@@ -225,26 +261,24 @@ private struct PickerMoment: View {
         if let rect = model.bright(on: display) {
             switch model.step {
             case .choosing: EmptyView()
-            case .countdown(let second, _): countdown(second).placed(at: rect)
+            case .countdown(let second, _): countdown(second, in: rect)
             case .flash: PickerFlash().placed(at: rect)
             }
         }
     }
 
-    private func countdown(_ second: Int) -> some View {
-        VStack(spacing: NTheme.Space.m) {
-            ZStack {
-                Circle().fill(NTheme.panel.opacity(0.78))
-                Text("\(second)")
-                    .font(NTheme.Fonts.number(64, weight: .semibold))
-                    .foregroundStyle(NTheme.textPrimary)
-                    .contentTransition(.numericText(countsDown: true))
-            }
-            .frame(width: 128, height: 128)
-            Text(L("Esc cancela", "Esc cancels")).font(NTheme.Fonts.caption).modifier(PickerChip())
+    /// The digit alone, over the area made a little darker so that it can be read on anything.
+    private func countdown(_ second: Int, in rect: CGRect) -> some View {
+        ZStack {
+            Rectangle().fill(.black.opacity(0.34))
+            Text("\(second)")
+                .font(NTheme.Fonts.number(min(128, max(40, rect.height * 0.5)), weight: .regular))
+                .foregroundStyle(NTheme.textPrimary)
+                .contentTransition(.numericText(countsDown: true))
         }
-        .fixedSize()
-        .nAnimation(.control, value: second)
+        .placed(at: rect)
+        .nAnimation(.page, value: second)
+        .transition(.opacity)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(L("A gravação começa em \(second)", "Recording starts in \(second)"))
         .accessibilityAddTraits(.updatesFrequently)
@@ -270,20 +304,31 @@ private struct PickerBarPlace: View {
     let display: CaptureDisplay
 
     var body: some View {
-        let isHere = model.activeDisplay == display.id && model.showsBar
+        let isHere = model.activeDisplay == display.id && (model.showsBar || isCounting)
         let edge = PickerLayout.barEdge(avoiding: model.mode == .area ? model.selection.localRect(on: display) : nil, in: display.frame.size)
-        VStack(spacing: 0) {
-            if edge == .bottom { Spacer(minLength: 0) }
-            PickerBar(model: model)
-                .onHover { model.isPointerOnBar = $0 }
-                .padding(edge == .bottom ? .bottom : .top, PickerLayout.barInset)
-            if edge == .top { Spacer(minLength: 0) }
+        VStack(spacing: PickerLayout.gap) {
+            if edge == .bottom {
+                Spacer(minLength: 0)
+                hint
+            }
+            PickerBar(model: model, isHere: isHere).onHover { model.isPointerOnBar = $0 }
+            if edge == .top {
+                hint
+                Spacer(minLength: 0)
+            }
         }
+        .padding(.vertical, PickerLayout.barInset)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .opacity(isHere ? 1 : 0)
         .allowsHitTesting(isHere)
         .accessibilityHidden(!isHere)
         .nAnimation(.control, value: isHere)
         .nAnimation(.control, value: edge)
+    }
+
+    private var isCounting: Bool { if case .countdown = model.step { true } else { false } }
+
+    @ViewBuilder private var hint: some View {
+        if model.showsHints, model.step == .choosing { PickerHint(model: model).allowsHitTesting(false) }
     }
 }

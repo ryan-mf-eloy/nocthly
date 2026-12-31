@@ -6,9 +6,11 @@ nonisolated enum PickerLayout {
     enum BarEdge: Hashable, Sendable { case top, bottom }
 
     static let gap: CGFloat = 8
-    static let bar = CGSize(width: 700, height: 84)
+    static let strip: CGFloat = 44
+    /// The strip at its longest, with the hint beside it.
+    static let bar = CGSize(width: 460, height: strip + gap + 24)
     /// Clears the menu bar and the camera housing.
-    static let barInset: CGFloat = 56
+    static let barInset: CGFloat = 52
 
     /// The four rectangles around the part that stays bright. Without one the whole display is dimmed.
     static func shade(around hole: CGRect?, in size: CGSize) -> [CGRect] {
@@ -43,7 +45,7 @@ nonisolated enum PickerLayout {
         return places.first { bar?.intersects($0) != true } ?? CGRect(origin: CGPoint(x: x, y: lowest), size: size)
     }
 
-    /// Down and to the right of the pointer, changing sides near the edges so that it is always whole.
+    /// Beside the pointer: down and to the right, changing sides near the edges so that it is always whole.
     static func magnifier(_ size: CGSize, at pointer: CGPoint, in bounds: CGSize) -> CGRect {
         let distance: CGFloat = 22
         var x = pointer.x + distance

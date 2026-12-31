@@ -6,6 +6,7 @@ import MeetingsFeature
 import NocthlyCore
 import NocthlyDesign
 import NocthlyNotch
+import NocthlyShortcuts
 import NotesFeature
 import SettingsFeature
 import SwiftUI
@@ -37,10 +38,16 @@ struct PanelView: View {
         .certificateQuestion(context.certificates)
         .environment(\.widgetAppView, context.widgetAppView)
         .environment(context.captures)
+        .environment(\.captureKeys, captureKeys)
         .environment(\.nHasKeyboard, context.notch.hasKeyboard)
         .environment(\.nWritingTurn, context.notch.writingTurn)
         .environment(\.nReturnKeyboard) { [notch = context.notch] in notch.returnKeyboard() }
         .modifier(ShellStyle(settings: context.settings))
+    }
+
+    private var captureKeys: CaptureKeys {
+        let store = HotkeyStore.shared
+        return CaptureKeys(area: store.keys(for: .screenshot).joined(), record: store.keys(for: .record).joined())
     }
 
     @ViewBuilder private var screen: some View {

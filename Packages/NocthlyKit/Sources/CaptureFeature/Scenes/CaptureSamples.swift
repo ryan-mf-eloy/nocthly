@@ -46,11 +46,14 @@ struct CaptureSamples {
         frames = (0..<14).map { picture(SampleDashboard(progress: Double($0 + 1) / 14), CGSize(width: 800, height: 450), scale: 0.2) }
         shots = [
             invoice, demo,
-            shot("chat", picture(SampleChat()), date(daysAgo: 0, 9, 48), text: L("Pode mandar a fatura hoje?", "Can you send the invoice today?")),
-            shot("code", picture(SampleCode()), date(daysAgo: 0, 9, 12), text: "func total(of lines: [Line]) -> Decimal"),
+            shot(
+                "chat", picture(SampleChat(), CGSize(width: 420, height: 420)), date(daysAgo: 0, 9, 48),
+                text: L("Pode mandar a fatura hoje?", "Can you send the invoice today?")
+            ),
+            shot("code", picture(SampleCode(), CGSize(width: 860, height: 380)), date(daysAgo: 0, 9, 12), text: "func total(of lines: [Line]) -> Decimal"),
             shot("landscape", picture(SampleLandscape()), date(daysAgo: 1, 18, 20)),
             shot("slide", picture(SampleSlide(), CGSize(width: 800, height: 450)), date(daysAgo: 1, 16, 2), duration: 734),
-            shot("dashboard", picture(SampleDashboard(progress: 1)), date(daysAgo: 1, 10, 41), text: L("Receita Clientes", "Revenue Customers")),
+            shot("dashboard", picture(SampleDashboard(progress: 1), CGSize(width: 640, height: 480)), date(daysAgo: 1, 10, 41), text: L("Receita Clientes", "Revenue Customers")),
             shot("slide-2", picture(SampleSlide()), date(daysAgo: 4, 15, 30), text: L("Plano do trimestre", "Quarter plan")),
         ]
         desktop = picture(SampleDesktop(), Self.desktopSize)
@@ -82,6 +85,19 @@ struct CaptureSamples {
     func thumbnails() -> ThumbnailStore {
         let images = Dictionary(shots.map { ($0.item.fileURL, $0.image) }) { first, _ in first }
         return ThumbnailStore(decode: { item, _ in images[item.fileURL] }, stamp: { _ in .distantPast })
+    }
+
+    /// Where the word of the search scene is in the pictures, as fractions of their sizes.
+    func words() -> WordFinder {
+        let places: [URL: [FoundWord]] = [
+            invoice.item.fileURL: [
+                FoundWord(text: L("Fatura 2041", "Invoice 2041"), box: CGRect(x: 0.05, y: 0.155, width: 0.225, height: 0.075)),
+            ],
+            shots[2].item.fileURL: [
+                FoundWord(text: L("fatura", "invoice"), box: CGRect(x: 0.42, y: 0.488, width: 0.13, height: 0.055)),
+            ],
+        ]
+        return WordFinder { places[$0] ?? [] }
     }
 
     func media() -> RecordingMedia {

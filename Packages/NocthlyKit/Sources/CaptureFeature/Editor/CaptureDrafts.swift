@@ -22,6 +22,8 @@ final class CaptureDrafts {
         var document: AnnotationDocument
         /// What the file already has.
         var onDisk: EditorContent
+        /// The document that the file shows, when it is not the bare image.
+        var saved: AnnotationDocument?
         /// The untouched image, when the file no longer has it because changes were saved before.
         var original: AnnotationRenderer?
     }
@@ -34,6 +36,8 @@ final class CaptureDrafts {
     init(limit: Int = 20) { self.limit = limit }
 
     subscript(id: UUID) -> Draft? { drafts.first { $0.id == id }?.draft }
+
+    var ids: Set<UUID> { Set(drafts.map(\.id)) }
 
     func contains(_ id: UUID) -> Bool { drafts.contains { $0.id == id } }
 

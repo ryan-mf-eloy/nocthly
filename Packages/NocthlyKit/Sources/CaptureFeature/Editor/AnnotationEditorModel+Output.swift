@@ -7,12 +7,12 @@ import NocthlyDesign
 /// Ways out of the editor. All of them render the document over the untouched image, off the main thread.
 extension AnnotationEditorModel {
     /// The finished image and what is in it. Fails only if the system cannot make it.
-    private func finished() async throws -> (image: CapturedImage, content: EditorContent) {
+    private func finished() async throws -> (image: CapturedImage, document: AnnotationDocument) {
         commitPending()
         guard let renderer else { throw CaptureError.unreadableImage }
         // The person may go on drawing while the image is made, and that is not in it.
         let document = document
-        return (try await EditorOutput.image(document, with: renderer), EditorContent(document))
+        return (try await EditorOutput.image(document, with: renderer), document)
     }
 
     private func attempt(_ work: Work, _ body: () async throws -> Void) async {
@@ -28,48 +28,61 @@ extension AnnotationEditorModel {
 
     // MARK: Copy and save
 
+    /// "Pronto": the image is on the clipboard, the changes are in the file, and the person is back where they were.
+    func finish() async {
+        var isDone = false
+        await attempt(.finishing) {
+            let (image, document) = try await finished()
+            if EditorContent(document) != onDisk { try await write(image, of: document) }
+            try await copier.copy(image, of: item.id)
+            isDone = true
+        }
+        if isDone { onDone() }
+    }
+
     func copy() async {
         await attempt(.copying) {
             try await copier.copy(finished().image, of: item.id)
-            toast = NToastItem(L("Imagem copiada", "Image copied"), symbol: "checkmark")
+            toast = NToastItem(L("Copiada", "Copied"), symbol: "checkmark")
         }
     }
 
-    /// Replaces the file. The editor keeps the original, so everything can still be undone and saved again.
+    /// Saves and goes on editing. The editor keeps the original, so everything can still be undone and saved again.
     func save() async {
         commitPending()
         guard differsFromFile else { return }
         await attempt(.saving) {
-            let (image, content) = try await finished()
-            try await EditorOutput.write(image, over: item.fileURL)
-            item.pixelWidth = image.pixelSize.width
-            item.pixelHeight = image.pixelSize.height
-            // The old text may be exactly what a blur has just hidden.
-            item.recognizedText = ""
-            fileChanged(to: content)
-            try await services.captures.save(item)
+            let (image, document) = try await finished()
+            try await write(image, of: document)
             // Otherwise pasting would still give away what a blur has just hidden.
-            let isOnClipboard = copier.isOnClipboard(item.id)
-            if isOnClipboard { try await copier.copy(image, of: item.id) }
-            toast = NToastItem(
-                isOnClipboard ? L("Alterações salvas e copiadas", "Changes saved and copied") : L("Alterações salvas", "Changes saved"),
-                symbol: "checkmark"
-            )
-            readText(of: image, for: item)
+            if copier.isOnClipboard(item.id) { try await copier.copy(image, of: item.id) }
+            toast = NToastItem(L("Salva", "Saved"), symbol: "checkmark")
         }
+    }
+
+    /// Replaces the file.
+    private func write(_ image: CapturedImage, of document: AnnotationDocument) async throws {
+        try await EditorOutput.write(image, over: item.fileURL)
+        item.pixelWidth = image.pixelSize.width
+        item.pixelHeight = image.pixelSize.height
+        // The old text may be exactly what a blur has just hidden.
+        item.recognizedText = ""
+        fileChanged(to: document)
+        try await services.captures.save(item)
+        readText(of: image, for: item)
     }
 
     /// Writes a new file and leaves this one as it was.
     func saveCopy() async {
         await attempt(.saving) {
-            let (image, content) = try await finished()
-            let copy = try await CaptureStore.save(image, settings: settings.settings.capture, files: files).item
+            let (image, document) = try await finished()
+            let copy = try await CaptureStore.save(image, settings: settings.settings.captureWithFolder, files: files).item
             try await services.captures.save(copy)
-            // The work is safe in the copy, so closing has nothing to ask.
-            madeSafe(content)
+            // The work is safe in the copy, so leaving keeps no draft.
+            madeSafe(EditorContent(document))
             let system = services.system
             toast = NToastItem(
-                L("Cópia salva", "Copy saved"), symbol: "checkmark", actionTitle: L("Mostrar no Finder", "Show in Finder"), duration: 6
+                L("Cópia salva", "Copy saved"), symbol: "checkmark", actionTitle: L("Mostrar", "Show"), duration: 6
             ) { system.revealInFinder(copy.fileURL) }
             readText(of: image, for: copy)
         }
@@ -132,29 +145,27 @@ extension AnnotationEditorModel {
 
     // MARK: Text in the image
 
-    /// Reads the finished image, so that hidden words stay hidden.
+    /// Reads the finished image, so that hidden words stay hidden, and copies what it says.
     func readText() async {
-        guard phase == .ready, preview != .reading else { return }
-        preview = .reading
+        guard phase == .ready, text != .reading else { return }
+        text = .reading
         do {
             let png = try await CaptureStore.png(finished().image)
-            let text = try await services.capture.recognizeText(in: png)
-            guard preview == .reading else { return }
-            foundText = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            preview = .found
+            let words = try await services.capture.recognizeText(in: png).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard text == .reading else { return }
+            guard !words.isEmpty else {
+                text = nil
+                toast = NToastItem(L("Nenhum texto na imagem", "No text in the image"), symbol: "text.viewfinder")
+                return
+            }
+            services.system.copyToClipboard(words)
+            text = .found(words)
         } catch {
-            guard preview == .reading else { return }
-            preview = .failed(CaptureText.message(for: error))
+            guard text == .reading else { return }
+            text = nil
+            fail(error)
         }
     }
-
-    func copyFoundText() {
-        services.system.copyToClipboard(foundText)
-        preview = nil
-        toast = NToastItem(L("Texto copiado", "Text copied"), symbol: "checkmark")
-    }
-
-    func closePreview() { preview = nil }
 
     // MARK: Drag
 

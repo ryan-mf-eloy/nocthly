@@ -3,6 +3,7 @@ import Foundation
 import NocthlyCapture
 import NocthlyCore
 import NocthlyDemo
+@testable import NocthlyDesign
 import Testing
 @testable import CaptureFeature
 
@@ -39,10 +40,55 @@ import Testing
         #expect(EditorCommand(KeyInput(characters: "1")) == .color(0))
         #expect(EditorCommand(KeyInput(characters: "8")) == .color(7))
         #expect(EditorCommand(KeyInput(characters: "9")) == nil)
-        #expect(AnnotationColor.palette.count == AnnotationColor.names.count)
+        #expect(EditorPalette.colors.count == EditorPalette.names.count)
         #expect(EditorCommand(KeyInput(code: 124, modifiers: .shift)) == .nudge(dx: 10, dy: 0))
         #expect(EditorCommand(KeyInput(code: 51)) == .delete)
         #expect(EditorCommand(KeyInput(code: 53)) == .escape)
+    }
+}
+
+@Suite struct EditorToolGroupTests {
+    @Test func everyToolIsInOneGroup() {
+        let tools = EditorToolGroup.allCases.flatMap(\.tools)
+        #expect(tools.count == EditorTool.allCases.count)
+        #expect(Set(tools) == Set(EditorTool.allCases))
+        for group in EditorToolGroup.allCases { for tool in group.tools { #expect(tool.group == group) } }
+    }
+}
+
+@MainActor
+@Suite struct EditorMemoryTests {
+    private let name = "editor-memory-\(UUID().uuidString)"
+    private var defaults: UserDefaults { UserDefaults(suiteName: name) ?? .standard }
+
+    @Test func aGoodArrowNeedsNoChoices() {
+        let style = EditorMemory(defaults: nil).style(for: .arrow, scale: 2)
+        #expect(style.color == .red)
+        #expect(EditorWeight(of: style, isSized: false, scale: 2) == .medium)
+        #expect(EditorMemory(defaults: nil).style(for: .highlighter, scale: 2).color == .yellow)
+    }
+
+    @Test func everyKindRemembersItsOwnLookOnAnyDisplay() {
+        let memory = EditorMemory(defaults: defaults)
+        var style = EditorWeight.thick.applied(to: memory.style(for: .rectangle, scale: 2), scale: 2)
+        style.color = .blue
+        style.isFilled = true
+        memory.keep(style, for: .rectangle, scale: 2)
+
+        let later = EditorMemory(defaults: defaults)
+        let again = later.style(for: .rectangle, scale: 1)
+        #expect(again.color == .blue)
+        #expect(again.isFilled)
+        #expect(again.lineWidth == EditorWeight.thick.lineWidth)
+        #expect(later.style(for: .arrow, scale: 1).color == .red)
+    }
+
+    @Test func aGroupComesBackWithTheVariantUsedLast() {
+        let memory = EditorMemory(defaults: defaults)
+        #expect(memory.tool(of: .arrow) == .arrow)
+        memory.keep(.highlighter)
+        #expect(EditorMemory(defaults: defaults).tool(of: .arrow) == .highlighter)
+        #expect(memory.tool(of: .shape) == .rectangle)
     }
 }
 
@@ -113,6 +159,19 @@ import Testing
         #expect(viewport.frame.maxY == 416)
     }
 
+    @Test func theImageStaysAboveTheTools() {
+        var viewport = EditorViewport(visible: Self.image, imageScale: 2, insets: .init(top: 8, sides: 24, bottom: 64))
+        viewport.resize(to: CGSize(width: 648, height: 372))
+        #expect(viewport.frame == CGRect(x: 24, y: 8, width: 600, height: 300))
+        #expect(!viewport.canPan)
+        viewport.zoom(to: 1, around: CGPoint(x: 300, y: 100))
+        viewport.pan(by: CGSize(width: 0, height: -9999))
+        #expect(viewport.frame.maxY == 308, "its last line can be seen above them")
+        viewport.fit()
+        viewport.place(.init(top: 0, sides: 0, bottom: 0))
+        #expect(viewport.frame.width == 648)
+    }
+
     @Test func resizingKeepsTheCentreWhenZoomed() {
         var viewport = viewport()
         viewport.zoom(to: 1, around: CGPoint(x: 316, y: 216))
@@ -125,8 +184,15 @@ import Testing
     }
 
     @Test func theWindowIsNeverTooSmallNorTooLarge() {
-        #expect(EditorMetrics.windowSize(forImage: CGSize(width: 10, height: 10)) == CGSize(width: 860, height: 560))
+        let least = EditorMetrics.windowSize(forImage: CGSize(width: 10, height: 10))
+        #expect(least.width >= EditorMetrics.minimumWindow.width && least.height >= EditorMetrics.minimumWindow.height)
         #expect(EditorMetrics.windowSize(forImage: CGSize(width: 5000, height: 5000)) == CGSize(width: 1240, height: 860))
+    }
+
+    @Test func thePanelIsAsTallAsThePicture() {
+        let room = EditorMetrics.panelInsets.top + EditorMetrics.panelInsets.bottom + 36
+        #expect(EditorMetrics.panelHeight(forImage: CGSize(width: 1264, height: 600), header: 36) == 300 + room)
+        #expect(EditorMetrics.panelHeight(forImage: CGSize(width: 400, height: 60), header: 36) == 320, "the tools and their menus need some room")
     }
 }
 
@@ -144,11 +210,14 @@ import Testing
         let notch = NotchModel()
         let item: CaptureItem
         let services: AppServices
+        let memory = EditorMemory(defaults: nil)
         let model: AnnotationEditorModel
         var closes = 0
+        var finishes = 0
 
         init(width: Int = 400, height: Int = 300) throws {
             capture = FakeCapture(folder: folder.url)
+            settings.settings.storage.folder = folder.url
             item = try folder.screenshot(width: width, height: height, text: "old words")
             captures.save(item)
             var services = AppServices.demo()
@@ -159,15 +228,17 @@ import Testing
             self.services = services
             model = AnnotationEditorModel(
                 item: item, image: TestImage.captured(width, height, scale: 1), services: services, settings: settings, notch: notch, drafts: drafts,
-                copier: CaptureCopier(system: system, clipboard: system.makeClipboard())
+                memory: memory, copier: CaptureCopier(system: system, clipboard: system.makeClipboard())
             )
             model.onClose = { [weak self] in self?.closes += 1 }
+            model.onDone = { [weak self] in self?.finishes += 1 }
             model.resize(to: CGSize(width: 432, height: 332))
         }
 
         func reopened() -> AnnotationEditorModel {
             AnnotationEditorModel(
-                item: item, image: TestImage.captured(400, 300, scale: 1), services: services, settings: settings, notch: notch, drafts: drafts
+                item: item, image: TestImage.captured(400, 300, scale: 1), services: services, settings: settings, notch: notch, drafts: drafts,
+                memory: memory
             )
         }
 
@@ -234,19 +305,50 @@ import Testing
         #expect(!bench.model.pointerDown(at: CGPoint(x: 390, y: 10)), "an empty place moves the image")
     }
 
-    @Test func styleSticksToTheNextMark() throws {
+    @Test func everyToolKeepsItsOwnLook() throws {
         let bench = try Bench()
         let first = try #require(bench.draw(.rectangle))
-        #expect(bench.model.perform(.color(4)))
+        #expect(bench.model.perform(.color(3)))
         #expect(bench.model.perform(.thicker))
         #expect(bench.model.perform(.toggleFill))
-        #expect(bench.model.document[first.id]?.style.color == AnnotationColor.palette[4])
-        let second = try #require(bench.draw(.ellipse, CGPoint(x: 200, y: 200), CGPoint(x: 280, y: 280)))
-        #expect(second.style.color == AnnotationColor.palette[4])
+        #expect(bench.model.document[first.id]?.style.color == .blue)
+        let arrow = try #require(bench.draw(.arrow, CGPoint(x: 200, y: 200), CGPoint(x: 280, y: 280)))
+        #expect(arrow.style.color == .red)
+        let second = try #require(bench.draw(.rectangle, CGPoint(x: 200, y: 20), CGPoint(x: 280, y: 90)))
+        #expect(second.style.color == .blue)
         #expect(second.style.isFilled)
         #expect(bench.model.weight == .thick)
-        let marker = try #require(bench.draw(.highlighter, CGPoint(x: 10, y: 280), CGPoint(x: 100, y: 280)))
-        #expect(marker.style.color == .yellow, "the highlighter keeps its own colour")
+        #expect(bench.reopened().style(for: .rectangle).color == .blue, "the next capture starts with it")
+    }
+
+    @Test func aGroupOpensWithItsLastVariant() throws {
+        let bench = try Bench()
+        bench.model.choose(.line)
+        bench.model.choose(.text)
+        #expect(bench.model.shown(.arrow) == .line)
+        bench.model.choose(group: .arrow)
+        #expect(bench.model.tool == .line)
+    }
+
+    @Test func whatWasJustDrawnCanBePutInItsPlace() throws {
+        let bench = try Bench()
+        let mark = try #require(bench.draw(.blur))
+        #expect(bench.model.pointerDown(at: CGPoint(x: 100, y: 80)))
+        bench.model.pointerDragged(to: CGPoint(x: 120, y: 90))
+        bench.model.pointerUp()
+        #expect(bench.model.document.annotations.count == 1)
+        #expect(bench.model.document[mark.id]?.bounds == mark.bounds.offsetBy(dx: 20, dy: 10))
+    }
+
+    @Test func aDoubleClickEditsATextWithAnyTool() throws {
+        let bench = try Bench()
+        bench.model.choose(.text)
+        _ = bench.model.pointerDown(at: CGPoint(x: 100, y: 100))
+        bench.model.type("Olá")
+        bench.model.finishTyping()
+        bench.model.choose(.arrow)
+        #expect(bench.model.pointerDown(at: CGPoint(x: 108, y: 100), clicks: 2))
+        #expect(bench.model.typing?.text == "Olá")
     }
 
     // MARK: Text
@@ -418,8 +520,40 @@ import Testing
         #expect(bench.captures.captures(limit: 9).count == 2)
         #expect(!bench.model.isDirty, "the work is safe")
         #expect(bench.model.differsFromFile, "but it can still go into this file")
-        bench.model.requestClose()
+        bench.model.close()
         #expect(bench.closes == 1)
+        #expect(!bench.drafts.contains(bench.item.id))
+    }
+
+    @Test func doneCopiesSavesAndLeaves() async throws {
+        let bench = try Bench()
+        let before = try Data(contentsOf: bench.item.fileURL)
+        bench.draw(.pixelate)
+        await bench.model.finish()
+        #expect(bench.finishes == 1)
+        #expect(bench.system.images.count == 1)
+        #expect(try Data(contentsOf: bench.item.fileURL) != before)
+        #expect(!bench.model.isDirty)
+        #expect(!bench.drafts.contains(bench.item.id))
+    }
+
+    @Test func doneWithoutChangesOnlyCopies() async throws {
+        let bench = try Bench()
+        let stamp = bench.stamp
+        await bench.model.finish()
+        #expect(bench.finishes == 1)
+        #expect(bench.system.images.count == 1)
+        #expect(bench.stamp == stamp)
+    }
+
+    @Test func doneStaysWhenTheFileCannotBeWritten() async throws {
+        let bench = try Bench()
+        bench.draw(.rectangle)
+        try FileManager.default.removeItem(at: bench.folder.url)
+        await bench.model.finish()
+        #expect(bench.finishes == 0)
+        #expect(bench.model.isDirty)
+        #expect(bench.model.toast != nil)
     }
 
     @Test func aFailedSaveKeepsTheWork() async throws {
@@ -434,35 +568,51 @@ import Testing
 
     // MARK: Closing
 
-    @Test func closingAsksOnlyWhenThereIsSomethingToLose() throws {
+    @Test func closingNeverAsksAndNeverLoses() throws {
         let bench = try Bench()
-        bench.model.requestClose()
+        bench.model.close()
         #expect(bench.closes == 1)
-        bench.draw(.arrow)
-        bench.model.requestClose()
-        #expect(bench.closes == 1)
-        #expect(bench.model.isConfirmingClose)
-        #expect(!bench.model.perform(.delete), "the question has the keyboard")
-        bench.model.isConfirmingClose = false
-        bench.model.discardAndClose()
-        #expect(bench.closes == 2)
-        bench.model.keepDraft()
         #expect(!bench.drafts.contains(bench.item.id))
+        bench.draw(.arrow)
+        #expect(bench.model.perform(.close))
+        #expect(bench.closes == 2)
+        #expect(bench.drafts.contains(bench.item.id))
+        #expect(bench.reopened().document.annotations.count == 1)
+    }
+
+    @Test func discardingCanBeRegretted() async throws {
+        let bench = try Bench()
+        bench.draw(.rectangle)
+        await bench.model.save()
+        bench.draw(.arrow, CGPoint(x: 200, y: 200), CGPoint(x: 280, y: 280))
+        bench.model.discard()
+        #expect(bench.model.document.annotations.map(\.kind) == [.rectangle], "back to what the file shows")
+        #expect(!bench.model.isDirty)
+        let undo = try #require(bench.model.toast?.action)
+        undo()
+        #expect(bench.model.document.annotations.count == 2)
+        #expect(bench.model.isDirty)
     }
 
     @Test func escapeGoesBackOneStepAtATime() throws {
         let bench = try Bench()
         #expect(!bench.model.perform(.escape), "nothing to do: the panel can use it")
         bench.draw(.arrow)
-        bench.model.preview = .found
+        bench.model.text = .found("Fatura")
         #expect(bench.model.perform(.escape))
-        #expect(bench.model.preview == nil)
+        #expect(bench.model.text == nil)
         #expect(bench.model.document.selectedID != nil)
         #expect(bench.model.perform(.escape))
         #expect(bench.model.document.selectedID == nil)
-        #expect(!bench.model.isConfirmingClose)
-        #expect(bench.model.perform(.escape))
-        #expect(bench.model.isConfirmingClose)
+        #expect(!bench.model.perform(.escape), "the next one goes back to the library")
+        #expect(bench.model.isDirty)
+    }
+
+    @Test func theBracketIsTheWayBackWithoutASelection() throws {
+        let bench = try Bench()
+        #expect(!bench.model.perform(.sendBackward))
+        bench.draw(.arrow)
+        #expect(bench.model.perform(.sendBackward))
     }
 
     @Test func escapeTakesBackAStrokeInTheMiddle() throws {
@@ -520,16 +670,20 @@ import Testing
         #expect(bench.notes.notes().count == 2)
     }
 
-    @Test func theTextCanBeCheckedBeforeItIsCopied() async throws {
+    @Test func theTextIsCopiedAsSoonAsItIsRead() async throws {
         let bench = try Bench()
         bench.capture.state.withLock { $0.text = " Fatura 2041\n" }
         await bench.model.readText()
-        #expect(bench.model.preview == .found)
-        #expect(bench.model.foundText == "Fatura 2041")
-        bench.model.foundText = "Fatura 2042"
-        bench.model.copyFoundText()
-        #expect(bench.system.texts == ["Fatura 2042"])
-        #expect(bench.model.preview == nil)
+        #expect(bench.model.text == .found("Fatura 2041"))
+        #expect(bench.system.texts == ["Fatura 2041"])
+    }
+
+    @Test func anImageWithoutWordsLeavesTheClipboardAlone() async throws {
+        let bench = try Bench()
+        await bench.model.readText()
+        #expect(bench.model.text == nil)
+        #expect(bench.model.toast != nil)
+        #expect(bench.system.texts.isEmpty)
     }
 
     @Test func draggingGivesTheFileOrAFinishedCopy() async throws {

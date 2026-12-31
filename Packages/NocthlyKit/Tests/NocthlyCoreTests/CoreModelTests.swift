@@ -182,6 +182,14 @@ struct NotchStateTests {
         #expect(height(String(repeating: "word ", count: 16)) > height("One line."))
         #expect(height(String(repeating: "word ", count: 4000)) < 200, "there is a limit")
     }
+
+    @Test func aNoticeWithAPictureGetsRoomForIt() {
+        let notch = CGSize(width: 190, height: 32)
+        let picture = Peek.Picture(url: URL(filePath: "/tmp/a.png"), ratio: 1.6)
+        let size = NotchLayout.size(for: .peek(Peek(symbol: "x", picture: picture, title: "x")), notch: notch)
+        #expect(size.height >= notch.height + NotchLayout.noticePicture)
+        #expect(size.width >= 380)
+    }
 }
 
 /// How long notices stay, with real but short times.

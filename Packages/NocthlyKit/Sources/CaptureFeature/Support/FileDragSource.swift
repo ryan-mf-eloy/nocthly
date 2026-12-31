@@ -1,6 +1,26 @@
 import AppKit
 import NocthlyCore
+import NocthlyDesign
 import SwiftUI
+
+/// The button of a header that is not clicked but dragged, out of the panel and into another app.
+struct DragHandle: View {
+    let label: String
+    let file: () async -> URL?
+    @State private var isHovered = false
+
+    var body: some View {
+        Image(systemName: "hand.draw").font(NTheme.Fonts.symbol(13.5))
+            .foregroundStyle(isHovered ? NTheme.textPrimary : NTheme.textSecondary)
+            .frame(width: NTheme.minimumTarget, height: NTheme.minimumTarget)
+            .background(NTheme.textPrimary.opacity(isHovered ? 0.08 : 0), in: Circle())
+            .accessibilityHidden(true)
+            .overlay { FileDragSource(label: label, file: file) }
+            .onHover { isHovered = $0 }
+            .animation(NMotion.hover, value: isHovered)
+            .nTooltip(L("Arraste para outro app", "Drag into another app"))
+    }
+}
 
 /// Covers a label and lets the person drag a file out of it, to any app that takes files.
 ///

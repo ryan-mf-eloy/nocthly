@@ -39,6 +39,12 @@ final class RecordingDetailModel {
     var isConfirmingReplace = false
     var toast: NToastItem?
 
+    /// A small picture to look at while the video is opened.
+    let preview: CGImage?
+    /// Goes back to the library.
+    @ObservationIgnored var onClose: () -> Void = {}
+    /// The same, with a cut saved.
+    @ObservationIgnored var onDone: () -> Void = {}
     @ObservationIgnored private(set) var player: AVPlayer?
     @ObservationIgnored private var observer: Any?
     @ObservationIgnored private var cutting: Task<Void, Never>?
@@ -50,8 +56,12 @@ final class RecordingDetailModel {
 
     static let frameCount = 14
 
-    init(item: CaptureItem, services: AppServices, notch: NotchModel, media: RecordingMedia = RecordingMedia(), copier: CaptureCopier? = nil) {
+    init(
+        item: CaptureItem, services: AppServices, notch: NotchModel, preview: CGImage? = nil, media: RecordingMedia = RecordingMedia(),
+        copier: CaptureCopier? = nil
+    ) {
         self.item = item
+        self.preview = preview
         self.services = services
         self.notch = notch
         self.media = media
@@ -155,6 +165,12 @@ final class RecordingDetailModel {
 
     var canSaveCut: Bool { phase == .ready && trim.canTrim && trim.isTrimmed && progress == nil }
 
+    /// "Pronto": the kept part becomes a video of its own, and the person is back in the library.
+    func finish() {
+        guard progress == nil else { return }
+        if canSaveCut { saveCut(replacing: false) } else { onClose() }
+    }
+
     /// Writes the kept part as a new recording, or over this one.
     func saveCut(replacing: Bool) {
         guard canSaveCut else { return }
@@ -194,12 +210,9 @@ final class RecordingDetailModel {
             hasPlayed = false
             player = nil
             await load()
-            toast = NToastItem(L("Vídeo substituído pelo corte", "Video replaced with the cut"), symbol: "checkmark")
+            toast = NToastItem(L("Vídeo substituído", "Video replaced"), symbol: "checkmark")
         } else {
-            let notch = notch
-            toast = NToastItem(
-                L("Corte salvo como um novo vídeo", "Cut saved as a new video"), symbol: "checkmark", actionTitle: L("Abrir", "Open"), duration: 6
-            ) { notch.send(.open(.captures(capture: result.id))) }
+            onDone()
         }
     }
 
@@ -216,6 +229,7 @@ final class RecordingDetailModel {
         } catch { fail(error) }
     }
 
+    func fileToDrag() -> URL? { CaptureStore.exists(item.fileURL) ? item.fileURL : nil }
     func reveal() { services.system.revealInFinder(item.fileURL) }
     func openOutside() { services.system.open(item.fileURL) }
 

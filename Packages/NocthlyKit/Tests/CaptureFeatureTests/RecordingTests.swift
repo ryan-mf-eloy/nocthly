@@ -109,15 +109,26 @@ import Testing
         bench.model.moveStart(to: 2)
         bench.model.moveEnd(to: 8)
         #expect(bench.model.position == 8)
-        bench.model.saveCut(replacing: false)
+        let ends = MutexBox((done: 0, closed: 0))
+        bench.model.onDone = { ends.withLock { $0.done += 1 } }
+        bench.model.onClose = { ends.withLock { $0.closed += 1 } }
+        bench.model.finish()
         #expect(bench.model.progress != nil)
         #expect(!bench.model.canSaveCut, "one at a time")
+        bench.model.finish()
         #expect(await eventually { bench.captures.captures(limit: 9).count == 2 && bench.model.progress == nil })
         #expect(bench.model.item == bench.item)
-        let open = try #require(bench.model.toast?.action)
-        open()
-        let cut = try #require(bench.captures.captures(limit: 9).first { $0.id != bench.item.id })
-        #expect(bench.notch.state.route == .captures(capture: cut.id))
+        #expect(ends.withLock { $0 } == (1, 0))
+    }
+
+    @Test func doneWithoutACutOnlyLeaves() async throws {
+        let bench = try Bench { _, _, _ in throw CaptureError.saveFailed("x") }
+        await bench.model.load()
+        let closes = MutexBox(0)
+        bench.model.onClose = { closes.withLock { $0 += 1 } }
+        bench.model.finish()
+        #expect(closes.withLock { $0 } == 1)
+        #expect(bench.model.progress == nil)
     }
 
     @Test func replacingUpdatesTheSameCapture() async throws {
