@@ -70,7 +70,7 @@ All the global ones can be changed or removed in Settings.
 
 ## AI
 
-Use one or several. Nothing is chosen for you without you seeing it.
+Use one or several, and pick the model for each kind of work. Without a choice, your subscription answers; without one, your key.
 
 | Provider | With an API key | With your subscription |
 |---|---|---|

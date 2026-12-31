@@ -70,7 +70,7 @@ Todos os globais podem ser trocados ou removidos em Ajustes.
 
 ## IA
 
-Use um ou vários. Nada é escolhido sem você ver.
+Use um ou vários e escolha o modelo para cada tipo de trabalho. Sem escolha, responde a sua assinatura; sem ela, a sua chave.
 
 | Provedor | Com chave de API | Com a sua assinatura |
 |---|---|---|
