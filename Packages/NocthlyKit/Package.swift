@@ -42,6 +42,7 @@ var targets: [Target] = [
     module("NocthlyMeetings", [core]),
     module("NocthlyClipboard", [core]),
     module("NocthlyMedia", [core]),
+    module("NocthlyFiles", [core]),
     module("NocthlyDemo", [core]),
     .executableTarget(name: "nocthly-bridge", swiftSettings: strict),
 
@@ -52,6 +53,7 @@ var targets: [Target] = [
     tests("NocthlyMeetings"),
     tests("NocthlyClipboard"),
     tests("NocthlyMedia", fixtures: true),
+    tests("NocthlyFiles"),
 ]
 
 // MARK: - macOS modules

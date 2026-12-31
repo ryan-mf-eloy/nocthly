@@ -79,7 +79,7 @@ enum OpenAIResponses {
         let outputLimit = request.outputLimit(thinking: effort)
         var body: [String: JSONValue] = [
             "model": .string(model),
-            "input": .array(request.messages.flatMap { items($0, reasons: reasons, sharesReasoning: sharesReasoning) }),
+            "input": .array(request.messages.flatMap { items($0, originals: request.originals, reasons: reasons, sharesReasoning: sharesReasoning) }),
             "max_output_tokens": .int(min(max(outputLimit, 16), model.hasPrefix("gpt-4o") ? 16_384 : 128_000)),
             "store": false,
             "stream": true,
@@ -108,14 +108,22 @@ enum OpenAIResponses {
         !["gpt-3", "gpt-4", "chatgpt"].contains(where: model.hasPrefix)
     }
 
-    private static func items(_ message: ChatMessage, reasons: Bool, sharesReasoning: Bool) -> [JSONValue] {
+    private static func fileItem(_ file: FileAttachment, _ data: Data?) -> JSONValue {
+        guard let data else { return ["type": "input_text", "text": .string(file.mention)] }
+        return [
+            "type": "input_file", "filename": .string(file.name),
+            "file_data": .string("data:\(file.mimeType);base64,\(data.base64EncodedString())"),
+        ]
+    }
+
+    private static func items(_ message: ChatMessage, originals: [UUID: Data], reasons: Bool, sharesReasoning: Bool) -> [JSONValue] {
         switch message.role {
         case .user:
             let content = message.parts.compactMap { part -> JSONValue? in
                 switch part {
                 case .text(let text): text.isEmpty ? nil : ["type": "input_text", "text": .string(text)]
                 case .image(let image): imageItem(image)
-                case .file(let file): ["type": "input_text", "text": .string(file.mention)]
+                case .file(let file): fileItem(file, originals[file.id])
                 case .reasoning, .toolCall, .toolResult: nil
                 }
             }

@@ -127,4 +127,4 @@ O rosto é vetorial, medido da imagem de referência: dois olhos arredondados, n
 | Agir | `NButton`, `NIconButton`, `NConfirm`, `NToast` |
 | Dizer | `NBanner`, `NEmptyState`, `NStatusDot`, `NStepDots`, `NCheckmark`, `NSpinner`, `nShimmer`, `NShortcutHint`, `NKeycaps` |
 | Pedir permissão | `NPermissionPrompt` (no lugar do conteúdo que falta), `NPermissionButton` (numa linha), `NPermissionSteps` ("Você" e "Os outros") |
-| Mostrar | `ServiceIcon`, `NAppIcon` (o ícone de um app deste Mac), `NMediaCover` e `NPlayingBars` (o que toca), `NProjectMark`, `NAvatar`, `NAvatarStack`, `NocthlyFace`, `Waveform`, `MarkdownView`, `NServiceHead`, `WidgetView`, `NEventLine`, `NDayLines`, `ActionPreview`, `NotchShape`, `NotchBackground` |
+| Mostrar | `ServiceIcon`, `NAppIcon` (o ícone de um app deste Mac), `NMediaCover` e `NPlayingBars` (o que toca), `NProjectMark`, `NAvatar`, `NAvatarStack`, `NFileChip` e `NFileIcon` (um arquivo, pelo tipo), `NocthlyFace`, `Waveform`, `MarkdownView`, `NServiceHead`, `WidgetView`, `NEventLine`, `NDayLines`, `ActionPreview`, `NotchShape`, `NotchBackground` |

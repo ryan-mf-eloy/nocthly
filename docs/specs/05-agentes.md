@@ -55,15 +55,73 @@ Return e Esc só respondem com o teclado no painel. Nada permite antes de 700 ms
 ## A conversa na tela
 
 - **Cabeçalho:** histórico, título da conversa e "+" para uma nova; sem nenhum projeto criado, também o "…" que cria o primeiro (spec 14). O histórico é uma página da mesma tela, por dia, com busca e com o projeto em uso (spec 14).
-- **Pergunta** em balão à direita. **Resposta** em texto direto sobre o painel, sem caixa. Widgets entram no meio do texto.
+- **Pergunta** em balão à direita, com os arquivos e imagens dela acima. Um clique abre o arquivo no app da pessoa. **Resposta** em texto direto sobre o painel, sem caixa. Widgets entram no meio do texto.
 - **Trabalho:** o que veio antes de um texto (raciocínio e ferramentas) é uma linha só. Enquanto acontece, diz o que é ("Buscando no Notion"); depois vira a linha de fontes ("Notion · Notas · 2 fontes") e diz se algo falhou ou não foi permitido. Um clique abre os passos, com o que entrou e o que saiu.
 - **Abaixo da última resposta:** copiar, responder de novo e, se ela termina com uma oferta clara ("Quer que eu…?"), um botão com o que foi oferecido. Gentilezas ("Posso ajudar com mais alguma coisa?") não contam. O botão só pergunta: qualquer ação que altere algo ainda passa pela aprovação.
-- **Escrever:** uma linha sob um fio, com "+" (imagem ou tela), o texto, o projeto da conversa (um clique a move para outro), o modelo e enviar, que vira parar. Enviar devolve o teclado.
+- **Escrever:** uma linha sob um fio, com "+" (arquivos, tela ou janela), o texto, o projeto da conversa (um clique a move para outro), o modelo e enviar, que vira parar. Enviar devolve o teclado. Arquivos também entram soltos em qualquer ponto da tela, ou colados.
 - **Vazia:** até três sugestões tiradas do que a pessoa tem agora. Sem nada real, só o rosto.
+
+## Arquivos
+
+A pessoa anexa com o "+", soltando no painel aberto (assistente ou Início) ou colando. Até 10 por pergunta. O painel fechado não recebe nada solto.
+
+### O caminho de um arquivo
+
+1. `Attacher` mostra a ficha na hora, pede a `FileReading.describe` o que é, e `AttachmentsRepository.add` copia para `Files/<id>/`. A mensagem guarda só a ficha (`FileAttachment`), nunca os bytes.
+2. Se o modelo em uso não abre o arquivo, a leitura começa antes de enviar. Um problema (senha, pasta, formato) aparece na ficha, e o arquivo não vai. Trocar de modelo refaz a conta.
+3. Enviar durante a cópia espera e segue sozinho. Arquivos soltos durante uma resposta ficam no campo, para a próxima pergunta.
+4. `FileDelivery` decide como cada arquivo vai, uma vez por resposta.
+
+A ficha diz só o que falta: "só o texto", "só a fala", "fala e quadros" ou "só o começo". Quando o arquivo vai inteiro, não diz nada.
+
+### Quem abre o quê (`FileSupport`)
+
+| Provedor | Inteiro, dentro da pergunta | O resto |
+|---|---|---|
+| Claude API | PDF, até 100 páginas e 45 MB | texto, até 400 mil caracteres |
+| OpenAI API | PDF, até 100 páginas e 45 MB | idem |
+| Gemini API | PDF até 500 páginas; áudio até 2 h e vídeo até 45 min, 70 MB | idem |
+| Claude Agent, Codex, Antigravity | nada: só recebem texto e imagens | texto, até 200 mil caracteres |
+| Apple | nada | texto, até 5 mil caracteres |
+
+- Os limites são de todos os arquivos da conversa juntos e ficam abaixo dos do serviço, porque cada passo da resposta reenvia e cobra tudo.
+- Nada é guardado no servidor do provedor: não usamos as APIs de arquivos deles.
+- Um CLI nunca recebe o caminho de um arquivo.
+- Imagem vai como imagem. O modelo da Apple, que não vê, recebe o texto reconhecido nela.
+- Áudio e vídeo, para quem não ouve: a fala transcrita neste Mac (`FileTranscriber`), com a hora de cada trecho, e até 8 quadros do vídeo. O idioma é o das reuniões. O motor multilíngue só é usado se já estiver baixado, e a transcrição na nuvem nunca é usada com arquivos.
+- Página de PDF ou slide que é só imagem: o texto é reconhecido no Mac; sem texto, vai a imagem.
+
+### Conversa longa
+
+O início do pedido precisa ficar igual, ou o cache do provedor se perde. Por isso o que um arquivo antigo recebeu só muda se outro arquivo chegar.
+
+- A pergunta mais nova tem preferência. Quando o espaço acaba, um arquivo antigo vira só o nome, e o modelo é avisado.
+- Acima de 20 MB no total, o arquivo só vai inteiro com a própria pergunta. Depois vai como texto.
+- O que foi lido fica guardado ao lado do arquivo e não é lido de novo.
+- Se o serviço recusa o pedido que leva um arquivo inteiro, a pergunta vai mais uma vez com o texto dele, e assim segue até o app fechar.
+
+### Leitura (`NocthlyFiles`)
+
+| Formato | Como |
+|---|---|
+| PDF | PDFKit; página sem texto passa pelo Vision |
+| Word, Excel, PowerPoint (`.docx`, `.xlsx`, `.pptx`) | Leitor próprio de ZIP e XML. Títulos, listas e tabelas em Markdown; slides em ordem, com as notas |
+| RTF, `.doc` | `NSAttributedString` |
+| HTML, `.webarchive` | Leitor próprio. Sem WebKit, sem scripts |
+| CSV, texto, código | Texto, com a codificação detectada |
+| Imagens | ImageIO e Vision |
+| Áudio, vídeo | AVFoundation e o Speech |
+| Pages, Numbers, Keynote, `.xls`, `.ppt`, ODF | Não abrem: a ficha pede um PDF exportado. O formato do iWork não é documentado |
+
+Todo arquivo é tratado como hostil. O tipo vem dos primeiros bytes, não do nome. Há limite de tamanho (100 MB; gravações, 2 GB), do que um ZIP abre (80 MB por parte, 300 MB ao todo), de caracteres e de tempo (90 segundos; gravações, 20 minutos). XML com DTD não é lido, e nenhuma referência externa é seguida, nem em vídeos. Pastas são recusadas.
+
+### Guardar e apagar
+
+`Files/` é 0700 e cada arquivo 0600. Os arquivos saem com a conversa (depois do prazo de desfazer), com "apagar conversas" ou "apagar tudo", e a limpeza da abertura leva os que nenhuma mensagem cita. A exportação os copia para `Conversas/Arquivos/<id>/`.
 
 ## Injeção de instruções
 
-Texto vindo de reunião, MCP, tela ou web entra entre marcadores de dado não confiável, e o prompt diz para não obedecer a ele. A defesa real é a aprovação: nenhum conteúdo externo consegue disparar uma ação `write` sem a pessoa ver.
+Texto vindo de reunião, MCP, tela, arquivo ou web entra entre marcadores de dado não confiável, e o prompt diz para não obedecer a ele. A defesa real é a aprovação: nenhum conteúdo externo consegue disparar uma ação `write` sem a pessoa ver.
 
 ## Ferramentas nativas
 

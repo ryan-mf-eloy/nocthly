@@ -88,6 +88,15 @@ import Testing
         ])
     }
 
+    @Test func sendsAWholePDF() {
+        let pdf = FileAttachment(name: "Contrato.pdf", kind: .document, mimeType: "application/pdf")
+        var request = AgentRequest(model: "", system: "", messages: [.user("Resuma", files: [pdf])])
+        request.originals = [pdf.id: Data([1, 2, 3])]
+        #expect(OpenAIResponses.body(for: request)["input"] == [["role": "user", "content": [
+            ["type": "input_file", "filename": "Contrato.pdf", "file_data": "data:application/pdf;base64,AQID"], ["type": "input_text", "text": "Resuma"],
+        ]]])
+    }
+
     @Test func triesAgainWithoutReasoningOnABadRequest() async throws {
         let transport = ScriptedTransport(
             .json(["error": ["message": "Your organization must be verified to generate reasoning summaries.", "code": "unsupported_value"]], status: 400),

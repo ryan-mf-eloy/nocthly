@@ -25,6 +25,12 @@ public enum AssistantScenes {
             running("assistant-error-limit", AssistantSamples.writing, error: AgentError.rateLimited(retryAfter: 20)),
             running("assistant-cut", AssistantSamples.writing + [.finished(.maxTokens)]),
             composer("assistant-composer", AssistantSamples.fullDraft),
+            files("assistant-files", AssistantSamples.files),
+            files("assistant-files-coming", AssistantSamples.filesComing),
+            // The same file for a model that opens it and for one that does not.
+            files("assistant-files-text-only", [AssistantSamples.files[0]], for: ModelRef(backend: .claudeCLI, model: "")),
+            sentFiles("assistant-files-sent"),
+            scene("assistant-files-over", AppServices.demo(), route: DemoData.conversationID, showsDrop: true),
             editing("assistant-editing"),
             scene("assistant-picker", AppServices.demo(), route: DemoData.conversationID, opensPicker: true),
             scene("assistant-picker-maximum", AppServices.demo(), route: DemoData.conversationID, effort: .max, opensPicker: true),
@@ -50,7 +56,7 @@ public enum AssistantScenes {
 
     private static func scene(
         _ name: String, _ services: AppServices, route: UUID? = nil, effort: ReasoningEffort? = nil, isHistoryOpen: Bool = false,
-        opensPicker: Bool = false, showsSteps: Bool = false, hasKeyboard: Bool = false, query: String = "", projects: Projects = .none,
+        opensPicker: Bool = false, showsDrop: Bool = false, showsSteps: Bool = false, hasKeyboard: Bool = false, query: String = "", projects: Projects = .none,
         prepare: (AssistantSession) -> Void = { _ in }
     ) -> SnapshotScene {
         let notch = NotchModel()
@@ -69,7 +75,8 @@ public enum AssistantScenes {
         history.query = query
         return SnapshotScene(name, size: NotchLayout.size(for: .assistant(conversation: nil))) {
             AssistantRootView(
-                services: services, notch: notch, session: session, history: history, isHistoryOpen: isHistoryOpen, opensPicker: opensPicker
+                services: services, notch: notch, session: session, history: history, isHistoryOpen: isHistoryOpen, opensPicker: opensPicker,
+                showsDrop: showsDrop
             )
             .environment(\.showsAssistantSteps, showsSteps)
             .environment(\.nHasKeyboard, hasKeyboard)
@@ -99,6 +106,27 @@ public enum AssistantScenes {
 
     private static func composer(_ name: String, _ draft: AssistantDraft) -> SnapshotScene {
         scene(name, AppServices.demo()) { $0.accept(draft) }
+    }
+
+    private static func files(_ name: String, _ files: [DraftFile], for model: ModelRef = DemoModels.standard) -> SnapshotScene {
+        scene(name, AppServices.demo(), route: DemoData.conversationID) { session in
+            session.models.selection = model
+            session.thread(for: DemoData.conversationID).draft.files = files
+        }
+    }
+
+    /// Asked with files of every kind, one of which is being read.
+    private static func sentFiles(_ name: String) -> SnapshotScene {
+        var services = AppServices.demo()
+        let files = AssistantSamples.files.map(\.file), picture = AssistantSamples.pictureFile
+        services.assistant = SampleAssistant(updates: [.reading(files[1])])
+        services.attachments = AssistantSamples.attachments(with: picture)
+        return scene(name, services) {
+            $0.accept(AssistantDraft(
+                text: L("O contrato bate com a planilha?", "Does the contract match the sheet?"),
+                context: AssistantContext(files: Array(files.prefix(3)) + [picture]), sendsNow: true
+            ))
+        }
     }
 
     private static func editing(_ name: String) -> SnapshotScene {
@@ -235,6 +263,44 @@ private enum AssistantSamples {
                 images: [ImageAttachment(data: picture, mimeType: "image/png"), ImageAttachment(data: picture, mimeType: "image/png")]
             )
         )
+    }
+
+    static var files: [DraftFile] {
+        [
+            DraftFile(file: FileAttachment(
+                name: L("Contrato Northwind.pdf", "Northwind contract.pdf"), kind: .document, mimeType: "application/pdf", byteCount: 1_240_000, pageCount: 12
+            )),
+            DraftFile(file: FileAttachment(
+                name: L("Orçamento 2027.xlsx", "Budget 2027.xlsx"), kind: .sheet, mimeType: "application/x", byteCount: 88_000, pageCount: 3
+            ), length: 9_000),
+            DraftFile(file: FileAttachment(
+                name: L("Ligação com o cliente.m4a", "Client call.m4a"), kind: .audio, mimeType: "audio/m4a", byteCount: 9_400_000, duration: 1_325
+            ), length: 21_000),
+            DraftFile(file: FileAttachment(
+                name: L("Apresentação.pptx", "Deck.pptx"), kind: .slides, mimeType: "application/x", byteCount: 4_100_000, pageCount: 18
+            ), length: 6_000),
+        ]
+    }
+
+    /// On its way, being read, too long to go whole, and two that did not serve.
+    static var filesComing: [DraftFile] {
+        func file(_ name: String, _ kind: FileAttachment.Kind, pages: Int? = nil) -> FileAttachment {
+            FileAttachment(name: name, kind: kind, mimeType: "application/x", byteCount: 2_000_000, pageCount: pages)
+        }
+        return [
+            DraftFile(file: file(L("Demonstração.mov", "Demo.mov"), .video), state: .adding),
+            DraftFile(file: file(L("Proposta.docx", "Proposal.docx"), .document), state: .reading),
+            DraftFile(file: file(L("Manual.docx", "Handbook.docx"), .document, pages: 640), length: 900_000),
+            DraftFile(file: file(L("Salários.xlsx", "Salaries.xlsx"), .sheet), state: .refused(FileReadingError.locked.localizedDescription)),
+        ]
+    }
+
+    static let pictureFile = FileAttachment(name: "IMG_0412.png", kind: .image, mimeType: "image/png", byteCount: 1_900_000)
+
+    static func attachments(with file: FileAttachment) -> DemoAttachments {
+        let url = FileManager.default.temporaryDirectory.appending(path: "nocthly-demo-\(file.id.uuidString).png")
+        try? picture.write(to: url)
+        return DemoAttachments([file.id: url])
     }
 
     /// An AI and nothing else.

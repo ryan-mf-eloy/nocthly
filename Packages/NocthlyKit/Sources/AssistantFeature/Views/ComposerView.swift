@@ -7,18 +7,18 @@ import SwiftUI
 struct ComposerView: View {
     @Bindable var thread: AssistantThread
     let session: AssistantSession
-    @Bindable var attacher: ImageAttacher
+    @Bindable private var attacher: Attacher
     private let onFailure: @MainActor (any Error) -> Void
     @State private var isFocused = false
     @State private var isPickerOpen: Bool
 
     init(
-        thread: AssistantThread, session: AssistantSession, attacher: ImageAttacher, opensPicker: Bool = false,
+        thread: AssistantThread, session: AssistantSession, opensPicker: Bool = false,
         onFailure: @escaping @MainActor (any Error) -> Void
     ) {
         self.thread = thread
         self.session = session
-        self.attacher = attacher
+        attacher = session.attacher
         self.onFailure = onFailure
         _isPickerOpen = State(initialValue: opensPicker)
     }
@@ -29,7 +29,7 @@ struct ComposerView: View {
             NDivider().padding(.horizontal, NTheme.Space.inset)
             VStack(alignment: .leading, spacing: NTheme.Space.xs) {
                 if thread.isEditing { editing.transition(.opacity) }
-                if !thread.draft.notes.isEmpty || !thread.draft.images.isEmpty { attachments.transition(.opacity) }
+                if attachmentCount > 0 { attachments.transition(.opacity) }
                 line
             }
             // The drawing of the button at the start lines up with the text above.
@@ -38,10 +38,12 @@ struct ComposerView: View {
             .padding(.bottom, NTheme.Space.m)
         }
         .onChange(of: thread.isEditing) { isFocused = true }
-        .nAnimation(.control, value: thread.draft.images.count + thread.draft.notes.count)
+        .nAnimation(.control, value: attachmentCount)
         .nAnimation(.control, value: thread.isEditing)
         .nAnimation(.control, value: attacher.problem == nil)
         .task { await attacher.refreshWindows() }
+        .onChange(of: session.models.answering, initial: true) { attacher.prepare(thread) }
+        .onChange(of: thread.isEditing) { attacher.prepare(thread) }
         .nConfirm(
             isPresented: $attacher.confirmsPicker,
             title: L("Abrir a janela de arquivos?", "Open the file window?"),
@@ -49,6 +51,8 @@ struct ComposerView: View {
             confirmTitle: L("Abrir", "Open")
         ) { Task { await attacher.openPicker(for: thread) } }
     }
+
+    private var attachmentCount: Int { thread.draft.images.count + thread.draft.files.count + thread.draft.notes.count }
 
     // MARK: The line
 
@@ -60,7 +64,7 @@ struct ComposerView: View {
             NTextArea(
                 placeholder, text: $thread.draft.text, lines: 1...6, style: .reading, isBordered: false, autofocus: true, isFocused: $isFocused,
                 onPasteImage: { thread.draft.images.append(AttachedImage(ImageAttachment(data: $0, mimeType: "image/png"))) },
-                onKey: { use($0) }, onSubmit: { send() }
+                onFiles: { attacher.add($0, to: thread) }, onKey: { use($0) }, onSubmit: { send() }
             )
             .padding(.vertical, 6)
             project.frame(height: Self.height)
@@ -106,16 +110,18 @@ struct ComposerView: View {
         if attacher.isBusy {
             NSpinner(size: 13, color: NTheme.textSecondary).frame(width: NTheme.minimumTarget, height: NTheme.minimumTarget)
         } else {
-            NMenu(icon: "plus", label: L("Anexar imagem", "Attach an image"), items: attachItems, width: 260, alignment: .leading)
+            NMenu(icon: "plus", label: L("Anexar", "Attach"), items: attachItems, width: 260, alignment: .leading)
                 .onHover { if $0 { Task { await attacher.refreshWindows() } } }
         }
     }
 
     private var attachItems: [NMenuItem] {
-        var items = [
-            NMenuItem(L("Escolher imagem", "Choose an image"), symbol: "photo") { Task { await attacher.chooseFile(for: thread) } },
+        var items = attacher.takesFiles
+            ? [NMenuItem(L("Arquivos", "Files"), symbol: "doc") { Task { await attacher.chooseFiles(for: thread) } }]
+            : []
+        items += [
             NMenuItem(L("Tela inteira", "Whole screen"), symbol: "display") {
-                guard let display = ImageAttacher.currentDisplay else { return }
+                guard let display = Attacher.currentDisplay else { return }
                 Task { await attacher.capture(.display(id: display), for: thread) }
             },
         ]
@@ -144,11 +150,17 @@ struct ComposerView: View {
     }
 
     private var attachments: some View {
-        VStack(alignment: .leading, spacing: NTheme.Space.xs) {
+        let support = session.models.support, whole = support.whole(thread.draft.files.map(\.file))
+        return VStack(alignment: .leading, spacing: NTheme.Space.xs) {
             NScroll(.horizontal, showsIndicator: false) {
                 HStack(spacing: NTheme.Space.m) {
                     ForEach(thread.draft.images) { image in
-                        ImageThumbnail(image: image, side: 44) { thread.draft.images.removeAll { $0.id == image.id } }
+                        ImageThumbnail(image, side: 44) { thread.draft.images.removeAll { $0.id == image.id } }
+                    }
+                    ForEach(thread.draft.files) { entry in
+                        DraftFileView(
+                            entry: entry, note: whole.contains(entry.id) ? nil : entry.note(for: support), attachments: session.services.attachments
+                        ) { attacher.remove(entry.id, from: thread) }
                     }
                     ForEach(thread.draft.notes, id: \.self) { note in
                         ContextChip(note: note) { thread.draft.notes.removeAll { $0 == note } }
@@ -160,7 +172,7 @@ struct ComposerView: View {
                 .padding(.leading, 6)
             }
             .fixedSize(horizontal: false, vertical: true)
-            if !thread.draft.images.isEmpty, !session.models.seesImages {
+            if thread.draft.hasPictures, !session.models.seesImages {
                 Button { isPickerOpen = true } label: {
                     Text(L("\(session.models.title) não vê imagens. Escolha outro modelo.", "\(session.models.title) cannot see images. Choose another model."))
                         .nText(.caption, NTheme.warning)
@@ -174,7 +186,7 @@ struct ComposerView: View {
         }
     }
 
-    private func banner(_ problem: ImageAttacher.Problem) -> some View {
+    private func banner(_ problem: Attacher.Problem) -> some View {
         switch problem {
         case .noPermission:
             NBanner(
@@ -183,6 +195,11 @@ struct ComposerView: View {
             )
         case .failed(let message):
             NBanner(L("A imagem não foi anexada", "The image was not attached"), message: message, kind: .warning, onClose: { attacher.problem = nil })
+        case .tooMany:
+            NBanner(
+                L("Até \(Attacher.limit) arquivos por pergunta", "Up to \(Attacher.limit) files per question"), kind: .warning,
+                onClose: { attacher.problem = nil }
+            )
         }
     }
 }
@@ -205,6 +222,40 @@ private struct ModelButton: View {
                     }
                 )
             }
+    }
+}
+
+/// A file that goes with the question: a picture as it looks, and anything else by its name.
+private struct DraftFileView: View {
+    let entry: DraftFile
+    /// What the model in use gets of it, when that is not all.
+    let note: String?
+    let attachments: (any AttachmentsRepository)?
+    let onRemove: @MainActor () -> Void
+
+    var body: some View {
+        if entry.file.kind == .image, entry.goesAlong {
+            ImageThumbnail(entry.file, in: attachments, side: 44, onRemove: onRemove)
+        } else {
+            NFileChip(entry.file.name, kind: entry.file.kind, detail: detail, status: status, onRemove: onRemove)
+        }
+    }
+
+    private var status: NFileChip.Status {
+        switch entry.state {
+        case .adding, .reading: .busy
+        case .ready: .still
+        case .unreadable, .refused: .problem
+        }
+    }
+
+    private var detail: String {
+        switch entry.state {
+        case .adding: L("Copiando", "Copying")
+        case .reading: L("Lendo", "Reading")
+        case .ready: [entry.file.measure, note].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " · ")
+        case .unreadable(let reason), .refused(let reason): reason
+        }
     }
 }
 

@@ -92,6 +92,7 @@ public struct DataEraser: DataErasing {
         var files: [URL] = []
         if erasesMeetings { files.append(database.meetingsFolder) }
         if erasesNotes { files.append(NoteAttachments(database: database).folder) }
+        if erasesConversations { files.append(database.filesFolder) }
         // A database put aside because it was damaged still has most of its text.
         if isEverything { files += database.damagedFiles }
         for file in files {

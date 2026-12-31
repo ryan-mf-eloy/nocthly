@@ -11,6 +11,7 @@ A versão para quem usa o app: [PRIVACIDADE.md](../PRIVACIDADE.md) e [PRIVACY.md
 | Trechos da transcrição | Provedor escolhido | Insights e chamados, se ligados, e perguntas sobre a reunião |
 | Trechos de notas, outras reuniões e conexões | Provedor escolhido | Quando a resposta precisa, também a que é sugerida sozinha em um chamado |
 | Imagens | Provedor escolhido | Só se anexadas ou se a captura da reunião estiver ligada |
+| Arquivos anexados a uma pergunta | Provedor escolhido | Ao enviar. PDF inteiro para Claude, OpenAI e Gemini; áudio e vídeo inteiros só para o Gemini; o resto, como texto e imagens lidos no Mac. Ver spec 05 |
 | Reuniões, capturas e notas em arquivos | A nuvem do drive, pelo app dele | Só se a pessoa escolher uma pasta em um drive |
 | Chamadas de ferramentas | Servidor MCP | Quando o agente usa a ferramenta |
 | Pedido da capa da faixa | Servidor de imagens do Spotify (`i.scdn.co`) | Só no caminho alternativo do player, com o Spotify tocando. Ver spec 15 |
@@ -43,6 +44,7 @@ As chaves ficam cifradas com a senha da conta, mas **não ficam presas a este Ma
 | Pasta `Clips` e banco | Leitura por outros usuários, restos depois de apagar | Pasta 0700, arquivos 0600, `secure_delete`; apagar um copiado refaz o índice de busca e esvazia o log |
 | Assistente em um projeto | Misturar o que é de um cliente com outro | O alcance é barrado no `ToolHub`, também para os programas de linha de comando. Ver spec 14 |
 | O que está tocando | Um caminho que não é público e lê todos os players | Um programa separado, só com a função ligada (vem ligada, e se desliga em Ajustes), que não escreve nada; sem ele, Música e Spotify com a permissão de Automação. Nada é guardado, e o assistente não vê. Ver spec 15 |
+| Arquivos anexados | Travar o Mac, buscar algo na rede ou dar ordens ao modelo | Limites de tamanho, abertura e tempo; nada nele é executado nem seguido; o texto vai marcado como não confiável. Pasta `Files` 0700. Ver spec 05 |
 | Arquivos na pasta da pessoa | Texto de terceiros busca um endereço ao ser aberto | Imagens e HTML desse texto viram texto comum |
 
 ## Runtime protegido

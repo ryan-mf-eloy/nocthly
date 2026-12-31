@@ -46,6 +46,8 @@ extension AppServices {
             handoff: AssistantHandoff()
         )
         services.exporter = DemoExporter()
+        services.files = DemoFiles()
+        services.attachments = DemoAttachments()
         return services
     }
 }
@@ -342,6 +344,37 @@ public final class DemoNoteImages: NoteImageStoring {
         return path
     }
     public func url(for path: String) -> URL? { files.withLock { $0[path] } }
+}
+
+/// Says what a file is by its name, and that there is something in it.
+public struct DemoFiles: FileReading {
+    public init() {}
+    public func describe(_ url: URL) throws -> FileAttachment {
+        let kind: FileAttachment.Kind = switch url.pathExtension.lowercased() {
+        case "": throw FileReadingError.folder
+        case "pdf", "doc", "docx", "rtf", "html": .document
+        case "xlsx", "csv": .sheet
+        case "pptx": .slides
+        case "png", "jpg", "jpeg", "heic": .image
+        case "mp3", "m4a", "wav": .audio
+        case "mp4", "mov": .video
+        default: .text
+        }
+        return FileAttachment(name: url.lastPathComponent, kind: kind, mimeType: kind == .document ? "application/pdf" : "text/plain", byteCount: 184_000)
+    }
+    public func read(_ url: URL) -> FileContent { FileContent(text: L("Checklist do lançamento", "Launch checklist")) }
+}
+
+/// Copies nothing: a file stays where it is, and one nobody added is anywhere.
+public final class DemoAttachments: AttachmentsRepository {
+    private let files: MutexBox<[UUID: URL]>
+    private let contents = MutexBox<[UUID: FileContent]>([:])
+    public init(_ files: [UUID: URL] = [:]) { self.files = MutexBox(files) }
+    public func add(_ file: FileAttachment, from url: URL) { files.withLock { $0[file.id] = url } }
+    public func url(for id: UUID) -> URL? { files.withLock { $0[id] } ?? URL(fileURLWithPath: "/tmp/nocthly-demo/\(id.uuidString)") }
+    public func content(of id: UUID) -> FileContent? { contents.withLock { $0[id] } }
+    public func save(_ content: FileContent, of id: UUID) { contents.withLock { $0[id] = content } }
+    public func delete(id: UUID) { files.withLock { $0[id] = nil }; contents.withLock { $0[id] = nil } }
 }
 
 /// A Mac with two drives, one of them not signed in, and without the others.

@@ -252,16 +252,6 @@ enum Schema {
             createdAt REAL NOT NULL
         );
 
-        -- The file is `Files/<id>/`. It belongs to the messages that mention it.
-        CREATE TABLE attachment (
-            pk INTEGER PRIMARY KEY,
-            id BLOB NOT NULL UNIQUE,
-            name TEXT NOT NULL,
-            createdAt REAL NOT NULL,
-            -- `FileContent`, once it was read.
-            content TEXT
-        );
-
         -- The picture is in `Clips/<id>/`, and leaves with the clip.
         CREATE TABLE link_preview (
             clipID BLOB PRIMARY KEY REFERENCES clip(id) ON DELETE CASCADE,

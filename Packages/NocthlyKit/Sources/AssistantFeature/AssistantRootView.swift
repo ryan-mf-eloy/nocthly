@@ -8,12 +8,12 @@ public struct AssistantRootView: View {
     private let notch: NotchModel
     @State private var session: AssistantSession
     @State private var history: HistoryModel
-    @State private var attacher: ImageAttacher
     @State private var isHistoryOpen: Bool
     /// The last conversation shown, so nothing changes while the panel moves to another screen.
     @State private var conversation: UUID?
     @State private var toast: NToastItem?
     private let opensPicker: Bool
+    private let showsDrop: Bool
 
     private enum Page: Hashable { case conversation, history }
 
@@ -28,14 +28,14 @@ public struct AssistantRootView: View {
 
     init(
         services: AppServices, notch: NotchModel, session: AssistantSession, history: HistoryModel, isHistoryOpen: Bool = false,
-        opensPicker: Bool = false
+        opensPicker: Bool = false, showsDrop: Bool = false
     ) {
         self.services = services
         self.notch = notch
         self.opensPicker = opensPicker
+        self.showsDrop = showsDrop
         _session = State(initialValue: session)
         _history = State(initialValue: history)
-        _attacher = State(initialValue: ImageAttacher(services: services))
         _isHistoryOpen = State(initialValue: isHistoryOpen)
         _conversation = State(initialValue: Self.conversation(in: notch.state.route) ?? nil)
     }
@@ -78,7 +78,7 @@ public struct AssistantRootView: View {
                 .accessibilityValue(session.unread.isEmpty ? "" : L("há respostas novas", "there are new answers"))
         } content: {
             ConversationView(
-                thread: thread, session: session, attacher: attacher, opensPicker: opensPicker, onNew: startNew, onFailure: report
+                thread: thread, session: session, opensPicker: opensPicker, showsDrop: showsDrop, onNew: startNew, onFailure: report
             )
             .id(thread.id)
             .transition(.opacity)

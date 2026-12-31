@@ -56,20 +56,24 @@ public final class ShellActions: SystemActions {
             panel.canChooseFiles = false
             panel.canCreateDirectories = true
             panel.prompt = prompt
-        }
+        }.first
     }
 
     public func pickImage() async -> URL? {
-        await pick { $0.allowedContentTypes = [.image] }
+        await pick { $0.allowedContentTypes = [.image] }.first
     }
 
     public func pickFile(kinds: [String]) async -> URL? {
-        await pick { $0.allowedContentTypes = kinds.compactMap { UTType(filenameExtension: $0) } }
+        await pick { $0.allowedContentTypes = kinds.compactMap { UTType(filenameExtension: $0) } }.first
+    }
+
+    public func pickFiles() async -> [URL] {
+        await pick { $0.allowsMultipleSelection = true }
     }
 
     /// The only windows of the app that macOS draws. They get the same capture setting, which macOS may not honour,
     /// so the screens warn before opening one during a meeting.
-    private func pick(_ configure: (NSOpenPanel) -> Void) async -> URL? {
+    private func pick(_ configure: (NSOpenPanel) -> Void) async -> [URL] {
         let panel = NSOpenPanel()
         configure(panel)
         panel.sharingType = factory.hidesFromCapture ? .none : .readOnly
@@ -85,7 +89,7 @@ public final class ShellActions: SystemActions {
         }
         willActivate()
         NSApplication.shared.activate()
-        return await panel.begin() == .OK ? panel.url : nil
+        return await panel.begin() == .OK ? panel.urls : []
     }
 
     /// For the panic shortcut.

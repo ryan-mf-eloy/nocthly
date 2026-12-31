@@ -112,6 +112,8 @@ public protocol SystemActions: Sendable {
     func pickImage() async -> URL?
     /// - Parameter kinds: file extensions, such as "json".
     func pickFile(kinds: [String]) async -> URL?
+    /// Several files of any kind. Empty when cancelled.
+    func pickFiles() async -> [URL]
     func revealInFinder(_ url: URL)
     /// Starts the interactive screenshot flow.
     func beginScreenshot()
@@ -130,6 +132,7 @@ public protocol SystemActions: Sendable {
 extension SystemActions {
     public var launchesAtLogin: Bool? { nil }
     public func pickFile(kinds: [String]) async -> URL? { nil }
+    public func pickFiles() async -> [URL] { [] }
     public func reopen() { quit() }
 }
 

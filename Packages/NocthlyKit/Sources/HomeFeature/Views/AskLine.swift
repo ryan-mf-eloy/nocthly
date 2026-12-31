@@ -21,7 +21,8 @@ struct AskLine: View {
                 .onTapGesture { model.write() }
             NTextArea(
                 L("Pergunte, busque ou anote", "Ask, search or take a note"), text: $model.question, lines: 1...4, style: .display,
-                isBordered: false, autofocus: true, onPasteImage: { model.ask(withImage: $0) }, onKey: { use($0) }, onSubmit: { confirm() }
+                isBordered: false, autofocus: true, onPasteImage: { model.ask(withImage: $0) }, onFiles: { model.ask(withFiles: $0) },
+                onKey: { use($0) }, onSubmit: { confirm() }
             )
             .padding(.vertical, 6)
             trailing.frame(height: Self.height)

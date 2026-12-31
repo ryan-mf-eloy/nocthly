@@ -27,6 +27,7 @@ public final class AssistantSession {
     /// The conversation that starts with the next question.
     private(set) var fresh: AssistantThread
     let models: ModelChoices
+    let attacher: Attacher
 
     @ObservationIgnored let services: AppServices
     @ObservationIgnored let notch: NotchModel
@@ -52,7 +53,9 @@ public final class AssistantSession {
             assistant: services.assistant, conversations: services.conversations, connections: services.connections,
             projects: services.projects, desk: services.projectDesk, widget: widget, now: now, settling: settling
         )
-        models = ModelChoices(backends: services.backends, settings: settings)
+        let models = ModelChoices(backends: services.backends, settings: settings)
+        self.models = models
+        attacher = Attacher(services: services) { models.support }
         fresh = AssistantThread(isNew: true, dependencies: dependencies)
         onNotice = { [weak notch] in notch?.send(.show($0)) }
         prepare(fresh)
@@ -117,10 +120,17 @@ public final class AssistantSession {
         let content = ComposerDraft(draft), project = draft.context.projectID
         guard draft.sendsNow, content.canSend else {
             fresh.draft.add(content)
+            attacher.add(draft.files, to: fresh)
             if let project { fresh.choose(project) }
             return
         }
         send(content) { if let project { $0.choose(project) } else { $0.followProject() } }
+    }
+
+    /// Shows a file of a question in the app the person uses for it.
+    func open(_ file: FileAttachment) async throws {
+        guard let url = await services.attachments?.url(for: file.id) else { throw FileReadingError.missing }
+        services.system.open(url)
     }
 
     /// A suggestion of the new conversation, asked in the project that conversation shows.

@@ -13,6 +13,7 @@ Portáveis (compilam e testam no Linux)
   NocthlyMeetings   coordenação da reunião, detecção de chamado, insights, projeto de cada reunião
   NocthlyClipboard  o que é copiado: percebe, decide se guarda, lê e devolve
   NocthlyMedia      o que está tocando em qualquer app, e os comandos
+  NocthlyFiles      lê os arquivos que a pessoa anexa: texto, tabelas, imagens e fala
   NocthlyDemo       serviços falsos e dados de exemplo
   nocthly-bridge    executável: liga stdio de um CLI ao app por socket Unix
 
@@ -36,12 +37,13 @@ Só macOS
 
 ## Regras de dependência
 
-- Módulos portáveis que tocam o macOS (`Clipboard`, `Media`) têm só uma camada fina sob `#if os(macOS)`. O que decide fica fora dela e é testado no Linux.
+- Módulos portáveis que tocam o macOS (`Clipboard`, `Media`, `Files`) têm só uma camada fina sob `#if os(macOS)`. O que decide fica fora dela e é testado no Linux.
 - `NocthlyCore` não depende de nada. Todos dependem dele.
-- Módulos de serviço (`Store`, `Agents`, `MCP`, `Meetings`, `Audio`, `Capture`, `System`, `Clipboard`, `Media`) não se importam entre si. Falam pelos protocolos do Core.
+- Módulos de serviço (`Store`, `Agents`, `MCP`, `Meetings`, `Audio`, `Capture`, `System`, `Clipboard`, `Media`, `Files`) não se importam entre si. Falam pelos protocolos do Core: `NocthlyFiles` ouve uma gravação por `SpeechReading`, que `NocthlyAudio` cumpre.
 - Módulos `*Feature` dependem de `NocthlyCore`, `NocthlyDesign` e, quando preciso, `NocthlyEditor`. Nunca de um módulo de serviço nem de outra feature. Duas exceções, pelos tipos que a tela manipula: `CaptureFeature` usa `NocthlyCapture` (documento de anotação e seleção de área) e `SettingsFeature` usa `NocthlyShortcuts`.
 - `services.projectDesk` diz o projeto em uso, igual para todas as telas. Ver spec 14.
-- Uma tela que quer perguntar algo ao assistente usa `services.handoff.ask(_:in:)`.
+- Uma tela que quer perguntar algo ao assistente usa `services.handoff.ask(_:in:)`, com texto, contexto e arquivos.
+- Quem precisa do conteúdo de um arquivo usa `services.files` (`FileReading`): `describe` é rápido, `read` é completo e tem limites.
 - `NocthlyShell` conhece as telas e o notch, e recebe os serviços prontos em um `AppServices`. Por isso ele roda igual com dados de exemplo.
 - Só `App/` conhece os módulos de serviço. Ele cria o `AppServices` e entrega à casca.
 
@@ -59,7 +61,7 @@ Cada feature também expõe `public enum <Nome>Scenes { public static func all()
 
 ## Arquivos em disco
 
-`~/Library/Application Support/Nocthly/`: `nocthly.sqlite`, `settings.json`, `Attachments/`, `Meetings/<id>/`, `Clips/<id>/`, `Recordings/<id>/` (só a gravação em curso, ou a que uma queda deixou), `exports.json`, `cli/`, `bridge.sock`. Capturas vão para a pasta escolhida; padrão `~/Pictures/Nocthly`.
+`~/Library/Application Support/Nocthly/`: `nocthly.sqlite`, `settings.json`, `Attachments/` (imagens das notas), `Files/<id>/` (arquivos das conversas), `Meetings/<id>/`, `Clips/<id>/`, `Recordings/<id>/` (só a gravação em curso, ou a que uma queda deixou), `exports.json`, `cli/`, `bridge.sock`. Capturas vão para a pasta escolhida; padrão `~/Pictures/Nocthly`.
 
 ## Decisões
 

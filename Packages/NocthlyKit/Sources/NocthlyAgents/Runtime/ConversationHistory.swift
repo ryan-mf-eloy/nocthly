@@ -81,6 +81,7 @@ enum ConversationHistory {
         switch part {
         case .text(let text): text.count
         case .image(let image): cost(image)
+        // What is in it has a budget of its own, in `FileDelivery`.
         case .file(let file): file.mention.count
         case .reasoning(let text, let signature): text.count + (signature?.count ?? 0) / 4
         case .toolCall(let call): call.arguments.jsonString.count + call.name.count
@@ -92,6 +93,6 @@ enum ConversationHistory {
     }
 
     /// What an image costs in tokens, or more when it is big: a whole budget of them stays near 27 MB once encoded,
-    /// and Claude refuses requests over 32 MB.
+    /// which leaves room for whole files and is about as much as is worth sending with every step.
     private static func cost(_ image: ImageAttachment) -> Int { max(6_000, image.data.count / 50) }
 }

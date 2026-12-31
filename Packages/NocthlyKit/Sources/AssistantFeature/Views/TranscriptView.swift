@@ -6,6 +6,7 @@ import SwiftUI
 struct TranscriptView: View {
     let thread: AssistantThread
     let session: AssistantSession
+    let onFailure: @MainActor (any Error) -> Void
     @State private var position = ScrollPosition(edge: .bottom)
     @State private var follow = ScrollFollow()
     @State private var shownTurns = TranscriptView.pageSize
@@ -20,7 +21,7 @@ struct TranscriptView: View {
             VStack(alignment: .leading, spacing: NTheme.Space.xl) {
                 if thread.turns.count > turns.count { earlier }
                 ForEach(turns) { turn in
-                    TurnView(turn: turn, isLast: turn.id == thread.turns.last?.id, thread: thread, session: session)
+                    TurnView(turn: turn, isLast: turn.id == thread.turns.last?.id, thread: thread, session: session, onFailure: onFailure)
                 }
             }
             .padding(.horizontal, NTheme.Space.inset)
@@ -71,18 +72,19 @@ private struct TurnView: View {
     let isLast: Bool
     let thread: AssistantThread
     let session: AssistantSession
+    let onFailure: @MainActor (any Error) -> Void
     @State private var isHovered = false
 
     var body: some View {
         let isLive = isLast && thread.isRunning, sections = turn.sections
         let next = isLast && !isLive && thread.outcome == nil ? NextStep(answer: turn.answer) : nil
         VStack(alignment: .leading, spacing: NTheme.Space.m) {
-            if turn.canAskAgain { QuestionBubble(turn: turn, onEdit: isLast && thread.canEdit ? edit : nil) }
+            if turn.canAskAgain { QuestionBubble(turn: turn, attachments: session.services.attachments, onOpen: open, onEdit: isLast && thread.canEdit ? edit : nil) }
             ForEach(sections) { section in
                 SectionView(section: section, isLive: isLive && section.id == sections.last?.id, system: session.services.system)
                     .transition(.opacity)
             }
-            if isLive, sections.isEmpty { ThinkingLine().transition(.opacity) }
+            if isLive, sections.isEmpty { ThinkingLine(label: thread.progress).transition(.opacity) }
             if isLast, let outcome = thread.outcome { OutcomeView(outcome: outcome, thread: thread, session: session) }
             if !isLive { actions(next) }
         }
@@ -90,6 +92,10 @@ private struct TurnView: View {
         .onHover { isHovered = $0 }
         .nAnimation(.route, value: sections.count)
         .nAnimation(.route, value: isLive)
+    }
+
+    private func open(_ file: FileAttachment) {
+        Task { do { try await session.open(file) } catch { onFailure(error) } }
     }
 
     private func edit() {
@@ -174,6 +180,8 @@ private struct SectionView: View {
 
 private struct QuestionBubble: View {
     let turn: Turn
+    let attachments: (any AttachmentsRepository)?
+    let onOpen: @MainActor (FileAttachment) -> Void
     /// `nil` when this question cannot be asked in another way.
     let onEdit: (@MainActor () -> Void)?
     @State private var isExpanded = false
@@ -183,10 +191,16 @@ private struct QuestionBubble: View {
 
     var body: some View {
         VStack(alignment: .trailing, spacing: NTheme.Space.s) {
-            if !turn.images.isEmpty {
-                HStack(spacing: NTheme.Space.s) {
-                    ForEach(turn.images.prefix(4)) { ImageThumbnail(image: $0, side: 64) }
-                    if turn.images.count > 4 { Text("+\(turn.images.count - 4)").nText(.label, NTheme.textSecondary) }
+            let pictures = turn.files.filter { $0.kind == .image }, others = turn.files.filter { $0.kind != .image }
+            if !turn.images.isEmpty || !pictures.isEmpty {
+                Wrap(spacing: NTheme.Space.s, isTrailing: true) {
+                    ForEach(turn.images) { ImageThumbnail($0, side: 64) }
+                    ForEach(pictures) { file in ImageThumbnail(file, in: attachments, side: 64, onOpen: { onOpen(file) }) }
+                }
+            }
+            if !others.isEmpty {
+                Wrap(spacing: NTheme.Space.s, isTrailing: true) {
+                    ForEach(others) { file in NFileChip(file.name, kind: file.kind, detail: file.measure, onOpen: { onOpen(file) }) }
                 }
             }
             if !turn.question.isEmpty { bubble }
