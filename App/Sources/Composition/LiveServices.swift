@@ -5,6 +5,7 @@ import NocthlyAudio
 import NocthlyCapture
 import NocthlyClipboard
 import NocthlyCore
+import NocthlyFiles
 import NocthlyMCP
 import NocthlyMedia
 import NocthlyMeetings
@@ -59,6 +60,7 @@ final class LiveServices {
         let meetingStore = MeetingStore(database: database)
         let secrets = KeychainSecretStore(), approvals = ApprovalQueue()
         let attachments = NoteAttachments(database: database)
+        let files = FileReader(speech: FileTranscriber(settings: settings.reader)), conversationFiles = AttachmentStore(database: database)
         let systemAudio = SystemAudioPermission(), permissions = SystemPermissions(systemAudio: systemAudio)
         let permissionCenter = PermissionCenter(permissions)
         let calendar = AppleCalendar { await permissionCenter.ask(.reminders) }
@@ -133,7 +135,8 @@ final class LiveServices {
             return connections.widget(for: call, tool: tool, result: result)
         }
         let assistant = AgentRuntime(
-            conversations: conversations, projects: projects, router: router, tools: hub, bridge: bridge, settings: settings.reader, widget: widget
+            conversations: conversations, projects: projects, router: router, tools: hub, bridge: bridge, files: files, attachments: conversationFiles,
+            settings: settings.reader, widget: widget
         )
 
         // Answers for the meeting are turns like any other, but they are not part of the history.
@@ -169,6 +172,8 @@ final class LiveServices {
             handoff: AssistantHandoff()
         )
         services.permissionCenter = permissionCenter
+        services.files = files
+        services.attachments = conversationFiles
         services.exporter = DataExporter(database: database, settings: reader)
         services.storageMover = StorageMover(database: database, exporter: exporter, mirror: mirror, settings: reader)
         self.services = services

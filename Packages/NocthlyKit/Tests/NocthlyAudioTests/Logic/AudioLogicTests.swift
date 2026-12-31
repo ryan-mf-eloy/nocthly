@@ -290,3 +290,32 @@ struct RouteSettleTests {
         #expect(time { _ in nil } == 3)
     }
 }
+
+struct SpeechPiecesTests {
+    private let rate = Int(StreamTimeline.sampleRate)
+
+    @Test func cutsWhereNobodySpeaks() {
+        var pieces = SpeechPieces(), ready: [AudioChunk] = []
+        // Somebody speaks without a stop, except in second 290.
+        for second in 0..<700 {
+            let sound = [Float](repeating: second == 290 ? 0 : 0.5, count: rate)
+            ready += pieces.add(sound, at: Double(second))
+        }
+        ready += pieces.finish()
+        #expect(ready.count == 3)
+        #expect(ready[0].start == 0)
+        #expect((290...291).contains(ready[0].end))
+        #expect(ready[1].start == ready[0].end)
+        #expect(ready[2].start == ready[1].end)
+        #expect(ready.reduce(0) { $0 + $1.samples.count } == 700 * rate)
+        #expect(pieces.finish().isEmpty)
+    }
+
+    @Test func wordsAfterAGapKeepTheirTime() {
+        var pieces = SpeechPieces()
+        #expect(pieces.add([0.1, 0.2], at: 5).isEmpty)
+        #expect(pieces.add([0.3], at: 5.01).isEmpty)
+        #expect(pieces.add([0.4], at: 9) == [AudioChunk(samples: [0.1, 0.2, 0.3], start: 5)])
+        #expect(pieces.finish() == [AudioChunk(samples: [0.4], start: 9)])
+    }
+}
