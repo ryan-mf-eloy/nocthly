@@ -1,3 +1,4 @@
+import Accessibility
 import AppKit
 import NocthlyCore
 import SwiftUI
@@ -67,6 +68,7 @@ public struct NTextField: View {
             if let symbol {
                 Image(systemName: symbol).font(NTheme.Fonts.symbol(13)).foregroundStyle(NTheme.textSecondary)
                     .contentTransition(.symbolEffect(.replace))
+                    .accessibilityHidden(true)
             }
             TextField(label ?? placeholder, text: $text, prompt: fieldPrompt(placeholder))
                 .textFieldStyle(.plain)
@@ -104,7 +106,7 @@ public struct NSecureField: View {
 
     public var body: some View {
         FieldFrame(label: label, size: size, error: error, autofocus: autofocus, externalFocus: externalFocus) { focus in
-            Image(systemName: "key").font(NTheme.Fonts.symbol(13)).foregroundStyle(NTheme.textSecondary)
+            Image(systemName: "key").font(NTheme.Fonts.symbol(13)).foregroundStyle(NTheme.textSecondary).accessibilityHidden(true)
             SecureField(label ?? placeholder, text: $text, prompt: fieldPrompt(placeholder))
                 .textFieldStyle(.plain)
                 .autocorrectionDisabled()
@@ -244,6 +246,8 @@ private struct FieldFrame<Content: View>: View {
         .opacity(isEnabled ? 1 : 0.38)
         .nAnimation(.control, value: hasFocus)
         .nAnimation(.control, value: error)
+        // It appears below, away from where the person is writing.
+        .onChange(of: error) { _, error in if let error { AccessibilityNotification.Announcement(error).post() } }
         .modifier(FocusBridge(isFocused: $isFocused, external: externalFocus, autofocus: autofocus))
     }
 

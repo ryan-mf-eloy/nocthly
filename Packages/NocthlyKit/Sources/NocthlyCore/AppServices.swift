@@ -31,6 +31,8 @@ public struct AppServices: Sendable {
     public var handoff: AssistantHandoff
     /// Takes the files along when the general folder changes. `nil` where there are no files, as in the demo.
     public var storageMover: (any StorageMoving)?
+    /// Writes everything out for the person to take away. `nil` where there is nothing to write.
+    public var exporter: (any DataExporting)?
 
     public init(
         notes: any NotesRepository, conversations: any ConversationsRepository, meetings: any MeetingsRepository,

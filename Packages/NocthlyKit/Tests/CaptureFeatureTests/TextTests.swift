@@ -94,7 +94,7 @@ private func speaking<Result>(_ language: AppLanguage, _ body: () throws -> Resu
             let error = CaptureError.captureFailed("x")
             let pictures = [
                 CapturePeeks.screenshot(shot, isOnClipboard: true), CapturePeeks.screenshot(shot, isOnClipboard: false),
-                CapturePeeks.edited(shot), CapturePeeks.recording(video), CapturePeeks.cut(video),
+                CapturePeeks.edited(shot), CapturePeeks.recording(video), CapturePeeks.recovered(video), CapturePeeks.cut(video),
             ]
             for peek in pictures {
                 #expect(!peek.title.isEmpty)
@@ -102,7 +102,7 @@ private func speaking<Result>(_ language: AppLanguage, _ body: () throws -> Resu
             }
             let peeks = [
                 CapturePeeks.savedElsewhere(shot),
-                CapturePeeks.interrupted(RecordingInterruption(reason: .sourceClosed, item: video)), CapturePeeks.screenPermission(),
+                CapturePeeks.interrupted(RecordingInterruption(reason: .sourceClosed, item: video)), CapturePeeks.screenPermission(canPick: true), CapturePeeks.systemPickerShows(),
                 CapturePeeks.microphonePermission(), CapturePeeks.notCaptured(error), CapturePeeks.notRecorded(error),
                 CapturePeeks.recordingNotSaved(error), CapturePeeks.notSaved(error, isOnClipboard: true),
                 CapturePeeks.notSaved(error, isOnClipboard: false), CapturePeeks.notFinished(error), CapturePeeks.notCopied(error),

@@ -52,12 +52,16 @@ extension CaptureDisplay {
     }
 }
 
-/// What the flow uses beyond `CaptureService`: stills that were not encoded and decoded on the way, and
-/// recordings that end by themselves.
+/// What the flow uses beyond `CaptureService`: stills that were not encoded and decoded on the way, recordings that end by
+/// themselves or were cut short, and the picker of macOS.
 public nonisolated protocol DetailedCaptureService: CaptureService {
     var files: CaptureFiles { get }
     func still(_ target: CaptureTarget, showsCursor: Bool) async throws -> CapturedImage
     func recordingInterruptions() -> AsyncStream<RecordingInterruption>
+    /// Videos of recordings that a crash cut short, saved now.
+    func recoverRecordings(settings: AppSettings.Capture) async -> [CaptureItem]
+    /// The person chooses in a window of macOS, which needs no permission. `nil` if they changed their mind.
+    func pickWithSystem() async throws -> CaptureTarget?
     /// The app is quitting: recordings finish without the steps that only make them nicer.
     func hurry()
 }

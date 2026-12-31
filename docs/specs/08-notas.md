@@ -21,6 +21,8 @@ Os nomes das notas à esquerda, a nota à direita, na mesma superfície, com um 
 - Digitar: Enter continua a lista e sai dela se vazia; Tab e Shift-Tab mudam o nível; pares automáticos de `**`, `` ` ``, `[`; colar URL sobre seleção vira link; colar imagem anexa.
 - Atalhos: ⌘B, ⌘I, ⌘E (código), ⌘K (link), ⌘⇧X (riscado), ⌘⇧L (tarefas), ⌘F, ⌘Z.
 - O estilo é recalculado só nas linhas alteradas, mais a que o cursor deixou e a que ele abriu. Alvo: 4 ms por tecla em uma nota de 100 mil caracteres.
+- Uma largura nova, como em cada quadro enquanto a lista dobra, só refaz as linhas com imagem e as tabelas que passam a caber ou deixam de caber.
+- O fim de uma nota de 40 mil caracteres ou mais é primeiro uma estimativa. O resto é medido em pedaços de 4 mil, entre uma tecla e outra, sem mover o que está à vista, e o fim passa a ser o exato.
 
 ## IA na nota
 
@@ -32,6 +34,10 @@ O rosto, na tira da seleção ou no cabeçalho (⌘J), abre um campo e os pedido
 - Trocar de nota ou fechar o painel não interrompe: o texto termina e a pergunta continua lá na volta.
 - Se uma reescrita perdeu mais da metade do texto, a tira avisa.
 - Em nota vazia não há o que comparar: o texto entra e é salvo.
+
+## Guardar
+
+No banco (`note`), com busca própria. Apagar uma nota refaz o índice, para que as palavras dela não fiquem no arquivo (spec 07). A nota de uma reunião nasce no projeto em que a reunião está naquele momento, na mesma transação.
 
 ## Espelho em pasta
 

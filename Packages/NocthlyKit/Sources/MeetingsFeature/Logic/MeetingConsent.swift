@@ -141,10 +141,10 @@ nonisolated struct MeetingDisclosure: Hashable, Sendable {
             : providers.map { BackendID(rawValue: $0.id)?.nameInText ?? $0.name }.joined(separator: L(" e ", " and "))
         // Only models with tools look things up, and the one on this Mac has none.
         return keepsImages
-            ? L("Trechos do texto e as imagens vão para \(name), que também pode consultar suas conexões",
-                "Parts of the text and the images go to \(name), which can also look into your connections")
-            : L("Trechos do texto e as imagens que você guardar vão para \(name), que também pode consultar suas conexões",
-                "Parts of the text and the images you save go to \(name), which can also look into your connections")
+            ? L("O texto e as imagens vão para \(name), que pode ler suas notas e conexões",
+                "The text and the images go to \(name), which can read your notes and connections")
+            : L("O texto e as imagens que você guardar vão para \(name), que pode ler suas notas e conexões",
+                "The text and the images you save go to \(name), which can read your notes and connections")
     }
 
     /// For the chat, when the images were turned on after everybody had been told.
@@ -161,13 +161,13 @@ nonisolated struct MeetingDisclosure: Hashable, Sendable {
             return "Oi, pessoal. Estou usando o Nocthly para transcrever e resumir esta reunião no meu Mac"
                 + (keepsImages ? ", com imagens do que for compartilhado. " : ". ")
                 + (keepsAudio ? "O áudio fica guardado só comigo" : "O áudio não é gravado")
-                + (isLocal ? " e nada sai do meu computador. " : keepsImages ? ", e uma IA lê trechos do texto e as imagens. " : ", e uma IA lê trechos do texto. ")
+                + (isLocal ? " e nada sai do meu computador. " : keepsImages ? ", e uma IA lê o texto da reunião e as imagens. " : ", e uma IA lê o texto da reunião. ")
                 + "Se alguém preferir que eu desligue, é só me avisar."
         case .english:
             return "Hi, everyone. I'm using Nocthly to transcribe and summarize this meeting on my Mac"
                 + (keepsImages ? ", with images of what is shared. " : ". ")
                 + (keepsAudio ? "The audio is kept only by me" : "The audio is not recorded")
-                + (isLocal ? " and nothing leaves my computer. " : keepsImages ? ", and an AI reads parts of the text and the images. " : ", and an AI reads parts of the text. ")
+                + (isLocal ? " and nothing leaves my computer. " : keepsImages ? ", and an AI reads the text of the meeting and the images. " : ", and an AI reads the text of the meeting. ")
                 + "If anyone would rather I turn it off, just tell me."
         }
     }

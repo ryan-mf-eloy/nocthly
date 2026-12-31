@@ -26,7 +26,14 @@ struct StorageSection: View {
             .nAnimation(.control, value: storage.isAvailable)
             .nAnimation(.control, value: storage.offer)
             SettingsLines {
-                NToggle(SettingID.meetingImages.title, isOn: $settings.settings.storage.keepsMeetings).settingsLine().setting(.meetingImages)
+                NToggle(
+                    SettingID.meetingImages.title,
+                    detail: settings.settings.storage.keepsMeetings
+                        ? L("Imagens, notas e transcrição", "Images, notes and transcript")
+                        : L("Ao ligar, as antigas também vão", "Turning it on saves the older ones too"),
+                    isOn: $settings.settings.storage.keepsMeetings
+                )
+                .settingsLine().setting(.meetingImages)
                 captures.setting(.captureFiles)
                 notes($settings.settings.storage.keepsNotes).setting(.noteFiles)
             }

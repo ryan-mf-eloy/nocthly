@@ -22,9 +22,13 @@ struct LinkRequest: Sendable {
     var isInteractive: Bool
     /// Sign in before connecting, for servers that only object when a tool is called.
     var signsInFirst: Bool
+    /// What a tool turned out to need beyond the saved sign-in. The person is asked for it before connecting.
+    var missingScopes: Set<String> = []
     var openURL: @Sendable (URL) async -> Void
     /// Hears when the browser opens and when it answers.
     var onWaiting: @Sendable (Bool) async -> Void
+    /// Hears what a refused call would need.
+    var onMissingScopes: @Sendable (Set<String>) async -> Void = { _ in }
     /// The fingerprint to accept from a server at `https://127.0.0.1`.
     var confirmedCertificate: @Sendable (URL) async throws -> String
 }
@@ -66,11 +70,13 @@ struct LinkOpener: Sendable {
         _ url: URL, request: LinkRequest, protocolClasses: @escaping @Sendable () -> [AnyClass]
     ) async throws -> ServerLink {
         var headers: [String: String] = [:]
+        let secret = request.secret.map { HeaderSecret($0) }
         #if canImport(Security)
         if LocalCertificate.isEligible(url) {
             headers[GuardedRequestProtocol.certificateMark] = try await request.confirmedCertificate(url)
         }
-        if case .header(let name, _) = request.config.auth, ConnectionRules.followsRedirects(name) {
+        if case .header(let name, _) = request.config.auth,
+            ([name] + (secret?.headers.map(\.name) ?? [])).contains(where: ConnectionRules.followsRedirects) {
             headers[GuardedRequestProtocol.keyMark] = "1"
         }
         #endif
@@ -78,8 +84,11 @@ struct LinkOpener: Sendable {
             sessionConfiguration(protocolClasses(), isGuarded: isGuarded)
         }
         if case .header(let name, let prefix) = request.config.auth {
-            guard let secret = request.secret, !secret.isEmpty else { throw ConnectionError.missingSecret }
-            headers[name] = headerValue(prefix: prefix, secret: secret)
+            guard let secret, !secret.key.isEmpty else { throw ConnectionError.missingSecret }
+            // The key is not replaced by another spelling of its header, nor what was marked above.
+            var taken = Set((headers.keys + [name]).map { $0.lowercased() })
+            for header in secret.headers where taken.insert(header.name.lowercased()).inserted { headers[header.name] = header.value }
+            headers[name] = headerValue(prefix: prefix, secret: secret.key)
         }
 
         let signIn = try signIn(for: request)
@@ -93,12 +102,23 @@ struct LinkOpener: Sendable {
         return ServerLink(
             transport: transport,
             prepare: {
-                guard request.signsInFirst,
-                    try await authorizer.authorizationHeaders(for: url, method: "POST").isEmpty
-                else { return }
+                guard request.signsInFirst || !request.missingScopes.isEmpty else { return }
+                let hasToken = try await !authorizer.authorizationHeaders(for: url, method: "POST").isEmpty
+                let challenge: HTTPAuthorizationChallenge
+                if hasToken, !request.missingScopes.isEmpty {
+                    // The saved token still works, so only what the server said about the call makes the SDK ask again. It
+                    // adds the scopes the token already has.
+                    let scopes = request.missingScopes.sorted().joined(separator: " ")
+                    challenge = HTTPAuthorizationChallenge(
+                        statusCode: 403, headers: ["WWW-Authenticate": "Bearer error=\"insufficient_scope\", scope=\"\(scopes)\""], endpoint: url
+                    )
+                } else if !hasToken {
+                    challenge = HTTPAuthorizationChallenge(statusCode: 401, headers: [:], endpoint: url)
+                } else {
+                    return
+                }
                 let session = URLSession(configuration: configuration())
                 defer { session.finishTasksAndInvalidate() }
-                let challenge = HTTPAuthorizationChallenge(statusCode: 401, headers: [:], endpoint: url)
                 _ = try await authorizer.handleChallenge(challenge, session: session)
             },
             settle: { browser.finish() },
@@ -121,8 +141,10 @@ struct LinkOpener: Sendable {
                 ?? .publicClient(clientID: clientID)
         }
         let browser = try BrowserSignIn(
-            isInteractive: request.isInteractive, openURL: request.openURL, onWaiting: request.onWaiting
+            isInteractive: request.isInteractive, openURL: request.openURL, onWaiting: request.onWaiting,
+            onMissingScopes: request.onMissingScopes
         )
+        if !scopes.isEmpty { scopes += request.missingScopes.subtracting(scopes).sorted() }
         return (browser, browser.authorizer(auth: authentication, scopes: scopes, storage: request.tokens))
     }
 

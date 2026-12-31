@@ -267,6 +267,12 @@ import Testing
         #expect(review.isComplete && review.chosen.map(\.secret) == ["k"])
         review.toggle(site.id)
         #expect(!review.isComplete)
+
+        // The other headers came with the text, the key did not.
+        var several = ServerReview(ConnectionImport(connections: [NewConnection(config: site, secret: "\nX-Team: 7")], problems: [], missing: [:]))
+        #expect(!several.isComplete)
+        several.items[0].key = "k"
+        #expect(several.isComplete && several.chosen.map(\.secret) == ["k\nX-Team: 7"])
     }
 }
 

@@ -12,12 +12,15 @@ struct LaunchOptions {
     var simulatesNotch = false
     /// Measures the app, prints the result and quits.
     var measures = false
+    /// Measures only the closed notch, for the cost of what is on in the settings.
+    var measuresOnlyRest = false
 
     init(arguments: [String] = CommandLine.arguments, environment: [String: String] = ProcessInfo.processInfo.environment) {
         hasTour = arguments.contains("--tour")
         isDemo = hasTour || arguments.contains("--demo")
         isVisibleToCapture = arguments.contains("--visible-to-capture")
         simulatesNotch = arguments.contains("--fake-notch")
-        measures = environment["NOCTHLY_PERF"] == "1"
+        measuresOnlyRest = environment["NOCTHLY_PERF"] == "rest"
+        measures = measuresOnlyRest || environment["NOCTHLY_PERF"] == "1"
     }
 }

@@ -8,19 +8,22 @@ public struct DataEraser: DataErasing {
     private let mirror: NotesMirror?
     private let exporter: MeetingExporter?
     private let connections: (any ConnectionManaging)?
+    private let forgetRecordings: @Sendable () throws -> Void
 
     /// - Parameters:
     ///   - mirror: lets erased notes leave the mirror folder too.
     ///   - exporter: forgets which meetings it wrote to the person's folder. The files there are theirs and stay.
     ///   - connections: disconnects and forgets the secrets of each connection when everything is erased.
+    ///   - forgetRecordings: removes what a crash left of recordings that never became a file of the person.
     public init(
         database: NocthlyDatabase, mirror: NotesMirror? = nil, exporter: MeetingExporter? = nil,
-        connections: (any ConnectionManaging)? = nil
+        connections: (any ConnectionManaging)? = nil, forgetRecordings: @escaping @Sendable () throws -> Void = {}
     ) {
         self.database = database
         self.mirror = mirror
         self.exporter = exporter
         self.connections = connections
+        self.forgetRecordings = forgetRecordings
     }
 
     public func count() async throws -> StoredDataCount {
@@ -56,15 +59,15 @@ public struct DataEraser: DataErasing {
             if erasesMeetings {
                 try db.execute(sql: "DELETE FROM meeting")
                 try db.execute(sql: "UPDATE note SET meetingID = NULL WHERE meetingID IS NOT NULL")
-                try db.execute(sql: "INSERT INTO segment_search(segment_search) VALUES ('rebuild')")
+                try NocthlyDatabase.forgetWords(in: "segment_search", db)
             }
             if erasesNotes {
                 try db.execute(sql: "DELETE FROM note")
-                try db.execute(sql: "INSERT INTO note_search(note_search) VALUES ('rebuild')")
+                try NocthlyDatabase.forgetWords(in: "note_search", db)
             }
             if erasesClips {
                 try db.execute(sql: "DELETE FROM clip")
-                try db.execute(sql: "INSERT INTO clip_search(clip_search) VALUES ('rebuild')")
+                try NocthlyDatabase.forgetWords(in: "clip_search", db)
             }
             if isEverything {
                 try db.execute(sql: "DELETE FROM project")
@@ -97,6 +100,9 @@ public struct DataEraser: DataErasing {
         // Something may have been copied since, and its file is not one of these.
         if erasesClips {
             do { try await ClipStore(database: database).removeLeftovers() } catch { failure = error }
+        }
+        if isEverything {
+            do { try forgetRecordings() } catch { failure = error }
         }
         if let failure { throw failure }
     }

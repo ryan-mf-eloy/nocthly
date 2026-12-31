@@ -10,6 +10,8 @@ public struct ClipStore: ClipsRepository {
     /// Bigger than this goes to a file, so that lists and searches stay quick.
     static let inlineLimit = 32 * 1024
     static let imageName = "image"
+    /// A text that is shown with at least this many bytes may be only the beginning of the one that was copied.
+    static let shortenedLength = 50_000
     /// Everything but the content, which is only read to be pasted.
     static let columns = "id, kind, text, title, sourceID, sourceName, copiedAt, isPinned, hasFormatting, pixelWidth, pixelHeight, byteCount"
 
@@ -126,17 +128,10 @@ public struct ClipStore: ClipsRepository {
     public func delete(id: UUID) async throws {
         try await database.write([.clips]) { db in
             try db.execute(sql: "DELETE FROM clip WHERE id = ?", arguments: [id])
-            try Self.forgetWords(in: db)
+            try NocthlyDatabase.forgetWords(in: "clip_search", db)
         }
         await database.emptyLog()
         try FileManager.default.removeItemIfPresent(at: folder(of: id))
-    }
-
-    /// The index only marks what is gone, and keeps its words for as long as it likes. Made again it does not have them,
-    /// in some milliseconds for a full history. Its ways to forget without that are not to be trusted in SQLite 3.45:
-    /// "secure-delete" damages the index, and "optimize" stops forgetting after sixty times.
-    private static func forgetWords(in db: Database) throws {
-        try db.execute(sql: "INSERT INTO clip_search(clip_search) VALUES ('rebuild')")
     }
 
     static let old = """
@@ -174,7 +169,7 @@ public struct ClipStore: ClipsRepository {
             for clip in broken { try db.execute(sql: "DELETE FROM clip WHERE id = ?", arguments: [clip.id]) }
             SafeFile.removeIfEmpty(database.clipsFolder)
             // Those that were only too old wait for this.
-            try Self.forgetWords(in: db)
+            try NocthlyDatabase.forgetWords(in: "clip_search", db)
             return orphans.count + broken.count
         }
         await database.emptyLog()
@@ -214,7 +209,7 @@ public struct ClipStore: ClipsRepository {
             // The text of a long one is only its beginning.
             let whole = payload.items.lazy.flatMap(\.representations).first { $0.type == "public.utf8-plain-text" }?.data
             let text = Data(clip.text.utf8)
-            hash.add(whole.flatMap { $0.count > text.count && text.count >= 50_000 ? $0 : nil } ?? text)
+            hash.add(whole.flatMap { $0.count > text.count && text.count >= shortenedLength ? $0 : nil } ?? text)
         }
         return "\(clip.kind.rawValue) \(hash.value)"
     }

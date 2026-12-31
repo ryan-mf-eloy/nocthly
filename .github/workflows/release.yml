@@ -1,28 +1,75 @@
 name: Release
+# A tag makes a draft release. The other two only prove that a disk image is built and opens: no secrets, nothing published.
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - scripts/release.sh
+      - scripts/sign-app.sh
+      - scripts/notarize.sh
+      - scripts/check-release.sh
+      - project.yml
+      - App/Resources/Nocthly.entitlements
+      - App/Resources/Info.plist
+      - App/Resources/InfoPlist.xcstrings
+      - Vendor/**
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
+  build:
+    name: Disk image
     runs-on: macos-26
-    timeout-minutes: 60
-    env:
-      # Developer ID certificate, or a self-signed one made with scripts/make-signing-cert.sh. Optional.
-      SIGNING_CERT_P12: ${{ secrets.SIGNING_CERT_P12 }}
-      SIGNING_CERT_PASSWORD: ${{ secrets.SIGNING_CERT_PASSWORD }}
-      # App Store Connect API key, for notarization. Optional, needs a Developer ID certificate.
-      NOTARY_KEY_P8: ${{ secrets.NOTARY_KEY_P8 }}
-      NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
-      NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER }}
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
       - name: Build, sign and package
-        run: scripts/release.sh "${GITHUB_REF_NAME#v}"
-      - name: Draft release
         env:
+          VERSION: ${{ github.event_name == 'push' && github.ref_name || '' }}
+          # Developer ID certificate, or a self-signed one made with scripts/make-signing-cert.sh. Optional.
+          SIGNING_CERT_P12: ${{ github.event_name == 'push' && secrets.SIGNING_CERT_P12 || '' }}
+          SIGNING_CERT_PASSWORD: ${{ github.event_name == 'push' && secrets.SIGNING_CERT_PASSWORD || '' }}
+          # App Store Connect API key, for notarization. Optional, needs a Developer ID certificate.
+          NOTARY_KEY_P8: ${{ github.event_name == 'push' && secrets.NOTARY_KEY_P8 || '' }}
+          NOTARY_KEY_ID: ${{ github.event_name == 'push' && secrets.NOTARY_KEY_ID || '' }}
+          NOTARY_ISSUER: ${{ github.event_name == 'push' && secrets.NOTARY_ISSUER || '' }}
+        run: scripts/release.sh "${VERSION#v}"
+      - name: Open it as a person does
+        run: scripts/check-release.sh dist/*.dmg
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist
+          retention-days: 14
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: release-logs
+          path: artifacts/logs
+          retention-days: 14
+
+  draft:
+    name: Draft release
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist
+      - env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --draft --generate-notes dist/*
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" --verify-tag --draft --generate-notes dist/*

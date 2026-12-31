@@ -104,6 +104,7 @@ struct WidgetContext {
     /// SwiftUI needs different ids, and servers repeat them or leave them out.
     private func unique(_ rows: [WidgetModel.Row]) -> [WidgetModel.Row] {
         var seen: Set<String> = []
+        var pictures = 0
         return rows.prefix(Self.rowLimit).enumerated().map { index, row in
             var row = row
             if row.id.isEmpty || !seen.insert(row.id).inserted {
@@ -112,6 +113,11 @@ struct WidgetContext {
             }
             row.title = clipped(row.title, 200)
             row.subtitle = row.subtitle.map { clipped($0, 400) }
+            if let url = row.imageURL, InlinePictures.isAddress(url) {
+                // A widget is saved with its conversation.
+                pictures += url.absoluteString.utf8.count
+                if pictures > InlinePictures.byteLimit { row.imageURL = nil }
+            }
             return row
         }
     }

@@ -72,6 +72,7 @@ private struct NotchStage: View {
                     slots.compactLeading(activity)
                         .frame(width: NotchLayout.compactEarWidth, height: notchSize.height)
                     Color.clear
+                        .overlay { slots.compactMiddle(activity) }
                         .frame(width: notchSize.width, height: notchSize.height)
                     slots.compactTrailing(activity)
                         .frame(width: NotchLayout.compactEarWidth, height: notchSize.height)

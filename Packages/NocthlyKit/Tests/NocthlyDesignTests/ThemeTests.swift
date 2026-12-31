@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 @testable import NocthlyDesign
@@ -18,6 +19,34 @@ struct ColorValueTests {
     func rejectsWhatIsNotAColor(_ text: String) {
         #expect(NColorValue(hex: text) == nil)
     }
+
+    @Test func increasedContrastIsEnoughOnThePanel() {
+        let panel = NTheme.Palette.panel
+        for (usual, increased) in [
+            (NTheme.Palette.textSecondary, NTheme.IncreasedContrast.textSecondary),
+            (NTheme.Palette.textTertiary, NTheme.IncreasedContrast.textTertiary),
+        ] {
+            #expect(increased.over(panel).contrast(on: panel) >= 7)
+            #expect(increased.opacity > usual.opacity)
+        }
+        #expect(NTheme.IncreasedContrast.line.over(panel).contrast(on: panel) >= 3)
+    }
+
+    #if os(macOS)
+    @Test func followsTheContrastOfTheAppearance() throws {
+        // macOS makes the appearance with more contrast only while the person asks for it, so here only its name is known.
+        let usual = NColorValue(white: 1, opacity: 0.25), increased = NColorValue(white: 1, opacity: 0.75)
+        #expect(usual.shown(as: .accessibilityHighContrastDarkAqua, increased: increased) == increased)
+        #expect(usual.shown(as: .darkAqua, increased: increased) == usual)
+        #expect(usual.shown(as: nil, increased: increased) == usual)
+
+        let color = usual.platformColor(increased: increased)
+        let isIncreased = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+        var found: CGFloat?
+        try #require(NSAppearance(named: .darkAqua)).performAsCurrentDrawingAppearance { found = color.usingColorSpace(.sRGB)?.alphaComponent }
+        #expect(abs((found ?? 0) - (isIncreased ? 0.75 : 0.25)) < 0.01)
+    }
+    #endif
 
     @Test func contrastMatchesTheStandard() {
         let black = NColorValue(white: 0)

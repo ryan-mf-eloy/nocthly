@@ -18,6 +18,8 @@ public final class AgentRuntime: AssistantService {
         var now: @Sendable () -> Date
         /// Context notes of earlier turns, by message. Sending them again unchanged keeps the provider's cache valid.
         var pastNotes = MutexBox<[UUID: String]>([:])
+        /// The first words that stand for a title until an answer brings a better one, by conversation.
+        var provisionalTitles = MutexBox<[UUID: String]>([:])
     }
 
     private struct Running { var token: UUID, task: Task<Void, Never> }

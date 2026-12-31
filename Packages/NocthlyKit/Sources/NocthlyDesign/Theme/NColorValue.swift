@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// An sRGB colour as plain numbers, so contrast can be computed and tested without a screen.
@@ -28,6 +29,19 @@ public nonisolated struct NColorValue: Hashable, Sendable {
         let rgba = digits.count == 8 ? value : value << 8 | 0xFF
         func channel(_ shift: UInt64) -> Double { Double(rgba >> shift & 0xFF) / 255 }
         self.init(red: channel(24), green: channel(16), blue: channel(8), opacity: channel(0))
+    }
+
+    /// This colour or, while the person asks macOS for more contrast, a stronger one. AppKit gives every dark view the
+    /// high contrast appearance then, so what is on screen changes by itself.
+    public func platformColor(increased: NColorValue) -> NSColor {
+        NSColor(name: nil) { @Sendable appearance in
+            let color = shown(as: appearance.bestMatch(from: [.darkAqua, .accessibilityHighContrastDarkAqua]), increased: increased)
+            return NSColor(srgbRed: color.red, green: color.green, blue: color.blue, alpha: color.opacity)
+        }
+    }
+
+    func shown(as match: NSAppearance.Name?, increased: NColorValue) -> NColorValue {
+        match == .accessibilityHighContrastDarkAqua ? increased : self
     }
 
     public var color: Color { Color(.sRGB, red: red, green: green, blue: blue, opacity: opacity) }

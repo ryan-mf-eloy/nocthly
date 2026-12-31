@@ -11,6 +11,7 @@
 ## Áudio
 
 - Outros: `CATapDescription` com os processos do app (principal e auxiliares), dispositivo agregado privado e IOProc fora da thread principal. Sem app definido, todo o sistema menos o Nocthly.
+- **De qual app é um processo** (`ProcessOwner`). Primeiro o que a Apple documenta: o identificador que o Core Audio dá, o app em volta do programa (`SecCodeCopyPath`) e os processos pais (`sysctl`). Isso resolve auxiliares e filhos. O som de uma página no Safari, ou em qualquer app com WebKit, sai de um serviço do sistema que não é filho de ninguém, e só uma função privada (`responsibility_get_pid_responsible_for_pid`) diz de quem ele é: a documentada, `responsible_audit_token`, exige ser cliente do Endpoint Security. Ela é a última a ser consultada. Se um macOS a tirar, esse serviço passa a contar como do Safari, o que pode errar o app.
 - Eu: `AVAudioEngine`, sem processamento de voz (ele abaixa o som dos outros apps).
 - Ordem: abrir o microfone, esperar a rota estabilizar, criar o tap. Refazer o tap quando a saída, a taxa ou os processos mudarem.
 - **Permissão do áudio do sistema.** Só um tap que começa faz o macOS perguntar. Se ninguém responder em um minuto, o Core Audio para de funcionar no processo que começou o tap. Por isso quem pergunta é uma segunda cópia do executável (`--check-system-audio`), que não abre nada e sai com a resposta. O macOS a trata como o próprio app. A mesma cópia confere o estado depois.
@@ -62,14 +63,29 @@ O aviso de falha só aparece se as imagens já funcionavam nesta reunião.
 - Guarda só a área compartilhada; sem bordas claras, a janela inteira, e só se o app disser que alguém apresenta.
 - O minuto é o da primeira vez que a imagem apareceu, não o de quando foi salva.
 - Cada imagem vista fica na memória até o fim da reunião: voltar a um slide não repete, e uma apagada não volta.
-- **O que escapa:** slide só com um título ou uma foto, sem o app dizer quem apresenta; vídeo; tela que ocupa a janela toda sem nada em volta; celular compartilhado sem essa frase; app em outro idioma que não português, inglês ou espanhol (perde a frase, não o resto).
+- **O que escapa:** slide só com um título ou uma foto, sem o app dizer quem apresenta; vídeo; tela que ocupa a janela toda sem nada em volta; celular compartilhado sem essa frase; app em outro idioma que não português, inglês ou espanhol (perde a frase de quem apresenta, não o resto).
+- **A própria tela, em outros idiomas.** O macOS não tem como dizer a um app que a pessoa compartilha a tela em outro: só o texto diz. As frases "você está apresentando" e "parar de compartilhar" e a barra do navegador são reconhecidas também em francês, alemão, italiano, holandês, polonês, sueco, turco, russo, japonês, coreano e chinês, como o Google Meet e o Chromium as escrevem. As do Zoom e do Teams nesses idiomas não foram confirmadas.
 - **O que pode entrar:** o rosto de quem apresenta por cima do próprio slide; um painel largo de texto ao lado das câmeras, como um quadro ou as anotações da reunião.
 - Sob demanda (`takeShot`) vale tudo o que está na janela, ou a tela quando a pessoa compartilha: ela pediu.
 - OCR pelo Vision. A imagem entra na linha do tempo, no resumo, nos insights e no contexto do agente.
 
+## Se o Mac cair no meio
+
+Cada fala vai para o banco assim que fica pronta, e o que ainda não é final fica em `unfinished.json`, na pasta da reunião. Na próxima abertura, `recover()` fecha a reunião na hora da última fala, faz o resumo e a nota. Uma sem nenhuma fala some.
+
+- App que fecha ou trava: nada do que foi escrito se perde.
+- Mac sem energia: com `synchronous = FULL` e `fullfsync`, cada escrita só termina quando está no disco. Perde-se no máximo a fala em curso. O SQLite avisa que, com menos, as últimas escritas "podem voltar atrás depois de uma falta de energia".
+
+## Guardar por quanto tempo, apagar e levar
+
+- **Prazo** (`meetings.keepsDays`, 0 = para sempre, de fábrica). Reuniões terminadas há mais dias somem com transcrição e imagens, como se a pessoa as apagasse. As notas e o que está na pasta da pessoa ficam. É visto a cada passada do `MeetingExporter` (ao abrir, quando uma reunião muda, quando o Mac acorda), sem relógio. A passada escreve antes de apagar, e uma reunião que a pasta ainda não aceitou (drive desligado) espera por ela.
+- **Apagado é apagado.** O índice de busca do SQLite guarda as palavras do que foi apagado até se refazer. Por isso ele é refeito a cada reunião ou nota apagada, e uma vez nos bancos antigos. A opção `secure-delete` do FTS5 faria isso sozinha, mas os autores ainda corrigiam resultados errados nela em novembro de 2026. Custo medido: 0,4 s com 5 mil notas, 0,5 s com 60 mil falas, 3 s com 300 mil, fora da tela. Palavras trocadas em uma nota que continua existindo ficam no índice até a próxima apagada.
+- **Fechar o app** no tempo de desfazer termina de apagar (`MeetingsDesk.finishWork`).
+- **Exportar tudo** (`DataExporter`): uma pasta nova no lugar escolhido, com Markdown e imagens para ler e JSON completo de reuniões, notas, conversas, copiados, projetos, capturas e conexões. Sem chaves, e sem endereço nem comando das conexões. Enquanto escreve, a pasta se chama "(incompleto)", e é assim que fica se o app fechar no meio. Se falhar, não sobra nada.
+
 ## Pasta e projeto
 
-Ao terminar, cada reunião ganha uma pasta com imagens, notas e transcrição. Ver "Onde guardar" na spec 10. O projeto da reunião, e como ele é escolhido sem perguntar, está na spec 14.
+Ao terminar, cada reunião ganha uma pasta com imagens, notas e transcrição. As que já tinham terminado quando o app começou a escrever só vão se a pessoa pedir: escolhendo uma pasta, ou desligando e ligando "Arquivos das reuniões" em Onde guardar. Ver "Onde guardar" na spec 10. O projeto da reunião, e como ele é escolhido sem perguntar, está na spec 14.
 
 ## Perguntar à reunião
 

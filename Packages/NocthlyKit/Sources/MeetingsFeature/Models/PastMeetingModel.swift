@@ -53,7 +53,7 @@ final class PastMeetingModel {
         self.notify = notify
         insights = InsightsModel(meetingID: meetingID, services: services, desk: desk, notify: notify)
         ask = desk.ask(about: meetingID, control: services.meetingControl)
-        shots = ShotsModel(meetingID: meetingID, services: services, notify: notify)
+        shots = ShotsModel(meetingID: meetingID, services: services, desk: desk, notify: notify)
         shots.onChange = { [weak self] in self?.arrange() }
     }
 

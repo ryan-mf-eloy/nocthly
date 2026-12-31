@@ -1,0 +1,3 @@
+> {"type":"user"}
+< {"type":"result","subtype":"error_during_execution","is_error":true,"errors":["This session was started with your Claude subscription, and this run would send its history using an API key. To continue anyway, add --allow-account-switch."],"session_id":"gone"}
+= 1

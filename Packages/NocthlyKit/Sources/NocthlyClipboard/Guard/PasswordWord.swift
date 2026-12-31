@@ -96,6 +96,9 @@ enum PasswordWord {
     private static func isFromPerson(_ word: String) -> Bool {
         let bytes = Array(word.utf8)
         let name = bytes.prefix(while: \.isLetter), rest = bytes[name.endIndex...]
+        // "Password1", which passes for a capital, a letter and a number. In lowercase it is the name of a field.
+        if name.first?.isUpper == true, (1...2).contains(rest.count), rest.allSatisfy(\.isDigit),
+           greetings.contains(String(decoding: name, as: UTF8.self).lowercased()) { return true }
         if ["senha", "mudar", "admin", "qwerty", "password", "welcome", "changeme", "trocar"].contains(String(decoding: name, as: UTF8.self).lowercased()) {
             let digits = rest.prefix(while: \.isDigit), end = rest[digits.endIndex...]
             if digits.count >= 3 || !digits.isEmpty && end.first.map({ "!@#$".utf8.contains($0) }) == true, end.allSatisfy({ "!@#$%&*".utf8.contains($0) }) {
@@ -110,13 +113,26 @@ enum PasswordWord {
                 && (signs.elementsEqual("*".utf8) && !isYear || signs.elementsEqual("@".utf8) && digits.count == 2)
             if !signs.isEmpty, !isOfCode, digits.count >= 2, rest[digits.endIndex...].allSatisfy({ "!@#$%&*".utf8.contains($0) }) { return true }
             let year = rest.prefix(while: \.isDigit), end = rest[year.endIndex...]
-            if name[0].isUpper, year.count >= 2, (1...2).contains(end.count), end.allSatisfy({ "!@#$%&*".utf8.contains($0) }) { return true }
+            // "Figura10*"
+            let isPart = year.count <= 3 && parts.contains(String(decoding: name, as: UTF8.self).lowercased())
+            if name[0].isUpper, !isPart, year.count >= 2, (1...2).contains(end.count), end.allSatisfy({ "!@#$%&*".utf8.contains($0) }) { return true }
         }
         guard bytes.contains(where: { "@$!".utf8.contains($0) }) || word.prefix(8).lowercased() == "passw0rd" else { return false }
         let plain = String(word.lowercased().map { ["@": "a", "0": "o", "1": "i", "3": "e", "$": "s", "5": "s", "!": "i"][$0] ?? $0 })
         return ["password", "passw", "senha", "qwerty", "admin", "letmein"].contains(where: plain.contains)
             && !word.lowercased().contains("password") && !word.lowercased().contains("senha")
     }
+
+    private static let greetings: Set<String> = [
+        "password", "welcome", "bemvindo", "senha", "mudar", "qwerty", "passwort", "bienvenido", "willkommen", "benvenuto",
+    ]
+
+    /// What has a number in a document or in a building, and a sign for a note.
+    private static let parts: Set<String> = [
+        "figura", "capitulo", "tabela", "quadro", "grafico", "anexo", "item", "nota", "pagina", "secao", "etapa", "passo", "fase", "aula", "turma", "sala",
+        "grupo", "semana", "dia", "lote", "questao", "figure", "chapter", "table", "section", "appendix", "page", "note", "step", "level", "part", "week",
+        "day", "group", "room", "question", "exercise", "tabla", "tableau", "abbildung", "kapitel", "tabelle", "seite",
+    ]
 
     /// "gato2024", "Mudar@123", "tangerine42": a word and what the site asked for besides. People call classes, rooms and
     /// campaigns that too, so this only counts with something around it that says password.
@@ -142,8 +158,49 @@ enum PasswordWord {
         let lowercased = word.lowercased()
         if starts.contains(where: lowercased.hasPrefix) || isUUID(word) || isFile(lowercased) || isCode(word, shape) { return true }
         return isName(word, shape) || isVersion(word) || isPackage(word) || isCell(word) || isQuery(word) || isPath(word) || isWallet(word)
-            || isDrawing(word)
+            || isDrawing(word) || isIdentifier(word) || isSequence(word) || isFormula(word)
     }
+
+    /// getUserById2: words one after the other, each with its capital, and a short number at the end.
+    private static func isIdentifier(_ word: String) -> Bool {
+        let bytes = Array(word.utf8), name = bytes.prefix(while: \.isLetter), digits = bytes[name.endIndex...]
+        guard (1...2).contains(digits.count), digits.allSatisfy(\.isDigit), name.last?.isLower == true else { return false }
+        let capitals = name.indices.filter { name[$0].isUpper }
+        return capitals.count >= 2 && capitals[0] != 1 && zip(capitals, capitals.dropFirst()).allSatisfy { $1 - $0 >= 2 }
+    }
+
+    /// NM_000546.6:c.743G>A, as genes and their changes are called.
+    private static func isSequence(_ word: String) -> Bool {
+        let bytes = Array(word.utf8.prefix(9))
+        return bytes.count == 9 && "NXWA".utf8.contains(bytes[0]) && bytes[1].isUpper && bytes[2] == UInt8(ascii: "_") && bytes[3...].allSatisfy(\.isDigit)
+    }
+
+    /// NaHCO3+CH3COOH: nothing but elements and how many of each, in more than one part.
+    private static func isFormula(_ word: String) -> Bool {
+        let parts = word.utf8.split { "+=>-.".utf8.contains($0) }
+        return parts.count > 1 && parts.allSatisfy { part in
+            var index = part.startIndex
+            // 2H2O
+            while index < part.endIndex, part[index].isDigit { part.formIndex(after: &index) }
+            guard index < part.endIndex else { return false }
+            while index < part.endIndex {
+                let rest = part[index...]
+                if let second = rest.dropFirst().first, second.isLower {
+                    guard elements.contains(String(decoding: rest.prefix(2), as: UTF8.self)) else { return false }
+                    index = part.index(index, offsetBy: 2)
+                } else {
+                    guard rest[index].isDigit || "()HBCNOFPSKVIWUY".utf8.contains(rest[index]) else { return false }
+                    part.formIndex(after: &index)
+                }
+            }
+            return true
+        }
+    }
+
+    private static let elements: Set<String> = [
+        "He", "Li", "Be", "Ne", "Na", "Mg", "Al", "Si", "Cl", "Ar", "Ca", "Ti", "Cr", "Mn", "Fe", "Co", "Ni", "Cu", "Zn", "Ga", "Ge", "As", "Se", "Br",
+        "Kr", "Sr", "Zr", "Mo", "Pd", "Ag", "Cd", "Sn", "Sb", "Te", "Cs", "Ba", "Pt", "Au", "Hg", "Tl", "Pb", "Bi",
+    ]
 
     /// react@18.3.1, @nocthly/kit@^1.2.3-rc.1, github.com/Masterminds/semver@v3.2.1
     private static func isPackage(_ word: String) -> Bool {
@@ -204,7 +261,7 @@ enum PasswordWord {
     }
 
     private static let starts = [
-        "www.", "mailto:", "tel:", "data:", "urn:", "magnet:", "geo:", "~/", "./", "../", "\\\\", "=", "r$", "us$", "0x", "rgb", "hsl", "sha1-", "sha256-", "sha384-", "sha512-", "sha1:", "sha256:", "sha512:", "md5:",
+        "www.", "usb", "w/\"", "mailto:", "tel:", "data:", "urn:", "magnet:", "geo:", "~/", "./", "../", "\\\\", "=", "r$", "us$", "0x", "rgb", "hsl", "sha1-", "sha256-", "sha384-", "sha512-", "sha1:", "sha256:", "sha512:", "md5:",
         // What services call their customers, orders and requests. It says who, and opens nothing.
         "cus_", "pi_", "ch_", "pm_", "price_", "prod_", "sub_", "in_", "evt_", "acct_", "txn_", "seti_", "user_", "org_", "team_", "prj_", "dpl_",
         "msg_", "asst_", "thread_", "run_", "req_", "resp_", "chatcmpl-", "call_", "toolu_",
@@ -216,6 +273,14 @@ enum PasswordWord {
     static func isAccountWithPassword(_ word: String) -> Bool {
         guard let at = word.firstIndex(of: "@"), let colon = word[at...].firstIndex(of: ":") else { return false }
         return isAccount(word[..<colon]) && looksRight(String(word[word.index(after: colon)...]))
+    }
+
+    /// maria@example.com:gato2024. A folder of another computer is written the same way, so the address has to be one of e-mail:
+    /// `ana@host.example.com:backup2024` has a machine in it.
+    static func isAccountWithSimplePassword(_ word: String) -> Bool {
+        guard let at = word.firstIndex(of: "@"), let colon = word[at...].firstIndex(of: ":"), isAccount(word[..<colon]) else { return false }
+        let labels = word[word.index(after: at)..<colon].split(separator: ".")
+        return (labels.count == 2 || labels.count == 3 && labels[1].count <= 3 && labels[2].count == 2) && isMadeUp(word[word.index(after: colon)...])
     }
 
     /// maria@example.com, deploy@Server01, @maria2024@mastodon.social, ana@10.0.0.2
@@ -282,6 +347,8 @@ enum PasswordWord {
         // The folders everybody has. Below them there can be anything.
         if word.hasPrefix("/") || word.hasPrefix("$") && word.contains("/"), let top = word.split(separator: "/").first, top.count >= 3,
            WordShape(top).averageRun >= 3 { return true }
+        // "src/libFLAC/*" and all that is in it.
+        let word = word.hasSuffix("/*") ? String(word.dropLast(2)) : word
         let parts = word.utf8.split { "/\\-_.:,+=".utf8.contains($0) }
         guard parts.count > 1 else { return false }
         return parts.allSatisfy { part in

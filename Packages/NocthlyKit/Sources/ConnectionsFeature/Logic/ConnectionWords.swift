@@ -153,6 +153,30 @@ nonisolated enum ConnectionWords {
             L("Quais modelos de imagem o Higgsfield tem?", "Which image models does Higgsfield have?"),
             L("Mostre o que gerei no Higgsfield", "Show what I made in Higgsfield"),
         ]
+        case "atlassian": [
+            L("O que está comigo no Jira?", "What is mine in Jira?"),
+            L("Ache a página de onboarding no Confluence", "Find the onboarding page in Confluence"),
+        ]
+        case "todoist", "clickup": [
+            L("O que vence hoje no \(name)?", "What is due today in \(name)?"),
+            L("Quais tarefas do \(name) estão atrasadas?", "Which \(name) tasks are late?"),
+        ]
+        case "sentry": [
+            L("Quais erros novos apareceram no Sentry hoje?", "Which new errors showed up in Sentry today?"),
+            L("Qual erro do Sentry atinge mais gente?", "Which Sentry error affects the most people?"),
+        ]
+        case "intercom": [
+            L("Quais conversas do Intercom esperam resposta?", "Which Intercom conversations are waiting for an answer?"),
+            L("Do que mais reclamaram no Intercom esta semana?", "What did people complain about most in Intercom this week?"),
+        ]
+        case "stripe": [
+            L("Quais pagamentos falharam no Stripe esta semana?", "Which payments failed in Stripe this week?"),
+            L("Quem assinou pelo Stripe este mês?", "Who subscribed through Stripe this month?"),
+        ]
+        case "airtable": [
+            L("Quais bases eu tenho no Airtable?", "Which bases do I have in Airtable?"),
+            L("O que mudou no Airtable hoje?", "What changed in Airtable today?"),
+        ]
         case "slack": [
             L("O que perdi no Slack hoje?", "What did I miss on Slack today?"),
             L("Alguém está esperando resposta minha no Slack?", "Is anyone waiting for me on Slack?"),

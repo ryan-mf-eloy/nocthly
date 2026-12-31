@@ -20,7 +20,7 @@ struct DataFlow: View {
     private var leaving: [(symbol: String, words: String)] {
         let isWatching = model.settings.settings.meetings.capturesSharedScreen
         var items = [
-            ("text.bubble", L("Perguntas e anexos", "Questions and attachments")),
+            ("text.bubble", L("Perguntas e o que a resposta usa", "Questions and what answers need")),
             ("text.quote", isWatching
                 ? L("Texto e telas das reuniões", "Meeting text and screens")
                 : L("Texto das reuniões", "Meeting text")),

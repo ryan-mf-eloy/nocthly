@@ -13,6 +13,20 @@ struct CaptureSource {
     /// Part of a display, in its points from the top left corner.
     let region: CGRect?
     let isWindow: Bool
+    /// Keeps the permission that comes with a choice in the picker of macOS.
+    var choice: PickedContent?
+
+    init(_ chosen: PickedContent) throws {
+        filter = chosen.filter
+        contentSize = filter.contentRect.size
+        scale = max(1, CGFloat(filter.pointPixelScale))
+        region = nil
+        if case .window = chosen.target { isWindow = true } else { isWindow = false }
+        choice = chosen
+        guard contentSize.width > 0, contentSize.height > 0 else {
+            throw isWindow ? CaptureError.windowUnavailable : CaptureError.displayUnavailable
+        }
+    }
 
     init(_ target: CaptureTarget) async throws {
         // Off-screen windows included, so that this app is listed even while its panel is hidden.

@@ -70,26 +70,64 @@ public struct ProjectStore: ProjectsRepository {
         }
     }
 
-    public func assign(_ item: ProjectItemID, to projectID: UUID?) async throws {
-        let (area, id, change): (NocthlyDatabase.Area, UUID, String) = switch item {
-        case .meeting(let id): (.meetings, id, "UPDATE meeting SET projectID = \(Self.existing)")
-        case .note(let id): (.notes, id, "UPDATE note SET projectID = \(Self.existing)")
-        case .conversation(let id): (.conversations, id, "UPDATE conversation SET backendSessionID = NULL, projectID = \(Self.existing)")
-        }
-        let isMeeting = area == .meetings
-        try await database.write(isMeeting ? [.meetings, .notes, .projects] : [area, .projects]) { db in
-            if isMeeting {
+    public func assign(_ item: ProjectItemID, to projectID: UUID?) async throws { _ = try await move(item, to: projectID) }
+
+    public func move(_ item: ProjectItemID, to projectID: UUID?) async throws -> [ProjectItemID] {
+        try await database.write(Self.areas(of: [item])) { db in
+            var gone: [ProjectItemID] = []
+            if case .meeting(let id) = item {
                 // Its note is about it, summary included. One that was put in another place stays there.
-                try db.execute(sql: """
-                    UPDATE note SET projectID = \(Self.existing)
-                    WHERE meetingID = ? AND projectID IS (SELECT projectID FROM meeting WHERE id = note.meetingID)
-                    """, arguments: [projectID, id])
+                let notes = try UUID.fetchAll(db, sql: """
+                    SELECT note.id FROM note JOIN meeting ON meeting.id = note.meetingID AND meeting.projectID IS note.projectID WHERE meeting.id = ?
+                    """, arguments: [id])
+                gone = notes.map { .note($0) }
             }
-            try db.execute(sql: "\(change) WHERE id = ? AND projectID IS NOT ?", arguments: [projectID, id, projectID])
+            gone.insert(item, at: 0)
+            for item in gone { try Self.put(item, in: projectID, db) }
+            return gone
+        }
+    }
+
+    public func putBack(_ items: [ProjectItemID], in projectID: UUID?, from current: UUID?) async throws {
+        try await database.write(Self.areas(of: items)) { db in
+            for item in items { try Self.put(item, in: projectID, onlyFrom: .some(current), db) }
+        }
+    }
+
+    /// - Parameter place: `nil` takes it from anywhere.
+    private static func put(_ item: ProjectItemID, in projectID: UUID?, onlyFrom place: UUID?? = nil, _ db: Database) throws {
+        let (table, id) = item.row
+        let session = table == "conversation" ? "backendSessionID = NULL, " : ""
+        var sql = "UPDATE \(table) SET \(session)projectID = \(existing) WHERE id = ? AND projectID IS NOT ?"
+        var arguments: StatementArguments = [projectID, id, projectID]
+        if let place {
+            sql += " AND projectID IS ?"
+            arguments += [place]
+        }
+        try db.execute(sql: sql, arguments: arguments)
+    }
+
+    private static func areas(of items: [ProjectItemID]) -> Set<NocthlyDatabase.Area> {
+        items.reduce(into: [.projects]) { areas, item in
+            switch item {
+            case .meeting: areas.formUnion([.meetings, .notes])
+            case .note: areas.insert(.notes)
+            case .conversation: areas.insert(.conversations)
+            }
         }
     }
 
     public func changes() -> AsyncStream<Void> { database.changes(in: .projects) }
+}
+
+private extension ProjectItemID {
+    var row: (table: String, id: UUID) {
+        switch self {
+        case .meeting(let id): ("meeting", id)
+        case .note(let id): ("note", id)
+        case .conversation(let id): ("conversation", id)
+        }
+    }
 }
 
 private extension String {

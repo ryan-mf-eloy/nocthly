@@ -77,7 +77,8 @@ struct ClipGuardTests {
     @Test func extensionsOfAPasswordManagerStayOut() {
         for page in [
             "chrome-extension://nngceckbapebfimnlniiiahkandclblb/popup/index.html", "Chrome-Extension://AEBLFDKHHHDCDJPIFHHBDIOJPLFJNCOA/",
-            "chrome-extension://jbkfoedolllekgbhcbcoahefnbanhhlh/popup/index.html",
+            "chrome-extension://jbkfoedolllekgbhcbcoahefnbanhhlh/popup/index.html", "chrome-extension://didegimhafipceonhjepacocaffmoppf/data/quickaccess.html",
+            "chrome-extension://ljfpcifpgbbchoddpjefaipoiigpdmag/index.html", "chrome-extension://khhapgacijodhjokkcjmleaempmchlem/popup.html",
         ] {
             #expect(rules().refusal(in: .init(apps: [.safari], page: page), at: date)?.reason == .passwordApp)
         }

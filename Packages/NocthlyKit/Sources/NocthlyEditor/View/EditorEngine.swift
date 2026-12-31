@@ -38,7 +38,10 @@ final class EditorEngine: NSObject {
     private var titlesFirstLine = false
     private var isCaretTall = false
     private var finder = TextFinder()
-    private var tableColumns: (block: ClosedRange<Int>, columns: TableLayout.Columns?)?
+    /// Of the tables measured since the last edit, however wide they are.
+    private var tables: [(block: ClosedRange<Int>, columns: TableLayout.Columns?)] = []
+    /// What the lines were styled for.
+    private var styledWidth: CGFloat = 0
     /// The text view's own undo does not bring back what the engine changes.
     private var history = EditHistory()
     private var undoGrouping = UndoGrouping()
@@ -74,6 +77,7 @@ final class EditorEngine: NSObject {
     private var stripTask: Task<Void, Never>?
     private var tickTask: Task<Void, Never>?
     private var heightTask: Task<Void, Never>?
+    private var layoutTask: Task<Void, Never>?
     /// An edit scrolls to the caret at once, but no further than the text view goes, which grows only afterwards.
     private var revealsCaret = false
 
@@ -137,7 +141,7 @@ final class EditorEngine: NSObject {
     }
 
     func stop() {
-        for task in [suggestionTask, findTask, publishTask, openTask, stripTask, tickTask, heightTask] { task?.cancel() }
+        for task in [suggestionTask, findTask, publishTask, openTask, stripTask, tickTask, heightTask, layoutTask] { task?.cancel() }
         pictures.stop()
         closePopup()
         if controller?.target === self {
@@ -209,6 +213,7 @@ final class EditorEngine: NSObject {
     }
 
     private func applyTheme() {
+        tables = []
         textView.font = theme.body
         updateCaretSize()
         guard storage.length > 0 else { return }
@@ -277,35 +282,52 @@ final class EditorEngine: NSObject {
     }
 
     private func refreshPicture(_ path: String) {
-        for index in document.lines.indices {
-            let line = document.lines[index]
-            guard !line.isCode, document.units[line.content].contains(Unit.exclamation) else { continue }
-            if LineStyle.imagePath(of: LineStyle.make(for: index, in: document).links, in: document.units) == path { refresh(index..<index + 1) }
-        }
+        for (index, shown) in document.pictures where shown == path { refresh(index..<index + 1) }
         // It took no space until now.
         growSoon()
     }
 
     /// The columns of the table around a line, or `nil` when it is too wide for them.
     private func columns(around index: Int) -> TableLayout.Columns? {
-        if let tableColumns, tableColumns.block.contains(index) { return tableColumns.columns }
+        table(around: index)?.columns.flatMap { $0.fits(in: container.size.width) ? $0 : nil }
+    }
+
+    private func table(around index: Int) -> (block: ClosedRange<Int>, columns: TableLayout.Columns?)? {
+        if let known = tables.first(where: { $0.block.contains(index) }) { return known }
         guard let block = document.table(around: index) else { return nil }
+        let table = (block: block, columns: measure(block))
+        tables.append(table)
+        return table
+    }
+
+    private func measure(_ block: ClosedRange<Int>) -> TableLayout.Columns? {
         let units = document.units
         var row: (index: Int, runs: [StyleRun])?
-        let columns = TableLayout.columns(of: block, in: document, gap: EditorTheme.columnGap, limit: container.size.width * 0.96) { cell in
+        return TableLayout.columns(of: block, in: document, gap: EditorTheme.columnGap) { cell in
             let index = document.lineIndex(at: cell.lowerBound)
             if row?.index != index { row = (index, LineStyle.make(for: index, in: document).runs) }
             return theme.width(ofCell: cell, of: units, runs: row?.runs ?? [], in: document.lines[index], isOpen: false)
         }
-        tableColumns = (block, columns)
-        return columns
     }
 
-    /// Pictures and tables depend on the width of the text.
+    /// Pictures are as wide as the text at most, and a table only has columns while they fit. Nothing else is styled for
+    /// a width, and there is a new one in every frame while the list beside the text folds.
     func widthChanged() {
-        tableColumns = nil
-        let isAffected = document.lines.contains { $0.isTable } || document.units.contains(Unit.exclamation)
-        if isAffected { refresh(0..<document.lines.count) }
+        let old = styledWidth, new = container.size.width
+        styledWidth = new
+        if old != new {
+            // An edit forgets the columns, but not that every table was styled for the old width.
+            var index = 0
+            while index < document.lines.count {
+                guard let table = table(around: index) else {
+                    index += 1
+                    continue
+                }
+                index = table.block.upperBound + 1
+                if table.columns?.fits(in: old) != table.columns?.fits(in: new) { refresh(table.block.lowerBound..<index) }
+            }
+            for (index, _) in document.pictures { refresh(index..<index + 1) }
+        }
         movePopup()
         // In the middle of a layout of the views that would move.
         Task { [weak self] in
@@ -323,8 +345,46 @@ final class EditorEngine: NSObject {
         guard container.size.width > 0 else { return }
         let reveals = revealsCaret
         revealsCaret = false
-        // Without this, what was not drawn yet counts as a guess. In a very long text the guess is good enough.
-        if document.count < 40_000 { layout.ensureLayout(for: layout.documentRange) }
+        layoutTask?.cancel()
+        // Without this, what was not drawn yet counts as a guess.
+        if document.count < Self.longText { layout.ensureLayout(for: layout.documentRange) } else { layOutInPieces() }
+        measureText(reveals: reveals)
+    }
+
+    /// Laid out at once, a text longer than this would be felt.
+    private static let longText = 40_000
+
+    /// A guess of the end would leave empty space after it, or cut it off. The pieces leave time for keys and scrolling
+    /// between them, and what is already laid out costs nothing.
+    private func layOutInPieces() {
+        layoutTask = Task { [weak self] in
+            var position = 0
+            while !Task.isCancelled, let next = self?.layOutPiece(from: position) {
+                position = next
+                try? await Task.sleep(for: .milliseconds(4))
+            }
+            if !Task.isCancelled { self?.measureText() }
+        }
+    }
+
+    /// - Returns: where the next one starts, or `nil` after the last one.
+    private func layOutPiece(from position: Int) -> Int? {
+        guard position < document.count else { return nil }
+        let end = document.line(at: min(position + 4_000, document.count)).end
+        guard let range = textRange(position..<end) else { return end }
+        // What was guessed above the lines in sight pushes them when it gets its real height. They stay where they are.
+        let shown = layout.textViewportLayoutController.viewportRange?.location
+        let top = shown.flatMap { layout.textLayoutFragment(for: $0) }?.layoutFragmentFrame.minY
+        layout.ensureLayout(for: range)
+        let clip = scrollView.contentView
+        if let top, let new = shown.flatMap({ layout.textLayoutFragment(for: $0) })?.layoutFragmentFrame.minY, new != top, clip.bounds.minY > 0 {
+            clip.scroll(to: NSPoint(x: clip.bounds.minX, y: clip.bounds.minY + new - top))
+            scrollView.reflectScrolledClipView(clip)
+        }
+        return end
+    }
+
+    private func measureText(reveals: Bool = false) {
         var end: CGFloat = 0
         let options: NSTextLayoutFragment.EnumerationOptions = [.reverse, .ensuresLayout, .ensuresExtraLineFragment]
         _ = layout.enumerateTextLayoutFragments(from: layout.documentRange.endLocation, options: options) { fragment in
@@ -341,6 +401,7 @@ final class EditorEngine: NSObject {
     /// Once for several changes that come together, such as the letters of a word.
     private func growSoon() {
         heightTask?.cancel()
+        layoutTask?.cancel()
         heightTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(120))
             if !Task.isCancelled { self?.growToText() }
@@ -432,7 +493,7 @@ extension EditorEngine: @MainActor NSTextStorageDelegate, @MainActor NSTextConte
         if isRecording { history.record(old, old: Array(document.units[old]), new: new, selection: selection, isComposing: isComposing) }
         let countBefore = document.lines.count
         let lines = document.replace(old, with: new)
-        tableColumns = nil
+        tables = []
         lastWritten = editedRange.location..<editedRange.location + editedRange.length
         if let range = marking?.range {
             let changes = [EditSession.Change(old, new)]
@@ -476,11 +537,16 @@ extension EditorEngine: @MainActor NSTextStorageDelegate, @MainActor NSTextConte
         return EditorFragment(textElement: textElement, range: textElement.elementRange, decoration: box.decoration)
     }
 
+    private func textRange(_ range: Range<Int>) -> NSTextRange? {
+        let start = content.documentRange.location
+        guard let lower = content.location(start, offsetBy: range.lowerBound), let upper = content.location(start, offsetBy: range.upperBound)
+        else { return nil }
+        return NSTextRange(location: lower, end: upper)
+    }
+
     /// The place of some characters, in the coordinates of the text view.
     private func frame(of range: Range<Int>) -> CGRect? {
-        let start = content.documentRange.location
-        guard let lower = content.location(start, offsetBy: range.lowerBound), let upper = content.location(start, offsetBy: range.upperBound),
-              let textRange = NSTextRange(location: lower, end: upper) else { return nil }
+        guard let textRange = textRange(range) else { return nil }
         layout.ensureLayout(for: textRange)
         var frame: CGRect?
         layout.enumerateTextSegments(in: textRange, type: .standard, options: []) { _, segment, _, _ in

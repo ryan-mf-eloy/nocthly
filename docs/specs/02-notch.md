@@ -61,7 +61,7 @@ O conteúdo acompanha os dedos, o trackpad dá um toque quando já é o bastante
 
 ## Atividades
 
-Com o notch fechado, uma de cada vez, a mais importante: permissão, gravação, reunião, assistente, o que está tocando. Sem nenhuma, só o disfarce, que não gasta nada.
+Com o notch fechado, uma de cada vez, a mais importante: permissão, gravação, reunião, assistente, o que está tocando. Sem nenhuma, só o disfarce, que não gasta nada. Só a gravação e o que está tocando aceitam cliques com o notch fechado: um para, o outro abre o player.
 
 ## Atalhos globais
 

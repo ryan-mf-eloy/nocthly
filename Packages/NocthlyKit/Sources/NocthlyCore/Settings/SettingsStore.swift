@@ -15,8 +15,8 @@ public final class SettingsStore {
         }
     }
 
-    /// Why the last change could not be written. The change still works, but only until the app closes.
-    public private(set) var saveProblem: String?
+    /// The last change could not be written. It still works, but only until the app closes.
+    public private(set) var isUnsaved = false
 
     @ObservationIgnored private let fileURL: URL?
     @ObservationIgnored private let broadcaster = ChangeBroadcaster<AppSettings>()
@@ -57,9 +57,9 @@ public final class SettingsStore {
         do {
             try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
             try encoder.encode(settings).write(to: fileURL, options: .atomic)
-            if saveProblem != nil { saveProblem = nil }
+            if isUnsaved { isUnsaved = false }
         } catch {
-            saveProblem = error.localizedDescription
+            isUnsaved = true
         }
     }
 }

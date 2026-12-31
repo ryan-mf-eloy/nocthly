@@ -164,6 +164,14 @@ import Testing
         #expect(await answer.value == false)
     }
 
+    @Test func theFirstRunDoesNotComeBackOnceItEnded() {
+        #expect(Shell.firstScreen(didOnboard: false, returning: nil) == .onboarding)
+        #expect(Shell.firstScreen(didOnboard: false, returning: .home) == .onboarding)
+        #expect(Shell.firstScreen(didOnboard: true, returning: .onboarding) == nil)
+        #expect(Shell.firstScreen(didOnboard: true, returning: .settings(.privacy)) == .settings(.privacy))
+        #expect(Shell.firstScreen(didOnboard: true, returning: nil) == nil)
+    }
+
     @Test func quittingWaitsForTheAnswerOfThePerson() throws {
         let shell = shell(), notch = shell.notch
         shell.alerts.start()

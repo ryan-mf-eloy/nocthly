@@ -130,11 +130,19 @@ final class AssistantThread: Identifiable {
             messages = stored
             tools = past
             turns = Turn.turns(stored, tools: past)
-            outcome = turns.last.map { $0.answer.isEmpty ? .unanswered : nil } ?? nil
+            outcome = Self.outcome(of: turns.last, last: stored.last, in: conversation)
             phase = .ready
         } catch {
             if !Task.isCancelled { phase = .failed }
         }
+    }
+
+    /// How a stored answer ended. The conversation is newer than its last message only when the answer came to its end:
+    /// stopped by the person, by an error or by the app closing, it looks complete but is not.
+    private static func outcome(of turn: Turn?, last message: ChatMessage?, in conversation: Conversation) -> TurnOutcome? {
+        guard let turn, let message else { return nil }
+        if turn.answer.isEmpty { return .unanswered }
+        return conversation.updatedAt > message.createdAt ? nil : .stopped
     }
 
     /// Takes the title, which is written after the first answer and can be changed in the list, and the project. When the

@@ -75,6 +75,24 @@ struct OnboardingModelTests {
         }
     }
 
+    /// The shortcut opens what was open before, and that was the first run.
+    @Test(arguments: [true, false])
+    func afterItEndsTheShortcutOpensHome(skips: Bool) {
+        let model = make(.abilities), notch = model.shared.notch
+        if skips { model.skip() } else { model.act(on: .abilities) }
+        notch.send(.toggle)
+        #expect(notch.state.phase == .expanded(.home))
+    }
+
+    /// Closed half way, it goes on from there.
+    @Test func beforeItEndsTheShortcutOpensItAgain() {
+        let model = make(.ai), notch = model.shared.notch
+        notch.send(.toggle)
+        notch.send(.toggle)
+        #expect(notch.state.phase == .expanded(.onboarding))
+        #expect(model.step == .ai)
+    }
+
     @Test func everyStepCanBePassedWithoutDoingAnything() {
         let model = make { $0.backends = [] }
         for step in OnboardingFlow.Step.allCases {

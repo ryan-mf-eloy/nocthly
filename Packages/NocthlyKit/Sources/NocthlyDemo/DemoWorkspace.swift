@@ -109,7 +109,7 @@ public final class DemoProjects: ProjectsRepository {
     public func project(id: UUID) -> Project? { all.withLock { $0[id] } }
     public func save(_ project: Project) { all.withLock { $0[project.id] = project }; broadcaster.send(()) }
     public func delete(id: UUID) {
-        for item in items(in: id, limit: .max) { move(item.id, to: nil) }
+        for item in items(in: id, limit: .max) { put(item.id, in: nil) }
         all.withLock { $0[id] = nil }
         broadcaster.send(())
     }
@@ -119,19 +119,34 @@ public final class DemoProjects: ProjectsRepository {
             + meetings.meetings(in: projectID, limit: .max).map { ProjectItem(id: .meeting($0.id), title: $0.title, date: $0.startedAt) }
         return Array(items.sorted { $0.date > $1.date }.prefix(limit))
     }
-    public func assign(_ item: ProjectItemID, to projectID: UUID?) {
-        move(item, to: projectID)
+    public func assign(_ item: ProjectItemID, to projectID: UUID?) { _ = move(item, to: projectID) }
+    public func move(_ item: ProjectItemID, to projectID: UUID?) -> [ProjectItemID] {
+        var items = [item]
+        if case .meeting(let id) = item {
+            // Its note goes with it, unless it was put in another place.
+            let old = place(of: item)
+            items += notes.notes(in: nil).filter { $0.meetingID == id && $0.projectID == old }.map { .note($0.id) }
+        }
+        for item in items { put(item, in: projectID) }
+        broadcaster.send(())
+        return items
+    }
+    public func putBack(_ items: [ProjectItemID], in projectID: UUID?, from current: UUID?) {
+        for item in items where place(of: item) == current { put(item, in: projectID) }
         broadcaster.send(())
     }
-    private func move(_ item: ProjectItemID, to projectID: UUID?) {
+    private func place(of item: ProjectItemID) -> UUID? {
+        switch item {
+        case .note(let id): notes.note(id: id)?.projectID
+        case .conversation(let id): conversations.conversation(id: id)?.projectID
+        case .meeting(let id): meetings.record(id: id)?.meeting.projectID
+        }
+    }
+    private func put(_ item: ProjectItemID, in projectID: UUID?) {
         switch item {
         case .note(let id): notes.move(id, to: projectID)
         case .conversation(let id): conversations.move(id, to: projectID)
-        case .meeting(let id):
-            // Its note goes with it, unless it was put in another place.
-            let old = meetings.record(id: id)?.meeting.projectID
-            for note in notes.notes(in: nil) where note.meetingID == id && note.projectID == old { notes.move(note.id, to: projectID) }
-            meetings.move(id, to: projectID)
+        case .meeting(let id): meetings.move(id, to: projectID)
         }
     }
     public func changes() -> AsyncStream<Void> { broadcaster.stream() }

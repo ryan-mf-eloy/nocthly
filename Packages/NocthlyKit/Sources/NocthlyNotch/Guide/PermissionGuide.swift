@@ -38,6 +38,8 @@ public final class PermissionGuide {
     /// What was open when macOS began to ask.
     private var returning: NotchRoute?
     private var wasPinned = false
+    /// As counted when the panel folded away. More of them mean that the person came to it and left.
+    private var openings = 0
     private var didDecline = false
     private var folding: Task<Void, Never>?
     private var following: Task<Void, Never>?
@@ -117,6 +119,7 @@ public final class PermissionGuide {
         guard !wasFolded, case .expanded(let route) = notch.state.phase else { return }
         returning = route
         wasPinned = notch.isPinned
+        openings = notch.openings
         notch.send(.close)
     }
 
@@ -150,7 +153,7 @@ public final class PermissionGuide {
     }
 
     private func comeBack(_ comesBack: Bool) {
-        if comesBack, let returning, !notch.state.isExpanded {
+        if comesBack, let returning, !notch.state.isExpanded, notch.openings == openings {
             notch.send(.open(returning))
             notch.isPinned = wasPinned
         }

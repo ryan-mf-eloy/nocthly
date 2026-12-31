@@ -76,5 +76,22 @@ public protocol ProjectsRepository: Sendable {
     /// A conversation that moves forgets the session of its command-line agent, which remembers what it could see before.
     /// - Parameter projectID: `nil` takes it out of the one it is in.
     func assign(_ item: ProjectItemID, to projectID: UUID?) async throws
+    /// Like `assign`, for a move that can be undone.
+    /// - Returns: everything that went, for `putBack`. The note of a meeting goes with it.
+    func move(_ item: ProjectItemID, to projectID: UUID?) async throws -> [ProjectItemID]
+    /// Undoes a move: takes back what it took, and nothing else.
+    /// - Parameter current: where the move left them. What was put in a third place since then stays there.
+    func putBack(_ items: [ProjectItemID], in projectID: UUID?, from current: UUID?) async throws
     func changes() -> AsyncStream<Void>
+}
+
+extension ProjectsRepository {
+    public func move(_ item: ProjectItemID, to projectID: UUID?) async throws -> [ProjectItemID] {
+        try await assign(item, to: projectID)
+        return [item]
+    }
+
+    public func putBack(_ items: [ProjectItemID], in projectID: UUID?, from current: UUID?) async throws {
+        for item in items { try await assign(item, to: projectID) }
+    }
 }

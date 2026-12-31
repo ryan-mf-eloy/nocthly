@@ -91,6 +91,21 @@ struct ErasureTests {
         }
     }
 
+    /// A command-line app keeps the conversations it answered in a folder of its own, out of reach.
+    @Test(arguments: [DataScope.conversations, .everything])
+    func doesNotSayThatConversationsLeaveTheMac(_ scope: DataScope) {
+        inLanguage(.portuguese) {
+            let text = ErasureText.consequence(scope, count, isMirrored: false)
+            #expect(text.contains("programa como o claude") || text.contains("programas como o claude"))
+            #expect(!text.contains("deste Mac"))
+        }
+        inLanguage(.english) {
+            let text = ErasureText.consequence(scope, count, isMirrored: false)
+            #expect(text.contains("such as claude"))
+            #expect(!text.contains("this Mac"))
+        }
+    }
+
     @Test func warnsAboutTheMirroredFilesOnlyWhenTheyGo() {
         inLanguage(.portuguese) {
             #expect(ErasureText.consequence(.notes, count, isMirrored: true).contains("Markdown"))

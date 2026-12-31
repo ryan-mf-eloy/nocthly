@@ -528,9 +528,49 @@ struct ClipboardWatcherTests {
         #expect(desk.board.reads.isEmpty)
     }
 
-    @Test func openingTheAppAsksNothing() async {
+    /// Apple says of `.ask` that every reading asks. A yes to the first is no reason to bring the same question with every copy.
+    @Test func whereEveryReadingAsksNothingIsReadUntilItIsAllowedForGood() async {
+        let desk = Desk(isOn: false)
+        desk.board.access = .undecided
+        desk.board.onRead = { [board = desk.board] in board.access = .asks }
+        desk.board.copy("de antes")
+        await desk.start()
+        desk.settings.settings.clipboard.isEnabled = true
+        await desk.settle()
+        #expect(desk.board.reads == [PasteType.text])
+        #expect(desk.status.state == .blocked)
+        for text in ["um", "dois"] { await desk.copy(text) }
+        desk.watcher.resume()
+        await desk.settle()
+        #expect(desk.board.reads == [PasteType.text])
+
+        desk.board.onRead = nil
+        desk.board.access = .allowed
+        desk.world.activate(.safari)
+        await desk.settle()
+        #expect(desk.status.state == .watching)
+        await desk.copy("três")
+        #expect(desk.clips.texts == ["três"])
+    }
+
+    /// With a secret on the clipboard when it was switched on, the question comes with the first copy that can be read. That one
+    /// was allowed, so it stays.
+    @Test func theCopyThatBroughtTheQuestionIsKept() async {
         let desk = Desk()
-        desk.board.access = .asks
+        desk.board.access = .undecided
+        desk.board.onRead = { [board = desk.board] in board.access = .asks }
+        await desk.start()
+        await desk.copy("um")
+        #expect(desk.clips.texts == ["um"])
+        #expect(desk.status.state == .blocked)
+        desk.board.forgetReads()
+        await desk.copy("dois")
+        #expect(desk.board.reads.isEmpty)
+    }
+
+    @Test(arguments: [PasteboardAccess.undecided, .asks]) func openingTheAppAsksNothing(access: PasteboardAccess) async {
+        let desk = Desk()
+        desk.board.access = access
         desk.board.copy("de antes")
         await desk.start()
         #expect(desk.board.reads.isEmpty)
@@ -571,8 +611,9 @@ struct ClipboardWatcherTests {
     /// The person said no to the question. Reading again would ask again, with every copy.
     @Test func aReadingThatComesBackEmptyIsBlocked() async {
         let desk = Desk()
-        desk.board.access = .asks
+        desk.board.access = .undecided
         desk.board.isUnreadable = true
+        desk.board.onRead = { [board = desk.board] in board.access = .asks }
         await desk.start()
         await desk.copy("um")
         #expect(desk.status.state == .blocked)
@@ -582,8 +623,10 @@ struct ClipboardWatcherTests {
         await desk.settle()
         #expect(desk.board.reads.isEmpty)
         #expect(desk.status.state == .blocked)
-        // Until the person asks for another try.
+        // Until the person changes it in the System Settings.
         desk.board.isUnreadable = false
+        desk.board.onRead = nil
+        desk.board.access = .allowed
         desk.watcher.resume()
         await desk.settle()
         #expect(desk.status.state == .watching)

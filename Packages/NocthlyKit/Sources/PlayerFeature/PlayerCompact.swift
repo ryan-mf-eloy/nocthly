@@ -5,8 +5,13 @@ import SwiftUI
 /// At the left of the closed notch: the cover, as far from the corner of the notch as from its edges.
 public struct PlayerCompactLeading: View {
     private let services: AppServices
+    private let onOpen: (@MainActor () -> Void)?
 
-    public init(services: AppServices) { self.services = services }
+    /// - Parameter onOpen: a click opens the player. Without it, this only shows.
+    public init(services: AppServices, onOpen: (@MainActor () -> Void)? = nil) {
+        self.services = services
+        self.onOpen = onOpen
+    }
 
     public var body: some View {
         NPlayingReader(services.media) { track in
@@ -18,6 +23,7 @@ public struct PlayerCompactLeading: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                 .accessibilityElement()
                 .accessibilityLabel(track.playing.spoken)
+                .modifier(OpensPlayer(action: onOpen))
         }
     }
 
@@ -28,14 +34,35 @@ public struct PlayerCompactLeading: View {
 /// At the right of the closed notch: that it plays, in the colour of the cover.
 public struct PlayerCompactTrailing: View {
     private let services: AppServices
+    private let onOpen: (@MainActor () -> Void)?
 
-    public init(services: AppServices) { self.services = services }
+    /// - Parameter onOpen: a click opens the player. Without it, this only shows.
+    public init(services: AppServices, onOpen: (@MainActor () -> Void)? = nil) {
+        self.services = services
+        self.onOpen = onOpen
+    }
 
     public var body: some View {
         NPlayingReader(services.media) { track in
             NPlayingBars(isPlaying: track.playing.isPlaying, color: track.art.colors.mark)
                 .padding(.trailing, NTheme.Space.l)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+                .modifier(OpensPlayer(action: onOpen))
+        }
+    }
+}
+
+/// All of the ear, not only what is drawn in it.
+private struct OpensPlayer: ViewModifier {
+    let action: (@MainActor () -> Void)?
+
+    func body(content: Content) -> some View {
+        if let action {
+            Button(action: action) { content.contentShape(Rectangle()) }
+                .buttonStyle(.plain)
+                .accessibilityHint(L("Abre o player", "Opens the player"))
+        } else {
+            content
         }
     }
 }

@@ -58,6 +58,9 @@ public struct AppSettings: Codable, Hashable, Sendable {
         @Defaulted<TrueDefault> public var capturesSharedScreen: Bool
         @Defaulted<FalseDefault> public var keepsAudio: Bool
         @Defaulted<TrueDefault> public var createsNote: Bool
+        /// Days that a finished meeting stays in the app. 0 keeps them forever. The notes made from it and what is in the
+        /// person's folder stay.
+        @Defaulted<ZeroDefault> public var keepsDays: Int
         public init() {}
     }
 
@@ -117,6 +120,8 @@ public struct AppSettings: Codable, Hashable, Sendable {
         @Defaulted<TrueDefault> public var showsWhenClosed: Bool
         /// The name of each new song, for a moment.
         @Defaulted<TrueDefault> public var announcesTracks: Bool
+        /// Asks only the players that Apple or their makers document how to ask. Browsers and other apps are then not seen.
+        @Defaulted<FalseDefault> public var usesOnlyOfficialWays: Bool
         public init() {}
     }
 

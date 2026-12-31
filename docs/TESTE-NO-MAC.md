@@ -1,6 +1,6 @@
 # Teste no Mac
 
-O CI compila, testa e fotografa o app em um Mac virtual. Ele não tem notch, microfone, chamadas, suas contas nem tela de 120 Hz. Este roteiro cobre o que só um Mac de verdade mostra. Reserve cerca de 50 minutos.
+O CI compila, testa e fotografa o app em um Mac virtual. Ele não tem notch, microfone, chamadas, suas contas nem tela de 120 Hz. Este roteiro cobre o que só um Mac de verdade mostra. Reserve cerca de uma hora.
 
 Para cada item, anote **ok**, **falhou** (com o que apareceu) ou **não testei**. O que passar vira `pronto` no [ROADMAP](ROADMAP.md).
 
@@ -62,15 +62,22 @@ Faça uma chamada com outra pessoa, ou com você em outro aparelho, e **avise qu
 - [ ] Busque "obsidian" nos Ajustes: a linha certa aparece e acende.
 - [ ] "Crie um lembrete para amanhã às 9h" pede aprovação antes.
 - [ ] Notion, Granola, Linear e Higgsfield: um clique, login no navegador, volta sozinho. Pergunte algo que esteja lá e veja o widget.
+- [ ] Atlassian, Todoist, ClickUp, Airtable, Sentry, Intercom e Stripe, os que você usar: o mesmo. O login de cada um nunca foi testado com uma conta de verdade.
+- [ ] Uma ferramenta que pede mais permissão do que o primeiro login deu: o Nocthly pede para entrar de novo e a chamada funciona depois.
+- [ ] Cole um comando com dois cabeçalhos: os dois chegam ao servidor.
+- [ ] Feche o app no meio de uma resposta e abra de novo: a conversa diz que ela foi interrompida.
 - [ ] Um servidor customizado e o Obsidian (plugin Local REST API), se você usa.
 
-## 5. Notas e capturas (6 min)
+## 5. Notas e capturas (9 min)
 
 - [ ] Digite, use `/`, `[[`, `⌘B`, cole uma imagem, marque uma tarefa. Acentos e o teclado de emoji funcionam.
 - [ ] Feche o painel no meio de uma frase e abra de novo: nada se perdeu.
 - [ ] Espelho em uma pasta do Obsidian: editar de um lado aparece do outro.
 - [ ] `⌃⌥4`: área, janela (espaço) e tela. Desenhe, desfoque, copie, salve.
 - [ ] `⌃⌥5`: grave 10 segundos com microfone e áudio do sistema, corte o começo, confira o som.
+- [ ] Antes de dar a Gravação de Tela, em uma captura: **Escolher só desta vez** abre o seletor do macOS e a captura sai. Anote se ele pediu a permissão mesmo assim.
+- [ ] Grave por uns 20 segundos e encerre o Nocthly à força. Ao abrir de novo, "Vídeo recuperado" aparece e o vídeo toca quase até o fim.
+- [ ] Ajustes > Privacidade > **Exportar tudo**: a pasta nova tem reuniões, notas, conversas e copiados que abrem.
 
 ## 6. Copiados (5 min)
 
@@ -94,7 +101,9 @@ Faça uma chamada com outra pessoa, ou com você em outro aparelho, e **avise qu
 - [ ] Toque algo no Spotify ou na Música: a capa e as barras aparecem ao lado do notch fechado, e somem 8 s depois de pausar.
 - [ ] `⌃⌥K`: capa, cor do fundo, linha do tempo que se arrasta, anterior, pausar e próxima. Clicar na capa leva ao app.
 - [ ] Um vídeo do YouTube no navegador e um podcast: a capa larga, os botões de 15 s.
-- [ ] Ajustes > Tocando agora diz "Todos os apps". Se disser só Música e Spotify, anote a versão do macOS.
+- [ ] Ajustes > Tocando agora diz "Todos os apps". Se disser "Música, Spotify, TV e outros", anote a versão do macOS.
+- [ ] Com a música tocando e o notch fechado, clique na capa, nas barras e no meio: o player abre. O menu que fica atrás não recebe o clique.
+- [ ] Ligue "Só caminhos oficiais", toque algo no app TV e aperte pausar no Nocthly: o macOS pergunta uma vez, e depois aparecem o título e a capa. O navegador some do player.
 - [ ] Abrir `⌃⌥K` com o notch fechado, na troca de faixa: nada pisca.
 
 ## 9. Leveza (3 min)
@@ -106,7 +115,14 @@ Faça uma chamada com outra pessoa, ou com você em outro aparelho, e **avise qu
 NOCTHLY_PERF=1 /Applications/Nocthly.app/Contents/MacOS/Nocthly
 ```
 
-Mostra o tempo de abertura, o maior intervalo entre quadros, a CPU e a memória, e fecha o app.
+Mostra o tempo de abertura, o maior intervalo entre quadros, a CPU e a memória, e fecha o app. Com `NOCTHLY_PERF=rest`, só o notch fechado, com o que estiver ligado nos Ajustes.
+
+## 10. Pacote e permissões (4 min)
+
+- [ ] Baixe o DMG (Actions > Release > artefato `dist`), arraste o app para Aplicativos e abra. Anote o que o macOS disse.
+- [ ] Com o app desse DMG: Microfone, Áudio do Sistema, Calendário, Lembretes e Gravação de Tela são pedidos e funcionam. O runtime protegido passou a valer sempre, e só um Mac de verdade mostra isso.
+- [ ] As perguntas do macOS vêm no idioma do Mac. Repita com o Mac em inglês, se puder.
+- [ ] No app Atalhos, as cinco ações do Nocthly aparecem e funcionam, também com o Nocthly fechado.
 
 ## O que mandar de volta
 

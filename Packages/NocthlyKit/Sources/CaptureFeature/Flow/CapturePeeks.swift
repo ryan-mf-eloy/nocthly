@@ -14,6 +14,8 @@ enum CapturePeeks {
         case allowScreen = "capture.allow-screen"
         case allowMicrophone = "capture.allow-microphone"
         case recordWithoutMicrophone = "capture.record-without-microphone"
+        case pickWithSystem = "capture.pick-with-system"
+        case pickWithSystemAnyway = "capture.pick-with-system-anyway"
     }
 
     // MARK: Done
@@ -48,6 +50,14 @@ enum CapturePeeks {
         Peek(
             symbol: "video", picture: picture(of: item), title: L("Vídeo salvo", "Video saved"), actions: videoActions,
             route: .captures(capture: item.id)
+        )
+    }
+
+    /// What a crash left of a recording.
+    static func recovered(_ item: CaptureItem) -> Peek {
+        Peek(
+            symbol: "video", picture: picture(of: item), title: L("Vídeo recuperado", "Video recovered"), actions: videoActions,
+            route: .captures(capture: item.id), duration: 12
         )
     }
 
@@ -97,10 +107,23 @@ enum CapturePeeks {
 
     // MARK: Permissions
 
-    static func screenPermission() -> Peek {
+    /// - Parameter canPick: offers the picker of macOS, which works without the permission.
+    static func screenPermission(canPick: Bool) -> Peek {
         Peek(
             symbol: PermissionKind.screenRecording.symbol, title: L("Permita a Gravação de Tela para capturar", "Allow Screen Recording to capture"),
-            actions: [action(.allowScreen, L("Permitir", "Allow"), isPrimary: true)],
+            actions: [action(.allowScreen, L("Permitir", "Allow"), isPrimary: true)]
+                + (canPick ? [action(.pickWithSystem, L("Escolher só desta vez", "Pick just this once"))] : []),
+            duration: 20
+        )
+    }
+
+    /// Somebody may be seeing the screen, and the picker is a window of macOS.
+    static func systemPickerShows() -> Peek {
+        Peek(
+            symbol: "eye", title: L("O seletor do macOS aparece para os outros", "Others can see the macOS picker"),
+            message: L("Há uma reunião em curso. A janela aparece para quem vê a sua tela.",
+                       "A meeting is in progress. Whoever sees your screen sees the window."),
+            actions: [action(.pickWithSystemAnyway, L("Abrir mesmo assim", "Open anyway"), isPrimary: true)],
             duration: 20
         )
     }

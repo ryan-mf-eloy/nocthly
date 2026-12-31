@@ -1,14 +1,23 @@
 import Foundation
 import NocthlyCore
 
-/// What is known about Music and Spotify without the adapter: what they announce and, with permission, what they answer.
+/// What plays, as the players themselves say it.
+struct PlayerReport: Hashable, Sendable {
+    var playing: NowPlaying?
+    /// Whether the player said what it is. Until it may be asked, a sound is all that is known of some, and then the name
+    /// of the app stands for the title.
+    var isNamed = false
+}
+
+/// What is known about the players without the adapter: what they announce, the sound they make and, with permission, what
+/// they answer.
 struct ScriptedPlayers: Sendable {
     private struct Player: Sendable {
         var title = "", artist = "", album = ""
         var trackID: String?
         var duration: TimeInterval?
         var timeline: Timeline
-        /// An announcement of Music has no position. Before the player was asked, or a song was seen starting, there is none.
+        /// An announcement of Music has no position, and a sound has none either. Before the player was asked, or a song was seen starting, there is none.
         var knowsPosition = false
         var isShuffled: Bool?
         var repeatMode: NowPlaying.RepeatMode?
@@ -29,7 +38,17 @@ struct ScriptedPlayers: Sendable {
         players.max { ($0.value.timeline.isPlaying ? 1 : 0, $0.value.since) < ($1.value.timeline.isPlaying ? 1 : 0, $1.value.since) }?.key
     }
 
-    var playing: NowPlaying? { current.flatMap(playing) }
+    var report: PlayerReport {
+        guard let current else { return PlayerReport() }
+        return PlayerReport(playing: playing(current), isNamed: players[current]?.title.isEmpty == false)
+    }
+
+    /// When it ends by itself, for a player that does not tell. `nil` while that is not known.
+    func rest(of player: ScriptablePlayer, at now: Date) -> TimeInterval? {
+        guard player.announcement == nil, let state = players[player], state.timeline.isPlaying, state.knowsPosition, let duration = state.duration
+        else { return nil }
+        return max(duration - state.timeline.position(at: now), 0)
+    }
 
     /// The track of a player, while its cover is missing.
     func trackWithoutCover(of player: ScriptablePlayer) -> String? {
@@ -38,10 +57,19 @@ struct ScriptedPlayers: Sendable {
 
     mutating func receive(_ event: PlayerEvent, at now: Date) {
         switch event {
+        case .switchedApp: break
         case .ended(let player): players[player] = nil
+        case .sounded(let source, let isOn):
+            // Those that announce what they do know better, once they did.
+            guard source.announcement == nil || players[source]?.title.isEmpty != false, isOn || players[source] != nil else { return }
+            var player = players[source] ?? Player(timeline: Timeline(measuredAt: now), since: now)
+            set(&player, isPlaying: isOn, position: nil, at: now)
+            players[source] = player
         case .announced(let news):
             guard news.state != .stopped else { players[news.player] = nil; return }
-            let isNew = players[news.player].map { !news.title.isEmpty && ($0.title, $0.artist) != (news.title, news.artist) }
+            // One that was only heard may be in the middle of its song, as if nothing was known of it.
+            let known = players[news.player].flatMap { $0.title.isEmpty ? nil : $0 }
+            let isNew = known.map { !news.title.isEmpty && ($0.title, $0.artist) != (news.title, news.artist) }
             var player = players[news.player] ?? Player(timeline: Timeline(measuredAt: now), since: now)
             if isNew != false {
                 player = Player(timeline: Timeline(measuredAt: now), knowsPosition: isNew == true, isShuffled: player.isShuffled,
@@ -84,18 +112,18 @@ struct ScriptedPlayers: Sendable {
     }
 
     private func playing(_ source: ScriptablePlayer) -> NowPlaying? {
-        guard let player = players[source], !player.title.isEmpty else { return nil }
+        guard let player = players[source] else { return nil }
+        let name = name(source.id) ?? MediaApps.fallbackName(of: source.id)
         // Without a position there is no line to show, and nothing to seek from.
         let duration = player.knowsPosition ? player.duration : nil
         var commands: Set<MediaCommand.Kind> = []
         if !denied.contains(source) {
-            commands = [.toggle, .play, .pause, .next, .previous, .shuffle, .repeats]
-            if duration != nil { commands.formUnion([.seek, .skip]) }
+            commands = source.commands
+            if duration == nil { commands.subtract([.seek, .skip]) }
         }
         return NowPlaying(
-            title: player.title, artist: player.artist, album: player.album, app: source.id,
-            name: name(source.id) ?? MediaApps.fallbackName(of: source.id),
-            kind: player.trackID?.hasPrefix("spotify:episode:") == true ? .podcast : .music, artwork: player.artwork,
+            title: player.title.isEmpty ? name : player.title, artist: player.artist, album: player.album, app: source.id,
+            name: name, kind: source.kind(of: player.trackID), artwork: player.artwork,
             duration: duration, timeline: player.timeline, isShuffled: player.isShuffled, repeatMode: player.repeatMode, commands: commands
         )
     }

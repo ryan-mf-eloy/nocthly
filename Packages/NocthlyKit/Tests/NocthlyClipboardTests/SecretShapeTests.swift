@@ -115,6 +115,62 @@ struct SecretShapeTests {
         "ana@exemplo.com\nana2024", "ana@exemplo.com\n482913", "ana@exemplo.com\nLA8084", "ana@exemplo.com - ramal 2045", "ana@exemplo.com\tturma2024\t9,5",
         "ana@exemplo.com\niPhone15", "user: ana\nrole: admin2", "user: ana\nabc123def", "Login: ana.souza2", "scp a.txt ana@host.example.com:backup2024",
         "Email\nPassword\nRemember me", "password\nstring\nRequired", "username: string\npassword: string", "Senha: 0123", "Welcome!", "WelcomeScreen2",
+        // Turns, algorithms, notes, models, genes and formulas; what is said of a password; and numbers that open nothing
+        "Ultima senha: P00456", "Proxima senha: N00012", "password => hash256", "Figura10*", "Capitulo10!", "USB3.2Gen2x2", "W/\"etag\"",
+        "W/\"5f3e-Kx9aBz71\"", "NM_000546.6:c.743G>A", "getUserById2", "GetUserById2", "NaHCO3+CH3COOH", "2H2+O2->2H2O", "password1", "Senha: obrigatória",
+        "Senha: incorreta", "Password: required", "password: string", "Password: hidden", "Senha: expirada", "Senha: aquela de sempre",
+        "Reset de senha: pendente", "Usuário:\nSenha:\nEntrar", "password: password", "pass: true", "Test pass: ok",
+        "type: password\nname: senha\nlabel: Senha", "let password: String", "password: str", "Clave: MAT101", "Palabra clave: gato2024", "Clave: A123",
+        "Clave de producto: 10101504", "clave única: 482913", "clave primaria: id2", "<input type=\"password\" name=\"senha\" value=\"\">",
+        "<input type=\"password\" name=\"senha\" placeholder=\"Digite sua senha com 8 letras\">",
+        "<input type=\"hidden\" name=\"csrf_token\" value=\"a8F3kLm29QzXv81LpWq\">", "<option value=\"password\">Senha 2</option>",
+        "<key>Password</key>\n<string>Senha</string>", "define('DB_PASSWORD', 'password_here');", "define('DB_PASSWORD', getenv('DB_PASS2'));",
+        "[\"password\", \"token2\"]", "fields: [\"password\", \"address2\", \"city\"]", "password: |\n  A regra: 8 caracteres", "# requirepass foobared",
+        "redis-cli -h host -a $REDIS_PW ping", "redis-cli ping", "mongosh --port 27017", "zip -r a.zip pasta2", "unzip a.zip -d pasta2024",
+        "7z x arquivo.7z -opasta2024", "ldapsearch -x -W -D cn=admin", "smbclient //host/pasta2 -U ana", "htpasswd -c .htpasswd ana2024",
+        "az login --use-device-code", "az group list -o table", "openssl req -new -key a.key -out b.csr", "openssl rand -base64 32",
+        "mariadb -u root -p loja2", "curl -u ana https://a.example.com:8443", "curl -X POST http://localhost:8080/items2",
+        "cat senha.txt | docker login -u ana2 --password-stdin", "482913", "Pedido 482913", "Pedido nº 482913, código de rastreio QC123456785BR",
+        "O código tem 6 dígitos.", "Código do produto: 482913", "Código de barras 482913", "código postal 220240",
+        "Nota fiscal 482913 emitida em 12/03/2026", "The verification code has 6 digits", "Seu código de verificação expira em 10 minutos",
+        "Security code review: PR 482913", "error code 482913", "promo code: VERAO2026", "Your code is on branch fix-482913",
+        "ramal 4829\nsala 302\nandar 12", "12345678\n12345679\n12345680\n12345681\n12345682\n12345683\n12345684\n12345685\n12345686\n12345687",
+        "20260101\n20260102\n20260107\n20260301\n20260109\n20260110\n20260111\n20260112\n20260212\n20260114",
+        "34567890\n35421234\n32228899\n38765432\n34561122\n33445566\n32109876\n31234567\n39998877\n36554433",
+        "12051990\n03121985\n25071978\n30011999\n14022001\n09091970\n21031988\n17061995\n28101992\n05041983", "1.234.567.890", "10.0.0.1 10.0.0.2",
+        "1234.5678.9012.3456", "3520 0714 2001 6600 0187 5500 1000 0000 0465 5000 0046", "ana@host.example.com:backup2024",
+        "deploy@web1.example.com:release2024", "ana@exemplo.com:8080", "Admin1", "Sala10*", "Senha: Mercado Livre", "Password: see below",
+        "Tema: senha segura", "A senha: como criar uma boa", "PIN: 4829", "Password: ", "O Passwort: Regeln für 2026", "Das Passwort ist falsch",
+        "El mot de passe : 8 caractères minimum", "Mot de passe oublié ?", "Contraseña: mínimo 8 caracteres", "Contraseña olvidada",
+        "Bitte Kennwort eingeben", "Kennwort: mindestens 8 Zeichen", "Password dimenticata?", "Password: almeno 8 caratteri", "bestellen Code 482913",
+        "Anmeldecode", "O código de verificação do PR 482913 falhou", "Clave interbancaria: 002180700412345678",
+        "A1B2C3D4\nA1B2C3D5\nA1B2C3D6\nA1B2C3D7\nA1B2C3D8\nA1B2C3D9\nA1B2C3E0\nA1B2C3E1", "Password policy: strict", "Senha: mudou",
+        "Login: ana\nSenha: a mesma", "Password strength: weak", "my password: none", "PR 482913: security code review", "First pass: done",
+        "Press pass: Marina",
+        // More of all this
+        "Senha: ver no cofre", "Senha:\nDigite a senha", "Senha: Netflix e Spotify", "Trocar senha: amanhã", "Senha: 8 a 12 caracteres",
+        "Senha do app: em breve", "Conta: 482913-7", "Conta app: 482913", "Banco: 001 Agência: 1234 Conta: 48291-3", "Senha conta: pendente",
+        "password: \"string\"", "\"password\": \"string\",", "password: bcrypt", "password: PasswordField", "password: Joi.string().min(8)",
+        "password: z.string()", "secret: true", "Password: ••••••••", "Contraseña: olvidé", "Passwort: vergessen", "Passwort: Pflichtfeld",
+        "Mot de passe: obligatoire", "Clave: Enter", "Clave del cliente: 48291", "clave: valor", "Clave SAT: 81112100",
+        "Clave de acceso: 0903202601179001691900110010010000000011234567813",
+        "azul verde vermelho amarelo laranja roxo preto branco cinza rosa marrom bege",
+        "perro gato caballo vaca oveja cabra cerdo gallina pato conejo raton leon",
+        "chien chat cheval vache mouton chèvre cochon poule canard lapin souris lion", "segunda terça quarta quinta sexta sábado domingo",
+        "Der Code für die Tür steht unten: siehe Seite 482913", "Your code: BLACKFRIDAY20", "Your code: 20% off", "Use code 482913 at checkout",
+        "Seu código: AMIGO10", "Order confirmation: 482913", "Your order 482913 is confirmed", "Sua reserva 482913 foi confirmada",
+        "Código de confirmação da reserva: HMABCDEF12", "Your booking confirmation code: 4829137", "Seu pedido é 482913", "SKU 482913, cor azul",
+        "Protocolo: 482913", "CEP 220240", "O CVV é o código de segurança de 3 dígitos", "Two-factor authentication code: enabled",
+        "Verification code sent to +55 11 98765-4321", "We sent a verification code to ana@exemplo.com", "curl -u \"$USER:$TOKEN\" https://a.example.com",
+        "zip -9 -r a.zip . -P", "openssl x509 -in a.crt -noout -text", "openssl s_client -connect a.com:443", "echo ok | tee a.log",
+        "echo \"$PW\" | docker login --password-stdin", "mysql -p", "mongosh \"mongodb://localhost:27017/loja\"", "redis-cli -p 6380",
+        "redis-cli -a \"$SENHA\"", "smbclient -L //host -U ana", "define('WP_DEBUG', false);", "define('DB_NAME', 'loja2026');",
+        "<input type=\"text\" name=\"nome\" value=\"Ana2024\">", "<input type=\"password\" value=\"\">",
+        "<key>CFBundleVersion</key>\n<string>2026</string>", "Tabela12*", "Aula05!", "Capitulo3!", "vol. 4111.22", "200.147.67.142", "1.2.3.4",
+        "Rev. 2026.1234", "12.345.678.901", "+55 21 98765 4321", "2026-01-01  2026-01-02", "1000  2000  3000  4000", "1111  2222  3333  4444",
+        "4000 4000 4000 4000", "4000.4000.4000.4000", "fetchOrdersByUserId3", "handleClick2", "Password2FAView", "ResetPassword2", "Bemvindo",
+        "user: admin", "user: admin\nroles", "root:x:0:0:root:/root:/bin/bash", "username: admin\npassword: (vazio)", "admin\nadmin2\nadmin3",
+        "src/libFLAC/*", "cpan/IPC-Cmd/*", "ana@exemplo.com: gato", "ana@exemplo.com:Ana", "git@github.com:ana2024/loja2024.git", "rsync a ana@host:backup2024",
     ]
 
     @Test(arguments: everyday) func keeps(_ text: String) {
@@ -236,6 +292,91 @@ struct SecretShapeTests {
         #expect(SecretShape.reason(for: secret.text) == secret.reason)
     }
 
+    /// As people, pages, files and services write them, in the languages of the app and in those beside them.
+    static let written: [String] = [
+        "Senha app: 482913", "Senha banco: 482913", "password's gato2024", "The wifi password's gato2024", "The wifi password’s gato2024",
+        "ana@exemplo.com:gato2024", "ana@exemplo.com:gato2024\nbia@exemplo.com.br:Praia1998", "user: admin\nadmin123", "login: root\nroot2024", "Password1",
+        "Bemvindo1", "Welcome1", "senha: flamengo", "Senha: flamengo", "Login: ana\nSenha: flamengo", "Password: butterfly",
+        "Wifi: Casa 2\nSenha do wifi: abacaxi", "Seu código de verificação é 482913", "482913 é seu código de verificação do Instagram",
+        "G-482913 is your Google verification code.", "Your verification code is: 482 913", "Seu código é 482913", "Your code is 482913. Don't share it.",
+        "Código de segurança: 482913", "<#> Your OTP is 482913", "Tu código de verificación es 482913", "Votre code de vérification est 482913",
+        "Ihr Bestätigungscode lautet: 482913", "Il tuo codice di verifica è 482913", "Clave: gato2024", "Contraseña: gato2024", "La clave es gato2024",
+        "Clave del wifi: gato2024", "Mot de passe : gato2024", "Mot de passe wifi : gato2024", "mdp: gato2024", "Kennwort: gato2024",
+        "Das WLAN Passwort ist gato2024", "Passwort: sommer", "Codice di accesso: gato2024", "Password del wifi: gato2024", "Password: farfalla",
+        "Usuario y contraseña: ana / gato2024", "Identifiant et mot de passe : ana / gato2024", "Benutzername und Passwort: ana / gato2024",
+        "Código de acesso: 482913", "Wachtwoord: gato2024", "<input type=\"password\" name=\"senha\" value=\"gato2024\">",
+        "<add key=\"DbPassword\" value=\"gato2024\"/>", "<key>Password</key>\n\t<string>gato2024</string>", "<entry key=\"password\">gato2024</entry>",
+        "define('DB_PASSWORD', 'gato2024');", "define( \"DB_PASSWORD\", \"gato2024\" );", "props.setProperty(\"db.password\", \"gato2024\");",
+        "requirepass gato2024", "redis-cli CONFIG SET requirepass \"gato2024\"", "password: |\n  gato2024", "password: >-\n    gato2024",
+        "redis-cli -h host -a gato2024 ping", "mongosh \"mongodb://host/db\" -u ana -p gato2024", "zip -r -P gato2024 a.zip pasta",
+        "unzip -P gato2024 a.zip", "7z a -pgato2024 a.7z pasta", "ldapsearch -x -D cn=admin -w gato2024 -b dc=ex", "smbclient //host/pasta -U ana%gato2024",
+        "htpasswd -cb .htpasswd ana gato2024", "htpasswd -nbB ana gato2024", "az login -u ana@exemplo.com -p gato2024",
+        "openssl enc -aes-256-cbc -in a -out b -k gato2024", "openssl rsa -in k.pem -passin pass:gato2024", "mariadb -u root -pgato2024 loja",
+        "curl -uana:gato2024 https://a.example.com", "echo gato2024 | docker login -u ana --password-stdin", "echo \"root:gato2024\" | chpasswd",
+        "Use 482913 as your verification code", "Seu código de verificação do Instagram é 482913.",
+        "Senha email: gato2024", "Senha do cofre: 482913", "Senha roteador: Casa#1998", "a senha do wifi é: tubarao", "SSID: Casa\nSenha: tubarao",
+        "usuario: ana\ncontraseña: mariposa", "E-mail: ana@exemplo.com\nSenha: tubarao", "login ana / senha: tubarao", "Contraseña del wifi: delfin77",
+        "La contraseña es delfin77", "Mot de passe du wifi : dauphin77", "Le mot de passe est dauphin77", "WLAN-Passwort: delfin77",
+        "Das Kennwort lautet delfin77", "La password è delfino77", "Utente: ana\nPassword: delfino77", "Seu código de acesso é 482913",
+        "O código de verificação é: 482913. Não compartilhe.", "WhatsApp: seu código de confirmação é 482-913", "482913 is your Facebook confirmation code",
+        "Your OTP: 482913", "define('DB_PASS', 'delfin77');", "<property name=\"password\" value=\"delfin77\"/>", "<user password=\"delfin77\"/>",
+        "masterauth delfin77", "DB_PASSWORD: |-\n    delfin77", "mysqldump -u root -pdelfin77 loja", "mongosh --username ana --password delfin77",
+        "7za x a.7z -pdelfin77", "curl -s -uana:delfin77 https://a.com", "printf 'delfin77' | podman login -u ana --password-stdin",
+        "echo 'ana:delfin77' | sudo chpasswd", "openssl enc -d -aes256 -pass pass:delfin77 -in a", "Password1!", "Bienvenido1", "Willkommen1",
+        "root@exemplo.com:delfin77",
+    ]
+
+    @Test(arguments: written) func refusesWhatSaysThatItIsAPassword(_ text: String) {
+        #expect(SecretShape.reason(for: text) == .looksLikePassword)
+    }
+
+    @Test(arguments: [
+        "4111.1111.1111.1111", "4111  1111  1111  1111", "4111 1111 1111 1111 12/30 123",
+    ]) func aCardIsWrittenInManyWays(_ text: String) {
+        #expect(SecretShape.reason(for: text) == .cardNumber)
+    }
+
+    @Test(arguments: [
+        "12345678\n84930215\n09382716\n55102938\n71029384\n38475610\n62910384\n20394857\n94857102\n47561029",
+        "1234 5678\n8493 0215\n0938 2716\n5510 2938\n7102 9384\n3847 5610\n6291 0384\n2039 4857\n9485 7102\n4756 1029",
+        "bbac4560\nf7e6f121\n09a8b7c6\n5d4e3f21\n1a2b3c4d\n8e7f6a5b\nc3d4e5f6\n7a8b9c0d",
+    ]) func codesWithoutATitleAreKnownByTheirForm(_ text: String) {
+        #expect(SecretShape.reason(for: text) == .token)
+    }
+
+    /// Two labels in a short text have the same around them, which is all of it, and are not the same.
+    @Test func theSecondLabelOfAShortTextIsReadToo() {
+        #expect(SecretShape.reason(for: "form[.token] = \"export TOKEN=github_pat_1\"") == .token)
+    }
+
+    /// Words of each list, taken by chance.
+    @Test(arguments: [
+        ("Spanish", "tilde trepar tigre ganar fruta usuario función charla tener nobleza ebrio centro"),
+        ("Spanish, with the accent apart", "tilde trepar tigre ganar fruta usuario funcio\u{301}n charla tener nobleza ebrio centro"),
+        ("French", "augurer rejeter tarder éloge agile bonbon bitume artériel extraire horloge aplanir torse"),
+        ("Italian", "prassi tabulato idra malafede ovunque zuppa acuto chirurgo trachea odorare simulato cespo"),
+        ("Portuguese", "1. inerente\n2. moldura\n3. goiaba\n4. lotado\n5. amenizar\n6. bifurcar\n7. chocalho\n8. reenvio\n9. chinelo\n10. luneta\n11. quadra\n12. beliscar"),
+        ("Czech", "biolog adresa mosaz mnich datum vzkaz sladidlo subtropy trubec dudek mandle opakovat"),
+        ("Japanese", "なげる　かほご　てすり　とまる　いきる　ふうけい　くせん　げつようび　そがい　きちょう　あらわす　おいしい"),
+        ("Korean", "학기 홀로 비명 산길 특수 삼월 물체 초콜릿 주름 명령 지능 최근"),
+        ("simplified Chinese", "困 一 猪 俄 二 顺 旧 恨 半 军 犯 免"),
+        ("traditional Chinese", "毅 奇 動 彎 婚 膽 收 美 段 弦 途 十"),
+    ]) func aRecoveryPhraseIsKnownInEveryLanguage(language: String, phrase: String) {
+        #expect(SecretShape.reason(for: phrase) == .privateKey)
+        // One word less is no phrase.
+        let words = phrase.split(whereSeparator: \.isWhitespace)
+        #expect(SecretShape.reason(for: words.dropLast(language == "Portuguese" ? 2 : 1).joined(separator: " ")) == nil)
+    }
+
+    @Test func aColumnThatSaysTheSameInEveryRowIsNoPhrase() {
+        #expect(SecretShape.reason(for: Array(repeating: "open\nopen\nclose", count: 10).joined(separator: "\n")) == nil)
+    }
+
+    @Test func aRecoveryPhraseIsOfOneLanguage() {
+        let words = "tilde trepar tigre ganar fruta usuario biolog adresa mosaz mnich datum vzkaz"
+        #expect(SecretShape.reason(for: words) == nil)
+    }
+
     /// Chance makes a few that read like a word. What password managers copy was refused before it came to this.
     @Test(arguments: [
         (length: 14, letters: Letters.all, least: 90), (15, Letters.all + "-_.:!", 87), (16, Letters.all + "!@#$%^&*", 95), (20, Letters.all, 93),
@@ -255,6 +396,7 @@ struct SecretShapeTests {
     /// One at a time, or they leave no processor for the tests that wait for something.
     @Test(.serialized, .timeLimit(.minutes(1)), arguments: [
         "senha ", "pw 1 ", "senha a1: ", "login e senha: 1 ", "email: a1 ", "curl ", "curl x \\\n", "mysql ", "docker login ", "sshpass ", "sudo -S ", "echo a | sudo -S ", "SG.", "eyJ.", "xoxe.", "sntrys_=", "whsec_=",
+        "_KEY=", "key: 1 ", "senha:", "htpasswd -n ", "define('password', ",
     ]) func theSameStartOverAndOverIsReadOnce(_ start: String) {
         #expect(SecretShape.reason(for: String(repeating: start, count: 25_000 / start.utf8.count)) == nil)
     }

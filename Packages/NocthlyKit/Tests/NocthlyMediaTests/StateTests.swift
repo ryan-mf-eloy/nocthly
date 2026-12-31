@@ -1,6 +1,9 @@
 import Foundation
 import NocthlyCore
 import Testing
+#if os(macOS)
+import AppKit
+#endif
 @testable import NocthlyMedia
 
 @Suite struct PlayingStateTests {
@@ -148,7 +151,7 @@ private let names = ["com.apple.Music": "Música", "com.spotify.client": "Spotif
 
     @Test mutating func withoutAPositionThereIsNoLine() throws {
         players.receive(try music("Playing"), at: start)
-        var playing = try #require(players.playing)
+        var playing = try #require(players.report.playing)
         #expect(playing.appName == "Música")
         #expect(playing.kind == .music)
         #expect(playing.isPlaying)
@@ -157,7 +160,7 @@ private let names = ["com.apple.Music": "Música", "com.spotify.client": "Spotif
 
         // The next one was seen from its start.
         players.receive(try music("Playing", "Glass Rivers"), at: start + 30)
-        playing = try #require(players.playing)
+        playing = try #require(players.report.playing)
         #expect(playing.duration == 214)
         #expect(playing.position(at: start + 40) == 10)
         #expect(playing.commands.isSuperset(of: [.seek, .skip]))
@@ -165,11 +168,11 @@ private let names = ["com.apple.Music": "Música", "com.spotify.client": "Spotif
 
     @Test mutating func spotifySaysWhereItIs() throws {
         players.receive(try spotify("Playing"), at: start)
-        let playing = try #require(players.playing)
+        let playing = try #require(players.report.playing)
         #expect(playing.duration == 187.5)
         #expect(playing.position(at: start + 1) == 13.5)
         players.receive(try spotify("Playing", "Tides, 12", track: "spotify:episode:9"), at: start + 9)
-        #expect(players.playing?.kind == .podcast)
+        #expect(players.report.playing?.kind == .podcast)
     }
 
     @Test mutating func showsTheLastOneThatStarted() throws {
@@ -184,7 +187,7 @@ private let names = ["com.apple.Music": "Música", "com.spotify.client": "Spotif
         players.receive(try music("Stopped"), at: start + 40)
         #expect(players.current == .spotify)
         players.receive(.ended(.spotify), at: start + 50)
-        #expect(players.playing == nil)
+        #expect(players.report.playing == nil)
     }
 
     @Test mutating func whatThePlayerAnswersCompletesIt() throws {
@@ -195,7 +198,7 @@ private let names = ["com.apple.Music": "Música", "com.spotify.client": "Spotif
             return
         }
         players.receive(details, from: .music, at: start + 1)
-        var playing = try #require(players.playing)
+        var playing = try #require(players.report.playing)
         #expect(playing.position(at: start + 2) == 62.5)
         #expect(playing.duration == 214.2)
         #expect(playing.isShuffled == true)
@@ -203,26 +206,65 @@ private let names = ["com.apple.Music": "Música", "com.spotify.client": "Spotif
 
         // The cover of another song is not its own.
         players.receive(cover: picture(60, 60), of: "OTHER", from: .music)
-        #expect(players.playing?.artwork == nil)
+        #expect(players.report.playing?.artwork == nil)
         #expect(players.trackWithoutCover(of: .music) == "A1B2")
         players.receive(cover: picture(60, 60), of: "A1B2", from: .music)
         #expect(players.trackWithoutCover(of: .music) == nil)
 
         // A pause keeps all of it, and the next song none of it but how the list is played.
         players.receive(try music("Paused"), at: start + 10)
-        playing = try #require(players.playing)
+        playing = try #require(players.report.playing)
         #expect(playing.artwork != nil)
         #expect(playing.position(at: start + 20) == 70.5)
         players.receive(try music("Playing", "Glass Rivers"), at: start + 30)
-        #expect(players.playing?.artwork == nil)
-        #expect(players.playing?.isShuffled == true)
+        #expect(players.report.playing?.artwork == nil)
+        #expect(players.report.playing?.isShuffled == true)
+    }
+
+    @Test mutating func aSoundIsAStartAndAnEnd() throws {
+        players.receive(.sounded(.tv, false), at: start)
+        #expect(players.report.playing == nil)
+        players.receive(.sounded(.tv, true), at: start)
+        #expect(players.report.playing?.isPlaying == true)
+        #expect(!players.report.isNamed)
+        #expect(players.rest(of: .tv, at: start) == nil)
+
+        let answer = ["playing", "60000", "", "", "4B6F", "The Long Way", "Harbour", "", "100000", ""].joined(separator: "\u{1F}")
+        guard case .details(let details) = PlayerScript.reading(answer) else {
+            Issue.record("It was not stopped")
+            return
+        }
+        players.receive(details, from: .tv, at: start + 1)
+        #expect(players.report.isNamed)
+        #expect(players.rest(of: .tv, at: start + 11) == 30)
+        players.receive(.sounded(.tv, false), at: start + 11)
+        #expect(players.report.playing?.position(at: start + 30) == 70)
+        #expect(players.rest(of: .tv, at: start + 30) == nil)
+
+        // Music says more than its sound does, once it says anything.
+        players.receive(try music("Paused"), at: start + 40)
+        players.receive(.sounded(.music, true), at: start + 41)
+        #expect(players.current == .tv || players.report.playing?.isPlaying == false)
+    }
+
+    @Test mutating func aSongThatWasOnlyHeardBeforeItsNameIsNotAtItsStart() throws {
+        // It played when Nocthly opened, and the person pauses it.
+        players.receive(.sounded(.music, true), at: start)
+        players.receive(try music("Paused"), at: start + 40)
+        #expect(players.report.playing?.isPlaying == false)
+        #expect(players.report.playing?.duration == nil)
+        #expect(players.report.playing?.commands.contains(.seek) == false)
+        // The next one was seen starting.
+        players.receive(try music("Playing", "Glass Rivers"), at: start + 60)
+        #expect(players.report.playing?.duration != nil)
+        #expect(players.report.playing?.position(at: start + 65) == 5)
     }
 
     @Test mutating func aPlayerItMayNotControlHasNoButtons() throws {
         players.receive(try spotify("Playing"), at: start)
         players.denied = [.spotify]
-        #expect(players.playing?.commands == [])
-        #expect(players.playing?.title == "Harbour")
+        #expect(players.report.playing?.commands == [])
+        #expect(players.report.playing?.title == "Harbour")
     }
 }
 
@@ -285,15 +327,48 @@ private let names = ["com.apple.Music": "Música", "com.spotify.client": "Spotif
 
     @Test(arguments: ScriptablePlayer.allCases) func writesWhatAPlayerUnderstands(player: ScriptablePlayer) throws {
         func script(_ command: MediaCommand) -> String? { PlayerScript.control(player, command) }
+        let seek = try #require(script(.seek(83.456)))
+        switch player {
+        case .vlc: #expect(seek.contains("set current time to 83\n"))
         // A Mac in Portuguese would write 83,456.
-        #expect(try #require(script(.seek(83.456))).contains("set player position to 83.456\n"))
-        #expect(try #require(script(.seek(7.02))).contains("set player position to 7.020\n"))
-        #expect(try #require(script(.next)).contains("tell application id \"\(player.id)\" to next track"))
-        #expect(try #require(script(.setRepeat(.all))).contains(player == .music ? "song repeat to all" : "repeating to true"))
+        case .quickTime: #expect(seek.contains("set current time of nTrack to 83.456\n"))
+        case .music, .spotify, .tv: #expect(seek.contains("set player position to 83.456\n"))
+        }
+        #expect(seek.contains("tell application id \"\(player.id)\"\n"))
+        // Exactly the buttons that are offered.
+        let all: [MediaCommand] = [.play, .pause, .next, .previous, .seek(1), .setShuffle(true), .setRepeat(.all)]
+        for command in all { #expect((script(command) != nil) == player.commands.contains(command.kind), "\(command)") }
         // These are turned into another command before.
         #expect(script(.toggle) == nil)
         #expect(script(.skip(15)) == nil)
     }
+
+    @Test func whatEachPlayerIsAskedToDo() {
+        #expect(PlayerScript.control(.vlc, .pause)?.contains("if playing then play\n") == true)
+        #expect(PlayerScript.control(.vlc, .play)?.contains("if not playing then play\n") == true)
+        // It takes no notice of a 0.
+        #expect(PlayerScript.control(.vlc, .seek(0))?.contains("set current time to 1\n") == true)
+        #expect(PlayerScript.control(.music, .seek(7.02))?.contains("set player position to 7.020\n") == true)
+        #expect(PlayerScript.control(.music, .setRepeat(.all))?.contains("song repeat to all\n") == true)
+        #expect(PlayerScript.control(.spotify, .setRepeat(.all))?.contains("repeating to true\n") == true)
+    }
+
+    #if os(macOS)
+    /// AppleScript itself reads the words against the dictionaries of this Mac. Nothing is run.
+    @Test(arguments: ScriptablePlayer.allCases) func theDictionaryHasTheWords(player: ScriptablePlayer) async throws {
+        guard NSWorkspace.shared.urlForApplication(withBundleIdentifier: player.id) != nil else { return }
+        let commands: [MediaCommand] = [.play, .pause, .next, .previous, .seek(1), .setShuffle(true), .setRepeat(.one)]
+        let scripts = [PlayerScript.details(player), PlayerScript.cover(of: player)] + commands.map { PlayerScript.control(player, $0) }
+        for script in scripts.compactMap(\.self) {
+            let output = FileManager.default.temporaryDirectory.appending(path: "nocthly-\(UUID().uuidString).scpt")
+            defer { try? FileManager.default.removeItem(at: output) }
+            let answer = await Program.run(URL(filePath: "/usr/bin/osacompile"), ["-o", output.path, "-e", script], within: .seconds(20))
+            // One that took too long on a busy machine says nothing about the words.
+            guard case .code(let code) = answer?.end else { continue }
+            #expect(code == 0, "\(String(decoding: answer?.errors ?? Data(), as: UTF8.self))\n\(script)")
+        }
+    }
+    #endif
 
     @Test(arguments: [
         ("https://i.scdn.co/image/ab67616d0000b273", true), ("http://i.scdn.co/image/ab67", false), ("https://i.scdn.co.evil.example/image/ab67", false),

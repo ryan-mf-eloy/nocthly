@@ -10,21 +10,21 @@ public enum ConnectionsScenes {
 
     private static var list: [SnapshotScene] {
         [
-            scene("list", SampleConnections(SampleStates.all), height: 470),
-            scene("empty", SampleConnections(), height: 268),
-            scene("offline", SampleConnections(SampleStates.offline), height: 368),
+            scene("list", SampleConnections(SampleStates.all), height: 554),
+            scene("empty", SampleConnections(), height: 348),
+            scene("offline", SampleConnections(SampleStates.offline), height: 444),
         ]
     }
 
     private static var field: [SnapshotScene] {
         [
-            pasted("offer", "", clipboard: "https://mcp.linear.com/mcp", height: 290),
-            pasted("pasted-service", "https://mcp.linear.com/mcp", height: 334),
-            pasted("pasted-address", "https://mcp.exemplo.com.br/mcp", height: 334),
-            pasted("pasted-key", "https://mcp.exemplo.com.br/mcp", height: 370) { $0.usesKey = true },
-            pasted("pasted-command", "npx -y @modelcontextprotocol/server-filesystem ~/Documents", height: 334),
-            pasted("pasted-many", SampleStates.configuration, height: 388),
-            pasted("pasted-unclear", "github.com/acme/mcp-server", height: 326),
+            pasted("offer", "", clipboard: "https://mcp.linear.com/mcp", height: 366),
+            pasted("pasted-service", "https://mcp.linear.com/mcp", height: 410),
+            pasted("pasted-address", "https://mcp.exemplo.com.br/mcp", height: 410),
+            pasted("pasted-key", "https://mcp.exemplo.com.br/mcp", height: 446) { $0.usesKey = true },
+            pasted("pasted-command", "npx -y @modelcontextprotocol/server-filesystem ~/Documents", height: 410),
+            pasted("pasted-many", SampleStates.configuration, height: 464),
+            pasted("pasted-unclear", "github.com/acme/mcp-server", height: 402),
         ]
     }
 
@@ -35,7 +35,7 @@ public enum ConnectionsScenes {
 
     private static func connecting(_ moment: Int, _ status: ConnectionStatus?) -> SnapshotScene {
         scene(
-            "connecting-\(moment)", SampleConnections([SampleStates.granola], answer: status ?? .connecting), height: moment == 1 ? 330 : 290,
+            "connecting-\(moment)", SampleConnections([SampleStates.granola], answer: status ?? .connecting), height: moment == 1 ? 330 : 366,
             // The tick is only there for a moment, so it starts when the scene does.
             onAppear: { if status != nil { $0.open(SampleCatalog.entry("notion")) } },
             prepare: { $0.apply([SampleStates.granola]) }
@@ -180,7 +180,7 @@ public enum ConnectionsScenes {
                 fingerprint: (0..<32).map { String(format: "%02X", ($0 * 37 + 11) % 256) }.joined(separator: ":"), isChange: isChange
             ))
         }
-        return scene(name, SampleConnections(SampleStates.all), height: 470, desk: desk)
+        return scene(name, SampleConnections(SampleStates.all), height: 554, desk: desk)
     }
 
     private static func scene(

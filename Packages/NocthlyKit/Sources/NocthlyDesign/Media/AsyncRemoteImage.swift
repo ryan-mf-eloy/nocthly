@@ -23,7 +23,7 @@ public struct AsyncRemoteImage<Placeholder: View>: View {
     @State private var clicked: URL?
 
     /// - Parameters:
-    ///   - url: https or a file. Anything else shows the placeholder.
+    ///   - url: https, a file or a picture inside the address itself (`InlineImage`). Anything else shows the placeholder.
     ///   - maximumSide: longest side on screen, in points. Bigger images are reduced while decoding.
     ///   - needsClick: shows the placeholder until it is clicked, for addresses that somebody else wrote.
     ///   - placeholder: receives true while nothing is on its way: loading has failed or waits for a click.
@@ -137,7 +137,8 @@ final class RemoteImages {
     }
 
     private static func key(_ url: URL, _ pixels: Int) -> NSString {
-        "\(pixels)|\(url.absoluteString)" as NSString
+        // The address of an inline picture is the whole picture.
+        url.isInlineImage ? "\(pixels)|data|\(url.absoluteString.hashValue)" as NSString : "\(pixels)|\(url.absoluteString)" as NSString
     }
 }
 
@@ -156,7 +157,8 @@ nonisolated enum RemoteImageLoader {
     /// Downloads and decodes outside the main actor.
     @concurrent
     static func load(_ url: URL, pixels: Int) async throws -> NSImage {
-        if url.isFileURL { return try decode(url, pixels: pixels) }
+        if url.isFileURL { return try decode(CGImageSourceCreateWithURL(url as CFURL, nil), pixels: pixels) }
+        if url.isInlineImage { return try decode(InlineImage.source(of: url), pixels: pixels) }
         guard url.scheme?.lowercased() == "https" else { throw URLError(.unsupportedURL) }
         let (file, response) = try await session.download(for: URLRequest(url: url))
         defer { try? FileManager.default.removeItem(at: file) }
@@ -165,19 +167,19 @@ nonisolated enum RemoteImageLoader {
         }
         let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
         guard size <= maximumBytes else { throw URLError(.dataLengthExceedsMaximum) }
-        return try decode(file, pixels: pixels)
+        return try decode(CGImageSourceCreateWithURL(file as CFURL, nil), pixels: pixels)
     }
 
-    private static func decode(_ file: URL, pixels: Int) throws -> NSImage {
+    private static func decode(_ source: CGImageSource?, pixels: Int) throws -> NSImage {
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceShouldCacheImmediately: true,
             kCGImageSourceThumbnailMaxPixelSize: pixels,
         ]
-        guard let source = CGImageSourceCreateWithURL(file as CFURL, nil),
-              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
-        else { throw URLError(.cannotDecodeContentData) }
+        guard let source, let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+            throw URLError(.cannotDecodeContentData)
+        }
         return NSImage(cgImage: image, size: CGSize(width: image.width, height: image.height))
     }
 }

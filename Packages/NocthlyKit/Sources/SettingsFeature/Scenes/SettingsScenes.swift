@@ -220,6 +220,10 @@ public enum SettingsScenes {
             } prepare: {
                 $0.unfolded = [.meetings]
             },
+            scene("meetings-shorter", .meetings, anchor: .bottom) { _ in } prepare: {
+                $0.unfolded = [.meetings]
+                $0.shortening = MeetingShortening(days: 30, count: 12)
+            },
         ]
     }
 
@@ -275,7 +279,7 @@ public enum SettingsScenes {
         [
             scene("player", .player),
             scene("player-off", .player, services: { $0.media = DemoMedia(nil, state: .off) }, preferences: { $0.player.isEnabled = false }),
-            scene("player-some-apps", .player, services: { $0.media = DemoMedia(nil, state: .someApps) }),
+            scene("player-some-apps", .player, services: { $0.media = DemoMedia(nil, state: .someApps) }, preferences: { $0.player.usesOnlyOfficialWays = true }),
             scene("player-denied", .player, services: { $0.media = DemoMedia(nil, state: .denied(app: "Spotify")) }),
         ]
     }

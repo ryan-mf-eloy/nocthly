@@ -1,6 +1,7 @@
 import AppKit
 import AssistantFeature
 import CaptureFeature
+import MeetingsFeature
 import NocthlyAppViews
 import NocthlyCore
 import NocthlyDesign
@@ -94,13 +95,18 @@ public final class Shell {
         hotkeys.on(.screenshot) { [foundation] in foundation.actions.beginScreenshot() }
         hotkeys.on(.record) { [foundation] in foundation.actions.beginRecording() }
         startGuide()
-        if !settings.settings.general.didOnboard {
-            notch.send(.open(.onboarding))
-        } else if let route = guide.takeReturn() {
+        if let route = Self.firstScreen(didOnboard: settings.settings.general.didOnboard, returning: guide.takeReturn()) {
             notch.send(.open(route))
         } else {
             notch.greet()
         }
+    }
+
+    /// - Parameter returning: where the person was when macOS closed the app to give it the screen. They may have ended the
+    ///   first run after that, and then it does not come back.
+    static func firstScreen(didOnboard: Bool, returning: NotchRoute?) -> NotchRoute? {
+        guard didOnboard else { return .onboarding }
+        return returning == .onboarding ? nil : returning
     }
 
     private func startGuide() {
@@ -131,11 +137,13 @@ public final class Shell {
         return false
     }
 
-    /// Writes what is still only in memory: a recording in course and the last words of a note.
+    /// Writes what is still only in memory: a recording in course, the last words of a note and what was just deleted.
     public func finishWork() async {
         async let recording: Void = captures.prepareToQuit()
+        async let deletions: Void = MeetingsDesk.shared.finishWork()
         await NotesActions.finishSaving()
         await recording
+        await deletions
     }
 
     // MARK: Entry points

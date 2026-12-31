@@ -14,14 +14,18 @@ permissions:
   contents: read
 
 jobs:
+  # A branch of this repository with an open pull request would run everything twice, for the push and for the pull
+  # request. The run of the push stays: its result shows in the pull request too.
   portable:
     name: Portable (Linux)
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || !startsWith(github.head_ref, 'claude/') }}
     runs-on: ubuntu-24.04
     container: swift:6.3.3-noble
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - run: apt-get update -qq && apt-get install -y -qq libsqlite3-dev python3
+      - run: scripts/test-release.sh
       - uses: actions/cache@v6
         with:
           path: Packages/NocthlyKit/.build
@@ -33,6 +37,7 @@ jobs:
 
   package:
     name: Package (${{ matrix.image }})
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || !startsWith(github.head_ref, 'claude/') }}
     strategy:
       fail-fast: false
       matrix:
@@ -58,6 +63,7 @@ jobs:
 
   app:
     name: App (macos-26)
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository || !startsWith(github.head_ref, 'claude/') }}
     runs-on: macos-26
     timeout-minutes: 45
     steps:

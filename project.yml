@@ -80,7 +80,7 @@ targets:
         NSCalendarsFullAccessUsageDescription: O Nocthly mostra seus próximos eventos e identifica a reunião em curso.
         NSRemindersFullAccessUsageDescription: O Nocthly cria lembretes a partir das tarefas que você escolher.
         NSFileProviderDomainUsageDescription: O Nocthly guarda reuniões e capturas na pasta que você escolheu neste drive.
-        NSAppleEventsUsageDescription: O Nocthly mostra o que toca na Música e no Spotify e obedece aos botões do player.
+        NSAppleEventsUsageDescription: O Nocthly mostra o que toca nos seus players, como Música, TV e Spotify, e obedece aos botões do player.
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.nocthly.Nocthly
@@ -88,9 +88,14 @@ targets:
         CODE_SIGN_ENTITLEMENTS: App/Resources/Nocthly.entitlements
         CODE_SIGN_STYLE: Manual
         CODE_SIGN_IDENTITY: "-"
-        ENABLE_HARDENED_RUNTIME: NO
         SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
         SWIFT_STRICT_CONCURRENCY: complete
+      configs:
+        # Without a team, it would keep Xcode from loading the library a debug build is made of.
+        Debug:
+          ENABLE_HARDENED_RUNTIME: NO
+        Release:
+          ENABLE_HARDENED_RUNTIME: YES
   nocthly-bridge:
     type: tool
     platform: macOS
@@ -103,6 +108,9 @@ targets:
         CODE_SIGN_IDENTITY: "-"
         SKIP_INSTALL: YES
         SWIFT_STRICT_CONCURRENCY: complete
+      configs:
+        Release:
+          ENABLE_HARDENED_RUNTIME: YES
   # See Vendor/mediaremote-adapter/README.md. The settings do what its CMakeLists.txt does.
   MediaRemoteAdapter:
     type: framework

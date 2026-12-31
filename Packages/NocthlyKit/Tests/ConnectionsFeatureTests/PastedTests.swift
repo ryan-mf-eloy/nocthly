@@ -72,6 +72,15 @@ import Testing
             #"codex mcp add acme --url=https://api.acme.test/mcp --header "X-Team: 7" --header="Authorization: Bearer abc""#
         ))
         #expect((several.url?.host, several.header, several.key) == ("api.acme.test", "Authorization", "abc"))
+        #expect(several.build()?.secret == "abc\nX-Team: 7")
+        let asksForKey = try #require(address(
+            #"claude mcp add -t http acme https://api.acme.test/mcp -H "Authorization: Bearer <key>" -H "X-Team: 7" -H "Accept: text/plain""#
+        ))
+        #expect(asksForKey.key.isEmpty && asksForKey.otherHeaders == ["X-Team: 7"])
+        // Only the key has a field to fill in.
+        let blank = read(#"claude mcp add -t http acme https://api.acme.test/mcp -H "DD-API-KEY: abc" -H "DD-APPLICATION-KEY: <app-key>""#)
+        guard case .unclear(let hint) = blank else { return #expect(Bool(false)) }
+        #expect(hint.contains("DD-APPLICATION-KEY"))
     }
 
     @Test func talksToTheServerInsteadOfAPassThrough() throws {

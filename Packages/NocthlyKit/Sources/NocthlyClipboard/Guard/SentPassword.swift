@@ -12,7 +12,9 @@ enum SentPassword {
         guard near.contains(where: \.isDigit) else { return nil }
         let isIntroduced = isIntroduced(label.lowerBound, in: bytes)
         guard isIntroduced || near.contains(UInt8(ascii: ":")) else { return nil }
-        let line = String(decoding: near[..<end], as: UTF8.self)
+        // Of a longer line only what is right after the name counts.
+        let parts = near[..<end].split(maxSplits: 9, whereSeparator: \.isBlank), isLong = parts.count > 9
+        let line = String(decoding: near[..<(isLong ? parts[9].startIndex : end)], as: UTF8.self)
         // "senhas", "password-reset", "password_2"
         guard line.first.map({ " \t*\"'`\u{2192}\u{2013}\u{2014}".contains($0) }) != false || line.hasPrefix("->") || line.hasPrefix("- ") else { return nil }
         let words = line.split(whereSeparator: \.isWhitespace).map { $0.trimming(quotes) }.filter { !$0.isEmpty }
@@ -26,13 +28,35 @@ enum SentPassword {
         if let colon = words.firstIndex(where: { $0.last == ":" }), colon < 5, words.indices.contains(colon + 1),
            words[..<colon].allSatisfy(isWord), words[colon] == ":" || isWord(words[colon].dropLast()), let value = madeUp(words[colon + 1]) { return value }
 
-        guard isIntroduced else { return nil }
+        guard isIntroduced, !isLong else { return nil }
         var between = words.dropLast()
         let hasSign = between.last.map(signs.contains) ?? false
         if hasSign { between.removeLast() }
         guard between.count <= 4, between.allSatisfy(isWord), between.first.map({ ties.contains($0.lowercased()) }) ?? true else { return nil }
         return madeUp(last) ?? (hasSign && last.utf8.count >= 6 && last.utf8.allSatisfy(\.isDigit) ? last : nil)
     }
+
+    /// "Senha: flamengo", in a message. Only letters look like anything that is said of a password, so the word has to be alone
+    /// after the colon, and be none of those that forms, manuals and code have there.
+    static func isChosenWord(_ value: Substring, after label: Range<Int>, in bytes: [UInt8]) -> Bool {
+        guard (4...24).contains(value.count), value.allSatisfy(\.isLetter), !value.dropFirst().contains(where: \.isUppercase), !bytes.contains(where: { "{}()[]<>;=\"'`|\\".utf8.contains($0) }),
+              isIntroduced(label.lowerBound, in: bytes)
+        else { return false }
+        let line = value.base, before = line[..<value.startIndex].trimmingEnd { " *".contains($0) }
+        guard before.last == ":", line[value.endIndex...].allSatisfy({ " *".contains($0) }) else { return false }
+        let word = value.lowercased(), one = word.last == "s" ? String(word.dropLast()) : word
+        return !states.contains(word) && !["ada", "ida", "ado", "ido", "ed", "ing", "\u{f3}ria", "\u{f3}rio", "oria", "orio"].contains(where: one.hasSuffix)
+    }
+
+    /// What is said of a password.
+    private static let states = Set("""
+        opcional incorreta incorreto correta correto errada errado fraca forte segura oculta nova antiga atual vazia nenhuma branco texto igual mesma
+        pendente abaixo acima anexo aqui veja entrar esqueci minha senha senhas login email inv\u{e1}lida inv\u{e1}lido v\u{e1}lida m\u{e9}dia padr\u{e3}o secreta segredo
+        optional incorrect correct wrong weak strong medium valid invalid none null true false string text varchar char hidden secret password passwords
+        default empty missing unset unknown same below above here show hide reset forgot change token basic bearer number integer boolean object public private
+        d\u{e9}bil fuerte ninguna misma obligatoire requis faible fort aucun aucune identique contrase\u{f1}a erforderlich falsch richtig schwach stark keine keines
+        mudou boa \u{f3}tima hoje amanh\u{e3} bcrypt argon olvid\u{e9} vergessen pflichtfeld passwort kennwort richiesta errata debole nessuna parola wachtwoord username user usuario usu\u{e1}rio changeme example exemplo
+        """.split(whereSeparator: \.isWhitespace).map(String.init))
 
     /// Whether four digits after "senha" open something, and are not the turn of somebody who waits: with a login before
     /// them, or "do cartão" after the name.
@@ -62,25 +86,24 @@ enum SentPassword {
     /// Both of them behind one name, or the password right after the e-mail.
     static func isPresent(in bytes: [UInt8], _ lowercased: [UInt8]) -> Bool {
         (logins + credentials).contains { head in
-            var start = 0
-            while let found = lowercased.firstRange(of: head, from: start) {
-                start = found.upperBound
-                if found.lowerBound == 0 || !bytes[found.lowerBound - 1].isAlphanumeric, isPair(after: found, in: bytes) { return true }
-            }
-            return false
+            lowercased.places(of: head).contains { ($0.lowerBound == 0 || !bytes[$0.lowerBound - 1].isAlphanumeric) && isPair(after: $0, in: bytes) }
         } || isBelowLogin(bytes)
     }
 
-    /// "Login e senha: ana / gato2024", "User/pass: ana gato2024", "Credentials: admin / Gato2024"
+    /// "Login e senha: ana / gato2024", "User/pass: ana gato2024", "Identifiant et mot de passe: …", "Credentials: admin / Gato2024"
     private static func isPair(after head: Range<Int>, in bytes: [UInt8]) -> Bool {
         let near = bytes[head.upperBound...].prefix(120)
         guard let next = near.first, " /&+:*".utf8.contains(next), near.contains(where: \.isDigit) else { return false }
         var rest = String(decoding: near, as: UTF8.self)[...].drop { " *".contains($0) }
         var isOfBoth = false
-        if let joint = ["/", "e ", "and ", "& ", "&", "+"].first(where: rest.hasPrefix) {
-            let name = rest.dropFirst(joint.count).drop { " *".contains($0) }.prefix(while: \.isLetter)
-            guard ["senha", "password", "pass", "pw", "pwd"].contains(name.lowercased()) else { return false }
-            rest = rest[name.endIndex...].drop { " *".contains($0) }
+        if let joint = ["/", "e ", "and ", "y ", "et ", "und ", "& ", "&", "+"].first(where: rest.hasPrefix) {
+            let names = rest.dropFirst(joint.count).drop { " *".contains($0) }, start = names.prefix(12).lowercased()
+            guard let name = ["senha", "password", "passwort", "pass", "pw", "pwd", "contrase\u{f1}a", "clave", "mot de passe", "mdp", "kennwort"]
+                .first(where: start.hasPrefix)
+            else { return false }
+            rest = names.dropFirst(name.count)
+            guard rest.first?.isLetter != true else { return false }
+            rest = rest.drop { " *".contains($0) }
             isOfBoth = true
         }
         guard let sign = [":", "=", "-", "\u{2013}", "s\u{e3}o ", "are ", "\n", "\r\n"].first(where: rest.hasPrefix) else { return false }
@@ -114,15 +137,16 @@ enum SentPassword {
         return false
     }
 
-    /// "ana2024", of ana@example.com, is what she is called somewhere else.
+    /// "ana2024", of ana@example.com, is what she is called somewhere else. Nobody is called admin.
     private static func isName(_ word: Substring, of account: Substring) -> Bool {
+        if ["admin", "administrator", "root", "user", "guest"].contains(account.lowercased()) { return false }
         let name = word.prefix(while: \.isLetter).lowercased(), person = account.prefix { $0 != "@" }.lowercased()
         return person.contains(name) || name.hasPrefix(person.prefix(while: \.isLetter))
     }
 
     // MARK: Pieces
 
-    private static func madeUp(_ word: Substring) -> Substring? {
+    static func madeUp(_ word: Substring) -> Substring? {
         let word = word.trimming(quotes).trimmingEnd { ",;.)".contains($0) }
         return PasswordWord.isMadeUp(word) ? word : nil
     }
@@ -146,11 +170,11 @@ enum SentPassword {
     private static let quotes = "\"'`*_ "
     private static let signs: Set<Substring> = ["-", "\u{2013}", "\u{2014}", "->", "\u{2192}", "/", "|", ":", "="]
     private static let logins: [StaticString] = [
-        "login", "usuario", "usu\u{e1}rio", "username", "user", "e-mail", "email",
+        "login", "usuario", "usu\u{e1}rio", "username", "user", "e-mail", "email", "utilisateur", "identifiant", "benutzername", "benutzer", "utente",
     ]
     private static let credentials: [StaticString] = ["credentials", "credenciais"]
     /// What may be between the name and the password when no sign is. "A senha e gato2024" is how it is typed in a hurry.
-    private static let ties: Set<String> = ["do", "da", "de", "for", "wifi", "wi-fi", "nova", "atual", "e", "\u{e9}", "is"]
+    private static let ties: Set<String> = ["do", "da", "de", "for", "wifi", "wi-fi", "nova", "atual", "e", "\u{e9}", "is", "del", "du", "della", "wlan"]
     /// What four digits open.
     private static let locks: Set<Substring> = [
         "cart\u{e3}o", "cartao", "card", "banco", "conta", "cofre", "alarme", "celular", "iphone", "app", "port\u{e3}o", "porta",

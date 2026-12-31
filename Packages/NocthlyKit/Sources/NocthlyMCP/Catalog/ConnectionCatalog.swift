@@ -4,7 +4,8 @@ import NocthlyCore
 /// The services Nocthly offers by name.
 public enum ConnectionCatalog {
     public static let entries: [CatalogEntry] = [
-        notion, granola, linear, higgsfield, slack, gmail, googleCalendar, googleDrive, github, obsidian,
+        notion, granola, linear, higgsfield, atlassian, todoist, clickUp, airtable, sentry, intercom, stripe,
+        slack, gmail, googleCalendar, googleDrive, github, obsidian,
     ]
 
     public static func entry(id: String?) -> CatalogEntry? {
@@ -80,12 +81,61 @@ extension ConnectionCatalog {
         helpURL: constant("https://higgsfield.ai/mcp"), symbol: "wand.and.stars"
     )
 
+    static let atlassian = CatalogEntry(
+        id: "atlassian", name: "Atlassian",
+        summary: BilingualText("Jira, Confluence e busca", "Jira, Confluence and search"),
+        transport: http("https://mcp.atlassian.com/v2/mcp"), auth: .oauth, signIn: .oneClick,
+        helpURL: constant("https://support.atlassian.com/atlassian-ai-gateway/docs/get-started-with-the-atlassian-remote-mcp-server/"), symbol: "square.stack.3d.up"
+    )
+
+    static let todoist = CatalogEntry(
+        id: "todoist", name: "Todoist",
+        summary: BilingualText("Tarefas, projetos e prazos", "Tasks, projects and due dates"),
+        transport: http("https://ai.todoist.net/mcp"), auth: .oauth, signIn: .oneClick,
+        helpURL: constant("https://github.com/Doist/todoist-mcp"), symbol: "checkmark.circle"
+    )
+
+    static let clickUp = CatalogEntry(
+        id: "clickup", name: "ClickUp",
+        summary: BilingualText("Tarefas, listas e documentos", "Tasks, lists and docs"),
+        transport: http("https://mcp.clickup.com/mcp"), auth: .oauth, signIn: .oneClick,
+        helpURL: constant("https://developer.clickup.com/docs/connect-an-ai-assistant-to-clickups-mcp-server"), symbol: "checklist"
+    )
+
+    static let airtable = CatalogEntry(
+        id: "airtable", name: "Airtable",
+        summary: BilingualText("Bases, tabelas e registros", "Bases, tables and records"),
+        transport: http("https://mcp.airtable.com/mcp"), auth: .oauth, signIn: .oneClick,
+        helpURL: constant("https://support.airtable.com/docs/using-the-airtable-mcp-server"), symbol: "tablecells"
+    )
+
+    static let sentry = CatalogEntry(
+        id: "sentry", name: "Sentry",
+        summary: BilingualText("Erros e desempenho dos seus apps", "Errors and performance of your apps"),
+        transport: http("https://mcp.sentry.dev/mcp"), auth: .oauth, signIn: .oneClick,
+        helpURL: constant("https://mcp.sentry.dev"), symbol: "ladybug"
+    )
+
+    static let intercom = CatalogEntry(
+        id: "intercom", name: "Intercom",
+        summary: BilingualText("Conversas e contatos do suporte", "Support conversations and contacts"),
+        transport: http("https://mcp.intercom.com/mcp"), auth: .oauth, signIn: .oneClick,
+        helpURL: constant("https://developers.intercom.com/docs/guides/mcp"), symbol: "bubble.left.and.bubble.right"
+    )
+
+    static let stripe = CatalogEntry(
+        id: "stripe", name: "Stripe",
+        summary: BilingualText("Pagamentos, clientes e assinaturas", "Payments, customers and subscriptions"),
+        transport: http("https://mcp.stripe.com"), auth: .oauth, signIn: .oneClick,
+        helpURL: constant("https://docs.stripe.com/mcp"), symbol: "creditcard"
+    )
+
     // MARK: The person's own OAuth client
 
     private static let slackScopes = [
         "search:read.public", "search:read.private", "search:read.mpim", "search:read.im", "search:read.files",
         "search:read.users", "channels:history", "groups:history", "mpim:history", "im:history", "channels:read",
-        "groups:read", "users:read", "chat:write", "canvases:read",
+        "groups:read", "mpim:read", "im:read", "users:read", "chat:write", "canvases:read",
     ]
 
     /// Slack creates the app from the description in the link, so the redirect address, the scopes and the MCP switch

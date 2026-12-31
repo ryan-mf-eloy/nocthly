@@ -382,11 +382,11 @@ struct SettingsTests {
         defer { try? FileManager.default.removeItem(at: blocker) }
         let store = SettingsStore(fileURL: blocker.appending(path: "settings.json"))
         store.settings.general.userName = "Ana"
-        #expect(store.saveProblem != nil)
+        #expect(store.isUnsaved)
         #expect(store.reader().general.userName == "Ana")
         try FileManager.default.removeItem(at: blocker)
         store.settings.general.userName = "Bia"
-        #expect(store.saveProblem == nil)
+        #expect(!store.isUnsaved)
     }
 }
 

@@ -95,6 +95,9 @@ final class MeetingsModel {
         settle()
     }
 
+    /// Whether the person is looking at this area. What ends after a wait must not bring back a panel they closed.
+    private var isOnScreen: Bool { if case .expanded(.meetings) = notch.state.phase { true } else { false } }
+
     /// Call it when the route changes and when a request to assist arrives.
     func settle() {
         guard isReady, case .meetings = notch.state.route else { return }
@@ -106,7 +109,7 @@ final class MeetingsModel {
             if consent == nil, live?.isRunning != true, let request = desk.isAsking(at: clock.now()) { ask(request) }
             if let consent {
                 screen = .consent(consent)
-            } else if opensRunningMeeting, let live, live.isRunning {
+            } else if opensRunningMeeting, isOnScreen, let live, live.isRunning {
                 opensRunningMeeting = false
                 notch.send(.open(.meetings(meeting: live.meetingID)))
                 screen = .live(live)
@@ -133,11 +136,14 @@ final class MeetingsModel {
         // This one first makes final what the previous one was holding.
         toast = notice.item
         self.notice = notice
+        desk.settleNotice = nil
+        if notice.onLeave != nil { desk.settleNotice = { [weak self] in self?.settleToast() } }
     }
 
     private func settleToast() {
         let onLeave = notice?.onLeave
         notice = nil
+        desk.settleNotice = nil
         onLeave?()
     }
 
@@ -176,21 +182,20 @@ final class MeetingsModel {
     /// Moves a finished meeting, and offers the way back for a few seconds.
     func move(_ meeting: Meeting, to project: UUID?) {
         guard meeting.projectID != project else { return }
-        let id = meeting.id, before = meeting.projectID, name = projects.project(project)?.name
-        let undo: @MainActor () -> Void = { [weak self] in Task { _ = await self?.assign(id, to: before) } }
+        let before = meeting.projectID, name = projects.project(project)?.name
         Task {
-            guard await assign(id, to: project) else { return }
-            show(.undoable(name.map { L("Agora em \($0)", "Now in \($0)") } ?? L("Fora do projeto", "Out of the project"), symbol: "checkmark", undo: undo))
+            do {
+                let gone = try await services.projects.move(.meeting(meeting.id), to: project)
+                show(.undoable(name.map { L("Agora em \($0)", "Now in \($0)") } ?? L("Fora do projeto", "Out of the project"), symbol: "checkmark") { [weak self] in
+                    self?.putBack(gone, in: before, from: project)
+                })
+            } catch { show(.failure(error.localizedDescription)) }
         }
     }
 
-    private func assign(_ meeting: UUID, to project: UUID?) async -> Bool {
-        do {
-            try await services.projects.assign(.meeting(meeting), to: project)
-            return true
-        } catch {
-            show(.failure(error.localizedDescription))
-            return false
+    private func putBack(_ items: [ProjectItemID], in project: UUID?, from current: UUID?) {
+        Task {
+            do { try await services.projects.putBack(items, in: project, from: current) } catch { show(.failure(error.localizedDescription)) }
         }
     }
 
@@ -234,6 +239,9 @@ final class MeetingsModel {
         fillName()
         guard let id = await consent.toldEveryone() else { return }
         forgetConsent()
+        // The wait may have been long, with a question of macOS in it. Closed by the person, the panel stays closed; folded
+        // away for that question, it comes back by itself, and the area opens on the meeting going on.
+        guard isOnScreen else { return }
         open(id)
         settle()
     }
@@ -247,7 +255,7 @@ final class MeetingsModel {
     }
 
     func resume(_ live: LiveMeetingModel) async {
-        guard await !live.resume() else { return }
+        guard await !live.resume(), isOnScreen else { return }
         back()
         ask(MeetingStartRequest())
         settle()
@@ -267,7 +275,7 @@ final class MeetingsModel {
 
     private func commitDeletion(of id: UUID) {
         guard hidden.contains(id) else { return }
-        Task {
+        desk.carryOut { [self] in
             do {
                 try await services.meetings.delete(id: id)
                 desk.forget(id)

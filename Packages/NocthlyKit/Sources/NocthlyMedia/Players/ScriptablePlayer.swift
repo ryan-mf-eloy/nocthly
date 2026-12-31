@@ -1,17 +1,40 @@
 import Foundation
 import NocthlyCore
 
-/// The players that can be followed and controlled without the adapter.
+/// The players with a scripting dictionary that says what plays. Any app may use one, once the person allows it.
+///
+/// Browsers are not here: their dictionaries know tabs, and at most that one makes a sound, but not what plays, where it
+/// is or how to pause it.
 enum ScriptablePlayer: String, CaseIterable, Sendable {
-    case music = "com.apple.Music", spotify = "com.spotify.client"
+    case music = "com.apple.Music", spotify = "com.spotify.client", tv = "com.apple.TV", quickTime = "com.apple.QuickTimePlayerX"
+    case vlc = "org.videolan.vlc"
 
     var id: String { rawValue }
 
-    /// What it tells every app when it starts, stops or changes what plays.
-    var announcement: String {
+    /// What it tells every app when it starts, stops or changes what plays. Nobody documents these names, so nothing
+    /// depends on them alone. `nil` for a player that is not known to tell: its sound says when to ask.
+    var announcement: String? {
         switch self {
         case .music: "com.apple.Music.playerInfo"
         case .spotify: "com.spotify.client.PlaybackStateChanged"
+        case .tv, .quickTime, .vlc: nil
+        }
+    }
+
+    /// The commands its dictionary has. Seeking also needs a length.
+    var commands: Set<MediaCommand.Kind> {
+        switch self {
+        case .music, .spotify: [.toggle, .play, .pause, .next, .previous, .seek, .skip, .shuffle, .repeats]
+        case .tv, .vlc: [.toggle, .play, .pause, .next, .previous, .seek, .skip]
+        case .quickTime: [.toggle, .play, .pause, .seek, .skip]
+        }
+    }
+
+    func kind(of trackID: String?) -> NowPlaying.Kind {
+        switch self {
+        case .music: .music
+        case .spotify: trackID?.hasPrefix("spotify:episode:") == true ? .podcast : .music
+        case .tv, .quickTime, .vlc: .video
         }
     }
 }
@@ -52,12 +75,17 @@ struct PlayerAnnouncement: Hashable, Sendable {
             duration = Metadata.length(number("Duration").map { $0 >= 30_000 ? $0 / 1000 : $0 })
             trackID = info["Track ID"] as? String
             position = number("Playback Position").flatMap { $0 >= 0 && $0 <= duration ?? .infinity ? $0 : nil }
+        case .tv, .quickTime, .vlc: return nil
         }
     }
 }
 
 enum PlayerEvent: Sendable {
     case announced(PlayerAnnouncement)
+    /// It began to make a sound, or stopped. macOS says so of every app.
+    case sounded(ScriptablePlayer, Bool)
     /// The player was closed.
     case ended(ScriptablePlayer)
+    /// Another app came to the front. The person may be back from System Settings.
+    case switchedApp
 }

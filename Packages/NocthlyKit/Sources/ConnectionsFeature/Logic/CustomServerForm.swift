@@ -23,6 +23,8 @@ nonisolated struct CustomServerForm: Equatable {
     var header = "Authorization"
     var prefix = "Bearer "
     var key = ""
+    /// The other headers that came with the key, such as `X-Team: 7`. They have no field.
+    var otherHeaders: [String] = []
     /// The person's own OAuth app, for servers that do not register one by themselves.
     var clientID = ""
     var clientSecret = ""
@@ -202,6 +204,7 @@ nonisolated struct CustomServerForm: Equatable {
         case .oauthClient: (trimmed(clientSecret), keepsClientSecret)
         case .none, .oauth: ("", false)
         }
+        if case .header = auth, !typed.isEmpty { return HeaderKey(key: typed, others: otherHeaders).secret }
         if !typed.isEmpty { return typed }
         return switch existing?.auth {
         case .header, .oauthClient: isKept ? nil : ""

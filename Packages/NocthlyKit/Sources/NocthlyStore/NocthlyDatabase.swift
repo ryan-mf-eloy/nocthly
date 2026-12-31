@@ -55,7 +55,19 @@ public final class NocthlyDatabase: Sendable {
     private init(writer: any DatabaseWriter, folder: URL) throws {
         let migrator = Schema.migrator
         if try writer.read(migrator.hasBeenSuperseded) { throw StoreError.newerVersion }
-        try migrator.migrate(writer)
+        try writer.writeWithoutTransaction { db in
+            // GRDB asks for less, and then "a transaction might roll back following a power loss": minutes of a meeting. macOS
+            // only takes the data to the disk itself with the second one. There are few writes, and nobody waits for them.
+            try db.execute(sql: "PRAGMA synchronous = FULL")
+            try db.execute(sql: "PRAGMA fullfsync = ON")
+        }
+        do {
+            try migrator.migrate(writer)
+        } catch {
+            // Nothing needs the last one to work, so a full disk or a damaged index is no reason to keep the person out, or to
+            // put all they have aside. It is tried again the next time.
+            guard try writer.read(migrator.appliedMigrations).contains(Schema.required) else { throw error }
+        }
         self.writer = writer
         self.folder = folder
     }
@@ -97,6 +109,21 @@ public final class NocthlyDatabase: Sendable {
             for area in areas { broadcasters[area]?.send(()) }
         }
         return value
+    }
+
+    /// The index only marks what is gone, and keeps its words for as long as it likes. Made again it does not have them.
+    ///
+    /// SQLite has an option for this, "secure-delete", which is not to be trusted yet: with it the integrity check of 3.51
+    /// still reports a damaged index, and its authors were correcting wrong results and words left behind until November 2026.
+    static func forgetWords(in index: String, _ db: Database) throws {
+        try db.execute(sql: "INSERT INTO \(index)(\(index)) VALUES ('rebuild')")
+    }
+
+    /// The same after a deletion that is already done, which this neither delays nor undoes. What fails here is done by the
+    /// next deletion.
+    func forgetWords(in index: String) async {
+        _ = try? await write([]) { try Self.forgetWords(in: index, $0) }
+        await emptyLog()
     }
 
     /// What was erased is zeros in the file by now, but the log still has it as it was. Waits for whoever is reading.

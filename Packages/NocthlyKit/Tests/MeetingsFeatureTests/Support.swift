@@ -47,6 +47,8 @@ final class RecordingControl: MeetingControlling {
     let starts = MutexBox<[Start]>([])
     let stops = MutexBox(0)
     let snapshots = MutexBox<[Bool]>([])
+    /// What happens on the Mac before the meeting begins.
+    let whileStarting = MutexBox<(@Sendable () async -> Void)?>(nil)
     let moves = MutexBox<[UUID?]>([])
     /// Where the meetings before it went, by the title of an event or a call.
     let places = MutexBox<[String: UUID]>([:])
@@ -71,7 +73,8 @@ final class RecordingControl: MeetingControlling {
         return places.withLock { $0[title] }
     }
     func setProject(_ id: UUID?) { moves.withLock { $0.append(id) } }
-    func start(_ meeting: DetectedMeeting?, event: CalendarEvent?, project: UUID?) -> UUID {
+    func start(_ meeting: DetectedMeeting?, event: CalendarEvent?, project: UUID?) async -> UUID {
+        await whileStarting.withLock { $0 }?()
         starts.withLock { $0.append(Start(call: meeting, event: event, project: project)) }
         return startedID
     }

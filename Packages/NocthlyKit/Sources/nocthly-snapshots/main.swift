@@ -137,6 +137,9 @@ Task { @MainActor in
             }
         }
     }
-    exit(failures == 0 ? 0 : 1)
+    print("finished")
+    fflush(nil)
+    // Not `exit`: it runs the farewells of every framework while their threads still draw, and one of them may never answer.
+    _exit(failures == 0 ? 0 : 1)
 }
 NSApplication.shared.run()

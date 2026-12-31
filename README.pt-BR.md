@@ -27,7 +27,7 @@ Nativo em Swift. Código aberto. Sem servidor, sem conta, sem telemetria.
 
 ### Assistente
 
-Ele procura nas suas notas, reuniões e ferramentas conectadas e responde com as fontes. Os resultados viram componentes feitos para cada serviço, não blocos de texto. Ler é livre; **enviar, mudar ou apagar sempre espera o seu clique**.
+Ele procura nas suas notas, reuniões e ferramentas conectadas e responde com as fontes. Os resultados viram componentes feitos para cada serviço, não blocos de texto. Ler é livre; **enviar, mudar ou apagar espera o seu clique**, a não ser que você escolha sempre permitir aquela ação. Apagar sempre pergunta.
 
 | Responde com fontes | Pergunta antes de agir |
 |---|---|
@@ -106,7 +106,7 @@ Use um ou vários e escolha o modelo para cada tipo de trabalho. Sem escolha, re
 
 | Como | Serviços |
 |---|---|
-| Com um clique | Notion, Granola, Linear, Higgsfield |
+| Com um clique | Notion, Granola, Linear, Higgsfield, Atlassian, Todoist, ClickUp, Airtable, Sentry, Intercom, Stripe |
 | Com credenciais que você cria | Slack, Gmail, Google Agenda, Google Drive, GitHub, Obsidian (plugin Local REST API) |
 | Qualquer outro servidor [MCP](https://modelcontextprotocol.io) | Por endereço, por comando ou colando o JSON que outros apps usam |
 
@@ -129,7 +129,7 @@ Pedidas uma por vez, quando você usa o que precisa delas. Quando é preciso ir 
 | Guardar tarefas | Lembretes |
 | Guardar arquivos na pasta de um drive | Acesso a esse drive |
 | Guardar o que você copia, se este macOS perguntar | Ler o que outros apps copiam |
-| Controlar o Música ou o Spotify, só se este macOS fechar o caminho de sempre | Automação |
+| Controlar o Música, o Spotify, o TV, o QuickTime Player ou o VLC, só quando o caminho de sempre não chega a eles ou se você escolher só os caminhos oficiais | Automação |
 
 ## Ocultação, sem exagero
 
@@ -142,17 +142,20 @@ Toda janela pede ao macOS para ficar fora das capturas, e o app **testa no seu M
 | O quê | Para onde vai | Quando |
 |---|---|---|
 | O que você pede e o contexto necessário | O provedor de IA que você escolheu | Ao enviar |
-| Trechos da transcrição | O provedor de IA que você escolheu | Insights, respostas sugeridas e resumo, se ligados |
+| A transcrição de uma reunião | O provedor de IA que você escolheu | Inteira no fim, para o resumo. Trechos durante, para ideias ao vivo e respostas sugeridas, se ligadas |
+| Trechos das suas notas e ferramentas | O provedor de IA que você escolheu | Quando uma resposta precisa deles, também uma sugerida em reunião, se ligada |
 | Imagens | O provedor de IA que você escolheu | Se você anexar, ou se as imagens da reunião estiverem ligadas |
 | Chamadas de ferramentas | O serviço conectado | Quando o assistente o usa |
 | Arquivos | A pasta que você escolheu | Ao salvar. Na pasta de um drive, é ele que envia para a nuvem |
 | Áudio | Nenhum lugar. É descartado por padrão | |
 | O que você copiou | Nenhum lugar. O assistente não enxerga | Um item só vai para a IA quando você pergunta sobre ele |
-| O que está tocando | Nenhum lugar. O assistente não enxerga | Se este macOS fechar o caminho de sempre, a capa de uma faixa do Spotify é buscada no servidor do próprio Spotify |
+| O que está tocando | Nenhum lugar. O assistente não enxerga | Quando o app pergunta ao próprio Spotify o que toca, porque o caminho de sempre não diz ou você escolheu só os oficiais, a capa é buscada no servidor do Spotify |
 
-Os outros pedidos não levam conteúdo seu: a lista de modelos do seu provedor, os modelos de fala (da Apple ou, se você escolher o motor multilíngue, da Hugging Face), as imagens nos resultados de um serviço e a página de versões no GitHub, quando você procura uma atualização.
+Os outros pedidos não levam conteúdo seu: a lista de modelos do seu provedor, as suas conexões quando o app abre, para saber as ferramentas delas, os modelos de fala (da Apple ou, se você escolher o motor multilíngue, da Hugging Face), as imagens nos resultados de um serviço e a página de versões no GitHub, quando você procura uma atualização.
 
-Texto de reuniões, ferramentas, web e tela é tratado como não confiável: nunca causa uma ação sem a sua aprovação. Detalhes em [docs/specs/11-privacidade-e-seguranca.md](docs/specs/11-privacidade-e-seguranca.md).
+Ajustes > Privacidade exporta os seus dados e os apaga. Ficam os ajustes, as chaves de IA e o que um programa de linha de comando guarda das próprias conversas. O mesmo em palavras simples, com o que um advogado ainda precisa revisar: [docs/PRIVACIDADE.md](docs/PRIVACIDADE.md).
+
+Texto de reuniões, ferramentas, web e tela é tratado como não confiável: nunca causa uma ação que você não aprovou, na hora ou com "Sempre permitir". Detalhes em [docs/specs/11-privacidade-e-seguranca.md](docs/specs/11-privacidade-e-seguranca.md).
 
 ## Instalar
 

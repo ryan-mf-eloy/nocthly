@@ -18,25 +18,34 @@ public nonisolated enum NTheme {
         public static let danger = NColorValue(red: 1, green: 0x73 / 255, blue: 0x73 / 255)
     }
 
+    /// The faint ones with "Increase contrast" on.
+    public enum IncreasedContrast {
+        public static let textSecondary = NColorValue(white: 1, opacity: 0.85)
+        public static let textTertiary = NColorValue(white: 1, opacity: 0.66)
+        public static let surface = NColorValue(white: 1, opacity: 0.16)
+        public static let surfaceActive = NColorValue(white: 1, opacity: 0.26)
+        public static let line = NColorValue(white: 1, opacity: 0.5)
+    }
+
     /// The hardware black of the panel.
     public static let panel = Palette.panel.color
     public static let textPrimary = Palette.textPrimary.color
-    public static let textSecondary = Palette.textSecondary.color
+    public static let textSecondary = Color(nsColor: Palette.textSecondary.platformColor(increased: IncreasedContrast.textSecondary))
     /// Too faint for text that has to be read: placeholders, timestamps, decoration.
-    public static let textTertiary = Palette.textTertiary.color
+    public static let textTertiary = Color(nsColor: Palette.textTertiary.platformColor(increased: IncreasedContrast.textTertiary))
     /// Text on a white primary button.
     public static let textOnLight = Palette.panel.color
     /// Only for controls and for objects such as a message or an event. Content lies on the panel itself.
-    public static let surface = Palette.surface.color
+    public static let surface = Color(nsColor: Palette.surface.platformColor(increased: IncreasedContrast.surface))
     /// Hovered or selected surface.
-    public static let surfaceActive = Palette.surfaceActive.color
+    public static let surfaceActive = Color(nsColor: Palette.surfaceActive.platformColor(increased: IncreasedContrast.surfaceActive))
     /// Pressed surface.
     public static let surfacePressed = NColorValue(white: 1, opacity: 0.18).color
     /// Opaque, for things that float over other content.
     public static let surfaceRaised = NColorValue(white: 0.085).color
     /// Levels that were not reached, on a line of the same colour as the panel.
     static let surfaceStep = NColorValue(white: 0.36).color
-    public static let line = Palette.line.color
+    public static let line = Color(nsColor: Palette.line.platformColor(increased: IncreasedContrast.line))
     /// Nocthly itself and what is live. Controls are white; other colours come from the content.
     public static let accent = Palette.accent.color
     /// A lighter accent for links and other text, readable on every surface.

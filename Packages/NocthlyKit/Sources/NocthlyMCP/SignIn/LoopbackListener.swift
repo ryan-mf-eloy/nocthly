@@ -24,6 +24,7 @@ final class LoopbackListener: Sendable {
 
     private struct State {
         var expected: String?
+        var issuer: String?
         var outcome: Outcome?
         var waiter: CheckedContinuation<Outcome, any Error>?
         var isClosed = false
@@ -74,8 +75,8 @@ final class LoopbackListener: Sendable {
 
     /// Starts accepting the redirect that carries `expected` as its `state`. Call it before the browser opens: a
     /// person already signed in is back in an instant.
-    func expect(state expected: String) {
-        state.withLock { $0.expected = expected }
+    func expect(state expected: String, issuer: String? = nil) {
+        state.withLock { ($0.expected, $0.issuer) = (expected, issuer) }
     }
 
     /// Waits for the expected redirect. Ends early on cancellation or `close()`.
@@ -114,8 +115,8 @@ final class LoopbackListener: Sendable {
             Self.send(client, status: "404 Not Found", page: "")
             return
         }
-        let expected = state.withLock { $0.expected }
-        guard let expected, let outcome = Self.outcome(of: url, state: expected) else {
+        let (expected, issuer) = state.withLock { ($0.expected, $0.issuer) }
+        guard let expected, let outcome = Self.outcome(of: url, state: expected, issuer: issuer) else {
             Self.send(client, status: "400 Bad Request", page: "")
             return
         }
@@ -140,16 +141,22 @@ final class LoopbackListener: Sendable {
     }
 
     /// `nil` when the request does not belong to this sign-in.
-    static func outcome(of url: URL, state: String) -> Outcome? {
+    static func outcome(of url: URL, state: String, issuer: String? = nil) -> Outcome? {
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         func value(_ name: String) -> String? { items.first { $0.name == name }?.value }
         guard !state.isEmpty, value("state") == state else { return nil }
         if let error = value("error") {
+            // The words of another server must not be shown (RFC 9207). The SDK checks this only when there is a code.
+            if let issuer, let sender = value("iss"), trimmed(sender) != trimmed(issuer) {
+                return .refused(L("a resposta veio de outro servidor.", "the answer came from another server."))
+            }
             let reason = value("error_description")?.replacingOccurrences(of: "+", with: " ")
             return .refused(error == "access_denied" ? nil : String((reason ?? error).prefix(200)))
         }
         return .redirect(url)
     }
+
+    private static func trimmed(_ address: String) -> String { address.hasSuffix("/") ? String(address.dropLast()) : address }
 
     private static func page(for outcome: Outcome) -> String {
         let (title, detail) = switch outcome {

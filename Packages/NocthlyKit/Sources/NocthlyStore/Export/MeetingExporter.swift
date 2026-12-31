@@ -18,7 +18,7 @@ public actor MeetingExporter {
 
     private struct State: Sendable {
         var id: UUID
-        var isFinished: Bool
+        var endedAt: Date?
         var project: MeetingLibrary.Project?
         /// Changes with anything that is written.
         var stamp: String
@@ -40,6 +40,8 @@ public actor MeetingExporter {
     private let settings: @Sendable () -> AppSettings
     private let delay: Duration
     private let limit: Duration
+    private let now: @Sendable () -> Date
+    private let usualFolder: URL
     private var manifest: ExportManifest?
     private var lastPass: Task<Void, Never>?
     private var watcher: FolderWatcher?
@@ -49,13 +51,17 @@ public actor MeetingExporter {
     /// - Parameters:
     ///   - delay: wait after a change, so that a burst of them becomes one pass.
     ///   - limit: the longest a meeting may take. A drive that takes longer is left for later.
+    ///   - usualFolder: where they go while the person chose nothing.
     public init(
         database: NocthlyDatabase, delay: Duration = .seconds(5), limit: Duration = .seconds(120),
+        now: @escaping @Sendable () -> Date = { Date() }, usualFolder: URL = AppSettings.standardStorageFolder,
         settings: @escaping @Sendable () -> AppSettings
     ) {
         self.database = database
         self.delay = delay
         self.limit = limit
+        self.now = now
+        self.usualFolder = usualFolder
         self.settings = settings
     }
 
@@ -123,17 +129,31 @@ public actor MeetingExporter {
 
     private func runPass() async throws -> Report {
         var report = Report()
+        let settings = settings()
         let (states, projects) = try await states()
-        try update { $0.prune(to: Set(states.map(\.key))) }
-        let settings = settings(), manifest = loadManifest()
+        let isFirst = manifest == nil && !FileManager.default.fileExists(atPath: manifestFile.path)
+        // Somebody who already has a folder of meetings lost the list, and goes on from there.
+        let isNew = isFirst && settings.storage.folder == nil && !FolderAccess.isFolder(StorageArea.meetings.folder(in: usualFolder))
+        let today = now()
+        try update { manifest in
+            manifest.prune(to: Set(states.map(\.key)))
+            if isNew { manifest.since = today }
+            // Choosing a folder asks for all of them, and so does turning this on again.
+            if settings.storage.folder != nil || !settings.storage.keepsMeetings { manifest.since = nil }
+        }
+        let manifest = loadManifest()
         guard settings.storage.keepsMeetings else {
             watcher?.watch([])
+            await removeExpired(after: settings.meetings.keepsDays)
             return report
         }
 
         var work: [String: Work] = [:], new: [State] = []
-        for state in states where state.isFinished {
-            guard let known = manifest.meetings[state.key] else { new.append(state); continue }
+        for state in states where state.endedAt != nil {
+            guard let known = manifest.meetings[state.key] else {
+                if (state.endedAt ?? .distantFuture) >= (manifest.since ?? .distantPast) { new.append(state) }
+                continue
+            }
             if known.stamp != state.stamp {
                 work[known.root, default: Work()].written.append(state)
             } else if known.project != state.project?.id {
@@ -145,8 +165,9 @@ public actor MeetingExporter {
             let isUpToDate = folders.allSatisfy { id, folder in projects[id].map { !folder.isOutdated(for: MeetingLibrary.baseName(for: $0)) } ?? false }
             if !isUpToDate { work[root] = Work() }
         }
+        let due = Set((new + work.values.flatMap(\.written)).map(\.id))
         if !new.isEmpty {
-            let general = settings.storageFolder
+            let general = settings.storage.folder ?? usualFolder
             do {
                 let root = try await FolderAccess.run(in: general) { StorageArea.meetings.folder(in: general) }
                 work[root.path, default: Work()].written += new
@@ -159,7 +180,18 @@ public actor MeetingExporter {
         }
         // Costs nothing while nothing changes, and only exists while something waits.
         watcher?.watch(Set(report.missing.map { FolderAccess.nearestExisting(to: URL(filePath: $0)).path }))
+        // Last, and without those the folder did not take yet: the person was told that what is there stays.
+        let written = loadManifest().meetings
+        let waiting = states.filter { state in due.contains(state.id) && written[state.key]?.stamp != state.stamp }
+        await removeExpired(after: settings.meetings.keepsDays, besides: Set(waiting.map(\.id)))
         return report
+    }
+
+    /// Here because a pass is made at launch, when a meeting changes and when the Mac wakes up, so no clock is needed.
+    private func removeExpired(after days: Int, besides kept: Set<UUID> = []) async {
+        guard days > 0 else { return }
+        let limit = now().addingTimeInterval(-Double(days) * 86_400)
+        _ = try? await MeetingStore(database: database).removeExpired(endedBefore: limit, besides: kept)
     }
 
     private func carryOut(_ work: Work, in root: URL, projects: [String: String], userName: String, _ report: inout Report) async {
@@ -215,7 +247,7 @@ public actor MeetingExporter {
             })
             // Insights only go to the files while there is no summary, which repeats them.
             let rows = try Row.fetchAll(db, sql: """
-                SELECT id, projectID, endedAt IS NOT NULL AS isFinished,
+                SELECT id, projectID, endedAt,
                     json_array(title, startedAt, attendees, summary,
                         (SELECT count(*) FROM segment WHERE meetingID = meeting.id),
                         (SELECT group_concat(hex(id)) FROM (SELECT id FROM shot WHERE meetingID = meeting.id ORDER BY time, pk)),
@@ -226,7 +258,8 @@ public actor MeetingExporter {
             let meetings = rows.map { row in
                 let project = (row["projectID"] as UUID?)?.uuidString
                 return State(
-                    id: row["id"], isFinished: row["isFinished"], project: project.flatMap { id in projects[id].map { .init(id: id, name: $0) } },
+                    id: row["id"], endedAt: (row["endedAt"] as Double?).map(Date.init(stored:)),
+                    project: project.flatMap { id in projects[id].map { .init(id: id, name: $0) } },
                     stamp: String(MirrorDocument.fingerprint(of: row["contents"]), radix: 36)
                 )
             }

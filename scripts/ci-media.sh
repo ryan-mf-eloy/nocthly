@@ -22,6 +22,12 @@ for name in stream get send seek shuffle repeat; do
   grep -q "_adapter_${name}_env$" <<< "$symbols" || fail "MediaRemoteAdapter does not export adapter_${name}_env"
 done
 
+# The other way: the words of the players that ScriptablePlayer.swift counts on, as this Mac has them. A test compiles the scripts.
+for player in Music TV "QuickTime Player"; do
+  words=$(sdef "/System/Applications/$player.app" 2>/dev/null | grep -oE '<property name="(player state|player position|current track|persistent ID|raw data|show|shuffle enabled|song repeat|current time|playing|duration)"' | cut -d'"' -f2 | sort -u | paste -sd, -)
+  echo "Dictionary of $player: ${words:-not read}"
+done
+
 mkdir -p build artifacts/logs
 adapter() { # adapter <seconds> <arguments ...>
   perl -e 'alarm shift; exec @ARGV' "$1" /usr/bin/perl "$script" "$framework" "${@:2}"

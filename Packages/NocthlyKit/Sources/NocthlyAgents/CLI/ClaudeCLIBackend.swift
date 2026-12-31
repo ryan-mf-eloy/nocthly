@@ -105,7 +105,7 @@ public struct ClaudeCLIBackend: AgentBackend {
         }
     }
 
-    /// False when `session` does not exist any more. Nothing has been emitted in that case.
+    /// False when `session` cannot be continued. Nothing has been emitted in that case.
     private func run(
         _ request: AgentRequest, session: String?, _ executable: URL, _ version: CLIVersion,
         _ emit: @Sendable (AgentEvent) -> Void
@@ -138,7 +138,10 @@ public struct ClaudeCLIBackend: AgentBackend {
             case .sessionNotFound?:
                 channel.stop(.finish)
                 return false
-            case nil: throw await channel.unexpectedEnd(output: strayOutput.joined(separator: "\n"))
+            case nil:
+                let error = await channel.unexpectedEnd(output: strayOutput.joined(separator: "\n"))
+                if session != nil, ClaudeStreamParser.saysSessionIsLost(error.localizedDescription) { return false }
+                throw error
             }
         } onCancel: {
             channel.stop(.interrupt)

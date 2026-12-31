@@ -18,7 +18,7 @@ enum MediaFinder {
         "downloadUrl", "url", "src", "uri", "minUrl", "previewUrl", "thumbnailUrl", "thumbnail",
     ]
 
-    static func kind(of url: URL) -> Kind? { extensions[url.pathExtension.lowercased()] }
+    static func kind(of url: URL) -> Kind? { InlinePictures.isAddress(url) ? .image : extensions[url.pathExtension.lowercased()] }
 
     static func kind(named text: String?) -> Kind? {
         guard let text = text?.lowercased() else { return nil }
@@ -36,6 +36,13 @@ enum MediaFinder {
             let byName = kind(named: JSONValue.normalized(key).replacingOccurrences(of: "url", with: ""))
             guard let kind = kind(of: url) ?? byName ?? declared else { continue }
             var media = WidgetModel.Media(kind: kind, url: url, caption: self.caption(of: object) ?? caption)
+            describe(&media, with: object)
+            return media
+        }
+        // An address says where to look, but the picture itself needs no telling name.
+        for (_, value) in (object.objectValue ?? [:]).sorted(by: { $0.key < $1.key }) {
+            guard let url = InlinePictures.address(value.stringValue) else { continue }
+            var media = WidgetModel.Media(kind: .image, url: url, caption: self.caption(of: object) ?? caption)
             describe(&media, with: object)
             return media
         }
@@ -88,7 +95,17 @@ enum MediaFinder {
     /// Everything in `value`, one for each object however many copies it lists.
     static func all(in value: JSONValue, includingUnfinished: Bool = false) -> [WidgetModel.Media] {
         var seen: Set<URL> = []
-        return Array(search(value, kind: nil, caption: nil, depth: 0, includingUnfinished).filter { seen.insert($0.url).inserted }.prefix(limit))
+        return bounded(search(value, kind: nil, caption: nil, depth: 0, includingUnfinished).filter { seen.insert($0.url).inserted })
+    }
+
+    /// As much as a widget shows. It is saved with its conversation, so only a few may bring their picture with them.
+    static func bounded(_ media: [WidgetModel.Media]) -> [WidgetModel.Media] {
+        var inline = 0
+        return Array(media.filter { item in
+            guard InlinePictures.isAddress(item.url) else { return true }
+            inline += 1
+            return inline <= InlinePictures.countLimit
+        }.prefix(limit))
     }
 
     private static func search(_ value: JSONValue, kind: Kind?, caption: String?, depth: Int, _ includingUnfinished: Bool) -> [WidgetModel.Media] {
@@ -119,12 +136,9 @@ enum MediaFinder {
             .displayText.map { String($0.prefix(140)) }
     }
 
-    /// Pictures that came inside the result. A widget is saved with its conversation, so they must stay small.
+    /// Pictures that came inside the result.
     static func inline(_ images: [ImageAttachment]) -> [WidgetModel.Media] {
-        images.filter { $0.data.count <= 2 << 20 && $0.mimeType.hasPrefix("image/") }.prefix(4).compactMap { image in
-            URL(string: "data:\(image.mimeType);base64,\(image.data.base64EncodedString())").map {
-                .init(kind: .image, url: $0)
-            }
-        }
+        images.filter { $0.data.count <= InlinePictures.byteLimit && $0.mimeType.hasPrefix("image/") }.prefix(InlinePictures.countLimit)
+            .compactMap { InlinePictures.address(of: $0).map { .init(kind: .image, url: $0) } }
     }
 }

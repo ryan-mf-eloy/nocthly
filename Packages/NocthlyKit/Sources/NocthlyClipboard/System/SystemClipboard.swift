@@ -121,8 +121,7 @@ private final class SystemWorld: ClipboardWorld {
     }
 
     func openPrivacySettings() {
-        let page = "x-apple.systempreferences:com.apple.preference.security?Privacy_Pasteboard"
-        if let url = URL(string: page) { NSWorkspace.shared.open(url) }
+        _ = PrivacyPage.addresses("Privacy_Pasteboard").contains { NSWorkspace.shared.open($0) }
     }
 }
 #endif
