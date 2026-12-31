@@ -230,7 +230,9 @@ public final class DemoLinkPreviews: LinkPreviewing {
         self.isSlow = isSlow
     }
 
-    public func saved(for clips: [Clip]) async -> [UUID: LinkPreview] { known.filter { id, _ in clips.contains { $0.id == id } } }
+    public func saved(for clips: [Clip]) async -> [UUID: LinkPreview] {
+        clips.filter { $0.kind == .link }.reduce(into: [:]) { $0[$1.id] = known[$1.id] ?? (isSlow ? nil : LinkPreview()) }
+    }
     public func preview(of clip: Clip) async -> LinkPreview? {
         while isSlow, (try? await Task.sleep(for: .seconds(3_600))) != nil {}
         return known[clip.id]

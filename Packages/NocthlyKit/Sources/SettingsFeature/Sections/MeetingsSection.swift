@@ -132,7 +132,7 @@ nonisolated enum MeetingNotices: CaseIterable {
     var consequence: String? {
         switch self {
         case .always: L("De novo quando a chamada cai e volta", "Again when the call drops and comes back")
-        case .once: L("Por reunião, mesmo se a chamada cair e voltar", "Per meeting, even if the call drops and comes back")
+        case .once: L("Mesmo se a chamada cair e voltar", "Even if the call drops and comes back")
         case .never: nil
         }
     }

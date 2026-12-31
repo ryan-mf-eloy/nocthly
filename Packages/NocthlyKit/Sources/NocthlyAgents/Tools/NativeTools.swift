@@ -429,7 +429,7 @@ public struct NativeTools: NativeToolProvider {
             return .text("Too long: keep one fact, in at most \(MemoryRules.longestText) characters.", callID: call.id, isError: true)
         }
         let kept = try await memories.memories(in: scope.project?.id)
-        let project = call.arguments["everywhere"]?.boolValue == true ? nil : scope.project?.id
+        let isForAll = call.arguments["everywhere"]?.boolValue == true, project = isForAll ? nil : scope.project?.id
         // One that is kept for another project does not help in this one.
         if let same = kept.first(where: { Self.isSame($0.text, written) && ($0.projectID == nil || $0.projectID == project) }) {
             return .text("Already kept: \(same.text)", callID: call.id)
@@ -440,7 +440,7 @@ public struct NativeTools: NativeToolProvider {
         if !old.isEmpty {
             guard let found = kept.first(where: { Self.isSame($0.text, old) }) else { return noMemory(call, among: kept) }
             before = found
-            (memory.id, memory.projectID, memory.createdAt) = (found.id, found.projectID, found.createdAt)
+            (memory.id, memory.projectID, memory.createdAt) = (found.id, isForAll ? nil : found.projectID, found.createdAt)
         } else if let narrow = kept.first(where: { Self.isSame($0.text, written) && $0.projectID == scope.project?.id }) {
             // The same, from now on for every project.
             before = narrow

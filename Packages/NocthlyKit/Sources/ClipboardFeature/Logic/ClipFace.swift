@@ -25,7 +25,8 @@ nonisolated struct ClipFace: Hashable, Sendable {
     /// There is more than the tile shows.
     var isCut: Bool
 
-    init(_ clip: Clip) {
+    /// - Parameter mayHavePicture: the site of a link has one, or was not asked yet.
+    init(_ clip: Clip, mayHavePicture: Bool = false) {
         minimum = 100
         give = 1
         isCut = false
@@ -53,8 +54,8 @@ nonisolated struct ClipFace: Hashable, Sendable {
             let title = clip.title?.split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespaces) ?? ""
             look = .link(link, title: title.isEmpty ? (link.path.isEmpty ? link.host : link.path) : title)
             // With room for the picture of its site, which may come later: a tile does not grow when it does.
-            width = 264
-            minimum = 196
+            width = mayHavePicture ? 264 : 206
+            minimum = mayHavePicture ? 196 : 150
             isCut = true
         case .text:
             if let code = CodeGuess(clip.text, from: clip.source?.bundleID) {

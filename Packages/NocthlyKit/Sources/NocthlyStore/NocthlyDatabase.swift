@@ -111,6 +111,9 @@ public final class NocthlyDatabase: Sendable {
         return value
     }
 
+    /// For what is not in the tables, such as the files of a conversation.
+    func announce(_ area: Area) { broadcasters[area]?.send(()) }
+
     /// The index only marks what is gone, and keeps its words for as long as it likes. Made again it does not have them.
     ///
     /// SQLite has an option for this, "secure-delete", which is not to be trusted yet: with it the integrity check of 3.51

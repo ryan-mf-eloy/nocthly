@@ -56,16 +56,22 @@ extension WidgetModel {
     }
 
     /// The same with what was done since.
-    /// - Parameter date: when the service answered. It already knew what was done before.
+    /// - Parameter date: when the service answered. It already knew what was done before, but does not tell all of it.
     public func after(_ deeds: [WidgetDeed], since date: Date? = nil) -> WidgetModel {
-        deeds.filter { $0.action.connectionID == connectionID && $0.isAfter(date) }.reduce(into: self) { $0.show($1) }
+        let deeds = deeds.filter { $0.action.connectionID == connectionID }
+        var widget = self
+        // The newest first: what is known by then stays.
+        for deed in deeds.reversed() where !deed.isAfter(date) { widget.show(deed, isOld: true) }
+        for deed in deeds where deed.isAfter(date) { widget.show(deed, isOld: false) }
+        return widget
     }
 
-    private mutating func show(_ deed: WidgetDeed) {
-        about?.show(deed)
+    private mutating func show(_ deed: WidgetDeed, isOld: Bool) {
+        about?.show(deed, isOld: isOld)
         switch content {
-        case .list(let rows): content = .list(rows.map { $0.showing(deed) })
-        case .thread(let rows): content = .thread(rows.map { $0.showing(deed) })
+        case .list(let rows): content = .list(rows.map { $0.showing(deed, isOld: isOld) })
+        case .thread(let rows): content = .thread(rows.map { $0.showing(deed, isOld: isOld) })
+        case .events where isOld: break
         case .events(let events): content = .events(events.map { $0.showing(deed) })
         case .table, .fields, .document, .media, .app: break
         }
@@ -73,13 +79,13 @@ extension WidgetModel {
 }
 
 extension WidgetModel.Row {
-    fileprivate func showing(_ deed: WidgetDeed) -> Self {
+    fileprivate func showing(_ deed: WidgetDeed, isOld: Bool) -> Self {
         var row = self
-        row.show(deed)
+        row.show(deed, isOld: isOld)
         return row
     }
 
-    fileprivate mutating func show(_ deed: WidgetDeed) {
+    fileprivate mutating func show(_ deed: WidgetDeed, isOld: Bool) {
         guard let thing, thing == deed.action.thing else { return }
         // Where a mail is now is not among what is known of it, so what was done to it leaves its actions.
         switch deed.action.kind {
@@ -88,6 +94,17 @@ extension WidgetModel.Row {
         default: break
         }
         guard case .issue(var issue)? = detail else { return }
+        if isOld {
+            // GitHub does not say with a pull request whether it was approved.
+            guard issue.review == nil else { return }
+            switch deed.action.kind {
+            case .approve: issue.review = .approved
+            case .requestChanges: issue.review = .changesRequested
+            default: return
+            }
+            detail = .issue(issue)
+            return
+        }
         if case .issue(let now)? = deed.row?.detail {
             (issue.state, issue.stateName, issue.colorHex, issue.assignees) = (now.state, now.stateName, now.colorHex, now.assignees)
             issue.checks = now.checks ?? issue.checks

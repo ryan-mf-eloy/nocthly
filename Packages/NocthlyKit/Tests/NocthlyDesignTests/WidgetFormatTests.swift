@@ -15,8 +15,8 @@ struct WidgetFormatTests {
 
     /// A calendar the person named stays with its name.
     @Test @MainActor func onlyTheNameOfTheCatalogueIsTranslated() {
-        #expect(NServiceHead.localized("Google Calendar", id: "google-calendar") == L("Google Agenda", "Google Calendar"))
-        #expect(NServiceHead.localized("Trabalho", id: "google-calendar") == "Trabalho")
+        #expect(ServiceName.localized("Google Calendar", id: "google-calendar") == L("Google Agenda", "Google Calendar"))
+        #expect(ServiceName.localized("Trabalho", id: "google-calendar") == "Trabalho")
     }
 
     @Test func daysHaveNames() {

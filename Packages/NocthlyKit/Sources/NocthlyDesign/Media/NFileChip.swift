@@ -152,7 +152,8 @@ public struct NFileChip: View {
                 }
             }
             .padding(.leading, NTheme.Space.s)
-            .padding(.trailing, NTheme.Space.m)
+            // The name ends before the button of the corner.
+            .padding(.trailing, onRemove == nil ? NTheme.Space.m : NTheme.Space.l)
             .frame(height: 44)
         }
         .contentShape(shape)

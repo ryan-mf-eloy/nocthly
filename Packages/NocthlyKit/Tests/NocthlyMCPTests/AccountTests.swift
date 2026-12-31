@@ -14,6 +14,8 @@ private final class Accounts: Sendable {
     /// What the page that says whose account it is answers, by connection.
     let pages = MutexBox<[UUID: String]>([:])
     let asked = MutexBox<[URL]>([])
+    /// How many more times it does not answer.
+    let silences = MutexBox(0)
     /// What `get_me` answers.
     let who: MutexBox<String>
 
@@ -34,6 +36,11 @@ private final class Accounts: Sendable {
             var link = try await service.link()
             link.read = { [self] page in
                 asked.withLock { $0.append(page) }
+                let isSilent = silences.withLock { count in
+                    count -= 1
+                    return count >= 0
+                }
+                if isSilent { throw URLError(.timedOut) }
                 return Data((pages.withLock { $0[request.config.id] } ?? "nothing").utf8)
             }
             return link
@@ -230,6 +237,42 @@ extension Harness {
         try await harness.manager.save(config, secret: "two")
         _ = await harness.wait(config.id) { $0.status.isConnected && $0.config.toolKey != "gmail" }
         #expect(await harness.names().allSatisfy { $0.hasPrefix("gmail-2_") })
+        await harness.manager.stop()
+    }
+
+    /// It only failed to answer once: the old conversations find their tools again.
+    @Test func aServiceThatAnswersTooLateKeepsTheNames() async throws {
+        let accounts = Accounts(), config = ConnectionConfig.gmail()
+        accounts.sign(config, in: "ana@acme.test")
+        let harness = Harness(opener: accounts.opener)
+        try await harness.add(config, secret: "one")
+        accounts.silences.withLock { $0 = 1 }
+        accounts.asked.withLock { $0 = [] }
+        try await harness.manager.save(config, secret: "two")
+        let again = await harness.wait(config.id) { [accounts] state in
+            accounts.asked.withLock { $0.count } > 1 && state.status.isConnected && state.config.account != nil
+        }
+        #expect(again != nil)
+        #expect(await harness.names().allSatisfy { $0.hasPrefix("gmail_") })
+        #expect(await harness.repository.saved.first?.toolKey == "gmail")
+        await harness.manager.stop()
+    }
+
+    /// Whoever adds one again is told about that one, and not about the one of before.
+    @Test func onlyTheLastOneThatWasThereIsMarked() async throws {
+        let accounts = Accounts(), harness = Harness(opener: accounts.opener)
+        let ana = ConnectionConfig.gmail("a"), bia = ConnectionConfig.gmail("b")
+        accounts.sign(ana, in: "ana@acme.test")
+        accounts.sign(bia, in: "bia@acme.test")
+        try await harness.add(ana, secret: "one")
+        try await harness.add(bia, secret: "one")
+        for (known, address) in [(ana, "ana@acme.test"), (bia, "bia@acme.test")] {
+            let again = ConnectionConfig.gmail("again")
+            accounts.sign(again, in: address)
+            try await harness.manager.save(again, secret: "two")
+            for await states in harness.manager.states() where states.count == 2 && states.contains(where: { $0.id == known.id && $0.wasThereAlready }) { break }
+            #expect(await harness.manager.currentStates().filter(\.wasThereAlready).map(\.id) == [known.id])
+        }
         await harness.manager.stop()
     }
 

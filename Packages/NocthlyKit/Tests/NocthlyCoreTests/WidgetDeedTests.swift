@@ -44,6 +44,19 @@ struct WidgetDeedTests {
         #expect(issue(widget(open).after([merge(at: 1001)], since: answer))?.state == .merged)
     }
 
+    /// Or the button would be there again.
+    @Test func whatTheAnswerDoesNotTellIsRememberedFromBefore() {
+        let answer = Date.distantFuture
+        #expect(issue(widget(open).after([deed(.approve)], since: answer))?.review == .approved)
+        #expect(issue(widget(open).after([deed(.approve), deed(.requestChanges)], since: answer))?.review == .changesRequested)
+        var told = open
+        told.review = .changesRequested
+        #expect(issue(widget(told).after([deed(.approve)], since: answer))?.review == .changesRequested)
+        let row = WidgetModel.Row(id: "1", title: "Contrato", detail: .mail(.init(sender: "Ana")), thing: "t1", actions: [action(.reply, on: "t1"), action(.archive, on: "t1")])
+        let mail = WidgetModel(title: "", serviceName: "Gmail", connectionID: connection, content: .list([row]))
+        #expect(mail.after([deed(.archive, on: "t1")], since: answer).row(of: "t1")?.openActions.map(\.kind) == [.reply])
+    }
+
     @Test func whatTheServiceShowedCountsMoreThanTheWords() {
         let task = WidgetModel.Issue(key: "NOC-1", state: .todo, assignees: ["Theo"])
         let named = issue(widget(task).after([deed(.setStatus, said: "In Review"), deed(.assignToMe)]))

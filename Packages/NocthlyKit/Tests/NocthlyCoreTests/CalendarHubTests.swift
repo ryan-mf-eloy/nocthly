@@ -300,6 +300,28 @@ private func makeHub(
         #expect(try await hub.events(from: at(9), to: at(18)).isEmpty)
     }
 
+    /// The other account said no long ago, and this one may still change its mind.
+    @Test func decliningWithTheSecondAccountStaysForTheRegret() async throws {
+        let ana = Account("ana", [event("Planning", at: 10, uid: "a", in: "main", of: "ana", reply: .declined, id: "e")], freshness: .seconds(3600))
+        let bia = Account("bia", [event("Planning", at: 10, uid: "a", in: "main", of: "bia", reply: .pending, id: "e")], freshness: .seconds(3600))
+        let hub = makeHub(own: Accounts(ana, bia))
+        let first = try #require(try await hub.events(from: at(9), to: at(18)).first)
+        try await hub.reply(.declined, to: first)
+        #expect(try await hub.events(from: at(9), to: at(18)).map(\.accountID) == ["bia"])
+    }
+
+    @Test func whoeverSignsInAgainLeavesTheOldProblemBehind() async throws {
+        let own = Account("own"), hub = makeHub(own: Accounts(own))
+        own.fail(Broken())
+        _ = try? await hub.events(from: at(9), to: at(18))
+        #expect(await hub.accounts().map(\.problem) == ["broken"])
+        await hub.forgetProblem(of: "own")
+        #expect(await hub.accounts().map(\.problem) == [nil])
+        // What it says of itself still counts.
+        own.state.withLock { $0.problem = "It is off" }
+        #expect(await hub.accounts().map(\.problem) == ["It is off"])
+    }
+
     /// Declined in the account that can be answered: the copy of the Mac does not bring it back.
     @Test func aDeclinedMeetingDoesNotComeBackThroughTheMac() async throws {
         let mac = Account("mac", [event("Planning", at: 10, uid: "a", in: "work", of: "mac")])

@@ -75,6 +75,8 @@ public protocol CalendarService: Sendable {
     func refreshMac() async
     /// Whether an account was signed in to here. Then there is an agenda without the permission of the Mac.
     func hasOwnAccounts() async -> Bool
+    /// The person signed in to it again: what went wrong before says nothing any more.
+    func forgetProblem(of accountID: String) async
     /// Answers an invitation whose `reply` is not `nil`.
     func reply(_ reply: EventReply, to event: CalendarEvent) async throws
 }
@@ -87,5 +89,6 @@ extension CalendarService {
     public func refreshMac() async { await refresh() }
     public func refresh() async {}
     public func hasOwnAccounts() async -> Bool { false }
+    public func forgetProblem(of accountID: String) async {}
     public func reply(_ reply: EventReply, to event: CalendarEvent) async throws { throw CocoaError(.featureUnsupported) }
 }

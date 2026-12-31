@@ -62,6 +62,12 @@ struct TextTests {
         // The text of the ones that are too deep goes to the cell around them, and what comes after them is still in its place.
         let deep = String(repeating: "<table><tr><td>", count: 20) + "deep" + String(repeating: "</td></tr></table>", count: 20)
         #expect(try WebPage.text(deep + "<p>after</p>") == "deep\n\nafter")
+        // Also inside the cell that held the last one.
+        for depth in [7, 8, 9, 12] {
+            let page = String(repeating: "<table><tr><td>", count: depth) + "<table><tr><td>inner</td></tr></table><p>Regards, Ana</p>"
+                + String(repeating: "</td></tr></table>", count: depth)
+            #expect(try WebPage.text(page) == "inner\nRegards, Ana", "\(depth)")
+        }
     }
 
     @Test func safariArchivesAreOpened() throws {

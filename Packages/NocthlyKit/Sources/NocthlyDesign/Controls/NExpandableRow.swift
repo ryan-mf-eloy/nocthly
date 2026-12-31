@@ -54,6 +54,13 @@ public nonisolated enum NDisclosure: Sendable {
     case whenActive
     /// It does not open, among others that do.
     case never
+    /// None of the rows opens, and no place is kept.
+    case absent
+}
+
+public nonisolated enum NExpandableRowMetrics {
+    /// What the arrow takes, for a row without one that stands among them.
+    public static let arrow = NTheme.minimumTarget - 6 + NTheme.Space.s
 }
 
 /// A row that opens in place: what belongs to it comes out from under it, and pushes the rows below.
@@ -106,12 +113,14 @@ public struct NExpandableRow<Label: View, Controls: View, Content: View>: View {
                 label
             } controls: { isActive in
                 controls(isActive)
-                NIconButton("chevron.down", label: arrowLabel, action: onToggle)
-                    .rotationEffect(.degrees(isOpen ? -180 : 0))
-                    .opacity(arrow == .always || arrow == .whenActive && (isActive || isOpen) ? 1 : 0)
-                    .disabled(arrow == .never)
-                    .accessibilityHidden(arrow == .never)
-                    .padding(.trailing, -6)
+                if arrow != .absent {
+                    NIconButton("chevron.down", label: arrowLabel, action: onToggle)
+                        .rotationEffect(.degrees(isOpen ? -180 : 0))
+                        .opacity(arrow == .always || arrow == .whenActive && (isActive || isOpen) ? 1 : 0)
+                        .disabled(arrow == .never)
+                        .accessibilityHidden(arrow == .never)
+                        .padding(.trailing, -6)
+                }
             }
             if isOpen { content.transition(.opacity.combined(with: .offset(y: -6))) }
         }

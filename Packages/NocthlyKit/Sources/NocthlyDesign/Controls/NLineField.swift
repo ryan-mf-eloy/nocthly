@@ -41,7 +41,7 @@ public struct NLineField: View {
             .overlay(alignment: .leading) {
                 if text.isEmpty, !(isComposing && focus.wrappedValue) {
                     Text(placeholder)
-                        .foregroundStyle(NTheme.textTertiary)
+                        .foregroundStyle(NTheme.placeholder)
                         .lineLimit(1)
                         .fixedSize(horizontal: false, vertical: true)
                         .allowsHitTesting(false)

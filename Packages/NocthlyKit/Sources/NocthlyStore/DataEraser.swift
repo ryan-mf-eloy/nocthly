@@ -116,6 +116,8 @@ public struct DataEraser: DataErasing {
         for file in files {
             do { try FileManager.default.removeItemIfPresent(at: file) } catch { failure = error }
         }
+        // A question that was being written may still count on one of them.
+        if erasesConversations { database.announce(.conversations) }
         // Something may have been copied since, and its file is not one of these.
         if erasesClips {
             do { try await ClipStore(database: database).removeLeftovers() } catch { failure = error }

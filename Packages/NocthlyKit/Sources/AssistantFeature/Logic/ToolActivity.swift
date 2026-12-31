@@ -70,7 +70,7 @@ nonisolated struct ToolCatalog: Sendable {
         let accounts = ServiceAccounts(states.map(\.config), catalog: entries)
         for state in states {
             services[state.id] = ToolService(
-                name: accounts.service(of: state.config), iconID: state.config.catalogID, account: accounts.label(of: state.id)
+                name: ServiceName.localized(accounts.service(of: state.config), id: state.config.catalogID), iconID: state.config.catalogID, account: accounts.label(of: state.id)
             )
             for tool in state.tools { tools[tool.name] = tool }
         }

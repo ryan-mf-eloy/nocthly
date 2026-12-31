@@ -216,7 +216,10 @@ final class AssistantThread: Identifiable {
 
     private func activities(in messages: [ChatMessage]) async -> [String: ToolActivity] {
         var found: [String: ToolActivity] = [:]
-        for call in messages.flatMap(\.toolCalls) {
+        // The results of a step are saved together at its end. What the person did on a widget by then came after the call.
+        var dates: [String: Date] = [:]
+        for (message, call) in messages.flatMap({ message in message.toolCalls.map { (message, $0) } }) {
+            dates[call.id] = message.createdAt
             // Without a result, the app closed before the tool finished.
             var activity = catalog.activity(for: call)
             activity?.state = .cancelled
@@ -229,7 +232,7 @@ final class AssistantThread: Identifiable {
             guard let activity = found[result.callID] else { continue }
             let call = ToolCall(id: activity.id, name: activity.name, arguments: activity.arguments)
             let widget = await dependencies.widget?(call, catalog.tool(named: activity.name), result)
-            found[result.callID]?.finish(with: result, widget: widget, at: date)
+            found[result.callID]?.finish(with: result, widget: widget, at: min(dates[result.callID] ?? date, date))
         }
         return found
     }

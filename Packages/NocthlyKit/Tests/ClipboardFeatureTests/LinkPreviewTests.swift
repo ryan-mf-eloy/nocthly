@@ -95,6 +95,24 @@ struct LinkPreviewTests {
         #expect(desk.model.previews == [page.id: bread], "a list that was read before the answer does not lose it")
     }
 
+    /// The room for a picture is only kept where one is, or may still come.
+    @Test func aLinkWithoutAPictureTakesLessRoom() async {
+        func width(_ sites: any LinkPreviewing, visits: Bool = true) async -> CGFloat? {
+            let desk = Desk([page], sites: sites)
+            desk.settings.settings.clipboard.previewsLinks = visits
+            await desk.model.load()
+            #expect(desk.model.mayHavePicture(page) == (desk.model.plan[page.id]?.face.width == 264))
+            return desk.model.plan[page.id]?.face.width
+        }
+        var pictured = bread
+        pictured.imageURL = DemoPicture.loaf.file
+        #expect(await width(FakeSites(bread)) == 264, "nobody asked yet")
+        #expect(await width(DemoLinkPreviews([page.id: pictured])) == 264)
+        #expect(await width(DemoLinkPreviews([page.id: bread])) == 206)
+        #expect(await width(DemoLinkPreviews()) == 206)
+        #expect(await width(FakeSites(bread), visits: false) == 206)
+    }
+
     @Test func aLinkThatIsGoneKeepsNothing() async {
         let desk = Desk([page, clip("text")], sites: FakeSites(bread))
         await desk.model.load()

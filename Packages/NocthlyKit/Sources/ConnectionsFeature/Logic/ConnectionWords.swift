@@ -90,7 +90,7 @@ nonisolated enum ConnectionWords {
     static func name(_ pasted: Pasted) -> String {
         switch pasted {
         case .nothing, .unclear: ""
-        case .service(let entry): entry.name
+        case .service(let entry): entry.title
         case .address(let form): revealed(form.finalName)
         case .servers(let found):
             found.connections.count == 1

@@ -271,6 +271,37 @@ struct PriorityBars: View {
     }
 }
 
+/// A branch that asks to come back, or that did. The symbols of the system for it are hardly there at this size.
+private nonisolated struct BranchShape: Shape {
+    let isMerged: Bool
+
+    func path(in rect: CGRect) -> Path {
+        let side = min(rect.width, rect.height) / 14
+        func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.minX + x * side, y: rect.minY + y * side) }
+        func ring(_ x: CGFloat, _ y: CGFloat) -> CGRect { CGRect(origin: point(x - 1.8, y - 1.8), size: CGSize(width: 3.6 * side, height: 3.6 * side)) }
+        var path = Path()
+        path.addEllipse(in: ring(3, 2.7))
+        path.addEllipse(in: ring(3, 11.3))
+        path.move(to: point(3, 4.5))
+        path.addLine(to: point(3, 9.5))
+        if isMerged {
+            path.addEllipse(in: ring(11, 8))
+            path.move(to: point(3, 4.5))
+            path.addCurve(to: point(9.2, 8), control1: point(3.4, 7), control2: point(6, 8))
+        } else {
+            path.addEllipse(in: ring(11, 11.3))
+            path.move(to: point(11, 9.5))
+            path.addLine(to: point(11, 5.2))
+            path.addQuadCurve(to: point(8.5, 2.7), control: point(11, 2.7))
+            path.addLine(to: point(7, 2.7))
+            path.move(to: point(8.8, 0.9))
+            path.addLine(to: point(7, 2.7))
+            path.addLine(to: point(8.8, 4.5))
+        }
+        return path
+    }
+}
+
 /// How far an issue has come, as a circle that fills up. Pull requests have the mark of their branch.
 struct StateMark: View {
     let issue: WidgetModel.Issue
@@ -280,9 +311,7 @@ struct StateMark: View {
         let color = IssueStyle.color(issue, serviceID: serviceID).color
         Group {
             if issue.isPullRequest {
-                Image(systemName: issue.state == .merged ? "arrow.triangle.merge" : "arrow.triangle.pull")
-                    .font(NTheme.Fonts.symbol(11.5, weight: .medium))
-                    .foregroundStyle(color)
+                BranchShape(isMerged: issue.state == .merged).stroke(color, style: StrokeStyle(lineWidth: 1.3, lineCap: .round, lineJoin: .round))
             } else {
                 circle(color)
             }

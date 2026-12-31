@@ -176,6 +176,11 @@ private let where_ = #""owner":{"type":"string"},"repo":{"type":"string"}"#
         // Asked for without this field: nobody knows who would lose it.
         let short = try service.thing("issue_read", #"{"number":12,"title":"Crash","state":"open"}"#, arguments: ["owner": "acme", "repo": "app", "issue_number": 12])
         #expect(!short.kinds.contains(.assignToMe) && short.kinds.contains(.comment))
+        // A search says it by leaving it out.
+        let found = #"{"items":[{"number":12,"title":"Crash","state":"open"}]}"#
+        let free = try service.thing("search_issues", found, arguments: Self.place)
+        #expect(try free.action(.assignToMe).answered(#"{"login":"ana"}"#).arguments["assignees"] == ["ana"])
+        #expect(try !service.thing("search_issues", found, arguments: ["owner": "acme", "repo": "app", "fields": ["number", "title"]]).kinds.contains(.assignToMe))
         #expect(try gitHub(forms: []).thing("issue_read", #"{"number":12,"title":"Crash","state":"open"}"#, arguments: Self.place).action(.close).arguments["_ui_submitted"] == nil)
     }
 

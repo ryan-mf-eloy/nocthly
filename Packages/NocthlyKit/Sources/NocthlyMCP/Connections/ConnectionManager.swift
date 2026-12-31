@@ -39,6 +39,8 @@ public actor ConnectionManager: ConnectionManaging {
         /// It was added now, and has not worked yet.
         var isNew = false
         var wasThereAlready = false
+        /// Whose it was, and what its tools were called, until somebody says whose it is now.
+        var former: (account: String, toolKey: String?)?
     }
 
     private struct NamedTool {
@@ -574,7 +576,10 @@ public actor ConnectionManager: ConnectionManaging {
         guard account != old else { return }
         config.account = account
         // The names an old conversation knows are of the account it talked to. When nobody says whose this one is, it may be another.
-        if let old, account?.lowercased() != old.lowercased() { config.toolKey = newKey(for: config) }
+        if let old, account?.lowercased() != old.lowercased() {
+            entries[id]?.former = account == nil ? (old, config.toolKey) : nil
+            config.toolKey = newKey(for: config)
+        }
         entries[id]?.config = config
         try? await repository.save(config)
     }
@@ -586,6 +591,9 @@ public actor ConnectionManager: ConnectionManaging {
             isCurrent(id, generation), var config = entries[id]?.config, config.account == nil
         else { return }
         config.account = account
+        // It only did not answer before. The old names were not given to anyone else.
+        if let former = entries[id]?.former, former.account.lowercased() == account.lowercased() { config.toolKey = former.toolKey }
+        entries[id]?.former = nil
         entries[id]?.config = config
         publish()
         try? await repository.save(config)
@@ -624,7 +632,7 @@ public actor ConnectionManager: ConnectionManaging {
             // It is there, and asks for a sign-in by itself if it needs one.
         }
         begin(other, isInteractive: false)
-        entries[other]?.wasThereAlready = true
+        for id in entries.keys { entries[id]?.wasThereAlready = id == other }
         publish()
         do { try await remove(id: id) } catch { fail(id, ConnectionFailure(ConnectionError.accountInUse(config.account ?? config.name))) }
     }

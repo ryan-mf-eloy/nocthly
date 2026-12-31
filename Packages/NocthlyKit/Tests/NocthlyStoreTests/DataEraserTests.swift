@@ -106,6 +106,26 @@ struct DataEraserTests {
         #expect(try storedBytes().range(of: Data("segredomensagem".utf8)) == nil)
     }
 
+    /// The first notice comes while the files are still there, and a question being written would keep its own.
+    @Test func tellsWhenTheFilesOfTheConversationsAreGone() async throws {
+        let files = AttachmentStore(database: database), source = try TemporaryFolder()
+        let original = source.url.appending(path: "a.txt"), file = FileAttachment(name: "a.txt", kind: .text, mimeType: "text/plain")
+        try Data("texto".utf8).write(to: original)
+        try await files.add(file, from: original)
+        let changes = ConversationStore(database: database).changes()
+        let isGone = Task {
+            for await _ in changes where await files.url(for: file.id) == nil { return true }
+            return false
+        }
+        try await DataEraser(database: database).erase(.conversations)
+        let limit = Task {
+            try await Task.sleep(for: .seconds(10))
+            isGone.cancel()
+        }
+        #expect(await isGone.value)
+        limit.cancel()
+    }
+
     @Test func erasesWhatWasCopiedWithItsFiles() async throws {
         #expect(app.exists("Clips"))
         try await DataEraser(database: database).erase(.clips)

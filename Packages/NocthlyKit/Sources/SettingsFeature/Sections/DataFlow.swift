@@ -2,36 +2,33 @@ import NocthlyCore
 import NocthlyDesign
 import SwiftUI
 
-/// What stays and what leaves, in two short lists.
+/// What stays and where the rest goes, in three short lists.
 struct DataFlow: View {
     let model: SettingsModel
 
     var body: some View {
-        HStack(alignment: .top, spacing: NTheme.Space.xl) {
+        HStack(alignment: .top, spacing: NTheme.Space.l) {
             list(L("Fica neste Mac", "Stays on this Mac"), [
                 transcriber == nil ? ("waveform", L("Áudio das reuniões", "Meeting audio")) : ("mic", L("O que você dita", "What you dictate")),
                 ("clock.arrow.circlepath", L("Conversas e copiados", "Chats and clipboard")),
                 ("key", L("Chaves", "Keys")),
             ])
-            list(L("Sai deste Mac", "Leaves this Mac"), leaving)
+            list(L("Vai para a sua IA", "Goes to your AI"), toAI)
+            list(L("Vai para outros serviços", "Goes to other services"), toOthers)
         }
     }
 
     /// The service that turns the meetings into text, when it is not this Mac.
     private var transcriber: String? { model.settings.settings.meetings.engine.serviceName }
 
-    private var leaving: [(symbol: String, words: String)] {
-        let isWatching = model.settings.settings.meetings.capturesSharedScreen
-        var items = [
-            ("text.bubble", L("Perguntas e o que a resposta usa, para a sua IA", "Questions and what answers need, to your AI")),
-            ("text.quote", isWatching
-                ? L("Texto e telas das reuniões, para a sua IA", "Meeting text and screens, to your AI")
-                : L("Texto das reuniões, para a sua IA", "Meeting text, to your AI")),
-            ("point.3.connected.trianglepath.dotted", L("Pedidos às ferramentas, para as suas conexões", "Requests to tools, to your connections")),
-        ]
-        if let transcriber {
-            items.append(("waveform", L("Áudio das reuniões, só para a \(transcriber)", "Meeting audio, only to \(transcriber)")))
-        }
+    private var toAI: [(symbol: String, words: String)] {
+        let screens = model.settings.settings.meetings.capturesSharedScreen ? [("macwindow", L("Telas das reuniões", "Meeting screens"))] : []
+        return [("text.bubble", L("Perguntas e contexto", "Questions and context")), ("text.quote", L("Texto das reuniões", "Meeting text"))] + screens
+    }
+
+    private var toOthers: [(symbol: String, words: String)] {
+        var items = [("point.3.connected.trianglepath.dotted", L("Pedidos às conexões", "Requests to connections"))]
+        if let transcriber { items.append(("waveform", L("Áudio, só à \(transcriber)", "Audio, only to \(transcriber)"))) }
         let drives = model.storage.drivesInUse
         if !drives.isEmpty {
             let names = drives.formatted(.list(type: .and).locale(AppLanguage.current.locale))
@@ -39,7 +36,7 @@ struct DataFlow: View {
         }
         let clipboard = model.settings.settings.clipboard
         if clipboard.isEnabled, clipboard.previewsLinks {
-            items.append(("link", L("Uma visita ao site de cada link copiado que aparece na tela", "A visit to the site of each copied link that is on screen")))
+            items.append(("link", L("Visita ao site dos links copiados", "Visits to the sites of copied links")))
         }
         return items
     }

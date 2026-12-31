@@ -154,9 +154,27 @@ struct DatabaseTests {
             try queue.close()
         }
         let database = try NocthlyDatabase(folder: folder.url)
-        #expect(Set(try await database.read(Schema.migrator.appliedMigrations)) == ["1", "2", "3", "4"])
+        #expect(Set(try await database.read(Schema.migrator.appliedMigrations)) == ["1", "2", "3", "4", "5"])
         let connection = try #require(try await ConnectionStore(database: database).connections().first)
         #expect(connection.id == id && connection.account == nil && connection.toolKey == nil)
+    }
+
+    /// Two builds of version 4 went around, one without the last column.
+    @Test(arguments: [false, true]) func aFileOfABuildInBetweenKeepsItsConversations(hasColumn: Bool) async throws {
+        let folder = try TemporaryFolder(), id = UUID()
+        do {
+            let queue = try DatabaseQueue(path: folder.url.appending(path: NocthlyDatabase.fileName).path)
+            try Schema.migrator.migrate(queue, upTo: "4")
+            try await queue.write { db in
+                if hasColumn { try db.execute(sql: "ALTER TABLE conversation ADD COLUMN hasNotes INTEGER NOT NULL DEFAULT 1") }
+                try db.execute(sql: "INSERT INTO conversation (id, title, createdAt, updatedAt) VALUES (?, 'Antiga', 0, 0)", arguments: [id])
+            }
+            try queue.close()
+        }
+        let store = ConversationStore(database: try NocthlyDatabase(folder: folder.url))
+        #expect(try await store.conversation(id: id)?.hasNotes == true)
+        try await store.save(Conversation(title: "Nova"))
+        #expect(try await store.conversations(in: nil, limit: 10).count == 2)
     }
 
     /// What people already have goes on in the version with projects and with what was copied.

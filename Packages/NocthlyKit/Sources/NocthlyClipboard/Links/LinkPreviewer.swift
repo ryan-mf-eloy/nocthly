@@ -64,7 +64,10 @@ public actor LinkPreviewer: LinkPreviewing {
 
     public func saved(for clips: [Clip]) async -> [UUID: LinkPreview] {
         guard settings().clipboard.previewsLinks else { return [:] }
-        return ((try? await previews.previews(of: clips.filter { $0.kind == .link }.map(\.id))) ?? [:]).filter { !$0.value.isEmpty }
+        let links = clips.filter { $0.kind == .link }
+        var saved = (try? await previews.previews(of: links.map(\.id))) ?? [:]
+        for link in links where saved[link.id] == nil && LinkAddress(page: link.text) == nil { saved[link.id] = LinkPreview() }
+        return saved
     }
 
     // MARK: Asking

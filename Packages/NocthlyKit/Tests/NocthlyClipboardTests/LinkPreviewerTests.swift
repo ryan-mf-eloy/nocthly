@@ -48,7 +48,7 @@ struct LinkPreviewerTests {
         let clip = link("https://exemplo.com/vazia")
         for _ in 0..<2 { #expect(await previewer.preview(of: clip) == nil) }
         #expect(sites.asked.count == 1)
-        #expect(await previewer.saved(for: [clip]).isEmpty)
+        #expect(await previewer.saved(for: [clip]) == [clip.id: LinkPreview()], "and nothing will come")
         #expect(previews.all[clip.id] == LinkPreview())
     }
 
@@ -83,6 +83,8 @@ struct LinkPreviewerTests {
             #expect(await previewer.preview(of: clip) == nil)
         }
         #expect(sites.asked.isEmpty && sites.names.isEmpty)
+        let secret = link("https://exemplo.com/a?token=1")
+        #expect(await previewer.saved(for: [secret, link()]) == [secret.id: LinkPreview()])
     }
 
     /// What was kept stays, for when the person turns it on again.

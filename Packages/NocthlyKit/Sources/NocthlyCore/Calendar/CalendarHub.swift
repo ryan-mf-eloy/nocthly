@@ -94,9 +94,10 @@ public actor CalendarHub: CalendarService {
         let events = found.sorted { (order[$0.source] ?? 0) < (order[$1.source] ?? 0) }.flatMap(\.events)
         let limit = now().addingTimeInterval(-Self.regret)
         declined = declined.filter { $0.value > limit }
-        return EventJoin.joined(events.filter { event in
-            event.touches(start, end) && !(event.calendarID.map(question.hidden.contains) ?? false)
-        }).filter { $0.reply != .declined || declined[$0.invitation] != nil }
+        let shown = events.filter { event in event.touches(start, end) && !(event.calendarID.map(question.hidden.contains) ?? false) }
+        // Of two copies that were declined, the one that was declined here is the one to change one's mind on.
+        let recent = shown.filter { declined[$0.invitation] != nil }, others = shown.filter { declined[$0.invitation] == nil }
+        return EventJoin.joined(recent + others).filter { $0.reply != .declined || declined[$0.invitation] != nil }
     }
 
     /// Whole days, so that what was read for one screen serves the next one.
@@ -233,6 +234,18 @@ public actor CalendarHub: CalendarService {
         return false
     }
 
+    public func forgetProblem(of accountID: String) async { startAnew(accountID) }
+
+    private func startAnew(_ accountID: String) {
+        guard var shelf = shelves[accountID] else { return }
+        shelf.problem = nil
+        for index in shelf.accounts.indices { shelf.accounts[index].problem = nil }
+        for index in shelf.answers.indices { shelf.answers[index].isOld = true }
+        // What is being asked may still be asked with the old sign-in.
+        shelf.requests = [:]
+        shelves[accountID] = shelf
+    }
+
     private func allSources() async -> [any CalendarSource] {
         var all: [any CalendarSource] = []
         for list in lists { all += await list.sources() }
@@ -293,11 +306,7 @@ public actor CalendarHub: CalendarService {
     }
 
     private func changed(_ list: any CalendarSources) async {
-        for source in await list.sources() {
-            for index in shelves[source.id]?.answers.indices ?? 0..<0 { shelves[source.id]?.answers[index].isOld = true }
-            // What is being read may be from before.
-            shelves[source.id]?.requests = [:]
-        }
+        for source in await list.sources() { startAnew(source.id) }
         broadcaster.send(())
     }
 }

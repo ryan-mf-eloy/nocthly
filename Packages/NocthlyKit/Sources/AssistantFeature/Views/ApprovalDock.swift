@@ -100,9 +100,15 @@ struct ApprovalDock: View {
         if case .connection(_, let name) = request.tool.origin { name } else { request.tool.name }
     }
 
+    /// Of an action of a widget the app put the arguments together, and says them as the widget did.
+    private func fields(besides preview: ActionPreview?) -> [ToolText.Field] {
+        if preview == nil, let draft { return draft.details.map { ToolText.Field(key: "", label: "", value: $0) } }
+        return ApprovalText.fields(of: request, undrawn: preview?.missingKeys, noteTitle: noteTitle)
+    }
+
     /// Whatever the drawing and the question do not show is listed. The person decides from what they see here.
     @ViewBuilder private var content: some View {
-        let preview = preview, fields = ApprovalText.fields(of: request, undrawn: preview?.missingKeys, noteTitle: noteTitle)
+        let preview = preview, fields = fields(besides: preview)
         if preview != nil || !fields.isEmpty {
             NScroll(position: $position) {
                 VStack(alignment: .leading, spacing: NTheme.Space.m) {

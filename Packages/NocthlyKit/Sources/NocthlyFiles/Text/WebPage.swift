@@ -104,6 +104,8 @@ struct WebPage {
         case "table":
             block()
             if tables.count < Self.deepestTable { tables.append(Table()) } else { buriedTables += 1 }
+        // Of a table that is only text in the cell of another.
+        case "tr" where buriedTables > 0, "td" where buriedTables > 0, "th" where buriedTables > 0: line()
         case "tr": if let last = tables.indices.last { tables[last].rows.append([]) }
         case "td", "th":
             guard let last = tables.indices.last else { return }
@@ -128,6 +130,7 @@ struct WebPage {
         case "pre":
             isPreformatted = false
             block()
+        case "td" where buriedTables > 0, "th" where buriedTables > 0: line()
         case "td", "th": if let last = tables.indices.last { tables[last].isCell = false }
         case "table" where buriedTables > 0:
             buriedTables -= 1

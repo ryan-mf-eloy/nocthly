@@ -24,6 +24,7 @@ struct ColorValueTests {
         let panel = NTheme.Palette.panel
         for (usual, increased) in [
             (NTheme.Palette.textSecondary, NTheme.IncreasedContrast.textSecondary),
+            (NTheme.Palette.placeholder, NTheme.IncreasedContrast.placeholder),
             (NTheme.Palette.textTertiary, NTheme.IncreasedContrast.textTertiary),
         ] {
             #expect(increased.over(panel).contrast(on: panel) >= 7)

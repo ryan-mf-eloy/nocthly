@@ -31,7 +31,7 @@ private struct CalendarSwitch: View {
     var body: some View {
         StatefulButton(action: action) {
             HStack(spacing: 7) {
-                mark.frame(width: 14, height: 14)
+                mark.frame(width: 16, height: 16)
                 Text(calendar.name).nText(.body).lineLimit(1).truncationMode(.middle)
             }
             .frame(height: NTheme.minimumTarget)
@@ -48,14 +48,14 @@ private struct CalendarSwitch: View {
         .accessibilityAddTraits(isShown ? [.isToggle, .isSelected] : .isToggle)
     }
 
-    /// Hanging from the line as its events do. Hidden, the line is all there is.
+    /// Hanging from the line as its events do. Hidden, only its outline is left.
     private var mark: some View {
         let color = Color.readable(hex: calendar.colorHex)
+        let notch = NotchShape(topRadius: 2, bottomRadius: 4.5)
         return ZStack(alignment: .top) {
             Capsule().fill(isShown ? color : NTheme.textTertiary).frame(height: 1.5)
-            NotchShape(topRadius: 2, bottomRadius: 4).fill(color)
-                .frame(height: 9)
-                .scaleEffect(y: isShown ? 1 : 0, anchor: .top)
+            notch.stroke(NTheme.textTertiary, lineWidth: 1).frame(height: 11).opacity(isShown ? 0 : 1)
+            notch.fill(color).frame(height: 11).scaleEffect(y: isShown ? 1 : 0, anchor: .top)
         }
         .padding(.top, 2.5)
         .frame(maxHeight: .infinity, alignment: .top)

@@ -140,6 +140,7 @@ public final class CalendarDesk {
         start(.signingIn(route)) {
             do {
                 let id = try await own.signIn(route, again: accountID)
+                await self.calendar.forgetProblem(of: id)
                 guard !Task.isCancelled else { return }
                 await self.reload()
                 // One that still does not work says why on its own line.

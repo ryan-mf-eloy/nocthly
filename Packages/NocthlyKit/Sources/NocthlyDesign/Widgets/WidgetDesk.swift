@@ -234,6 +234,14 @@ public final class WidgetActionDraft {
 
     /// What is about to happen, and to what.
     public var sentence: String { WidgetActionText.sentence(action, title: title, serviceID: serviceID) }
+    /// What else goes along, in words: the commit, the people, and what the person chose or wrote.
+    public var details: [String] {
+        let said: String? = if case .choice(_, let options)? = action.input {
+            options.first { $0.id == choice }.map { WidgetActionText.choice($0, for: action.kind) }
+        } else { input }
+        return WidgetActionText.facts(action) + (said.map { [$0] } ?? [])
+    }
+
     /// On the button that makes it happen.
     public var confirmation: String { WidgetActionText.confirmation(action, serviceID: serviceID) }
 

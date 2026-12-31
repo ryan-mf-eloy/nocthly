@@ -78,7 +78,7 @@ public struct NTextArea: View {
         .overlay(alignment: .topLeading) {
             if text.isEmpty {
                 Text(placeholder)
-                    .nText(style, NTheme.textTertiary)
+                    .nText(style, NTheme.placeholder)
                     .lineLimit(1)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)

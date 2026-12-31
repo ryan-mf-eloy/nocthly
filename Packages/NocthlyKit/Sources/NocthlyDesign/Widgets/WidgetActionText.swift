@@ -43,9 +43,9 @@ nonisolated enum WidgetActionText {
         case .reply: L("Responder", "Reply")
         case .archive: L("Arquivar", "Archive")
         case .trash: L("Excluir", "Delete")
-        case .accept: L("Sim", "Yes")
-        case .maybe: L("Talvez", "Maybe")
-        case .decline: L("Não", "No")
+        case .accept: EventReply.accepted.words
+        case .maybe: EventReply.tentative.words
+        case .decline: EventReply.declined.words
         }
     }
 
@@ -66,9 +66,9 @@ nonisolated enum WidgetActionText {
         case .reply: isMail(action) ? L("Rascunho de resposta", "Draft a reply") : L("Responder nesta conversa", "Reply in this thread")
         case .archive: L("Arquivar \(thing)", "Archive \(thing)")
         case .trash: L("Mover \(thing) para a lixeira", "Move \(thing) to the trash")
-        case .accept: L("Responder “sim” a \(thing)", "Say yes to \(thing)")
-        case .maybe: L("Responder “talvez” a \(thing)", "Say maybe to \(thing)")
-        case .decline: L("Responder “não” a \(thing)", "Say no to \(thing)")
+        case .accept: L("Dizer que você vai a \(thing)", "Say you are going to \(thing)")
+        case .maybe: L("Dizer que talvez você vá a \(thing)", "Say you may go to \(thing)")
+        case .decline: L("Dizer que você não vai a \(thing)", "Say you are not going to \(thing)")
         }
     }
 
@@ -102,9 +102,7 @@ nonisolated enum WidgetActionText {
         case .setStatus: L("Mudar", "Change")
         case .assignToMe: L("Atribuir", "Assign")
         case .rerun: L("Rodar", "Run")
-        case .accept: L("Responder sim", "Say yes")
-        case .maybe: L("Responder talvez", "Say maybe")
-        case .decline: L("Responder não", "Say no")
+        case .accept, .maybe, .decline: L("Responder", "Answer")
         case .approve, .requestChanges, .comment, .merge, .close, .reopen, .archive, .trash: label(action.kind, serviceID: serviceID)
         }
     }

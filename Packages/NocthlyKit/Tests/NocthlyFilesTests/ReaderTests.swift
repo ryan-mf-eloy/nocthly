@@ -178,6 +178,10 @@ struct ReaderTests {
         #expect(slow.isPartial && !slow.mayGetBetter)
         let offline = try content(URLError(.notConnectedToInternet))
         #expect(offline.isPartial && offline.mayGetBetter)
+        // A file that breaks off is as it is, and an hour that was heard is not heard again for each question.
+        #expect(try !content(FileReadingError.damaged).mayGetBetter)
+        let heard = try RecordingReader.content(lines: [SpokenLine(start: 0, text: "oi")], frames: [], isCut: false, failure: URLError(.timedOut))
+        #expect(heard.isPartial && !heard.mayGetBetter)
     }
 
     // MARK: Time

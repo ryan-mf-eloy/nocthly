@@ -446,6 +446,13 @@ private func day(_ number: Double) -> Date { Date(timeIntervalSince1970: 1_798_0
         #expect(MemoryChange(try await run("memory_save", ["text": "Prefere tabelas"], tools, in: project)) == nil)
     }
 
+    @Test(arguments: ["Prefere tabelas", "Prefere listas"]) func aCorrectionForAllLeavesTheProject(text: String) async throws {
+        let memories = Memories(), tools = native(memories)
+        _ = try await run("memory_save", ["text": "Prefere tabelas"], tools, in: project)
+        _ = try await run("memory_save", ["text": .string(text), "replaces": "Prefere tabelas", "everywhere": true], tools, in: project)
+        #expect(memories.texts == [text] && memories.items.withLock { $0.map(\.projectID) } == [nil])
+    }
+
     @Test func aCorrectionTakesThePlaceOfWhatItCorrects() async throws {
         let old = Memory(text: "Mora em Recife", createdAt: day(0), updatedAt: day(0)), memories = Memories([old]), tools = native(memories)
         let change = try #require(MemoryChange(try await run("memory_save", ["text": "Mora em Lisboa", "replaces": "mora em recife"], tools)))

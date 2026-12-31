@@ -68,7 +68,7 @@ final class ClipboardModel {
     private let memory: RefusalMemory
     private let signTime: Duration
 
-    @ObservationIgnored private var faces: [UUID: (clip: Clip, face: ClipFace)] = [:]
+    @ObservationIgnored private var faces: [UUID: (clip: Clip, mayHavePicture: Bool, face: ClipFace)] = [:]
     @ObservationIgnored private var shown: Request?
     @ObservationIgnored private var turn = 0
     @ObservationIgnored private var count = 0
@@ -141,14 +141,20 @@ final class ClipboardModel {
     func loadMore() { if count >= limit { limit += Self.page } }
 
     private func show(_ clips: [Clip], for request: Request, kinds: Set<Clip.Kind>, previews: [UUID: LinkPreview]) {
-        var faces: [UUID: (clip: Clip, face: ClipFace)] = [:]
+        let ids = Set(clips.map(\.id))
+        // One may have come while the others were being looked for.
+        self.previews = visitsSites ? previews.merging(self.previews.filter { ids.contains($0.key) }) { saved, _ in saved } : [:]
+        var faces: [UUID: (clip: Clip, mayHavePicture: Bool, face: ClipFace)] = [:]
         for clip in clips {
+            let mayHavePicture = mayHavePicture(clip)
             // Only what changed is looked at again.
-            if let known = self.faces[clip.id], known.clip == clip { faces[clip.id] = known } else { faces[clip.id] = (clip, ClipFace(clip)) }
+            if let known = self.faces[clip.id], known.clip == clip, known.mayHavePicture == mayHavePicture {
+                faces[clip.id] = known
+            } else {
+                faces[clip.id] = (clip, mayHavePicture, ClipFace(clip, mayHavePicture: mayHavePicture))
+            }
         }
         self.faces = faces
-        // One may have come while the others were being looked for.
-        self.previews = visitsSites ? previews.merging(self.previews.filter { faces[$0.key] != nil }) { saved, _ in saved } : [:]
         count = clips.count
         plan = ClipPlan(clips, faces: faces.mapValues(\.face), calendar: calendar)
         arrangement += 1
@@ -169,6 +175,12 @@ final class ClipboardModel {
     // MARK: Sites
 
     var visitsSites: Bool { settings.settings.clipboard.previewsLinks }
+
+    /// Whether the site of a link has a picture, or was not asked yet. The room for it is kept from the start.
+    func mayHavePicture(_ clip: Clip) -> Bool {
+        guard clip.kind == .link, visitsSites, services.linkPreviews != nil else { return false }
+        return previews[clip.id].map { $0.imageURL != nil } ?? true
+    }
 
     /// Asks the site of a link how it looks, once. Stops with the task.
     /// - Parameter side: of the picture, which is ready by then: both come in together.

@@ -6,6 +6,9 @@ import Testing
 
 /// The list of what is connected: one line per service, with the accounts of each.
 @Suite @MainActor struct ServiceGroupTests {
+    /// Google Calendar has its place among the calendars.
+    private let offered = SampleCatalog.entries.map(\.id).filter { $0 != "google-calendar" }
+
     private func group(_ id: String, _ model: ConnectionsModel) throws -> ServiceGroup {
         try #require(model.shownGroups.first { $0.id == id })
     }
@@ -50,14 +53,15 @@ import Testing
         #expect(model.tab == .connected && model.shownOffers.isEmpty)
         model.tab = .add
         // What is connected is there for another account.
-        #expect(model.shownGroups.isEmpty && model.shownOffers.count == SampleCatalog.entries.count)
+        #expect(model.shownGroups.isEmpty && model.shownOffers.map(\.id) == offered)
     }
 
     @Test func aSearchLooksAtBothTabs() {
         let model = makeModel(SampleConnections([SampleStates.notion, SampleStates.files] + SampleStates.gmails))
         model.tab = .add
         model.search = "GMAIL"
-        #expect(model.shownGroups.map(\.id) == ["gmail"] && model.shownOffers.map(\.id) == ["gmail"])
+        // Another account of it is added on its line.
+        #expect(model.shownGroups.map(\.id) == ["gmail"] && model.shownOffers.isEmpty)
         #expect(model.shownGroups.first.map(model.isOpen) == true)
         // By whose it is, and without minding accents.
         model.search = "acme"
@@ -65,7 +69,7 @@ import Testing
         model.search = "calendário xyz"
         #expect(model.shownGroups.isEmpty && model.shownOffers.isEmpty)
         model.search = " "
-        #expect(model.shownOffers.count == SampleCatalog.entries.count)
+        #expect(model.shownOffers.map(\.id) == offered)
     }
 
     @Test func theArrowsOpenAndCloseAService() {

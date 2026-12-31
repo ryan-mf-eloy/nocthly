@@ -28,7 +28,7 @@ public protocol LinkPreviewsRepository: Sendable {
 
 /// Asks the site of a copied link how it looks, only when the link is on screen.
 public protocol LinkPreviewing: Sendable {
-    /// What is known without the network. Nothing while the person has it turned off.
+    /// What is known without the network. Nothing while the person has it turned off. An empty one says that nothing will come.
     func saved(for clips: [Clip]) async -> [UUID: LinkPreview]
     /// `nil` when the person turned it off, when the site says nothing, or when the address must not be opened: one with a
     /// code in it, or inside this network. Cancelling the task stops the request.

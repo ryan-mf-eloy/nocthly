@@ -226,6 +226,24 @@ struct WidgetDeskTests {
         #expect(desk.drafts[place("b")]?.canGo == false)
     }
 
+    /// The approval shows these instead of the names of the arguments.
+    @Test func saysInWordsWhatGoesAlong() {
+        let desk = desk(ScriptedActing())
+        func details(_ action: WidgetAction, _ change: (WidgetActionDraft) -> Void = { _ in }) -> [String]? {
+            desk.open(action, at: place(), title: "T", serviceID: "github")
+            let draft = desk.drafts[place()]
+            draft.map(change)
+            return draft?.details
+        }
+        let merge = WidgetAction(
+            kind: .merge, connectionID: connection, tool: "tool", arguments: ["expectedHeadSha": "4f2a91c0"],
+            input: .choice(argument: "merge_method", options: ["squash", "rebase"].map { .init(id: $0, title: $0) }), thing: thing, name: thing
+        )
+        #expect(details(merge) { $0.choice = "rebase" } == ["commit 4f2a91c", "Rebase"])
+        #expect(details(action(.comment, input: .text(argument: "body", isRequired: true))) { $0.text = " Good " } == ["Good"])
+        #expect(details(action(.close)) == [])
+    }
+
     @Test func aLaterAnswerHasNothingToSayOfWhatWasDoneBefore() async {
         let deed = WidgetDeed(date: Date(timeIntervalSince1970: 1000), action: action(.approve), service: "GitHub"), desk = desk(ScriptedActing(stored: [deed]))
         await desk.load()

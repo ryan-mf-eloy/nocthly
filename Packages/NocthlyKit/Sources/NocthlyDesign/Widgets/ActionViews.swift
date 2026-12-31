@@ -68,9 +68,10 @@ private struct ActionBar: View {
     var body: some View {
         let (atHand, more) = WidgetActionText.split(actions)
         HStack(spacing: 6) {
-            if let deed { DeedLabel(deed: deed).padding(.trailing, NTheme.Space.xs) }
+            if let deed { FitWidth(maximum: 260) { DeedLabel(deed: deed) }.padding(.trailing, NTheme.Space.xs) }
             ForEach(atHand) { action in
                 NButton(label(action), symbol: WidgetActionText.symbol(action.kind), size: .small) { onChoose(action) }
+                    .fixedSize()
                     .keyboardZone(action.startsWriting)
             }
             if !more.isEmpty {
@@ -152,11 +153,13 @@ private struct ConfirmView: View {
                 .accessibilityAddTraits(.isHeader)
             HStack(spacing: 6) {
                 ServiceIcon(id: source.serviceID, name: source.name, size: 13).accessibilityHidden(true)
-                Text(([source.name, source.account].compactMap(\.self) + WidgetActionText.facts(draft.action)).joined(separator: " · "))
+                // The logo says which service it is. Whose account it is may be out of sight by now.
+                Text(([source.account ?? source.name] + WidgetActionText.facts(draft.action)).joined(separator: " · "))
                     .nText(.caption, NTheme.textSecondary)
                     .lineLimit(2)
             }
-            .accessibilityElement(children: .combine)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(([source.name, source.account].compactMap(\.self) + WidgetActionText.facts(draft.action)).joined(separator: ", "))
         }
     }
 
@@ -400,6 +403,8 @@ private struct Invitation: View {
     private var support: String {
         let isToday = format.calendar.isDate(event.start, inSameDayAs: format.now)
         let time = event.isAllDay ? L("dia inteiro", "all day") : format.hours(from: event.start, to: event.end)
-        return [event.reply.map(WidgetActionText.reply), isToday ? nil : format.heading(ofDay: event.start), time].compactMap(\.self).joined(separator: " · ")
+        // What was just answered is said beside it.
+        let isAnswered = desk?.lastDeed(at: source.place(of: event.id), since: source.date) != nil
+        return [isAnswered ? nil : event.reply.map(WidgetActionText.reply), isToday ? nil : format.heading(ofDay: event.start), time].compactMap(\.self).joined(separator: " · ")
     }
 }

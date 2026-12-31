@@ -129,7 +129,7 @@ private struct WritingPage: View {
                 NTextField(L("Título, se quiser", "Title, if you like"), text: $personal.writing.orEmpty.title)
                 NTextArea(L("Cole ou escreva aqui", "Paste or write here"), text: $personal.writing.orEmpty.text, lines: 9...9, autofocus: true)
                 HStack(spacing: NTheme.Space.s) {
-                    if personal.writing?.id == nil { Destination(model: model, personal: personal) }
+                    if personal.writing?.id == nil { Destination(model: model, personal: personal, isLeading: true) }
                     Spacer(minLength: 0)
                     NButton(L("Cancelar", "Cancel"), kind: .ghost, size: .small) {
                         personal.writing = nil
@@ -288,13 +288,16 @@ struct MemoryPart: View {
 private struct Destination: View {
     let model: SettingsModel
     @Bindable var personal: PersonalModel
+    /// The side of the page it is on. Its words line up with what is above and below, and not its background.
+    var isLeading = false
 
     var body: some View {
         let selected = personal.writing?.projectID ?? personal.projectID
-        NProjectChip(model.services.projectDesk, selected: selected, none: PlaceWords.everywhere, alignment: .trailing) { project in
+        NProjectChip(model.services.projectDesk, selected: selected, none: PlaceWords.everywhere, alignment: isLeading ? .leading : .trailing) { project in
             personal.projectID = project
             personal.writing?.projectID = project
         }
+        .padding(isLeading ? .leading : .trailing, isLeading ? -6 : -9)
         .nTooltip(L("Onde vale o que você adicionar", "Where what you add counts"))
     }
 }

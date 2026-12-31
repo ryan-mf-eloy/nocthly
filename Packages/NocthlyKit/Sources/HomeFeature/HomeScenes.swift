@@ -65,7 +65,6 @@ public enum HomeScenes {
         if hasModel { settings.settings.ai.models[.assistant] = DemoModels.standard }
         let model = HomeModel(services: services, notch: notch, settings: settings, fixedNow: DemoData.now)
         model.question = question
-        if speaks { model.dictation.start() }
         let size = NotchLayout.size(for: .home), desk = services.projectDesk
         if case .one(let id) = projects { desk.use(id) }
         return SnapshotScene(name, size: CGSize(width: size.width, height: height ?? size.height)) {
@@ -74,6 +73,8 @@ public enum HomeScenes {
                 .environment(\.nShowsProjects, projects == .open)
                 .nocthlyEnvironment()
                 .task { if projects != .none { await desk.reload() } }
+                // Not before there is a field: the scenes are made long before they are drawn.
+                .onAppear { if speaks { model.dictation.start() } }
         }
     }
 }

@@ -4,7 +4,7 @@ import GRDB
 /// Released migrations never change. Add a new one instead.
 enum Schema {
     /// The last migration that the code depends on. Those after it only clean up.
-    static let required = "4"
+    static let required = "5"
 
     static var migrator: DatabaseMigrator {
         var migrator = DatabaseMigrator()
@@ -12,6 +12,12 @@ enum Schema {
         migrator.registerMigration("2") { try $0.execute(sql: version2) }
         // Before the next one, which may never end where an index is damaged, and must not keep this from existing.
         migrator.registerMigration("4") { try $0.execute(sql: version4) }
+        migrator.registerMigration("5") { db in
+            // Some builds from before the release had it in the one above.
+            guard try !db.columns(in: "conversation").contains(where: { $0.name == "hasNotes" }) else { return }
+            // Nobody knows it of the conversations from before.
+            try db.execute(sql: "ALTER TABLE conversation ADD COLUMN hasNotes INTEGER NOT NULL DEFAULT 1")
+        }
         // Until here, what was deleted stayed in the search tables. Once: from here on each deletion does it.
         migrator.registerMigration("3") { db in
             for index in ["note_search", "segment_search"] { try NocthlyDatabase.forgetWords(in: index, db) }
@@ -240,8 +246,6 @@ enum Schema {
         END;
         """
     private static let version4 = """
-        -- Nobody knows it of the conversations from before.
-        ALTER TABLE conversation ADD COLUMN hasNotes INTEGER NOT NULL DEFAULT 1;
         ALTER TABLE connection ADD COLUMN account TEXT;
         ALTER TABLE connection ADD COLUMN toolKey TEXT;
         -- Every `toolKey` ever given. One is not given again after its connection is gone.

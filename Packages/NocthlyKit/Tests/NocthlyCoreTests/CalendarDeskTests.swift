@@ -15,6 +15,10 @@ private final class Agenda: CalendarService {
     func accounts() -> [CalendarAccount] { all.withLock { $0 } }
     func refresh() { refreshes.withLock { $0 += 1 } }
     func refreshMac() { macRefreshes.withLock { $0 += 1 } }
+    func forgetProblem(of accountID: String) {
+        all.withLock { all in for index in all.indices where all[index].id == accountID && all[index].problem == Self.passing { all[index].problem = nil } }
+    }
+    static let passing = "The sign-in expired"
     let replies = MutexBox<[EventReply]>([])
     let refusal = MutexBox<CalendarFailure?>(nil)
     func reply(_ reply: EventReply, to event: CalendarEvent) throws {
@@ -101,6 +105,17 @@ private func account(_ id: String, _ route: CalendarAccount.Route = .mac) -> Cal
         #expect(desk.phase == .signingIn(.outlook))
         try await until { desk.phase == .idle }
         #expect(arrived == ["o"])
+    }
+
+    @Test func signingInAgainBringsAnExpiredAccountBack() async throws {
+        var expired = account("o", .outlook)
+        expired.problem = Agenda.passing
+        let desk = desk(Agenda(expired), own: Door(.success("o")))
+        var arrived: [String] = []
+        desk.onArrival = { arrived.append($0.id) }
+        desk.signIn(.outlook, again: "o")
+        try await until { desk.phase == .idle }
+        #expect(arrived == ["o"] && desk.accounts?.first?.problem == nil)
     }
 
     @Test func aSignInThatChangedNothingIsNotCelebrated() async throws {

@@ -27,7 +27,7 @@ public struct NModelChip: View {
                 Text(name).nText(.label).lineLimit(1).contentTransition(.opacity)
                 if let level {
                     Text(level)
-                        .nText(.body, isMaximum ? NTheme.textPrimary.opacity(0.8) : NTheme.textTertiary)
+                        .nText(.body, isMaximum ? NTheme.textPrimary : NTheme.textTertiary)
                         .lineLimit(1)
                         .contentTransition(.numericText())
                 }
@@ -135,7 +135,7 @@ nonisolated extension EffortEffect {
                 let side = pattern == .mosaic ? step - 0.6 : (step - 0.6) * value
                 marks.append(Mark(
                     frame: CGRect(x: place.x - side / 2, y: place.y - side / 2, width: side, height: side),
-                    isRound: pattern != .mosaic, color: light.withOpacity(0.45 * value)
+                    isRound: pattern != .mosaic, color: light.withOpacity(0.34 * value)
                 ))
             }
         }

@@ -127,6 +127,18 @@ struct WidgetActionTests {
         #expect(thread.turns.first?.tools.first?.widget?.title == "Run CI")
     }
 
+    /// The results of a step are saved together at its end, which may be long after a widget was there to be used.
+    @Test func whatWasDoneWhileTheAnswerWentOnStillCounts() async throws {
+        let id = UUID(), call = ToolCall(id: "call", name: rerunTool.name, arguments: [:]), start = Date(timeIntervalSince1970: 1000)
+        repository.save(Conversation(id: id, title: "Chart"))
+        repository.save(ChatMessage(role: .assistant, parts: [.toolCall(call)], createdAt: start), in: id)
+        repository.save(ChatMessage(role: .tool, parts: [.toolResult(.text("7", callID: call.id))], createdAt: start.addingTimeInterval(120)), in: id)
+        let thread = session.thread(for: id)
+        await thread.load()
+        let date = try #require(thread.turns.first?.tools.first?.finishedAt)
+        #expect(WidgetDeed(date: start.addingTimeInterval(30), action: rerun, service: "GitHub").isAfter(date))
+    }
+
     @Test func theProjectOfTheConversationLimitsIt() async throws {
         let without = Project(name: "Without", connections: []), with = Project(name: "With", connections: [github])
         try await services.projects.save(without)

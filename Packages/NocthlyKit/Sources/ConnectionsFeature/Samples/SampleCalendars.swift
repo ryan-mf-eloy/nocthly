@@ -19,6 +19,8 @@ final nonisolated class SampleCalendars: CalendarConnecting {
 
     func signIn(_ route: CalendarAccount.Route, again accountID: String?) async throws -> String {
         try await answer()
+        // By the protocol: called on the type itself, `await` picks the default of the protocol, which has none.
+        let calendar: any CalendarService = calendar
         return await calendar.accounts().first { $0.route == route }?.id ?? ""
     }
 

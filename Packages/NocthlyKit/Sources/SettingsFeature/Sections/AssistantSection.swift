@@ -48,10 +48,11 @@ private struct PreferencesPart: View {
     var body: some View {
         @Bindable var settings = model.settings
         SettingsPage {
-            SettingsLines {
+            // Each field has a line of its own already.
+            VStack(spacing: 0) {
                 identity($settings.settings.general)
                 HStack(spacing: NTheme.Space.xl) {
-                    Text(SettingID.role.title).nText(.body, NTheme.textPrimary).lineLimit(1).fixedSize()
+                    name(of: .role)
                     DraftField(L("Cuido do produto de um app de saúde", "I run the product of a health app"), text: $settings.settings.assistant.role)
                         .accessibilityLabel(SettingID.role.title)
                 }
@@ -90,15 +91,24 @@ private struct PreferencesPart: View {
     private func identity(_ general: Binding<AppSettings.General>) -> some View {
         VStack(alignment: .leading, spacing: NTheme.Space.m) {
             HStack(spacing: NTheme.Space.xl) {
-                Text(SettingID.name.title).nText(.body, NTheme.textPrimary).lineLimit(1).fixedSize()
+                name(of: .name)
                 DraftField(L("Seu nome", "Your name"), text: general.userName).accessibilityLabel(L("Seu nome", "Your name"))
             }
             if hasName { AliasEditor(aliases: general.userAliases, name: general.wrappedValue.userName).transition(.opacity) }
         }
-        // The line of the last field stays apart from the one below the setting.
-        .padding(.bottom, NTheme.Space.xs)
         .settingsLine()
         .setting(.name)
+    }
+
+    /// As wide as the longest of the two, so that the fields begin together.
+    private func name(of setting: SettingID) -> some View {
+        ZStack(alignment: .leading) {
+            ForEach([SettingID.name, .role], id: \.self) { Text($0.title).nText(.body).lineLimit(1).hidden() }
+            Text(setting.title).nText(.body, NTheme.textPrimary).lineLimit(1)
+        }
+        .fixedSize()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(setting.title)
     }
 
     private func instructions(_ text: Binding<String>) -> some View {

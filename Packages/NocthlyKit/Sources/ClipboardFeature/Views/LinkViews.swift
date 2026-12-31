@@ -109,6 +109,8 @@ private struct LinkPicture: View {
 private struct SiteImage: View {
     let site: ClipPictures.Site
     let radius: CGFloat
+    /// Where it stays in room of other proportions.
+    var alignment: Alignment = .center
 
     var body: some View {
         let image = Image(decorative: site.image, scale: 2).resizable().aspectRatio(contentMode: .fit)
@@ -121,7 +123,7 @@ private struct SiteImage: View {
             }
         }
         // A small one is not blown up beyond what it has.
-        .frame(maxWidth: CGFloat(site.image.width), maxHeight: CGFloat(site.image.height))
+        .frame(maxWidth: CGFloat(site.image.width), maxHeight: CGFloat(site.image.height), alignment: alignment)
     }
 }
 
@@ -157,21 +159,33 @@ struct LinkLook: View {
     @State private var site: ClipPictures.Site?
     /// Taking long enough to wonder.
     @State private var isWaiting = false
+    /// Decided once: when the site turns out to have no picture, the words stay where they are.
+    @State private var hasSide: Bool
 
     /// As tall as what most sites say, so that the panel stays as it is when that arrives.
     private static let picture = CGSize(width: 256, height: 186)
     /// As tall as most of them are at that width.
     private static let waiting: CGFloat = 134
+    private static let mark = CGSize(width: 208, height: 104)
     /// Pixels: all that is kept.
     private static let side = 800
 
     private var preview: LinkPreview? { model.previews[clip.id] }
 
+    init(clip: Clip, link: ClipLink, title: String, model: ClipboardModel, onHeight: @escaping @MainActor (CGFloat) -> Void) {
+        self.clip = clip
+        self.link = link
+        self.title = title
+        self.model = model
+        self.onHeight = onHeight
+        _hasSide = State(initialValue: model.mayHavePicture(clip))
+    }
+
     var body: some View {
         HStack(alignment: .top, spacing: NTheme.Space.xxl) {
             ZStack(alignment: .topLeading) { words.id(preview).transition(.opacity) }
                 .frame(maxWidth: .infinity, alignment: .topLeading)
-            if link.isWeb {
+            if link.isWeb, hasSide {
                 side.frame(width: Self.picture.width, height: Self.picture.height, alignment: .topTrailing)
             }
         }
@@ -202,9 +216,9 @@ struct LinkLook: View {
 
     @ViewBuilder private var side: some View {
         if let site = site ?? pictures.readySite(of: clip.id, side: Self.side) ?? pictures.readySite(of: clip.id, side: LinkFace.side) {
-            SiteImage(site: site, radius: NTheme.Radius.card)
-                .padding(site.cover.hasAir ? NTheme.Space.l : 0)
-                .frame(maxWidth: site.cover.hasAir ? .infinity : nil, maxHeight: site.cover.hasAir ? Self.waiting : nil)
+            SiteImage(site: site, radius: NTheme.Radius.card, alignment: .topTrailing)
+                // A mark is not a picture: it stays smaller.
+                .frame(maxWidth: site.cover.hasAir ? Self.mark.width : nil, maxHeight: site.cover.hasAir ? Self.mark.height : nil, alignment: .topTrailing)
                 .transition(.opacity)
         } else if isWaiting {
             RoundedRectangle(cornerRadius: NTheme.Radius.card, style: .continuous).fill(NTheme.textPrimary.opacity(0.07))

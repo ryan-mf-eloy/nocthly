@@ -9,7 +9,7 @@ struct ServiceGroup: Identifiable, Equatable {
 
     /// The connection, when there is nothing to tell apart.
     var only: ConnectionState? { accounts.count == 1 ? accounts.first : nil }
-    var name: String { entry?.name ?? accounts.first?.config.name ?? "" }
+    var name: String { entry?.title ?? accounts.first?.config.name ?? "" }
 }
 
 /// What the arrow keys go through in the list.
@@ -61,16 +61,22 @@ extension ConnectionsModel {
     var shownGroups: [ServiceGroup] {
         guard isSearching else { return tab == .connected ? groups : [] }
         return groups.filter { group in
-            matches([group.name, group.entry.map(ConnectionWords.shortName), group.entry?.summary.text]
+            matches([group.name, group.entry?.name, group.entry.map(ConnectionWords.shortName), group.entry?.summary.text]
                 + group.accounts.flatMap { [$0.config.name, $0.config.account] })
         }
     }
 
-    /// The services in sight that can be added. One that is connected is there for another account of it.
+    /// The services in sight that can be added. One that is connected is there for another account of it, except in a search,
+    /// where its line is right above.
     var shownOffers: [CatalogEntry] {
-        guard isSearching else { return tab == .add ? catalog : [] }
-        return catalog.filter { matches([$0.name, ConnectionWords.shortName($0), $0.summary.text]) }
+        // Where the calendars have a sign-in of their own, their line is the one way to it.
+        let offers = catalog.filter { $0.id != "google-calendar" || services.calendarDesk?.routes.contains(.google) != true }
+        guard isSearching else { return tab == .add ? offers : [] }
+        return offers.filter { accounts(of: $0).isEmpty && matches([$0.name, ConnectionWords.shortName($0), $0.summary.text]) }
     }
+
+    /// Some row of the list has an arrow, and the others keep a place for it.
+    var hasArrows: Bool { shownGroups.contains(where: canOpen) }
 
     // MARK: The calendars
 

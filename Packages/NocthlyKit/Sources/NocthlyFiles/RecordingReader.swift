@@ -44,8 +44,17 @@ enum RecordingReader {
         let failure = failure as? FileReadingError == .empty ? nil : failure
         return FileContent(
             text: parts.joined(separator: "\n\n"), images: frames.map(\.image), isPartial: isCut || failure != nil,
-            mayGetBetter: failure.map { $0 as? FileReadingError != .tooSlow } ?? false
+            mayGetBetter: spoken.isEmpty && isPassing(failure)
         )
+    }
+
+    /// Whether another try may hear what this one did not, as when the language is still being downloaded.
+    private static func isPassing(_ failure: (any Error)?) -> Bool {
+        guard let failure else { return false }
+        return switch failure as? FileReadingError {
+        case .tooSlow, .damaged, .unsupported: false
+        default: true
+        }
     }
 
     /// "1:05" and "2:01:05".

@@ -75,7 +75,10 @@ private struct AccountBlock: View {
                 }
             }
             .frame(minHeight: NTheme.Space.row)
-            if let problem = account.problem { trouble(problem) }
+            if let problem = account.problem {
+                // The button beside it says the rest.
+                trouble(CalendarWords.needsSignIn(account) ? L("O login expirou", "The sign-in expired") : problem)
+            }
             if !account.calendars.isEmpty {
                 NCalendarPicker(account.calendars, hidden: model.hiddenCalendars) { model.toggle($0) }
                     .padding(.leading, Self.indent)
@@ -115,7 +118,8 @@ struct CalendarsRow: View {
                     Text(L("Agendas", "Calendars")).nText(.label, NTheme.textPrimary)
                 }
             } controls: { _ in
-                sign(desk)
+                // In line with the marks of the services, which may have an arrow after them.
+                sign(desk).padding(.trailing, model.hasArrows ? NExpandableRowMetrics.arrow : 0)
             }
             .nAnimation(.control, value: desk.accounts)
             .nAnimation(.control, value: desk.phase)

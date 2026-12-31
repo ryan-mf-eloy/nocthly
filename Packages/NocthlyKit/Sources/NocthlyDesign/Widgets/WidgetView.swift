@@ -37,7 +37,7 @@ public struct WidgetView: View {
             return .handled
         })
         .environment(\.nWidgetSource, WidgetSource(
-            card: id, connectionID: original.connectionID, serviceID: original.serviceID, name: original.serviceName, account: original.account,
+            card: id, connectionID: original.connectionID, serviceID: original.serviceID, name: ServiceName.localized(original.serviceName, id: original.serviceID), account: original.account,
             date: date
         ))
         .tint(NTheme.accentText)

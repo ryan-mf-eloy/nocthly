@@ -65,7 +65,7 @@ public enum AssistantScenes {
 
     private static func scene(
         _ name: String, _ services: AppServices, route: UUID? = nil, effort: ReasoningEffort? = nil, isHistoryOpen: Bool = false,
-        opensPicker: Bool = false, showsDrop: Bool = false, showsSteps: Bool = false, hasKeyboard: Bool = false, query: String = "", projects: Projects = .none,
+        opensPicker: Bool = false, showsDrop: Bool = false, showsSteps: Bool = false, hasKeyboard: Bool = false, query: String = "", projects: Projects = .none, speaks: Bool = false,
         prepare: (AssistantSession) -> Void = { _ in }
     ) -> SnapshotScene {
         let notch = NotchModel()
@@ -92,6 +92,8 @@ public enum AssistantScenes {
             .environment(\.nShowsProjects, projects == .open)
             .nocthlyEnvironment()
             .task { if projects != .none { await desk.reload() } }
+            // Not before there is a field: the scenes are made long before they are drawn.
+            .onAppear { if speaks { session.dictation.start() } }
         }
     }
 
@@ -156,7 +158,7 @@ public enum AssistantScenes {
     private static func dictating(_ name: String, allowsMicrophone: Bool = true) -> SnapshotScene {
         var services = AppServices.demo()
         if !allowsMicrophone { services.permissions = SamplePermissions() }
-        return scene(name, services, route: DemoData.conversationID) { $0.dictation.start() }
+        return scene(name, services, route: DemoData.conversationID, speaks: true)
     }
 
     private static func editing(_ name: String) -> SnapshotScene {

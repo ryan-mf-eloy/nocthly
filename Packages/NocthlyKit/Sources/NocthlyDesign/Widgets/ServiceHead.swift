@@ -25,7 +25,7 @@ public struct NServiceHead: View {
     ) {
         self.id = id
         self.account = account.flatMap { $0.isEmpty ? nil : $0 }
-        self.name = Self.localized(name, id: id)
+        self.name = ServiceName.localized(name, id: id)
         self.place = place.flatMap { $0.isEmpty ? nil : $0 }
         self.target = target
         self.action = action
@@ -71,11 +71,6 @@ public struct NServiceHead: View {
     }
 
     private var spoken: String { [name, account, target, place].compactMap(\.self).joined(separator: ", ") }
-
-    /// The names that services have in each language. One that the person gave stays as it is.
-    static func localized(_ name: String, id: String?) -> String {
-        id == "google-calendar" && name == "Google Calendar" ? L("Google Agenda", "Google Calendar") : name
-    }
 }
 
 /// "There is more outside", beside what opens.

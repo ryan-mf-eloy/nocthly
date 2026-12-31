@@ -54,7 +54,9 @@ enum Things {
         ])
         thing.facts[.head] = item.find("head")?.find("sha")
         thing.facts[.author] = (item.find("user", "author")?.find("login") ?? item.find("user", "author")).flatMap { $0.stringValue == nil ? nil : $0 }
-        thing.facts[.assignees] = whole(item) { $0["login"]?.stringValue ?? $0.stringValue }.map { .array($0.map { .string($0) }) }
+        // A search leaves the list out when nobody has the issue, unless it was asked for without it.
+        let isWithNobody = context.toolName == "search_issues" && !item.has("assignees") && context.call.arguments["fields"] == nil
+        thing.facts[.assignees] = (isWithNobody ? [] : whole(item) { $0["login"]?.stringValue ?? $0.stringValue }).map { .array($0.map { .string($0) }) }
         // Every check passed, if there are any.
         if item.text("mergeable_state") == "clean" { thing.useless = [.rerun] }
         if let base = item.find("base")?.find("repo") {

@@ -12,28 +12,28 @@ public enum ConnectionsScenes {
 
     private static var list: [SnapshotScene] {
         [
-            scene("list", SampleConnections(SampleStates.all), height: 348),
-            scene("many", SampleConnections(SampleStates.many), height: 492),
-            scene("add", SampleConnections(SampleStates.all), height: 380) { model in
+            scene("list", SampleConnections(SampleStates.all), height: 384),
+            scene("many", SampleConnections(SampleStates.many), height: 528),
+            scene("add", SampleConnections(SampleStates.all), height: 416) { model in
                 model.apply(SampleStates.all)
                 model.tab = .add
             },
-            scene("empty", SampleConnections(), height: 380),
-            scene("none", SampleConnections(), height: 248, change: { $0.calendarDesk = nil }) { model in
+            scene("empty", SampleConnections(), height: 416),
+            scene("none", SampleConnections(), height: 268, change: { $0.calendarDesk = nil }) { model in
                 model.apply([])
                 model.tab = .connected
             },
-            scene("offline", SampleConnections(SampleStates.offline), height: 268),
+            scene("offline", SampleConnections(SampleStates.offline), height: 304),
         ]
     }
 
     private static var accounts: [SnapshotScene] {
         [
-            opened("accounts", "gmail", [SampleStates.notion, SampleStates.granola] + SampleStates.gmails, height: 314),
+            opened("accounts", "gmail", [SampleStates.notion, SampleStates.granola] + SampleStates.gmails, height: 350),
             // It opens as well with one, to see whose it is and to add another.
-            opened("account-alone", "gmail", [SampleStates.gmails[0], SampleStates.granola], height: 244),
-            opened("accounts-nameless", "linear", SampleStates.linears + [SampleStates.notion], height: 278),
-            opened("account-there", "gmail", [SampleStates.notion, SampleStates.granola] + SampleStates.gmails, height: 314) {
+            opened("account-alone", "gmail", [SampleStates.gmails[0], SampleStates.granola], height: 280),
+            opened("accounts-nameless", "linear", SampleStates.linears + [SampleStates.notion], height: 314),
+            opened("account-there", "gmail", [SampleStates.notion, SampleStates.granola] + SampleStates.gmails, height: 350) {
                 $0.tellOfTwin(SampleStates.gmails[0])
             },
         ]
@@ -41,7 +41,7 @@ public enum ConnectionsScenes {
 
     private static var searches: [SnapshotScene] {
         [
-            scene("search", SampleConnections(SampleStates.many), height: 336) { model in
+            scene("search", SampleConnections(SampleStates.many), height: 216) { model in
                 model.apply(SampleStates.many)
                 model.search = "gmail"
             },
@@ -64,14 +64,14 @@ public enum ConnectionsScenes {
 
     private static var field: [SnapshotScene] {
         [
-            pasted("offer", "", clipboard: "https://mcp.linear.com/mcp", height: 380),
-            pasted("pasted-service", "https://mcp.linear.com/mcp", height: 424),
-            pasted("pasted-connected", "notion", height: 424),
-            pasted("pasted-address", "https://mcp.exemplo.com.br/mcp", height: 424),
-            pasted("pasted-key", "https://mcp.exemplo.com.br/mcp", height: 460) { $0.usesKey = true },
-            pasted("pasted-command", "npx -y @modelcontextprotocol/server-filesystem ~/Documents", height: 424),
-            pasted("pasted-many", SampleStates.configuration, height: 478),
-            pasted("pasted-unclear", "github.com/acme/mcp-server", height: 416),
+            pasted("offer", "", clipboard: "https://mcp.linear.com/mcp", height: 416),
+            pasted("pasted-service", "https://mcp.linear.com/mcp", height: 460),
+            pasted("pasted-connected", "notion", height: 460),
+            pasted("pasted-address", "https://mcp.exemplo.com.br/mcp", height: 460),
+            pasted("pasted-key", "https://mcp.exemplo.com.br/mcp", height: 496) { $0.usesKey = true },
+            pasted("pasted-command", "npx -y @modelcontextprotocol/server-filesystem ~/Documents", height: 460),
+            pasted("pasted-many", SampleStates.configuration, height: 514),
+            pasted("pasted-unclear", "github.com/acme/mcp-server", height: 452),
         ]
     }
 
@@ -82,7 +82,7 @@ public enum ConnectionsScenes {
 
     private static func connecting(_ moment: Int, _ status: ConnectionStatus?) -> SnapshotScene {
         scene(
-            "connecting-\(moment)", SampleConnections([SampleStates.granola], answer: status ?? .connecting), height: moment == 1 ? 380 : 168,
+            "connecting-\(moment)", SampleConnections([SampleStates.granola], answer: status ?? .connecting), height: moment == 1 ? 416 : 204,
             // The tick is only there for a moment, so it starts when the scene does.
             onAppear: { if status != nil { $0.open(SampleCatalog.entry("notion")) } },
             prepare: { model in
@@ -285,7 +285,7 @@ public enum ConnectionsScenes {
                 fingerprint: (0..<32).map { String(format: "%02X", ($0 * 37 + 11) % 256) }.joined(separator: ":"), isChange: isChange
             ))
         }
-        return scene(name, SampleConnections(SampleStates.all), height: 348, desk: desk)
+        return scene(name, SampleConnections(SampleStates.all), height: 384, desk: desk)
     }
 
     private static func scene(
@@ -300,8 +300,6 @@ public enum ConnectionsScenes {
             services: services, notch: NotchModel(), settings: settings(), clipboard: SampleClipboard(content: clipboard)
         )
         prepare(model)
-        let hasCalendars = model.page == .list && !model.isSearching && services.calendarDesk != nil
-        let height = height + (hasCalendars ? NTheme.Space.row : 0)
         return SnapshotScene("connections-\(name)", size: CGSize(width: NotchLayout.panelWidth, height: height)) {
             ConnectionsRootView(model: model, open: open).certificateQuestion(desk).nocthlyEnvironment()
                 .environment(\.nHasKeyboard, hasKeyboard).onAppear { onAppear(model) }

@@ -34,7 +34,7 @@ Customizadas: HTTP com OAuth, cabeçalho ou sem autenticação; stdio com comand
 
 - **Duas abas, "Conectadas" e "Adicionar".** Quem ainda não conectou nada começa em "Adicionar". A busca do cabeçalho procura nas duas ao mesmo tempo, também pela conta e pelo nome que a pessoa deu.
 - **Conectadas:** uma linha por serviço, com logo ao lado do nome, quantas contas (só quando há mais de uma) e uma coisa só à direita: ponto verde, estado, ou o motivo em até três palavras com o botão que resolve. O que espera a pessoa vem primeiro, e fica ali até funcionar. Sem internet, uma frase no topo e um ícone por linha.
-- **A linha abre no lugar** (`NExpandableRow`) e mostra as contas: de quem é, como está, ligada ou não, e "Adicionar conta". Com uma conta só, o clique vai direto para a página dela e a seta, que aparece sob o ponteiro, abre a linha. Se o serviço não diz de quem é a conta, a linha oferece "Dar um nome".
+- **A linha abre no lugar** (`NExpandableRow`) e mostra as contas: de quem é, como está, ligada ou não, e "Adicionar conta". Com uma conta só, o clique vai direto para a página dela e a seta abre a linha. Se o serviço não diz de quem é a conta, a linha oferece "Dar um nome".
 - **Adicionar:** o campo que aceita qualquer coisa e o catálogo inteiro. Um ponto verde marca o que já está conectado; o clique ali adiciona outra conta. O que roda neste Mac (Obsidian) é um só: o clique abre a página.
 - **Agendas** têm uma linha própria, com as logos de onde vêm: em "Conectadas" quando já há alguma conta, e sempre em "Adicionar"; ver abaixo.
 - **Teclado:** setas para cima e para baixo percorrem o que está à vista, para os lados abrem e fecham um serviço, Return entra. ⌘V na aba "Conectadas" leva o que foi copiado para o campo.
@@ -133,7 +133,7 @@ O que dá para fazer com a coisa que está na tela, ali mesmo: aprovar um pull r
 | Jira | tarefa | mudar status (só se o servidor listar as transições), comentar, atribuir a mim |
 | Todoist, Asana | tarefa | concluir, comentar, reabrir, atribuir a mim |
 | Gmail | conversa | responder (vira rascunho), arquivar, excluir |
-| Google Calendar | evento | sim, talvez, não |
+| Google Calendar | evento | vou, talvez, não vou |
 | Notion | página | comentar |
 | Slack | conversa | responder ali |
 
@@ -141,11 +141,11 @@ O que dá para fazer com a coisa que está na tela, ali mesmo: aprovar um pull r
 
 **O que vai.** `Things` lê a identidade nos dados do resultado (dono, repositório, número, commit, conversa, agenda) e nunca no `Row.id`, que pode ter sufixo. Falta algo, como os status possíveis, quem é a pessoa, o último e-mail ou o commit de uma linha de lista: a ação leva uma `question` a uma ferramenta que só lê, feita quando a pessoa abre a ação. Mesclar leva o commit visto, e o GitHub recusa se alguém enviou outro no meio.
 
-**Na tela.** `ActionPanel` fica logo abaixo do título da coisa; na agenda, os convites ficam sob a linha do tempo; numa mensagem de um canal, o botão aparece sob o ponteiro. Até três à mão, as outras atrás de "mais". Um clique troca o mesmo lugar pela confirmação: o que vai acontecer, com o nome real da coisa, o serviço, a conta e o que mais segue junto, e nunca o título que veio de fora quando há um nome. Se precisa de texto, o campo pega o teclado emprestado e o devolve ao confirmar ou voltar. Depois vem o trabalho, o resultado e o novo estado no próprio cartão, ou o motivo em palavras do serviço com "Tentar de novo" e "Abrir no…". O texto escrito não se perde ao voltar, ao falhar nem ao fechar o painel: `WidgetDesk` é da conversa, não da tela.
+**Na tela.** `ActionPanel` fica logo abaixo do título da coisa; na agenda, os convites ficam sob a linha do tempo; numa mensagem de um canal, o botão aparece sob o ponteiro. Até três à mão, as outras atrás de "mais". Um clique troca o mesmo lugar pela confirmação: o que vai acontecer, com o nome real da coisa, a marca do serviço, a conta e o que mais segue junto, e nunca o título que veio de fora quando há um nome. Se precisa de texto, o campo pega o teclado emprestado e o devolve ao confirmar ou voltar. Depois vem o trabalho, o resultado e o novo estado no próprio cartão, ou o motivo em palavras do serviço com "Tentar de novo" e "Abrir no…". O texto escrito não se perde ao voltar, ao falhar nem ao fechar o painel: `WidgetDesk` é da conversa, não da tela.
 
 **Aprovação.** O clique na confirmação é a aprovação de uma ferramenta que escreve. A que o servidor marca como destrutiva, e a que a pessoa pôs em "Perguntar", passam também pela `ApprovalQueue`: o cartão mostra que falta permitir, e o pedido usa as mesmas palavras do cartão. Tudo passa por `ToolHub.perform`: esquema, política, projeto da conversa e tamanho valem como para o modelo. Nada do conteúdo do cartão dispara uma ação.
 
-**Depois.** Cada ação feita vira um `WidgetDeed`, guardado com a conversa, apagado e exportado com ela. Os cartões são redesenhados com o que foi feito depois da resposta que os trouxe (o de uma resposta mais nova já mostra como as coisas estão), e o modelo recebe a lista junto da próxima mensagem da pessoa, como dado: o que foi feito, quando, em qual conta e por quem.
+**Depois.** Cada ação feita vira um `WidgetDeed`, guardado com a conversa, apagado e exportado com ela. Os cartões são redesenhados com o que foi feito depois da resposta que os trouxe (o de uma resposta mais nova já mostra como as coisas estão, menos o que o serviço não conta, como a sua aprovação num pull request ou o e-mail que você arquivou: isso continua valendo), e o modelo recebe a lista junto da próxima mensagem da pessoa, como dado: o que foi feito, quando, em qual conta e por quem.
 
 Fora da lista: o que não tem ferramenta confirmada na documentação do serviço ou no esquema. No Slack, resultados de busca não têm ações, porque o canal só vem dentro do texto.
 

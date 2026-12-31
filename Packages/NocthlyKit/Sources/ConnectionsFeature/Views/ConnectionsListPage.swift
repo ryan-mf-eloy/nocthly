@@ -340,12 +340,13 @@ private struct ServiceRow: View {
 
     private var isOpen: Bool { model.isOpen(group) }
     private var isOff: Bool { group.accounts.allSatisfy { !$0.config.isEnabled } }
-    private var arrow: NDisclosure { !model.canOpen(group) ? .never : group.accounts.count > 1 ? .always : .whenActive }
+    private var arrow: NDisclosure { model.canOpen(group) ? .always : model.hasArrows ? .never : .absent }
 
     /// How many accounts, or the name the person gave to the only one.
     private var note: String? {
         guard let only = group.only else { return ConnectionWords.accounts(group.accounts.count) }
-        return group.entry == nil || ServiceAccounts.isAutomatic(only.config.name, service: group.name) ? nil : only.config.name
+        guard let entry = group.entry, !ServiceAccounts.isAutomatic(only.config.name, service: entry.name) else { return nil }
+        return only.config.name
     }
 
     /// One state for all of them, or the one that waits for the person, by name.
@@ -395,7 +396,7 @@ private struct AccountList: View {
                     }
                     .foregroundStyle(NTheme.textSecondary)
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(L("Adicionar conta de \(entry.name)", "Add account of \(entry.name)"))
+                    .accessibilityLabel(L("Adicionar conta de \(entry.title)", "Add account of \(entry.title)"))
                     .accessibilityAddTraits(.isButton)
                 }
                 .id(ListItem.another(group.id))
@@ -562,8 +563,7 @@ private struct ServiceCell: View {
         Button { model.open(entry) } label: {
             VStack(spacing: NTheme.Space.s) {
                 ServiceIcon(id: entry.id, name: entry.name, size: size)
-                    // In a search the same logo is on the line of the service too, and only one of them can travel.
-                    .matchedGeometryEffect(id: isConnected && model.isSearching ? "offer-\(entry.id)" : entry.id, in: logos)
+                    .matchedGeometryEffect(id: entry.id, in: logos)
                     .scaleEffect(isHovered && !reduceMotion ? 1.08 : 1)
                 HStack(spacing: 5) {
                     Text(ConnectionWords.shortName(entry)).nText(.caption, isHovered || isSelected ? NTheme.textPrimary : NTheme.textSecondary).lineLimit(1)
@@ -592,8 +592,8 @@ private struct ServiceCell: View {
     private var isAnother: Bool { isConnected && model.takesAnother(entry) }
 
     private var label: String {
-        if isAnother { return L("Adicionar outra conta de \(entry.name)", "Add another account of \(entry.name)") }
-        return isConnected ? L("Abrir \(entry.name)", "Open \(entry.name)") : L("Conectar \(entry.name)", "Connect \(entry.name)")
+        if isAnother { return L("Adicionar outra conta de \(entry.title)", "Add another account of \(entry.title)") }
+        return isConnected ? L("Abrir \(entry.title)", "Open \(entry.title)") : L("Conectar \(entry.title)", "Connect \(entry.title)")
     }
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: NTheme.Radius.card, style: .continuous) }
