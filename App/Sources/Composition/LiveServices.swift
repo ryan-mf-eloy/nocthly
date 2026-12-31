@@ -1,4 +1,5 @@
 import AppKit
+import Network
 import NocthlyAgents
 import NocthlyAudio
 import NocthlyCapture
@@ -15,17 +16,18 @@ final class LiveServices {
     /// For the results of conversations that are opened again.
     let widget: AgentRuntime.WidgetBuilder
     let capture: ScreenCaptureService
-    /// Something about the stored data the person should know, in words for them.
-    let storageNotice: String?
+    /// Something about the stored data the person should know.
+    let storageNotice: Peek?
 
     private let database: NocthlyDatabase
     private let mirror: NotesMirror
-    private let attachments: NoteAttachments
     private let connections: ConnectionManager
     private let meetings: MeetingController
     private let programs: CLIRuntime
     private let bridge: BridgeListener
     private let settings: SettingsStore
+    private let network = NWPathMonitor()
+    private var isOnline = true
     private var settingsTask: Task<Void, Never>?
 
     /// `~/Library/Application Support/Nocthly`
@@ -121,7 +123,6 @@ final class LiveServices {
         self.widget = widget
         self.storageNotice = storageNotice
         self.database = database
-        self.attachments = attachments
         self.mirror = mirror
         self.capture = capture
         self.connections = connections
@@ -131,20 +132,31 @@ final class LiveServices {
     }
 
     /// The app opens even when the disk or the file does not let it save. It says so instead of losing things quietly.
-    private static func openDatabase(in folder: URL) throws -> (NocthlyDatabase, String?) {
+    private static func openDatabase(in folder: URL) throws -> (NocthlyDatabase, Peek?) {
+        func notice(_ title: String, _ message: String) -> Peek {
+            Peek(symbol: "externaldrive.badge.exclamationmark", title: title, message: message, duration: nil)
+        }
         do {
             let (database, damaged) = try NocthlyDatabase.openReplacingDamaged(folder: folder)
             guard let damaged else { return (database, nil) }
-            return (database, L(
-                "O arquivo de dados estava danificado. Comecei outro e guardei o antigo como \(damaged.lastPathComponent).",
-                "The data file was damaged. I started a new one and kept the old one as \(damaged.lastPathComponent)."
+            return (database, notice(
+                L("Comecei um arquivo de dados novo", "I started a new data file"),
+                L("O antigo estava danificado. Ele continua guardado como \(damaged.lastPathComponent).",
+                  "The old one was damaged. It is still there, as \(damaged.lastPathComponent).")
             ))
         } catch {
-            return (try NocthlyDatabase.inMemory(), L(
-                "Não consegui abrir seus dados: \(error.localizedDescription) Nada será salvo até resolver isso.",
-                "Your data could not be opened: \(error.localizedDescription) Nothing is saved until this is fixed."
+            return (try NocthlyDatabase.inMemory(), notice(
+                L("Nada está sendo salvo", "Nothing is being saved"),
+                L("Não consegui abrir seus dados. O que você fizer agora se perde ao encerrar. \(error.localizedDescription)",
+                  "Your data could not be opened. What you do now is lost when you quit. \(error.localizedDescription)")
             ))
         }
+    }
+
+    /// The files of a damaged database, which the new one knows nothing about. They wait for whoever recovers it.
+    private nonisolated static func hasDamagedDatabase(in folder: URL) -> Bool {
+        let files = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        return files.contains { $0.hasPrefix("damaged-") }
     }
 
     // MARK: Life cycle
@@ -156,11 +168,15 @@ final class LiveServices {
         Task { [connections] in try? await connections.start() }
         Task { [mirror] in await mirror.start() }
         Task { [meetings] in await meetings.recover() }
-        Task(priority: .background) { [database, attachments] in
+        Task(priority: .background) { [database, folder = Self.folder] in
             try? await Task.sleep(for: .seconds(20))
-            _ = try? await database.removeOrphanedFiles()
-            _ = try? await attachments.removeOrphans()
+            if !Self.hasDamagedDatabase(in: folder) { _ = try? await database.removeOrphanedFiles() }
         }
+        network.pathUpdateHandler = { [weak self] path in
+            let isOnline = path.status == .satisfied
+            Task { @MainActor in self?.networkChanged(isOnline: isOnline) }
+        }
+        network.start(queue: DispatchQueue(label: "app.nocthly.network"))
         settingsTask = Task { [mirror, meetings, updates = settings.updates()] in
             var last: (folder: URL?, detects: Bool)?
             for await settings in updates {
@@ -169,6 +185,11 @@ final class LiveServices {
                 last = (settings.notes.mirrorFolder, settings.meetings.detectsMeetings)
             }
         }
+    }
+
+    private func networkChanged(isOnline: Bool) {
+        defer { self.isOnline = isOnline }
+        if isOnline, !self.isOnline { reconnect() }
     }
 
     /// After sleep or when the network returns.
@@ -180,6 +201,7 @@ final class LiveServices {
     /// Saves what is open. The caller limits how long it waits.
     func shutdown() async {
         settingsTask?.cancel()
+        network.cancel()
         await withTaskGroup(of: Void.self) { [meetings, programs, connections, mirror, capture] group in
             group.addTask { await meetings.shutdown() }
             group.addTask { await programs.terminateAll() }

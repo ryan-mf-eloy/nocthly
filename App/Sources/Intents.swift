@@ -38,8 +38,7 @@ struct AskNocthlyIntent: AppIntent {
     static var parameterSummary: some ParameterSummary { Summary("Perguntar \(\.$question) ao Nocthly") }
 
     @MainActor func perform() async throws -> some IntentResult {
-        let shell = try ShellAccess.current()
-        shell.services.handoff.ask(AssistantDraft(text: question, sendsNow: true), in: shell.notch)
+        try ShellAccess.current().ask(question)
         return .result()
     }
 }

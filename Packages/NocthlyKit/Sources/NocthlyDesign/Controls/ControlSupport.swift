@@ -118,8 +118,8 @@ struct StatefulButton<Label: View, Surface: View>: View {
 }
 
 extension View {
-    /// The keyboard focus ring.
-    func focusRing(_ isVisible: Bool, in shape: some InsettableShape) -> some View {
+    /// The keyboard focus ring, for a control of your own.
+    public func focusRing(_ isVisible: Bool, in shape: some InsettableShape) -> some View {
         overlay {
             if isVisible {
                 shape.stroke(NTheme.accent, lineWidth: 2).padding(-2).allowsHitTesting(false)

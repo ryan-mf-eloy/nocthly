@@ -19,6 +19,7 @@ struct ShellContext {
     let assistant: AssistantSession
     let captures: CaptureFlow
     let widgetAppView: @MainActor (WidgetModel) -> AnyView
+    let askToQuit: @MainActor () -> Void
 }
 
 /// The open panel: the strip beside the camera housing and, below it, one screen.
@@ -27,18 +28,16 @@ struct PanelView: View {
     let route: NotchRoute
 
     var body: some View {
-        let appearance = context.settings.settings.appearance
         VStack(spacing: 0) {
             // The other screens put their header beside the camera housing.
             if route == .home { Color.clear.frame(height: context.notch.notchSize.height) }
             screen.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+        .overlay(alignment: .top) { PanelNotice(context: context) }
         .certificateQuestion(context.certificates)
-        .nocthlyEnvironment(reducesMotion: appearance.reducesMotion)
         .environment(\.widgetAppView, context.widgetAppView)
         .environment(context.captures)
-        // Strings are chosen when a view is drawn, so another language means drawing everything again.
-        .id(context.settings.settings.general.language)
+        .modifier(ShellStyle(settings: context.settings))
     }
 
     @ViewBuilder private var screen: some View {
@@ -52,6 +51,29 @@ struct PanelView: View {
         case .connections: ConnectionsRootView(services: services, notch: notch, settings: settings)
         case .settings, .onboarding: SettingsRootView(services: services, notch: notch, settings: settings)
         }
+    }
+}
+
+/// A notice that arrives while the panel is open drops inside it: behind it nobody would see it.
+private struct PanelNotice: View {
+    let context: ShellContext
+
+    var body: some View {
+        let notch = context.notch
+        ZStack(alignment: .top) {
+            if let peek = notch.state.notice {
+                let size = NotchLayout.size(for: .peek(peek), notch: .zero)
+                context.notice(peek)
+                    .frame(width: size.width, height: size.height)
+                    .floatingSurface(cornerRadius: NTheme.Radius.card)
+                    .onHover { notch.holdNotice($0) }
+                    .onDisappear { notch.holdNotice(false) }
+                    .id(peek.id)
+                    .transition(.opacity)
+            }
+        }
+        .padding(.top, notch.notchSize.height + NTheme.Space.s)
+        .nAnimation(.control, value: notch.state.notice?.id)
     }
 }
 

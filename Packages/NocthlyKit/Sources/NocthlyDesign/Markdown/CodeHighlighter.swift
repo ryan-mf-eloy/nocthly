@@ -1,18 +1,19 @@
 import Foundation
 
 /// Splits code into coloured pieces. It knows words, strings, comments and numbers, not grammars.
-nonisolated enum CodeHighlighter {
-    enum Kind: Hashable, Sendable { case plain, keyword, string, comment, number, type }
+public nonisolated enum CodeHighlighter {
+    public enum Kind: Hashable, Sendable { case plain, keyword, string, comment, number, type }
 
-    struct Token: Hashable, Sendable {
-        var text: String
-        var kind: Kind
+    public struct Token: Hashable, Sendable {
+        public internal(set) var text: String
+        public internal(set) var kind: Kind
     }
 
     /// Longer code stays plain, so a huge block cannot stall the interface.
     static let maximumLength = 20_000
 
-    static func tokens(in code: String, language: String?) -> [Token] {
+    /// - Parameter language: the name after the fence of a Markdown block. An unknown one gives a single plain token.
+    public static func tokens(in code: String, language: String?) -> [Token] {
         guard let syntax = Syntax.named(language), code.utf8.count <= maximumLength else {
             return code.isEmpty ? [] : [Token(text: code, kind: .plain)]
         }

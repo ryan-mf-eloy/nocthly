@@ -3,7 +3,8 @@ import SwiftUI
 
 extension View {
     /// Stops the right-click menu of text. It is an `NSMenu`, a separate window that screen sharing would show.
-    func suppressesSystemMenu() -> some View {
+    /// `MarkdownView` and the text fields already do it; selectable text of your own needs it.
+    public func suppressesSystemMenu() -> some View {
         background { SystemMenuGuard() }
     }
 }

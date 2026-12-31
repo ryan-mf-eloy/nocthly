@@ -82,7 +82,7 @@ private struct RecorderField<Content: View>: View {
             content
                 .background(background, in: shape)
                 .overlay { shape.strokeBorder(border, lineWidth: model.isRecording ? 1.5 : 1) }
-                .overlay { focusRing }
+                .focusRing(isFocused && !model.isRecording, in: shape)
                 .contentShape(shape)
         }
         .buttonStyle(.plain)
@@ -100,13 +100,6 @@ private struct RecorderField<Content: View>: View {
     private var value: String {
         if model.isRecording { return L("Aperte as teclas", "Press the keys") }
         return model.caps.isEmpty ? L("Sem atalho", "No shortcut") : ShortcutKeys.spoken(model.caps)
-    }
-
-    @ViewBuilder
-    private var focusRing: some View {
-        if isFocused, !model.isRecording {
-            shape.stroke(NTheme.accent, lineWidth: 2).padding(-2).allowsHitTesting(false)
-        }
     }
 
     private var background: Color {

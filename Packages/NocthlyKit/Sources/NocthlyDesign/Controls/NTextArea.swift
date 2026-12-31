@@ -148,6 +148,8 @@ private struct ComposerText: NSViewRepresentable {
         view.onPasteImage = onPasteImage
         if view.string != text, !view.hasMarkedText() {
             view.string = text
+            // The steps to undo speak of text that is gone, and AppKit raises an exception when it applies one.
+            coordinator.history.removeAllActions()
             view.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
             coordinator.measure()
         }
@@ -167,6 +169,8 @@ private struct ComposerText: NSViewRepresentable {
         private let layout = NSLayoutManager()
         private let container: NSTextContainer
         let textView: ComposerTextView
+        /// Its own, because the one of the window is shared by every field.
+        let history = UndoManager()
 
         init(_ parent: ComposerText) {
             self.parent = parent
@@ -183,6 +187,8 @@ private struct ComposerText: NSViewRepresentable {
                 Task { @MainActor in self?.parent.isFocused = focused }
             }
         }
+
+        func undoManager(for view: NSTextView) -> UndoManager? { history }
 
         func textDidChange(_ notification: Notification) {
             parent.text = textView.string

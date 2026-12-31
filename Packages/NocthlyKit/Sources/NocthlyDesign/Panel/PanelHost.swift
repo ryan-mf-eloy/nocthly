@@ -208,7 +208,7 @@ private struct PanelOverlayRequest<Overlay: View>: ViewModifier {
 
 extension View {
     /// The surface of everything that floats: opaque, hairline border, quick entrance.
-    func floatingSurface(cornerRadius: CGFloat = NTheme.Radius.control + 2) -> some View {
+    public func floatingSurface(cornerRadius: CGFloat = NTheme.Radius.control + 2) -> some View {
         modifier(FloatingSurface(cornerRadius: cornerRadius))
     }
 }

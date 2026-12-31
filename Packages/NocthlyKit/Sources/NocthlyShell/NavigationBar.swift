@@ -3,11 +3,13 @@ import NocthlyCore
 import NocthlyDesign
 import SwiftUI
 
-/// The floating pill below the panel: one icon per screen and the pin.
+/// The floating pill below the panel: one icon per screen and the pin. In the settings, also the way out of the app,
+/// which has no icon in the Dock and no menu to quit from.
 struct NavigationBar: View {
     let notch: NotchModel
     let assistant: AssistantSession
     let route: NotchRoute
+    let onQuit: @MainActor () -> Void
 
     var body: some View {
         HStack(spacing: NTheme.Space.s) {
@@ -18,14 +20,21 @@ struct NavigationBar: View {
                 // A second click goes back to the top of the same screen.
                 notch.send(.open(NotchRoute(tab: tab)))
             }
-            NIconButton(
+            round(NIconButton(
                 notch.isPinned ? "pin.fill" : "pin",
                 label: notch.isPinned ? L("Soltar o painel", "Unpin the panel") : L("Manter o painel aberto", "Keep the panel open"),
                 kind: .ghost, side: 36, isSelected: notch.isPinned
-            ) { notch.isPinned.toggle() }
+            ) { notch.isPinned.toggle() })
+            if route.tab == .settings {
+                round(NIconButton("power", label: L("Encerrar o Nocthly", "Quit Nocthly"), kind: .ghost, side: 36, action: onQuit))
+            }
+        }
+    }
+
+    private func round(_ button: NIconButton) -> some View {
+        button
             .background(NTheme.panel.opacity(0.86), in: Circle())
             .overlay { Circle().strokeBorder(NTheme.line) }
-        }
     }
 }
 

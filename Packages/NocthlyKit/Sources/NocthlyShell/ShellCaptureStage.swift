@@ -13,6 +13,8 @@ final class ShellCaptureStage: CaptureStage {
     private let currentScreen: () -> NSScreen?
     private var overlays: [StealthWindow] = []
     private var editors: [UUID: StealthWindow] = [:]
+    /// Everything is hidden, also what opens in the meantime.
+    private var isHidden = false
 
     init(factory: StealthWindowFactory, currentScreen: @escaping () -> NSScreen?) {
         self.factory = factory
@@ -37,7 +39,7 @@ final class ShellCaptureStage: CaptureStage {
 
     func openEditor(_ window: CaptureEditorWindow) {
         if let open = editors[window.id] {
-            open.show(takingKeyboard: true)
+            if !isHidden { open.show(takingKeyboard: true) }
             return
         }
         guard let screen = currentScreen() ?? NSScreen.main else { return }
@@ -48,15 +50,20 @@ final class ShellCaptureStage: CaptureStage {
             self?.onEditorClosed(window.id)
         }
         editors[window.id] = editor
-        editor.show(takingKeyboard: true)
+        if !isHidden { editor.show(takingKeyboard: true) }
     }
 
     func closeEditor(_ id: UUID) { editors.removeValue(forKey: id)?.close() }
 
     /// For the panic shortcut. What was being edited is still there when the person opens Nocthly again.
-    func setEditorsHidden(_ isHidden: Bool) {
-        for editor in editors.values {
-            if isHidden { editor.hide() } else { editor.show() }
-        }
+    func setHidden(_ isHidden: Bool) {
+        // Showing an editor brings it to the front and to this Space, so only one that was hidden is shown.
+        guard isHidden != self.isHidden else { return }
+        self.isHidden = isHidden
+        if isHidden { for editor in editors.values { editor.hide() } } else { bringEditorsToFront() }
+    }
+
+    func bringEditorsToFront() {
+        for editor in editors.values { editor.show() }
     }
 }

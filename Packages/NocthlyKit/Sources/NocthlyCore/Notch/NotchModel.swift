@@ -17,28 +17,47 @@ public final class NotchModel {
     @ObservationIgnored public var onChange: ((NotchPhase) -> Void)?
     /// Called when the user picks a peek action.
     @ObservationIgnored public var onPeekAction: ((Peek, Peek.Action) -> Void)?
-
-    @ObservationIgnored private var expiries: [UUID: Task<Void, Never>] = [:]
+    @ObservationIgnored private var clock: (peek: Peek, task: Task<Void, Never>)?
 
     public init() {}
 
     public func send(_ event: NotchState.Event) {
+        if case .show(let peek) = event, peek.id == clock?.peek.id { stopClock() }
+        change { $0.handle(event) }
+    }
+
+    /// Keeps the notice in front where it is, and its time stopped, while the pointer is over it.
+    public func holdNotice(_ isHeld: Bool) {
+        let id = isHeld ? state.notice?.id : nil
+        if state.heldNotice != id { change { $0.heldNotice = id } }
+    }
+
+    private func change(_ body: (inout NotchState) -> Void) {
+        var next = state
+        body(&next)
+        // Whoever observes the state draws again on every write.
+        guard next != state else { return }
         let previous = state.phase
-        state.handle(event)
-        if case .show(let peek) = event { expire(peek) }
+        state = next
+        runClock()
         if state.phase != previous { onChange?(previous) }
     }
 
-    /// A notice shown again gets its whole time, not what was left of the first one.
-    private func expire(_ peek: Peek) {
-        expiries.removeValue(forKey: peek.id)?.cancel()
-        guard let duration = peek.duration else { return }
-        expiries[peek.id] = Task { [weak self] in
+    /// The time of a notice counts from when it is in front, not while it waits behind another.
+    private func runClock() {
+        let running = state.notice.flatMap { $0.id == state.heldNotice ? nil : $0 }
+        guard clock?.peek != running else { return }
+        stopClock()
+        guard let peek = running, let duration = peek.duration else { return }
+        clock = (peek, Task { [weak self] in
             try? await Task.sleep(for: .seconds(duration))
-            guard !Task.isCancelled, let self else { return }
-            expiries[peek.id] = nil
-            send(.dismissPeek(id: peek.id))
-        }
+            if !Task.isCancelled { self?.send(.dismissPeek(id: peek.id)) }
+        })
+    }
+
+    private func stopClock() {
+        clock?.task.cancel()
+        clock = nil
     }
 
     public func choose(_ action: Peek.Action, on peek: Peek) {

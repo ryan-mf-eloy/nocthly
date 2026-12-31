@@ -74,23 +74,25 @@ nonisolated extension EnvironmentValues {
     }
 }
 
-enum MarkdownStyle {
-    static func headingFont(_ level: Int) -> Font {
-        switch level {
-        case 1: .system(size: 17, weight: .semibold)
-        case 2: NTheme.Fonts.title
-        default: NTheme.Fonts.headline
-        }
-    }
-
-    static func codeColor(_ kind: CodeHighlighter.Kind) -> Color {
-        switch kind {
+extension CodeHighlighter.Kind {
+    public var color: Color {
+        switch self {
         case .plain: NTheme.textPrimary.opacity(0.88)
         case .keyword: NColorValue(red: 0.76, green: 0.68, blue: 1).color
         case .string: NColorValue(red: 0.55, green: 0.86, blue: 0.68).color
         case .comment: NTheme.textPrimary.opacity(0.5)
         case .number: NColorValue(red: 0.98, green: 0.78, blue: 0.47).color
         case .type: NColorValue(red: 0.52, green: 0.80, blue: 0.96).color
+        }
+    }
+}
+
+enum MarkdownStyle {
+    static func headingFont(_ level: Int) -> Font {
+        switch level {
+        case 1: .system(size: 17, weight: .semibold)
+        case 2: NTheme.Fonts.title
+        default: NTheme.Fonts.headline
         }
     }
 
@@ -123,7 +125,7 @@ enum MarkdownStyle {
         var result = AttributedString()
         for token in CodeHighlighter.tokens(in: code, language: language) {
             var attributes = AttributeContainer()
-            attributes[AttributeScopes.SwiftUIAttributes.ForegroundColorAttribute.self] = codeColor(token.kind)
+            attributes[AttributeScopes.SwiftUIAttributes.ForegroundColorAttribute.self] = token.kind.color
             result += AttributedString(token.text, attributes: attributes)
         }
         return result

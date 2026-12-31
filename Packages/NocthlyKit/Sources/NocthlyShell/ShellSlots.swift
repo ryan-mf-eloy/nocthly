@@ -11,26 +11,39 @@ extension ShellContext {
         NotchSlots(
             background: { PanelBackground(settings: settings, backdrop: $0) },
             expanded: { PanelView(context: self, route: $0) },
-            navigation: { NavigationBar(notch: notch, assistant: assistant, route: $0).nocthlyEnvironment(reducesMotion: reducesMotion) },
-            compactLeading: { CompactLeading(context: self, activity: $0) },
-            compactTrailing: { CompactTrailing(context: self, activity: $0) },
-            peek: { peek in
-                PeekView(
-                    peek: peek,
-                    onOpen: { open(peek) },
-                    onAction: { notch.choose($0, on: peek) },
-                    onDismiss: { notch.send(.dismissPeek(id: peek.id)) }
-                )
-                .nocthlyEnvironment(reducesMotion: reducesMotion)
-            }
+            navigation: { 
+                NavigationBar(notch: notch, assistant: assistant, route: $0, onQuit: askToQuit).modifier(ShellStyle(settings: settings))
+            },
+            compactLeading: { CompactLeading(context: self, activity: $0).modifier(ShellStyle(settings: settings)) },
+            compactTrailing: { CompactTrailing(context: self, activity: $0).modifier(ShellStyle(settings: settings)) },
+            peek: { notice($0).modifier(ShellStyle(settings: settings)) }
         )
     }
 
-    private var reducesMotion: Bool { settings.settings.appearance.reducesMotion }
+    func notice(_ peek: Peek) -> PeekView {
+        PeekView(
+            peek: peek,
+            onOpen: { open(peek) },
+            onAction: { notch.choose($0, on: peek) },
+            onDismiss: { notch.send(.dismissPeek(id: peek.id)) }
+        )
+    }
 
     private func open(_ peek: Peek) {
         notch.send(.dismissPeek(id: peek.id))
         if let route = peek.route { notch.send(.open(route)) }
+    }
+}
+
+/// The look and the language of everything in the notch.
+struct ShellStyle: ViewModifier {
+    let settings: SettingsStore
+
+    func body(content: Content) -> some View {
+        content
+            .nocthlyEnvironment(reducesMotion: settings.settings.appearance.reducesMotion)
+            // Strings are chosen when a view is drawn, so another language means drawing everything again.
+            .id(settings.settings.general.language)
     }
 }
 
