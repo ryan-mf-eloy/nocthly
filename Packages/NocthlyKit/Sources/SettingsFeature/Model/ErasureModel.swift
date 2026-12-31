@@ -37,8 +37,8 @@ nonisolated enum ErasureText {
         case .conversations:
             sentences.append(L("As mensagens e as imagens anexadas somem deste Mac.", "Their messages and attached images go away from this Mac."))
         case .meetings:
-            sentences.append(L("Transcrições, resumos e imagens somem deste Mac. As notas criadas a partir delas ficam.",
-                               "Transcripts, summaries and images go away from this Mac. Notes made from them stay."))
+            sentences.append(L("Transcrições, resumos e imagens somem do app. As notas criadas a partir delas e os arquivos na sua pasta ficam.",
+                               "Transcripts, summaries and images go away from the app. Notes made from them and the files in your folder stay."))
         case .notes:
             sentences.append(L("O texto e as imagens somem deste Mac.", "Their text and images go away from this Mac."))
         case .everything:
@@ -48,8 +48,8 @@ nonisolated enum ErasureText {
             sentences.append(L("As cópias na pasta espelho também são apagadas.", "The copies in the mirror folder are erased too."))
         }
         if scope == .everything {
-            sentences.append(L("Ficam os ajustes, as chaves de IA e os arquivos de captura na sua pasta.",
-                               "Your settings, AI keys and the capture files in your folder stay."))
+            sentences.append(L("Ficam os ajustes, as chaves de IA e os arquivos de reuniões e capturas na sua pasta.",
+                               "Your settings, AI keys and the meeting and capture files in your folder stay."))
         }
         sentences.append(L("Não dá para desfazer.", "This cannot be undone."))
         return sentences.joined(separator: " ")

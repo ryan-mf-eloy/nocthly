@@ -204,41 +204,51 @@ final class FakeNotes: NotesRepository {
 
 final class FakeCapture: CaptureService {
     struct State: Sendable {
-        var windows: [CapturableWindow] = []
-        var image = Data()
-        var text = ""
+        var windows: [WindowSnapshot] = []
+        var canSee = true
+        var picture = FakePicture()
+        /// In the shared part, and in the rest of the window.
+        var text = "", around = ""
         var fails = false
-        var attempts = 0
+        var glances = 0
         var targets: [CaptureTarget] = []
         var recognitions = 0
     }
     let state = MutexBox(State())
-    init(windows: [CapturableWindow] = []) { state.withLock { $0.windows = windows } }
+    init(windows: [WindowSnapshot] = []) { state.withLock { $0.windows = windows } }
 
-    /// The next images: one grey value for each cell, see `FakeScreen`.
-    func show(_ image: Data, text: String) {
-        state.withLock {
-            $0.image = image
-            $0.text = text
-        }
+    /// The next images.
+    func show(_ picture: FakePicture, text: String, around: String = "") {
+        state.withLock { ($0.picture, $0.text, $0.around) = (picture, text, around) }
     }
-    func windows() async throws -> [CapturableWindow] {
-        try state.withLock { state in
-            state.attempts += 1
-            if state.fails { throw FakeFailure() }
-            return state.windows
-        }
+
+    /// Images are their own size and grey values, so tests draw them pixel by pixel.
+    var tools: MeetingScreenTools {
+        MeetingScreenTools(
+            canSee: { [state] in state.withLock { $0.canSee } }, windows: { [state] in state.withLock { $0.windows } },
+            glance: { [state] _, _ in
+                try state.withLock { state in
+                    state.glances += 1
+                    if state.fails { throw FakeFailure() }
+                    return state.picture.image
+                }
+            },
+            thumbnail: { data, width, height in FakePicture(data).map(\.image).flatMap { $0.width == width && $0.height == height ? $0 : nil } },
+            crop: { data, area in FakePicture(data)?.part(area).data }, display: { $0 == nil ? 1 : 2 }
+        )
     }
+
+    func windows() async throws -> [CapturableWindow] { [] }
     func screenshot(_ target: CaptureTarget, showsCursor: Bool) async throws -> Data {
         state.withLock {
             $0.targets.append(target)
-            return $0.image
+            return $0.picture.data
         }
     }
     func recognizeText(in imageData: Data) async throws -> String {
         state.withLock {
             $0.recognitions += 1
-            return $0.text
+            return imageData == $0.picture.data ? $0.around + "\n" + $0.text : $0.text
         }
     }
     func startRecording(_ target: CaptureTarget, settings: AppSettings.Capture) async throws {}
@@ -246,25 +256,91 @@ final class FakeCapture: CaptureService {
     func recordingState() -> AsyncStream<RecordingState> { AsyncStream { $0.finish() } }
 }
 
-/// Images are the thumbnail itself, so tests draw them cell by cell.
-enum FakeScreen {
-    static let tools = MeetingScreenTools(
-        thumbnail: { data, width, height in data.count == width * height ? [UInt8](data) : nil },
-        display: { $0 == nil ? 1 : 2 }
-    )
+/// A drawing of a meeting window.
+struct FakePicture: Hashable, Sendable {
+    private(set) var width = 0, height = 0
+    private var pixels: [UInt8] = []
 
-    static func image(_ grey: (_ column: Int, _ row: Int) -> UInt8) -> Data {
-        var data = Data()
-        for row in 0..<PerceptualHash.height { for column in 0..<PerceptualHash.width { data.append(grey(column, row)) } }
-        return data
+    init() {}
+    init(width: Int = 400, height: Int = 260, tone: UInt8) {
+        self.width = width
+        self.height = height
+        pixels = Array(repeating: tone, count: width * height)
+    }
+    init?(_ data: Data) {
+        let bytes = [UInt8](data)
+        guard bytes.count > 4 else { return nil }
+        width = Int(bytes[0]) << 8 + Int(bytes[1])
+        height = Int(bytes[2]) << 8 + Int(bytes[3])
+        pixels = Array(bytes[4...])
     }
 
-    /// A slide: lines of "text" whose pattern depends on the seed.
-    static func slide(_ seed: Int) -> Data {
-        image { column, row in
-            let value: Int = row % 3 == 0 ? 240 : (column * 7 + row * 13) * (seed * 31 + 5) % 200
-            return UInt8(value)
+    var data: Data {
+        width == 0 ? Data() : Data([UInt8(width >> 8), UInt8(width & 255), UInt8(height >> 8), UInt8(height & 255)] + pixels)
+    }
+    var image: GreyImage { GreyImage(width: width, height: height, pixels: pixels) ?? GreyImage(width: 1, height: 1, pixels: [0])! }
+
+    func part(_ area: CGRect) -> FakePicture {
+        let columns = Int((area.minX * Double(width)).rounded())..<Int((area.maxX * Double(width)).rounded())
+        let rows = Int((area.minY * Double(height)).rounded())..<Int((area.maxY * Double(height)).rounded())
+        var part = FakePicture(width: columns.count, height: rows.count, tone: 0)
+        part.pixels = rows.flatMap { row in columns.map { pixels[row * width + $0] } }
+        return part
+    }
+
+    mutating func draw(_ area: PixelArea, _ tone: (_ column: Int, _ row: Int) -> Int) {
+        for row in 0..<area.height {
+            for column in 0..<area.width {
+                pixels[(area.y + row) * width + area.x + column] = UInt8(min(max(tone(column, row), 0), 255))
+            }
         }
+    }
+
+    /// Lines of letters over flat paper. Each seed writes something else.
+    mutating func write(_ seed: Int, in area: PixelArea, paper: Int = 250, ink: Int = 20) {
+        draw(area) { column, row in
+            let line = row / 14, isLetter = row % 14 >= 6 && row % 14 < 12
+            let length = area.width * (40 + (line * 29 + seed * 53) % 50) / 100
+            guard isLetter, line > 0, row < area.height - 10, column > 12, column < length else { return paper }
+            return (column * (3 + seed % 4) + line * 7 + seed * 11) % 7 < 3 ? ink : paper
+        }
+    }
+
+    /// Somebody in front of a camera: every tone, no hard edge, and never still.
+    mutating func film(_ seed: Int, moment: Int = 0, in area: PixelArea) {
+        draw(area) { column, row in
+            let x = Double(column + moment * 9) / Double(area.width), y = Double(row + moment * 5) / Double(area.height)
+            return Int(120 + 70 * sin(x * 7 + Double(seed)) + 60 * cos(y * 6 + Double(seed) * 2))
+        }
+    }
+
+    // MARK: Windows
+
+    static let stage = PixelArea(x: 8, y: 20, width: 300, height: 180)
+
+    /// Somebody shares; cameras on the right, controls below.
+    static func share(_ seed: Int, moment: Int = 0, background: UInt8 = 32) -> FakePicture {
+        var picture = FakePicture(tone: background)
+        picture.write(seed, in: stage)
+        for index in 0..<3 { picture.film(index, moment: moment, in: PixelArea(x: 320, y: 20 + index * 60, width: 72, height: 50)) }
+        for index in 0..<5 { picture.draw(PixelArea(x: 130 + index * 30, y: 225, width: 20, height: 20)) { _, _ in 90 } }
+        return picture
+    }
+
+    /// Nobody shares.
+    static func gallery(moment: Int = 0) -> FakePicture {
+        var picture = FakePicture(tone: 32)
+        for index in 0..<4 {
+            picture.film(index, moment: moment, in: PixelArea(x: 8 + (index % 2) * 194, y: 12 + (index / 2) * 104, width: 190, height: 98))
+        }
+        return picture
+    }
+
+    /// One person talks, everybody listens.
+    static func speaker(moment: Int = 0) -> FakePicture {
+        var picture = FakePicture(tone: 32)
+        picture.film(1, moment: moment, in: PixelArea(x: 8, y: 12, width: 384, height: 204))
+        return picture
     }
 }
 

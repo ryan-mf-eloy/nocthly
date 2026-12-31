@@ -37,9 +37,36 @@ A cada 60 s com ao menos 400 caracteres novos, ou no fim: decisões, tarefas com
 
 ## Imagens da tela
 
-- Sob demanda, ou automático quando ligado: a janela da reunião, a cada 5 s, guardada só se mudou de verdade (hash perceptual).
-- Só o que **os outros** compartilham. Quando a própria pessoa compartilha, nada é capturado: a tela inteira dela pode mostrar o que não é da reunião.
-- OCR pelo Vision. A imagem entra na linha do tempo e no contexto do agente.
+Automáticas de fábrica, uma por slide ou mudança de verdade. Só o que **os outros** compartilham: nunca a tela da própria pessoa, nunca a mesa inteira, nunca uma parede de rostos. Na dúvida, nada é guardado.
+
+| Estado | Quando |
+|---|---|
+| `taking` | A janela da reunião mostra uma tela compartilhada |
+| `waiting` | Ninguém compartilha, ou quem compartilha é a pessoa |
+| `paused` | Janela minimizada, em outro Space, atrás de outra aba, ou coberta e sem redesenhar |
+| `off` | Desligado nos ajustes ou só nesta reunião (`setSnapshots(false)`; mudar o ajuste depois vale mais) |
+| `notAllowed` | Sem permissão de tela. Em silêncio: nada pede a permissão sozinho, e volta quando ela chegar |
+
+O aviso de falha só aparece se as imagens já funcionavam nesta reunião.
+
+**Como a tela é separada dos rostos** (`ScreenWatcher`), do mais barato ao mais caro:
+
+1. **Janela.** Pelo título: reunião, tela compartilhada ou outro lugar do app (chat, agenda), que não conta. A barra que o Zoom, o Teams e os navegadores mostram para quem compartilha encerra ali: nada é capturado.
+2. **Olhada.** A cada 5 s, só ouvindo, a janela reduzida a 800 pixels de largura, em tons de cinza (cerca de 10 ms de conta). O fundo do app separa a janela em retângulos: uma tela compartilhada é o único grande, com bordas retas; pessoas são vários do mesmo tamanho.
+3. **Parada e desenhada.** Entre duas olhadas a área quase não muda, tem mais de metade em dois tons e bordas nítidas. Câmeras têm todos os tons e nunca param.
+4. **Texto.** Só para uma imagem nova que passou por tudo: ao menos 6 palavras que não sejam nomes nem botões. "Fulano está apresentando" facilita; "você está apresentando" recusa.
+
+- Guarda só a área compartilhada; sem bordas claras, a janela inteira, e só se o app disser que alguém apresenta.
+- O minuto é o da primeira vez que a imagem apareceu, não o de quando foi salva.
+- Cada imagem vista fica na memória até o fim da reunião: voltar a um slide não repete, e uma apagada não volta.
+- **O que escapa:** slide só com um título ou uma foto, sem o app dizer quem apresenta; vídeo; tela que ocupa a janela toda sem nada em volta; celular compartilhado sem essa frase; app em outro idioma que não português, inglês ou espanhol (perde a frase, não o resto).
+- **O que pode entrar:** o rosto de quem apresenta por cima do próprio slide; um painel largo de texto ao lado das câmeras, como um quadro ou as anotações da reunião.
+- Sob demanda (`takeShot`) vale tudo o que está na janela, ou a tela quando a pessoa compartilha: ela pediu.
+- OCR pelo Vision. A imagem entra na linha do tempo, no resumo, nos insights e no contexto do agente.
+
+## Pasta da reunião
+
+Ao terminar, cada reunião ganha uma pasta com imagens, notas e transcrição. Ver "Onde guardar" na spec 10.
 
 ## Perguntar à reunião
 

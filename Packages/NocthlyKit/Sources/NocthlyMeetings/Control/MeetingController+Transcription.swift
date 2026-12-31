@@ -241,10 +241,10 @@ extension MeetingController {
         ]
     }
 
-    /// Keeps images of what is shared, and ends the meeting when the computer slept: capturing resumes by itself, and
-    /// whoever opens the Mac again, maybe the next day, did not ask to be heard.
+    /// Looks at the screen, and ends the meeting when the computer slept: capturing resumes by itself, and whoever opens
+    /// the Mac again, maybe the next day, did not ask to be heard.
     private func watch(_ session: MeetingSession) async {
-        var failures = 0
+        await look(session)
         var (asleep, lastSeen) = (clock.timeAsleep(), clock.now())
         while !Task.isCancelled, (try? await clock.sleep(for: Self.watchInterval)) != nil {
             guard clock.timeAsleep() - asleep < Self.longestNap else {
@@ -252,38 +252,11 @@ extension MeetingController {
                 return await end(session)
             }
             (asleep, lastSeen) = (clock.timeAsleep(), clock.now())
-            guard settings().meetings.capturesSharedScreen else {
-                clearScreenProblem(session)
-                continue
-            }
-            // Without permission every attempt fails, and macOS may ask again each time. An image saved by hand, or
-            // turning this off and on, shows that it is worth trying again.
-            guard session.phase == .listening, session.callLeftAt == nil, session.screenProblem == nil else { continue }
-            do {
-                let shot = try await session.screen.captureIfChanged(
-                    bundleID: session.call?.bundleID, title: session.call?.title ?? session.record.meeting.title,
-                    elapsed: elapsedReader(session)
-                )
-                failures = 0
-                if let shot { add(shot, to: session) }
-            } catch {
-                guard !Task.isCancelled else { return }
-                failures += 1
-                guard failures >= 3 else { continue }
-                failures = 0
-                session.screenProblem = .screen
-                publish(session)
-            }
+            await look(session)
         }
     }
 
-    private func clearScreenProblem(_ session: MeetingSession) {
-        guard session.screenProblem != nil else { return }
-        session.screenProblem = nil
-        publish(session)
-    }
-
-    /// The person can rename the meeting and tick tasks while it runs; those changes go to the repository.
+    /// The person can rename the meeting, tick tasks and delete images while it runs; those changes go to the repository.
     private func followEdits(of session: MeetingSession) async {
         for await _ in meetings.changes() {
             guard !Task.isCancelled, session.isRunning else { return }
@@ -293,10 +266,17 @@ extension MeetingController {
     }
 
     func readEdits(of session: MeetingSession) async {
+        // An image saved after this began may not be in what is read.
+        let shots = Set(session.record.shots.map(\.id))
         guard session.pendingSaves == 0, let stored = try? await meetings.record(id: session.id), session.pendingSaves == 0 else { return }
         var hasChanged = false
         if stored.meeting.title != session.record.meeting.title {
             session.record.meeting.title = stored.meeting.title
+            hasChanged = true
+        }
+        let gone = shots.subtracting(stored.shots.map(\.id))
+        if !gone.isEmpty {
+            session.record.shots.removeAll { gone.contains($0.id) }
             hasChanged = true
         }
         let done = Dictionary(stored.insights.map { ($0.id, $0.isDone) }, uniquingKeysWith: { _, last in last })

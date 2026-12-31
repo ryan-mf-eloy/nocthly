@@ -120,6 +120,23 @@ struct MirrorPass: Sendable {
         }
     }
 
+    /// Removes the app's own files that another folder has too.
+    mutating func leave(for current: URL) async throws -> Int {
+        let files = try scan()
+        let (stored, there) = try await database.read { [folder] db in
+            func entries(in folder: URL) throws -> [MirrorEntry] {
+                try Row.fetchAll(db, sql: "SELECT * FROM mirrored_note WHERE folder = ?", arguments: [folder.path]).map(MirrorEntry.init(row:))
+            }
+            return (try entries(in: folder), Dictionary(uniqueKeysWithValues: try entries(in: current).map { ($0.noteID, $0.fingerprint) }))
+        }
+        entries = Dictionary(uniqueKeysWithValues: stored.map { ($0.noteID, $0) })
+        for entry in stored where entry.isOurs && there[entry.noteID] == entry.fingerprint {
+            guard let file = files[entry.noteID]?.first(where: { $0.path == entry.path }), file.fingerprint == entry.fingerprint else { continue }
+            await attempt(entry.noteID, path: entry.path) { try await $0.removeFile(file, of: entry) }
+        }
+        return report.removed
+    }
+
     // MARK: App to folder
 
     private mutating func createFile(for id: UUID) async throws {

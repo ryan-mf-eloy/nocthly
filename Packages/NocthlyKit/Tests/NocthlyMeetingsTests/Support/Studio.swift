@@ -15,7 +15,7 @@ final class Studio: Sendable {
     let notes = FakeNotes()
     let text: FakeText
     let capture = FakeCapture(windows: [
-        CapturableWindow(id: 7, title: "Zoom Meeting", appName: "Zoom", bundleID: "us.zoom.xos", frame: CGRect(x: 0, y: 0, width: 1200, height: 800)),
+        WindowSnapshot(id: 7, title: "Zoom Meeting", bundleID: "us.zoom.xos", frame: CGRect(x: 0, y: 0, width: 1200, height: 800)),
     ])
     let settings: MutexBox<AppSettings>
     let answers: MutexBox<[MeetingAnswerRequest]>
@@ -49,7 +49,7 @@ final class Studio: Sendable {
         }
         control = MeetingController(
             transcriber: heard, detector: detector, meetings: self.meetings, notes: notes, text: text, capture: capture,
-            screenTools: FakeScreen.tools, calendar: calendar, settings: { box.withLock { $0 } }, clock: clock,
+            screenTools: capture.tools, calendar: calendar, settings: { box.withLock { $0 } }, clock: clock,
             answerer: { request, partial in
                 answers.withLock { $0.append(request) }
                 return try await answerer(request, partial)

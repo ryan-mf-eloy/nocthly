@@ -124,9 +124,10 @@ public actor MeetingController: MeetingControlling {
         )
         let session = MeetingSession(
             record: MeetingRecord(meeting: info), people: MeetingPeople(settings: preferences, attendees: info.attendees),
-            screen: ScreenWatcher(meetingID: info.id, capture: capture, meetings: meetings, tools: screenTools, clock: clock)
+            screen: ScreenWatcher(meetingID: info.id, capture: capture, meetings: meetings, tools: screenTools)
         )
         session.call = call
+        session.snapshots = preferences.meetings.capturesSharedScreen ? .waiting : .off
         session.hasLookedForEvent = event != nil
         session.didSeeCall = call != nil && call?.bundleID == activeCall?.bundleID
         let creation = Task { [meetings] in try await meetings.save(info) }
@@ -188,25 +189,6 @@ public actor MeetingController: MeetingControlling {
             await session.closing?.value
             await session.finishing?.value
         }
-    }
-
-    // MARK: Shots
-
-    public func takeShot() async throws {
-        guard let session = current, session.isRunning else { throw MeetingError.noRunningMeeting }
-        try? await session.creation?.value
-        let shot = try await session.screen.captureNow(
-            bundleID: session.call?.bundleID, title: session.call?.title ?? session.record.meeting.title,
-            elapsed: elapsedReader(session)
-        )
-        session.screenProblem = nil
-        add(shot, to: session)
-    }
-
-    func add(_ shot: MeetingShot, to session: MeetingSession) {
-        session.record.shots.append(shot)
-        session.record.shots.sort { $0.time < $1.time }
-        publish(session)
     }
 
     // MARK: State

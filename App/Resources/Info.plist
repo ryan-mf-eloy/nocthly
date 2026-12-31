@@ -35,6 +35,8 @@
 	<string>O Nocthly transcreve o áudio das reuniões que você pedir para acompanhar.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>O Nocthly mostra seus próximos eventos e identifica a reunião em curso.</string>
+	<key>NSFileProviderDomainUsageDescription</key>
+	<string>O Nocthly guarda reuniões e capturas na pasta que você escolheu neste drive.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>MIT License</string>
 	<key>NSMicrophoneUsageDescription</key>

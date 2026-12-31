@@ -7,8 +7,14 @@ enum MirrorFileName {
     private static let maximumBytes = 200
 
     static func base(for body: String) -> String {
+        let name = safe(PlainText(markdown: body).title)
+        return name.isEmpty ? L("Nota sem título", "Untitled note") : name
+    }
+
+    /// A title as every file system takes it. It can end up empty.
+    static func safe(_ title: String) -> String {
         var name = ""
-        for character in PlainText(markdown: body).title {
+        for character in title {
             switch character {
             case "/", "\\", ":": name.append("-")
             // Not allowed on Windows and network volumes, or not allowed in Obsidian links.
@@ -20,8 +26,7 @@ enum MirrorFileName {
         }
         while name.utf8.count > maximumBytes { name.removeLast() }
         // A leading dot would hide the file. Windows rejects names that end in a dot.
-        name = name.trimmingCharacters(in: CharacterSet(charactersIn: ". "))
-        return name.isEmpty ? L("Nota sem título", "Untitled note") : name
+        return name.trimmingCharacters(in: CharacterSet(charactersIn: ". "))
     }
 
     /// "Plan", "Plan 2", "Plan 3"…

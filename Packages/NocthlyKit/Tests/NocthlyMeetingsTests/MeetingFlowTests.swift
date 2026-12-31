@@ -541,89 +541,165 @@ struct LiveInsightTests {
 }
 
 struct MeetingScreenFlowTests {
+    private let schedule = "Cronograma do trimestre: desenho em julho, teste fechado em agosto, lançamento dia 14"
+    private let budget = "Orçamento de marketing: campanha de abril em 42 mil, parcerias com 3 comunidades"
+
+    /// Lets the watcher look `count` times.
+    private func pass(_ count: Int, in studio: Studio) async {
+        for _ in 0..<count {
+            await studio.clock.waitForSleeper(in: 5)
+            await studio.clock.advance(by: 5)
+        }
+        await studio.clock.waitForSleeper(in: 5)
+    }
+    private func watching() -> Studio { Studio { $0.meetings.capturesSharedScreen = true } }
+
     @Test func theScreenIsOnlyWatchedWhenEnabled() async throws {
         let studio = Studio()
-        studio.capture.show(FakeScreen.slide(1), text: "Cronograma")
+        studio.capture.show(.share(1), text: schedule)
         let id = try await studio.begin()
-        await studio.clock.waitForSleeper(in: 5)
-        await studio.clock.advance(by: 5)
-        await studio.clock.waitForSleeper(in: 5)
-        #expect(studio.capture.state.withLock { $0.targets.isEmpty })
+        await pass(2, in: studio)
+        #expect(await studio.live?.snapshots == .off)
+        #expect(studio.capture.state.withLock { $0.glances } == 0)
 
         studio.settings.withLock { $0.meetings.capturesSharedScreen = true }
-        await studio.clock.advance(by: 5)
-        await studio.eventuallyLive("the image") { $0.record.shots.map(\.recognizedText) == ["Cronograma"] }
-        #expect(await studio.live?.record.shots.first?.time == 10)
-        await studio.clock.waitForSleeper(in: 5)
-        await studio.clock.advance(by: 5)
-        await eventually("another look") { studio.capture.state.withLock { $0.targets.count } == 2 }
+        await pass(2, in: studio)
+        await studio.eventuallyLive("the image") { $0.record.shots.map(\.recognizedText) == [self.schedule] && $0.snapshots == .taking }
+        #expect(await studio.live?.record.shots.first?.time == 15)
+        await pass(2, in: studio)
         #expect(studio.meetings[id]?.shots.count == 1)
         await studio.control.stop()
+        #expect(await studio.live?.snapshots ?? .off == .off)
     }
 
-    @Test func withoutPermissionItStopsTrying() async throws {
-        let studio = Studio { $0.meetings.capturesSharedScreen = true }
-        studio.capture.state.withLock { $0.fails = true }
+    @Test func aMeetingCanGoWithoutImages() async throws {
+        let studio = watching()
+        studio.capture.show(.share(1), text: schedule)
         try await studio.begin()
-        for _ in 0..<3 {
-            await studio.clock.waitForSleeper(in: 5)
-            await studio.clock.advance(by: 5)
-        }
-        await studio.eventuallyWarns(.screen)
-        for _ in 0..<2 {
-            await studio.clock.waitForSleeper(in: 5)
-            await studio.clock.advance(by: 5)
-        }
-        await studio.clock.waitForSleeper(in: 5)
-        #expect(studio.capture.state.withLock { $0.attempts } == 3)
+        await pass(2, in: studio)
+        await studio.eventuallyLive("the image") { $0.record.shots.count == 1 }
 
-        // The warning leaves with the setting.
+        await studio.control.setSnapshots(false)
+        #expect(await studio.live?.snapshots == .off)
+        studio.capture.show(.share(2), text: budget)
+        await pass(3, in: studio)
+        #expect(await studio.live?.record.shots.count == 1)
+
+        await studio.control.setSnapshots(true)
+        await pass(2, in: studio)
+        await studio.eventuallyLive("the next image") { $0.record.shots.count == 2 && $0.snapshots == .taking }
+
+        // A newer decision, in the settings, counts more than the one for this meeting.
+        await studio.control.setSnapshots(true)
         studio.settings.withLock { $0.meetings.capturesSharedScreen = false }
-        await studio.clock.advance(by: 5)
+        await pass(1, in: studio)
+        await studio.eventuallyLive("the end of the images") { $0.snapshots == .off }
+        await studio.control.stop()
+    }
+
+    @Test func onlyThisMeetingHasImages() async throws {
+        let studio = Studio()
+        studio.capture.show(.share(1), text: schedule)
+        try await studio.begin()
+        await studio.control.setSnapshots(true)
+        await pass(2, in: studio)
+        await studio.eventuallyLive("the image") { $0.record.shots.count == 1 }
+        await studio.control.stop()
+        await studio.eventuallyGone()
+        try await studio.begin()
+        #expect(await studio.live?.snapshots == .off)
+        await studio.control.stop()
+    }
+
+    @Test func withoutPermissionItWaitsQuietly() async throws {
+        let studio = watching()
+        studio.capture.state.withLock { $0.canSee = false }
+        studio.capture.show(.share(1), text: schedule)
+        try await studio.begin()
+        await pass(5, in: studio)
+        #expect(await studio.live?.snapshots == .notAllowed)
+        #expect(await studio.live?.warning == nil)
+        #expect(studio.capture.state.withLock { $0.glances == 0 && $0.targets.isEmpty })
+
+        studio.capture.state.withLock { $0.canSee = true }
+        await pass(2, in: studio)
+        await studio.eventuallyLive("the image") { $0.record.shots.count == 1 && $0.snapshots == .taking }
+
+        // It worked, so now it is missed.
+        studio.capture.state.withLock { $0.canSee = false }
+        await pass(3, in: studio)
+        await studio.eventuallyWarns(.screen)
+        studio.capture.state.withLock { $0.canSee = true }
+        await pass(1, in: studio)
         await studio.eventuallyWarns(nil)
         await studio.control.stop()
     }
 
-    @Test func anImageThatWorksBringsTheWatchingBack() async throws {
-        let studio = Studio { $0.meetings.capturesSharedScreen = true }
+    @Test func afterSomeFailuresItInsistsLess() async throws {
+        let studio = watching()
         studio.capture.state.withLock { $0.fails = true }
         try await studio.begin()
-        for _ in 0..<3 {
-            await studio.clock.waitForSleeper(in: 5)
-            await studio.clock.advance(by: 5)
-        }
-        await studio.eventuallyWarns(.screen)
+        await pass(3, in: studio)
+        await studio.eventuallyLive("the pause") { $0.snapshots == .paused }
+        #expect(await studio.live?.warning == nil)
+        let glances = studio.capture.state.withLock { $0.glances }
+        await pass(5, in: studio)
+        #expect(studio.capture.state.withLock { $0.glances } == glances)
+
         studio.capture.state.withLock { $0.fails = false }
-        studio.capture.show(FakeScreen.slide(1), text: "Cronograma")
+        studio.capture.show(.share(1), text: schedule)
+        await pass(9, in: studio)
+        await studio.eventuallyLive("the image") { $0.record.shots.count == 1 && $0.snapshots == .taking }
+
+        studio.capture.state.withLock { $0.fails = true }
+        await pass(3, in: studio)
+        await studio.eventuallyWarns(.screen)
+        // An image saved by hand shows that it is worth trying again.
+        studio.capture.state.withLock { $0.fails = false }
         try await studio.control.takeShot()
         await studio.eventuallyWarns(nil)
-        studio.capture.show(FakeScreen.slide(2), text: "Orçamento de marketing")
-        await eventually("the next slide") {
-            await studio.clock.advance(by: 5)
-            return await studio.live?.record.shots.map(\.recognizedText) == ["Cronograma", "Orçamento de marketing"]
-        }
+        studio.capture.show(.share(2), text: budget)
+        await pass(2, in: studio)
+        await studio.eventuallyLive("the next slide") { $0.record.shots.last?.recognizedText == self.budget }
         await studio.control.stop()
+    }
+
+    @Test func aDeletedImageLeavesTheMeeting() async throws {
+        let studio = watching()
+        studio.capture.show(.share(1), text: schedule)
+        let id = try await studio.begin()
+        await pass(2, in: studio)
+        await studio.eventuallyLive("the image") { $0.record.shots.count == 1 }
+        let shot = try #require(await studio.live?.record.shots.first)
+        try await studio.meetings.deleteShot(id: shot.id, from: id)
+        await studio.say(.others, "Vamos lançar na quinta.", at: 12)
+        for _ in 0..<20 {
+            await studio.clock.advance(by: 1)
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        await studio.eventuallyLive("the image to leave") { $0.record.shots.isEmpty }
+        #expect(await studio.live?.snapshots == .taking)
+        await studio.control.stop()
+        #expect(studio.meetings[id]?.shots.isEmpty == true)
     }
 
     @Test func whenListeningStopsTheScreenIsLeftAlone() async throws {
-        let studio = Studio { $0.meetings.capturesSharedScreen = true }
-        studio.capture.show(FakeScreen.slide(1), text: "Cronograma")
+        let studio = watching()
+        studio.capture.show(.share(1), text: schedule)
         try await studio.begin()
         studio.transcriber.fail(FakeFailure())
         await studio.eventuallyFails(.transcriptionStopped)
-        for _ in 0..<2 {
-            await studio.clock.waitForSleeper(in: 5)
-            await studio.clock.advance(by: 5)
-        }
-        await studio.clock.waitForSleeper(in: 5)
-        #expect(studio.capture.state.withLock { $0.targets.isEmpty })
+        let glances = studio.capture.state.withLock { $0.glances }
+        await pass(2, in: studio)
+        #expect(studio.capture.state.withLock { $0.glances } == glances)
+        #expect(await studio.live?.snapshots == .waiting)
         await studio.control.stop()
     }
 
     @Test func anImageOnDemand() async throws {
         let studio = Studio()
         await #expect(throws: MeetingError.noRunningMeeting) { try await studio.control.takeShot() }
-        studio.capture.show(FakeScreen.slide(1), text: "Preços")
+        studio.capture.show(.share(1), text: "Preços")
         let id = try await studio.begin()
         await studio.clock.advance(by: 42)
         try await studio.control.takeShot()
