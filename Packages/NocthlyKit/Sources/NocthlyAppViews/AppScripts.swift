@@ -453,18 +453,22 @@ enum AppScripts {
           const parts = color => (color.match(/[\d.]+/g) ?? []).map(Number);
           const isClear = element => parts(getComputedStyle(element).backgroundColor)[3] === 0
             && getComputedStyle(element).backgroundImage === "none";
-          let isLight = false;
+          let isLight = false, placed = "";
 
           const stand = () => {
             const root = document.documentElement;
             if (!document.body || isLight) return;
-            root.style.removeProperty("background-color");
+            // Only what was put here: a page may write its own colour in the same place.
+            if (placed && root.style.backgroundColor === placed) root.style.removeProperty("background-color");
+            placed = "";
             const isBlack = getComputedStyle(root).backgroundColor === "rgb(0, 0, 0)";
             if (!isClear(document.body) || !(isBlack || isClear(root))) return;
             const [red = 255, green = 255, blue = 255] = parts(getComputedStyle(document.body).color);
             isLight = document.readyState === "complete" && 0.299 * red + 0.587 * green + 0.114 * blue <= 90;
             if (isLight) root.style.colorScheme = "light";
-            if (isLight || !isBlack) root.style.setProperty("background-color", isLight ? "#fff" : "#000");
+            if (!isLight && isBlack) return;
+            root.style.setProperty("background-color", isLight ? "#fff" : "#000");
+            placed = root.style.backgroundColor;
           };
           document.addEventListener("DOMContentLoaded", stand);
 

@@ -233,9 +233,15 @@ extension WidgetModel {
         #expect(picture?.media.first?.needsClick == false)
     }
 
+    /// The outline of a picture: how it starts and how it ends.
+    private static func png(_ byte: UInt8 = 0) -> Data {
+        Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, byte, 0, 0, 0, 0, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82])
+    }
+    private static let jpeg = Data([0xFF, 0xD8, 0xFF, 0xE0, 0, 0xFF, 0xD9])
+
     /// Some servers write the picture itself where others write its address.
     @Test func picturesInsideTheDataAreShown() {
-        let first = "data:image/png;base64,AQI=", second = "data:image/webp;base64,AwQ="
+        let first = "data:image/png;base64,\(Self.png().base64EncodedString())", second = "data:image/jpeg;base64,\(Self.jpeg.base64EncodedString())"
         let chart = widget(nil, structured: ["title": "Sales", "chart": .string(first)])
         #expect(chart?.media.map(\.url.absoluteString) == [first] && chart?.media.first?.needsClick == false)
         #expect(widget(nil, structured: ["images": [.string(first), .string(second)]])?.media.count == 2)
@@ -244,7 +250,7 @@ extension WidgetModel {
         // One of many values is not shown as a wall of letters, and what can run a program is not a picture.
         let fields = widget(nil, structured: ["title": "T", "size": "10 x 10", "icon": "data:image/svg+xml;base64,PHN2Zz4="])
         #expect(fields?.media.isEmpty != false && "\(String(describing: fields))".contains("svg") == false)
-        let many = JSONValue.array((0..<9).map { .object(["image": .string("data:image/png;base64,AQ\($0)=")]) })
+        let many = JSONValue.array((0..<9).map { .object(["image": .string("data:image/png;base64,\(Self.png(UInt8($0)).base64EncodedString())")]) })
         #expect(widget(nil, structured: ["images": many])?.media.count == InlinePictures.countLimit)
     }
 
@@ -253,12 +259,13 @@ extension WidgetModel {
         func pictures(_ result: ToolResult) -> [Data] {
             result.content.compactMap { if case .image(let image) = $0 { image.data } else { nil } }
         }
-        let note = taken("Sales grew.\n\n![Chart](data:image/png;base64,AQI=)\n\nAgain: ![](data:image/png;base64,AQI=)")
-        #expect(note.text == "Sales grew.\n\nChart [image 1]\n\nAgain: [image 1]" && pictures(note) == [Data([1, 2])])
+        let png = Self.png().base64EncodedString(), jpeg = Self.jpeg.base64EncodedString()
+        let note = taken("Sales grew.\n\n![Chart](data:image/png;base64,\(png))\n\nAgain: ![](data:image/png;base64,\(png))")
+        #expect(note.text == "Sales grew.\n\nChart [image 1]\n\nAgain: [image 1]" && pictures(note) == [Self.png()])
 
-        let data = taken(#"{"name": "Chart", "image": "data:image\/jpg;base64,AQI="}"#)
-        #expect(data.text.contains("[image 1]") && !data.text.contains("AQI=") && pictures(data) == [Data([1, 2])])
-        #expect(data.content.last == .image(ImageAttachment(data: Data([1, 2]), mimeType: "image/jpeg")))
+        let data = taken(#"{"name": "Chart", "image": "data:image\/jpg;base64,\#(jpeg)"}"#)
+        #expect(data.text.contains("[image 1]") && !data.text.contains(jpeg) && pictures(data) == [Self.jpeg])
+        #expect(data.content.last == .image(ImageAttachment(data: Self.jpeg, mimeType: "image/jpeg")))
         #expect(widget(nil, content: data.content, structured: data.structured)?.media.count == 1)
 
         let huge = taken("data:image/png;base64," + String(repeating: "A", count: InlinePictures.byteLimit * 2) + " end")
@@ -266,6 +273,29 @@ extension WidgetModel {
         for plain in ["Use a data:image/png;base64 address", "data:image", "see data:image/png,abc"] {
             #expect(taken(plain) == .text(plain, callID: "1"))
         }
+    }
+
+    /// Providers refuse a request with a picture that is not one, and it would come back in every later question.
+    @Test func onlyWholePicturesReachTheModel() {
+        func image(_ address: String) -> ImageAttachment? {
+            InlinePictures.taken(from: .text(address, callID: "1")).content.lazy.compactMap { if case .image(let image) = $0 { image } else { nil } }.first
+        }
+        // The kind is that of the bytes.
+        #expect(image("data:image/png;base64,\(Self.jpeg.base64EncodedString())")?.mimeType == "image/jpeg")
+        #expect(image("data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7")?.mimeType == "image/gif")
+        #expect(image("data:image/webp;base64,UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA==")?.mimeType == "image/webp")
+        // Cut short, as in documentation, or something else.
+        for text in ["iVBORw0KGgoAAAANSUhEUgAAAAUA...", "iVBORw0KGgo=", "AQI=", "PGh0bWw+", "UklGRhoAAABXRUJQVlA4"] {
+            #expect(image("data:image/png;base64," + text) == nil)
+        }
+    }
+
+    /// The data is saved with its conversation.
+    @Test func dataOnlyKeepsThePicturesThatAreShown() {
+        let good = "data:image/png;base64,\(Self.png().base64EncodedString())"
+        let huge = "data:image/png;base64," + String(repeating: "A", count: InlinePictures.byteLimit * 2)
+        let result = InlinePictures.taken(from: .text(#"{"name": "Two", "images": ["\#(good)", "\#(huge)"]}"#, callID: "1"))
+        #expect(result.structured == ["name": "Two", "images": [.string(good), .null]])
     }
 
     /// Loading a picture tells its server where the person is and that the page or message was just read.

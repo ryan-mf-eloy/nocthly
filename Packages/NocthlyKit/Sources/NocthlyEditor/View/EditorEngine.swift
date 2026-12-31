@@ -38,7 +38,7 @@ final class EditorEngine: NSObject {
     private var titlesFirstLine = false
     private var isCaretTall = false
     private var finder = TextFinder()
-    /// Of the tables that were shown since the last edit, however wide they are.
+    /// Of the tables measured since the last edit, however wide they are.
     private var tables: [(block: ClosedRange<Int>, columns: TableLayout.Columns?)] = []
     /// What the lines were styled for.
     private var styledWidth: CGFloat = 0
@@ -289,11 +289,15 @@ final class EditorEngine: NSObject {
 
     /// The columns of the table around a line, or `nil` when it is too wide for them.
     private func columns(around index: Int) -> TableLayout.Columns? {
-        let known = tables.first { $0.block.contains(index) }
-        guard let block = known?.block ?? document.table(around: index) else { return nil }
-        let columns = known.map { $0.columns } ?? measure(block)
-        if known == nil { tables.append((block, columns)) }
-        return columns.flatMap { $0.fits(in: container.size.width) ? $0 : nil }
+        table(around: index)?.columns.flatMap { $0.fits(in: container.size.width) ? $0 : nil }
+    }
+
+    private func table(around index: Int) -> (block: ClosedRange<Int>, columns: TableLayout.Columns?)? {
+        if let known = tables.first(where: { $0.block.contains(index) }) { return known }
+        guard let block = document.table(around: index) else { return nil }
+        let table = (block: block, columns: measure(block))
+        tables.append(table)
+        return table
     }
 
     private func measure(_ block: ClosedRange<Int>) -> TableLayout.Columns? {
@@ -312,8 +316,15 @@ final class EditorEngine: NSObject {
         let old = styledWidth, new = container.size.width
         styledWidth = new
         if old != new {
-            for table in tables where table.columns?.fits(in: old) != table.columns?.fits(in: new) {
-                refresh(table.block.lowerBound..<table.block.upperBound + 1)
+            // An edit forgets the columns, but not that every table was styled for the old width.
+            var index = 0
+            while index < document.lines.count {
+                guard let table = table(around: index) else {
+                    index += 1
+                    continue
+                }
+                index = table.block.upperBound + 1
+                if table.columns?.fits(in: old) != table.columns?.fits(in: new) { refresh(table.block.lowerBound..<index) }
             }
             for (index, _) in document.pictures { refresh(index..<index + 1) }
         }
