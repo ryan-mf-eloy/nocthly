@@ -42,6 +42,8 @@ struct ConsentView: View {
         .fitsPanel(model.notch, height: fittingHeight)
         .task { await consent.followPermissions() }
         .task { await consent.findPlace() }
+        .task(id: consent.disclosure.engine) { await consent.warmUp() }
+        .onChange(of: model.settings.settings) { consent.follow($1) }
     }
 
     /// Nothing of this may be below the edge, so the panel stretches when a message or a long name needs it.
@@ -130,7 +132,11 @@ private struct Paths: View {
             Path(text: disclosure.audio) {
                 PathSymbol("waveform")
             } to: {
-                PathSymbol(disclosure.keepsAudio ? "internaldrive" : "laptopcomputer")
+                if let service = disclosure.engine.serviceName {
+                    ServiceIcon(id: disclosure.engine.rawValue, name: service, size: 16).frame(width: 28)
+                } else {
+                    PathSymbol(disclosure.keepsAudio ? "internaldrive" : "laptopcomputer")
+                }
             }
             NDivider()
             Path(text: disclosure.text) {

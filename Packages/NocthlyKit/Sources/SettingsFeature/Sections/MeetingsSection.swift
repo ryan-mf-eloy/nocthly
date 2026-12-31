@@ -19,6 +19,7 @@ struct MeetingsSection: View {
                     )
                 }
                 .setting(.meetingLanguage)
+                TranscriptionRow(model: model)
                 NToggle(
                     SettingID.calledByName.title,
                     detail: hasName ? L("E sugere a resposta com suas notas e conexões", "And suggests an answer from your notes and connections")
@@ -85,22 +86,6 @@ struct MeetingsSection: View {
                 )
             }
             .setting(.meetingDays)
-            SettingsRow(SettingID.transcription.title, detail: consequence(of: meetings.wrappedValue.engine)) {
-                NSegmented(
-                    [NOption(.apple, "Apple"), NOption(.multilingual, L("Multilíngue", "Multilingual"))], selection: meetings.engine,
-                    label: SettingID.transcription.title
-                )
-            }
-            .setting(.transcription)
-        }
-    }
-
-    /// The size is what nobody would guess.
-    private func consequence(of engine: TranscriptionEngineID) -> String {
-        switch engine {
-        case .apple: L("Leve, uma língua por reunião", "Light, one language per meeting")
-        case .multilingual: L("Várias línguas e vozes. Baixa 864 MB.", "Several languages and voices. Downloads 864 MB.")
-        case .deepgram, .elevenLabs: L("O áudio vai para o serviço escolhido", "The audio goes to the service you choose")
         }
     }
 }

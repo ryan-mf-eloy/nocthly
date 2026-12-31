@@ -6,7 +6,7 @@ O Nocthly é um copiloto de IA para macOS que vive no notch. Fechado, é indisti
 
 1. **Disfarce primeiro.** Parado, nada denuncia o app: sem ícone no Dock, na barra de menus ou notificações do sistema.
 2. **Rápido.** O atalho responde em menos de 100 ms. Parado, o app não gasta CPU.
-3. **Privado.** Sem servidor do Nocthly e sem telemetria. A transcrição roda no Mac. Só vai para um provedor de IA o que a tarefa exige.
+3. **Privado.** Sem servidor do Nocthly e sem telemetria. A transcrição roda no Mac, salvo se a pessoa escolher um serviço com a própria chave. Só vai para um provedor de IA o que a tarefa exige.
 4. **Honesto.** O app diz o que não consegue garantir (ocultação) e pede confirmação antes de agir em nome da pessoa.
 5. **Seu modelo, suas ferramentas.** Claude, GPT, Gemini ou o modelo local da Apple; por chave de API ou pela assinatura, através do CLI oficial.
 

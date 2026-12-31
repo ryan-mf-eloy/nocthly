@@ -240,12 +240,12 @@ struct SettingsNavigationTests {
     @Test func searchOpensTheFoldAndGivesTheKeyboardBack() async {
         let model = makeModel()
         model.notch.write(in: .settings(.general))
-        model.query = "nemotron"
+        model.query = "suggestions"
         #expect(model.isSearching)
         model.openPicked()
         #expect(model.notch.state.route == .settings(.meetings))
         #expect(model.unfolded == [.meetings])
-        #expect(model.sought == .transcription)
+        #expect(model.sought == .insights)
         #expect(!model.isSearching)
         #expect(!model.notch.hasKeyboard)
     }

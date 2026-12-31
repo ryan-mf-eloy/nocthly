@@ -23,6 +23,7 @@ final class SettingsModel {
     let calls: CallWatch
     let storage: StorageModel
     let clipboard: ClipboardOptions
+    let transcription: TranscriptionModel
 
     private(set) var page = Page.sections
     /// The parts that were opened. They stay so while the settings are on screen.
@@ -74,6 +75,7 @@ final class SettingsModel {
         calls = CallWatch(control: services.meetingControl)
         storage = StorageModel(storage: services.storage, settings: settings, mover: mover)
         clipboard = ClipboardOptions(services: services, settings: settings)
+        transcription = TranscriptionModel(secrets: services.secrets, tester: services.transcriptionKeys, settings: settings)
     }
 
     // MARK: - Going around
@@ -289,6 +291,20 @@ final class SettingsModel {
     }
 
     // MARK: - Meetings
+
+    func transcribe(with engine: TranscriptionEngineID) {
+        if transcription.choose(engine) { notch.write(in: .settings(.meetings)) }
+    }
+
+    /// - Parameter engine: `nil` stops.
+    func editTranscriptionKey(of engine: TranscriptionEngineID?) {
+        transcription.edit(engine)
+        if engine == nil { notch.returnKeyboard() } else { notch.write(in: .settings(.meetings)) }
+    }
+
+    func saveTranscriptionKey() async {
+        if await transcription.save() { notch.returnKeyboard() }
+    }
 
     /// How many days a meeting stays. What is already older goes at once, so that is asked first.
     func keepMeetings(for days: Int, now: Date = Date()) async {

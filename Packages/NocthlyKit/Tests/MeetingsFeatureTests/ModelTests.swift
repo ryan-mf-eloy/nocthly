@@ -225,6 +225,21 @@ extension MeetingsFeatureSuite {
             #expect(model.tail == tail + 1)
         }
 
+        @Test func wordsThatGoOnInALineAreShownInIt() throws {
+            var live = Sample.live(DemoData.record)
+            let last = try #require(live.record.segments.last)
+            live.volatile = [last.source: "and then"]
+            let model = model(live)
+            #expect(model.endings.isEmpty && model.drafts.map(\.text) == ["and then"])
+            live.continued = [last.source: last.id]
+            model.receive(live)
+            #expect(model.endings == [last.id: "and then"] && model.drafts.isEmpty)
+            // Of a line that is not on screen.
+            live.continued = [last.source: UUID()]
+            model.receive(live)
+            #expect(model.endings.isEmpty && model.drafts.map(\.text) == ["and then"])
+        }
+
         @Test func anotherMeetingIsIgnored() {
             let model = model(Sample.live(DemoData.record))
             model.receive(Sample.live(MeetingRecord(meeting: Sample.meeting("Other")), .finishing))
