@@ -271,6 +271,19 @@ public enum SettingsScenes {
             scene("meetings", .meetings, preferences: named),
             scene("meetings-no-name", .meetings) { _ in } preferences: { $0.meetings.engine = .multilingual },
             scene("meetings-more", .meetings, anchor: .bottom, preferences: named, prepare: { $0.unfolded = [.meetings] }),
+            // Told twice, never, and with no calendar to tell of.
+            scene("meetings-before-two", .meetings) { _ in } preferences: { settings in
+                named(&settings)
+                settings.meetings.minutesBefore = [5, 30]
+            },
+            scene("meetings-before-off", .meetings) { _ in } preferences: { settings in
+                named(&settings)
+                settings.meetings.minutesBefore = []
+            },
+            scene("meetings-before-no-calendar", .meetings, services: { services in
+                services.permissions = ScenePermissions(statuses: [.microphone: .granted, .systemAudio: .granted])
+                services.calendar = DemoCalendar([])
+            }, preferences: named),
             // The key of a service: about to be pasted, turned down, and in use.
             scene("meetings-service-key", .meetings, preferences: named, prepare: { $0.transcription.edit(.deepgram) }),
             scene("meetings-service-refused", .meetings, services: { $0.transcriptionKeys = SceneTranscriptionKeys() }, preferences: named, prepare: { model in

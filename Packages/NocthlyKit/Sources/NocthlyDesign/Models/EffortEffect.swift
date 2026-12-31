@@ -9,12 +9,12 @@ public nonisolated struct EffortEffect: Hashable, Sendable {
         case mosaic
         /// A screen of dots, by what it shows.
         case ripple, rays, hills, moon
-        /// Slow light with sparks.
-        case glow
+        /// Particles of light, by what the model is named after. See `lights(in:at:isSmall:)`.
+        case lattice, tubes, bubbles, orbit, streaks, sparkler, aurora
     }
 
     public var pattern: Pattern
-    /// Left end, middle, and the light of what moves.
+    /// Both ends of the ground, and the lights of what moves.
     public var colors: [NColorValue]
 
     /// - Parameter model: decides before the service does, since one service can offer models of several makers.
@@ -41,7 +41,7 @@ public nonisolated struct EffortEffect: Hashable, Sendable {
         }
     }
 
-    private init(_ pattern: Pattern, _ colors: String...) {
+    init(_ pattern: Pattern, _ colors: String...) {
         self.pattern = pattern
         self.colors = colors.compactMap { NColorValue(hex: $0) }
     }
@@ -58,13 +58,6 @@ public nonisolated struct EffortEffect: Hashable, Sendable {
         if has("terra") { return Self(.hills, "#0A1710", "#10261A", "#9BE8B4") }
         if has("luna") { return Self(.moon, "#0C1220", "#141D33", "#C6D8FF") }
         return Self(.ripple, "#0D0D0F", "#17171B", "#FFFFFF")
-    }
-
-    private static func gemini(_ has: (String...) -> Bool) -> Self {
-        if has("neon") { return Self(.glow, "#1E1F8F", "#7A2BE2", "#FF5FC8") }
-        if has("helium") { return Self(.glow, "#0E4F6E", "#1C8FB8", "#9FF0E0") }
-        if has("flash", "lite", "hydrogen") { return Self(.glow, "#123A7A", "#2F7BE8", "#8FD0FF") }
-        return Self(.glow, "#2A55D8", "#6B5BFF", "#F0806E")
     }
 
     // MARK: What each cell shows
@@ -109,7 +102,7 @@ public nonisolated struct EffortEffect: Hashable, Sendable {
         case .moon:
             // The shadow goes slowly from one side to the other.
             distance > 16 ? 0 : hypot(point.x - 7 - 5 * sin(time * 0.6), point.y + 3) < 14 ? 0.16 : 1
-        case .mosaic, .glow: 0
+        case .mosaic, .lattice, .tubes, .bubbles, .orbit, .streaks, .sparkler, .aurora: 0
         }
         return value * fade
     }
@@ -155,8 +148,9 @@ private nonisolated struct EffortDrawing {
     func draw(in graphics: inout GraphicsContext, size: CGSize) {
         switch effect.pattern {
         case .mosaic: mosaic(&graphics, size)
-        case .glow: glow(&graphics, size)
         case .ripple, .rays, .hills, .moon: dots(&graphics, size)
+        case .lattice, .tubes, .bubbles, .orbit, .streaks, .sparkler, .aurora:
+            effect.paint(effect.lights(in: size, at: time), in: &graphics, size: size) { reveal($0.x / size.width) }
         }
     }
 
@@ -221,34 +215,80 @@ private nonisolated struct EffortDrawing {
             }
         }
     }
+}
 
-    private func glow(_ graphics: inout GraphicsContext, _ size: CGSize) {
-        graphics.drawLayer { layer in
-            layer.addFilter(.blur(radius: 16))
-            for index in 0..<3 {
-                let phase = time * (0.35 + 0.12 * Double(index)) + Double(index) * 2.1
-                let color = index == 1 ? effect.colors[1].mixed(with: NColorValue(white: 1), by: 0.2) : light
-                let place = CGPoint(
-                    x: size.width * (0.62 + 0.17 * Double(index) + 0.1 * sin(phase)), y: size.height * (0.5 + 0.45 * cos(phase * 1.3))
-                )
-                layer.fill(
-                    Path(ellipseIn: CGRect(x: place.x - 44, y: place.y - 24, width: 88, height: 48)),
-                    with: .color(color.withOpacity(0.75 * reveal(0.7)).color)
-                )
+nonisolated extension EffortEffect {
+    /// Adds the lights to each other over the ground, which is drawn here too: light only adds up to what is below it.
+    /// - Parameter strength: of the light at each place, from 0 to 1.
+    func paint(_ lights: [EffortLight], in graphics: inout GraphicsContext, size: CGSize, strength: (CGPoint) -> Double) {
+        let ground = Gradient(colors: colors.prefix(2).map(\.color))
+        graphics.fill(
+            Path(CGRect(origin: .zero, size: size)),
+            with: .linearGradient(ground, startPoint: .zero, endPoint: CGPoint(x: size.width, y: 0))
+        )
+        graphics.blendMode = .plusLighter
+        let veils = lights.filter(\.isVeil)
+        if !veils.isEmpty {
+            // The strips become one curtain: a filter of the context the layer goes to works on all of it at once.
+            var soft = graphics
+            soft.addFilter(.blur(radius: 1.8))
+            soft.drawLayer { layer in
+                layer.blendMode = .plusLighter
+                for light in veils { light.draw(in: &layer, strength: strength(light.place)) }
             }
         }
-        for index in 0..<6 {
-            let pulse = pow(max(sin(time * (0.9 + 0.2 * Double(index)) + Double(index) * 1.7), 0), 2)
-            let place = CGPoint(
-                x: size.width * (0.52 + 0.45 * EffortEffect.chance(index, 3)), y: size.height * (0.2 + 0.6 * EffortEffect.chance(index, 8))
+        for light in lights where !light.isVeil { light.draw(in: &graphics, strength: strength(light.place)) }
+    }
+}
+
+private nonisolated extension EffortLight {
+    var isVeil: Bool { if case .veil = shape { true } else { false } }
+
+    func draw(in graphics: inout GraphicsContext, strength: Double) {
+        let color = color.withOpacity(color.opacity * strength)
+        guard color.opacity > 0.012 else { return }
+        let full = color.color, none = color.withOpacity(0).color
+        let disc = Path(ellipseIn: CGRect(x: place.x - radius, y: place.y - radius, width: 2 * radius, height: 2 * radius))
+        switch shape {
+        case .dot:
+            graphics.fill(disc, with: .color(full))
+        case .glow:
+            guard radius > 0 else { return }
+            let light = Gradient(stops: [
+                .init(color: full, location: 0), .init(color: color.withOpacity(color.opacity * 0.42).color, location: 0.35), .init(color: none, location: 1),
+            ])
+            graphics.fill(disc, with: .radialGradient(light, center: place, startRadius: 0, endRadius: radius))
+        case .star:
+            graphics.fill(Self.star(at: place, radius: radius), with: .color(full))
+        case .ring(let width):
+            graphics.stroke(disc, with: .color(full), lineWidth: width)
+        case .line(let end, let width):
+            graphics.stroke(Self.path([place, end]), with: .color(full), lineWidth: width)
+        case .tail(let end, let width):
+            graphics.stroke(
+                Self.path([place, end]), with: .linearGradient(Gradient(colors: [none, full]), startPoint: place, endPoint: end),
+                style: StrokeStyle(lineWidth: width, lineCap: .round)
             )
-            let radius = (3 + 5 * EffortEffect.chance(index, 5)) * (0.35 + 0.65 * pulse)
-            graphics.fill(Self.spark(at: place, radius: radius), with: .color(Color.white.opacity(pulse * reveal(place.x / size.width))))
+        case .curve(let points, let width, let from, let to):
+            let ink: GraphicsContext.Shading = to > from
+                ? .linearGradient(Gradient(colors: [none, full]), startPoint: CGPoint(x: from, y: 0), endPoint: CGPoint(x: to, y: 0)) : .color(full)
+            graphics.stroke(Self.path(points), with: ink, style: StrokeStyle(lineWidth: width, lineJoin: .round))
+        case .veil(let size):
+            let light = Gradient(stops: [.init(color: none, location: 0), .init(color: full, location: 0.78), .init(color: none, location: 1)])
+            graphics.fill(
+                Path(CGRect(origin: place, size: size)),
+                with: .linearGradient(light, startPoint: place, endPoint: CGPoint(x: place.x, y: place.y + size.height))
+            )
         }
     }
 
-    /// A star of four points.
-    private static func spark(at center: CGPoint, radius: CGFloat) -> Path {
+    private static func path(_ points: [CGPoint]) -> Path {
+        var path = Path()
+        path.addLines(points)
+        return path
+    }
+
+    private static func star(at center: CGPoint, radius: CGFloat) -> Path {
         var path = Path()
         let tips = [CGPoint(x: 0, y: -1), CGPoint(x: 1, y: 0), CGPoint(x: 0, y: 1), CGPoint(x: -1, y: 0)]
         func place(_ point: CGPoint, _ scale: CGFloat = 1) -> CGPoint {

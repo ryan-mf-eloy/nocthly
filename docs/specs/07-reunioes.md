@@ -28,6 +28,20 @@ O que falta conta a favor de ser a mesma: repetir o aviso incomoda mais do que p
 
 **Quanto avisar** (Ajustes, Reuniões): Sempre, Uma vez por reunião (de fábrica) ou Nunca. O sino cortado do aviso cala os avisos daquele app (`mutedApps`), com desfazer na hora, e os ajustes mostram a lista e devolvem cada um. Nada disso muda o fechar do painel quando uma chamada começa.
 
+## Antes da reunião
+
+"Revisão de lançamento, em 10 min". O notch cresce um pouco, por 6 s, e volta. Não é uma notificação do macOS e não pede resposta: a logo do serviço da chamada (ou a cor da agenda), o título e quanto falta. Com o ponteiro em cima ele fica, e aparece "Entrar" se o evento tem link. O clique abre Reuniões. Some da captura de tela como todo o resto.
+
+**Quando** (Ajustes, Reuniões, "Avisar antes da reunião", `minutesBefore`): 5, 10, 15 ou 30 minutos, um ou vários, ou nunca. De fábrica, 10. Sem agenda conectada não há o que avisar, e a linha dos ajustes leva a Conexões.
+
+**O que conta** (`EventNotices`, puro). Todo evento com hora, de todas as contas, uma vez cada (`CalendarHub`). Ficam de fora os de dia inteiro, os recusados, os das agendas escondidas e os que já começaram. Cada antecedência de um evento é dita uma vez. Um evento que muda de horário é dito de novo. Antecedências que passaram juntas, com o Mac dormindo, viram um aviso só, com os minutos que faltam de verdade. Escolher uma antecedência nova não avisa do que já passou dela.
+
+**Uma espera só** (`EventWatch`). Entre dois avisos existe uma única tarefa dormindo, até o próximo. O plano é refeito quando a agenda ou os ajustes mudam, o Mac acorda, o dia vira, o relógio é acertado ou o painel abre ou fecha. Desligado, nada é lido e nada espera. Antes de avisar, a agenda é lida de novo: um evento cancelado não é anunciado.
+
+**Quando cala.** Espera, e avisa depois se ainda não começou: outra tela do painel aberta, uma reunião acompanhada, uma gravação, o pânico, uma pergunta do macOS, a tela apagada ou bloqueada. Conta como dito: o início ou a lista de reuniões na tela, e a chamada desse mesmo evento já aberta. O foco do macOS não é lido: não há como, sem pedir mais uma permissão.
+
+**Limites.** As contas do Google e do Outlook ligadas direto não avisam o app do que mudou na web. Uma reunião criada ou adiantada por lá só é vista na próxima leitura (as ocasiões acima). As contas do Mac avisam. A memória do que foi dito não vai para o disco: abrir o app de novo nos minutos antes de uma reunião avisa outra vez.
+
 ## Áudio
 
 - Outros: `CATapDescription` com os processos do app (principal e auxiliares), dispositivo agregado privado e IOProc fora da thread principal. Sem app definido, todo o sistema menos o Nocthly.

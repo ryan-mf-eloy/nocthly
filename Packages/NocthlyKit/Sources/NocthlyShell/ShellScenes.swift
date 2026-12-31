@@ -28,6 +28,10 @@ public enum ShellScenes {
             scene("shell-peek-call-app", .peek(meeting("com.apple.FaceTime", "FaceTime")), height: 200),
             scene("shell-peek-call-browser", .peek(meeting("com.apple.Safari", "Google Meet")), height: 200),
             scene("shell-peek-call-muted", .peek(MeetingPeeks.muted(meeting("com.apple.FaceTime", "FaceTime"))), height: 200),
+            // An event that is coming: at rest, and with the pointer over it.
+            scene("shell-peek-event", .peek(coming), height: 120),
+            scene("shell-peek-event-hovered", .peek(coming), height: 120, isPointedAt: true),
+            scene("shell-peek-event-no-call", .peek(MeetingPeeks.coming(DemoData.events[1], in: 5)), height: 120),
             scene("shell-peek-meeting-answer", .peek(answered), height: 280),
             scene("shell-certificate", .expanded(.connections), height: 640, question: LocalCertificateRequest(
                 connectionName: "Obsidian", address: "127.0.0.1:27124",
@@ -51,6 +55,12 @@ public enum ShellScenes {
             ],
             duration: nil
         )
+    }
+
+    private static var coming: Peek {
+        var event = DemoData.events[2]
+        event.joinURL = URL(string: "https://us02web.zoom.us/j/1")
+        return MeetingPeeks.coming(event, in: 10)
     }
 
     private static func meeting(_ app: String, _ name: String) -> Peek {
@@ -82,7 +92,7 @@ public enum ShellScenes {
 
     private static func scene(
         _ name: String, _ phase: NotchPhase, height: CGFloat, question: LocalCertificateRequest? = nil, notice: Peek? = nil,
-        adjust: (SettingsStore) -> Void = { _ in }
+        isPointedAt: Bool = false, adjust: (SettingsStore) -> Void = { _ in }
     ) -> SnapshotScene {
         let settings = SettingsStore(fileURL: nil)
         adjust(settings)
@@ -90,6 +100,10 @@ public enum ShellScenes {
         if case .expanded(let route) = phase { foundation.notch.send(.open(route)) }
         let shell = Shell(foundation, services: .demo())
         if let notice { foundation.notch.send(.show(notice)) }
+        if isPointedAt, case .peek(let peek) = phase {
+            foundation.notch.send(.show(peek))
+            foundation.notch.holdNotice(true)
+        }
         foundation.notch.notchSize = NotchScenes.sampleNotch
         var scene = NotchScenes.scene(name, phase, height: height, model: foundation.notch, slots: shell.context.slots)
         // Asked once the scene is on: the scenes are all made before the first is drawn, and an old question expires.

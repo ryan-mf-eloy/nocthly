@@ -45,6 +45,8 @@ Faça uma chamada com outra pessoa, ou com você em outro aparelho, e **avise qu
 - [ ] Ao entrar na chamada, o Nocthly percebe e pergunta. Nada é ouvido antes de você confirmar.
 - [ ] O aviso traz a logo do app, colorida: Zoom, Teams, FaceTime e um Meet no navegador, com e sem evento na agenda.
 - [ ] Feche o aviso, saia da chamada e volte: ele não aparece de novo. Silencie um app pelo próprio aviso e desfaça em Ajustes > Reuniões > Mais.
+- [ ] **Antes da reunião** (aguardando teste no Mac). Crie um evento para daqui a 12 min, com link do Meet ou do Zoom: 10 min antes o notch cresce um pouco, mostra o título e o tempo, e volta sozinho. Passe o ponteiro: "Entrar" aparece e o aviso fica. O clique abre Reuniões.
+- [ ] (aguardando teste no Mac) Ajustes > Reuniões > Avisar antes da reunião: ligue 5 e 15 e receba os dois; "Não" cala tudo. Cancele, mude de horário e recuse um evento: só o que vale é avisado, uma vez. Com o Mac bloqueado na hora, o aviso vem ao desbloquear, com os minutos certos.
 - [ ] Pergunte algo sobre a reunião e feche o painel na mesma hora: o notch pensa, um aviso traz a resposta, e "Ver na reunião" abre nela.
 - [ ] As permissões de Microfone e de Áudio do Sistema aparecem uma vez, com o motivo.
 - [ ] Você e as outras pessoas aparecem separados na transcrição. As primeiras palavras vêm em cerca de 1 segundo e o texto se firma em cerca de 2, sem pular na tela. Compare com o Granola, em português e em inglês, e anote.
@@ -79,6 +81,7 @@ Faça uma chamada com outra pessoa, ou com você em outro aparelho, e **avise qu
 - [ ] Cole um comando com dois cabeçalhos: os dois chegam ao servidor.
 - [ ] Feche o app no meio de uma resposta e abra de novo: a conversa diz que ela foi interrompida.
 - [ ] No esforço máximo, o seletor continua animado no chat, com o menu fechado. Com o painel fechado ou "Reduzir movimento", para.
+- [ ] (aguardando teste no Mac) O esforço máximo de cada Gemini tem o seu desenho de partículas, no seletor e no chip: Carbon, Neon, Helium, Hydrogen, Flash, Flash-Lite e Pro. O nome continua legível e o movimento é fluido.
 - [ ] **Arquivos.** Anexe por botão, arrastando e colando: um PDF, um Word, uma planilha, uma foto HEIC e um áudio. Pergunte sobre cada um. Troque de modelo e veja a nota em cada arquivo. Uma pasta e um `.pages` são recusados com explicação.
 - [ ] **Voz.** Clique no microfone do campo, no início e no assistente: o texto aparece enquanto você fala, e nada é enviado sozinho. `Esc` desiste. Teste durante uma reunião transcrita e com AirPods.
 - [ ] **Duas contas** do Google no Gmail: o navegador deixa escolher, as duas aparecem com o endereço, e a aprovação de um envio diz a conta. Conecte a mesma conta de novo: o app diz que já estava. Remova a primeira e continue uma conversa que usava a segunda.

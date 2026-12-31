@@ -117,18 +117,26 @@ public enum DesignScenes {
                     )
                 }
             },
-            scene("design-effort", 800, 500) {
+            scene("design-effort", 800, 430) {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: NTheme.Space.xl), count: 3), spacing: NTheme.Space.l) {
                     NEffortSlider(model: DesignSamples.models[0], effort: .constant(.medium))
                     NEffortSlider(model: DesignSamples.models[0], effort: .constant(.high))
-                    ForEach(DesignSamples.models) { model in
+                    ForEach(DesignSamples.models.filter { $0.ref.backend != .geminiAPI }) { model in
                         NEffortSlider(model: model, effort: .constant(model.efforts.last))
                     }
                 }
                 // A still picture of the drawings, always the same one.
                 .environment(\.nocthlyReduceMotion, true)
             },
-            scene("design-effort-chips", 720, 150) {
+            scene("design-effort-gemini", 800, 340) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: NTheme.Space.xl), count: 3), spacing: NTheme.Space.l) {
+                    ForEach(DesignSamples.models.filter { $0.ref.backend == .geminiAPI }) { model in
+                        NEffortSlider(model: model, effort: .constant(model.efforts.last))
+                    }
+                }
+                .environment(\.nocthlyReduceMotion, true)
+            },
+            scene("design-effort-chips", 800, 190) {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 4), alignment: .leading, spacing: NTheme.Space.m) {
                     ForEach(DesignSamples.models) { model in NModelChip(model: model, effort: model.efforts.last, isOpen: false) {} }
                     NModelChip(model: DesignSamples.models[0], effort: .medium, isOpen: false) {}

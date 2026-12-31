@@ -123,27 +123,29 @@ final class PlayingWatch {
     private var mayAnnounce: Bool {
         let state = notch.state, player = settings.settings.player
         guard player.isEnabled, player.announcesTracks, !state.isExpanded, !state.isPanicked, !state.isGreeting, state.permission == nil else { return false }
-        return !state.peeks.contains { $0.id != notice } && !Self.isBusy(state)
-    }
-
-    /// A meeting or a recording: nothing else moves on the screen.
-    private static func isBusy(_ state: NotchState) -> Bool {
-        state.activities.contains { activity in
-            switch activity {
-            case .meeting, .recording: true
-            case .agentWorking, .answering, .playing, .permission, .greeting: false
-            }
-        }
+        return !state.peeks.contains { $0.id != notice } && !state.isInMeetingOrRecording
     }
 
     /// The panel shows more than the notice does, and what needs an answer does not wait behind a song.
     private static func isInTheWay(_ notice: UUID, in state: NotchState) -> Bool {
-        state.peeks.contains { $0.id == notice } && (state.isExpanded || state.peeks.count > 1 || isBusy(state))
+        state.peeks.contains { $0.id == notice } && (state.isExpanded || state.peeks.count > 1 || state.isInMeetingOrRecording)
     }
 
     private func panelChanged(isOpen: Bool) {
         if wasExpanded, !isOpen { closedAt = Date() }
         wasExpanded = isOpen
         if isOpen { announcing?.cancel() }
+    }
+}
+
+extension NotchState {
+    /// Nothing else moves on the screen then.
+    var isInMeetingOrRecording: Bool {
+        activities.contains { activity in
+            switch activity {
+            case .meeting, .recording: true
+            case .agentWorking, .answering, .playing, .permission, .greeting: false
+            }
+        }
     }
 }

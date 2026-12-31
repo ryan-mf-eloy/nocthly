@@ -19,6 +19,7 @@ struct MeetingsSection: View {
                 }
                 .setting(.meetingLanguage)
                 TranscriptionRow(model: model)
+                MeetingNoticeRow(model: model)
                 calls($settings.settings.meetings.answersWhenCalled).setting(.calledByName)
                 NToggle(
                     SettingID.automaticImages.title,

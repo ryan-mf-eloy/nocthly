@@ -78,6 +78,8 @@ public struct AppSettings: Codable, Hashable, Sendable {
         @Defaulted<FalseDefault> public var repeatsNotices: Bool
         /// Bundle identifiers of apps whose calls are not announced.
         @Defaulted<EmptyDefault<[String]>> public var mutedApps: [String]
+        /// Minutes before an event of the calendar when the closed notch says that it is coming. See `EventNotices.leads`.
+        @Defaulted<TenMinutesDefault> public var minutesBefore: [Int]
         @Defaulted<NilDefault<String>> public var locale: String?
         @Defaulted<FirstCaseDefault<TranscriptionEngineID>> public var engine: TranscriptionEngineID
         @Defaulted<TrueDefault> public var answersWhenCalled: Bool

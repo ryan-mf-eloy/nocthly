@@ -211,6 +211,15 @@ struct SettingsSearchTests {
         #expect(SettingsSearch.results(for: "zoom teams") == [.noticesMeetings])
     }
 
+    @Test func theTimesBeforeAMeetingAreFoundAndAdded() {
+        #expect(first("lembrete") == .beforeMeetings)
+        #expect(first("reminder") == .beforeMeetings)
+        #expect(MeetingLeads.toggled(5, in: [10]) == [5, 10])
+        #expect(MeetingLeads.toggled(10, in: [10]).isEmpty)
+        #expect(MeetingLeads.summary([]) == nil)
+        inLanguage(.english) { #expect(MeetingLeads.summary([30, 5]) == "5 and 30 min before, in the notch") }
+    }
+
     @Test func theNoticesOfMeetingsAreThreeChoices() {
         var meetings = AppSettings.Meetings()
         #expect(meetings.notices == .once)

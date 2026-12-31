@@ -16,6 +16,7 @@ final class AlertCenter {
     /// Another one in tests, where many run at once.
     var desk = MeetingsDesk.shared
     private var tasks: [Task<Void, Never>] = []
+    private var events: EventWatch?
     private var call: DetectedMeeting?
     /// What the notice of the call offers to assist.
     private var request: MeetingStartRequest?
@@ -45,6 +46,8 @@ final class AlertCenter {
         guard tasks.isEmpty else { return }
         services.calendarDesk?.onArrival = { [weak self] in self?.arrived($0) }
         notch.onPeekAction = { [weak self] peek, action in self?.perform(action, on: peek) }
+        let events = EventWatch(services: services, notch: notch, settings: settings)
+        self.events = events
         desk.onAnswer = { [notch, services] answer in Task { await MeetingPeeks.announce(answer, services: services, in: notch) } }
         tasks = [
             Task { [weak self, stream = services.meetingControl.detected()] in
@@ -57,12 +60,14 @@ final class AlertCenter {
             follow({ [notch, certificates] in notch.state.isExpanded ? nil : certificates.question }) { [weak self] in
                 self?.announce($0)
             },
-        ]
+        ] + events.start()
     }
 
     func stop() {
         for task in tasks { task.cancel() }
         tasks = []
+        events?.stop()
+        events = nil
         notch.onPeekAction = nil
         desk.onAnswer = { _ in }
         services.calendarDesk?.onArrival = { _ in }
