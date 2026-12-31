@@ -36,7 +36,7 @@ public struct HomeRootView: View {
                         .transition(.opacity)
                 } else {
                     HStack(alignment: .top, spacing: 28) {
-                        FocusView(model: model, onFailure: report)
+                        FocusView(model: model)
                         RecentList(model: model).frame(width: 272, alignment: .leading)
                     }
                     .frame(height: 96, alignment: .top)
@@ -120,10 +120,7 @@ private struct HomeActions: View {
                 isRecording ? "stop.circle" : "record.circle",
                 label: isRecording ? L("Parar a gravação", "Stop recording") : L("Gravar a tela", "Record the screen"),
                 isLoading: model.isStoppingRecording
-            ) {
-                guard isRecording else { return model.beginRecording() }
-                Task { do { try await model.stopRecording() } catch { onFailure(error) } }
-            }
+            ) { if isRecording { model.stopRecording() } else { model.beginRecording() } }
         }
         NProjectStart(model.desk, notch: model.notch)
     }

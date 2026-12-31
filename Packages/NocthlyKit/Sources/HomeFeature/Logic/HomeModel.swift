@@ -136,6 +136,7 @@ final class HomeModel {
     private func watchRecording() async {
         for await state in services.capture.recordingState() {
             if case .recording(let start) = state { recordingSince = start } else { recordingSince = nil }
+            isStoppingRecording = state == .finishing
         }
     }
 
@@ -334,14 +335,9 @@ final class HomeModel {
         services.system.beginRecording()
     }
 
-    func stopRecording() async throws {
-        guard !isStoppingRecording else { return }
-        isStoppingRecording = true
-        defer { isStoppingRecording = false }
-        let item = try await services.capture.stopRecording()
-        try await services.captures.save(item)
-        notch.send(.open(.captures(capture: item.id)))
-    }
+    /// Whoever started it keeps the video and tells where it went. The longer it is the longer that takes, and by then
+    /// the person may have closed the panel, or hidden everything.
+    func stopRecording() { services.system.beginRecording() }
 
     func allowCalendar(canAsk: Bool) async {
         if canAsk {

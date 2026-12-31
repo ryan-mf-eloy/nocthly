@@ -104,6 +104,7 @@ public protocol SystemActions: Sendable {
     func revealInFinder(_ url: URL)
     /// Starts the interactive screenshot flow.
     func beginScreenshot()
+    /// The same for a recording. While one runs, ends it and keeps it.
     func beginRecording()
     func setLaunchAtLogin(_ enabled: Bool) throws
     /// What macOS says, since the person can also change it in System Settings. `nil` when nobody can tell.
