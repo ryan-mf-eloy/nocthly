@@ -13,6 +13,8 @@ private final class WatchedMeetings: MeetingsRepository {
     let isFailing = MutexBox(false)
     let digested = MutexBox<[Set<UUID>]>([])
     let wholeRecords = MutexBox(0)
+    /// Runs once, after a record was read and before whoever asked gets it.
+    let whileReading = MutexBox<(@Sendable () -> Void)?>(nil)
 
     init(_ records: [MeetingRecord]) { base = DemoMeetings(records) }
     private func check() throws { if isFailing.withLock({ $0 }) { throw Failure() } }
@@ -25,7 +27,13 @@ private final class WatchedMeetings: MeetingsRepository {
     }
     func record(id: UUID) async throws -> MeetingRecord? {
         wholeRecords.withLock { $0 += 1 }
-        return base.record(id: id)
+        let record = base.record(id: id)
+        let interruption = whileReading.withLock { waiting in
+            defer { waiting = nil }
+            return waiting
+        }
+        interruption?()
+        return record
     }
     func save(_ meeting: Meeting) async throws { base.save(meeting) }
     func append(_ segments: [TranscriptSegment], to meetingID: UUID) async throws { base.append(segments, to: meetingID) }
@@ -67,6 +75,20 @@ extension MeetingsFeatureSuite {
         }
 
         private var stored: [MeetingInsight] { meetings.base.record(id: id)?.insights ?? [] }
+
+        @Test func whatChangesDuringTheFirstReadingIsShown() async {
+            let past = PastMeetingModel(meetingID: id, services: services, desk: desk) { _ in }
+            meetings.whileReading.withLock { [base = meetings.base, id] in
+                $0 = {
+                    guard var meeting = base.record(id: id)?.meeting else { return }
+                    meeting.summary = "Written just now."
+                    base.save(meeting)
+                }
+            }
+            let following = Task { await past.follow() }
+            await eventually { past.meeting?.summary == "Written just now." }
+            following.cancel()
+        }
 
         @Test func aTaskTakenAwayIsGoneForGood() async throws {
             var notices: [Notice] = []

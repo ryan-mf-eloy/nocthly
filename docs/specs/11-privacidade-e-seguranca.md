@@ -11,6 +11,8 @@
 | Chamadas de ferramentas | Servidor MCP | Quando o agente usa a ferramenta |
 | Pedido da capa da faixa | Servidor de imagens do Spotify (`i.scdn.co`) | Só no caminho alternativo do player, com o Spotify tocando. Ver spec 15 |
 
+Os outros pedidos não levam conteúdo da pessoa: a lista de modelos do provedor, os modelos de fala (da Apple ou, com o motor multilíngue, da Hugging Face), as imagens nos resultados de um serviço (ver "Superfícies") e a página de versões no GitHub, só no botão "Procurar atualização".
+
 Áudio nunca sai do Mac. O histórico do que foi copiado também não, e o que está tocando só no pedido da capa, acima. O assistente não tem ferramenta para nenhum dos dois: um item copiado só vai para a IA quando a pessoa pede naquele item. Não há telemetria, contas nem servidor do Nocthly.
 
 ## Segredos
@@ -41,7 +43,7 @@ As chaves ficam cifradas com a senha da conta, mas **não ficam presas a este Ma
 
 ## Permissões do macOS
 
-Microfone, áudio do sistema, gravação de tela, calendário, lembretes e, só no caminho alternativo do player, Automação do Música ou do Spotify, cada uma pedida quando o recurso é usado. Nenhuma é obrigatória. O guia lê só a posição da janela dos Ajustes do Sistema, que é pública: não usa Acessibilidade, não clica por ninguém e some enquanto uma senha é pedida.
+Microfone, áudio do sistema, gravação de tela, calendário, lembretes, o drive em que a pessoa escolheu guardar os arquivos, a leitura do que outros apps copiam (só com os copiados ligados, e se o macOS perguntar) e, só no caminho alternativo do player, Automação do Música ou do Spotify, cada uma pedida quando o recurso é usado. Nenhuma é obrigatória. O guia lê só a posição da janela dos Ajustes do Sistema, que é pública: não usa Acessibilidade, não clica por ninguém e some enquanto uma senha é pedida.
 
 ## Consentimento em reuniões
 
