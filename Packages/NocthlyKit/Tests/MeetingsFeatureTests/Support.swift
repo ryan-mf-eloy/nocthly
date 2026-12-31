@@ -8,10 +8,7 @@ import Testing
 @Suite(.serialized) enum MeetingsFeatureSuite {}
 
 func inLanguage<Result>(_ language: AppLanguage, _ body: () throws -> Result) rethrows -> Result {
-    let previous = AppLanguage.current
-    AppLanguage.current = language
-    defer { AppLanguage.current = previous }
-    return try body()
+    try AppLanguage.speaking(language, body)
 }
 
 enum Sample {

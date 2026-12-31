@@ -8,10 +8,20 @@ public enum AppLanguage: String, Codable, CaseIterable, Sendable {
 
     private static let storage = Mutex<AppLanguage>(.systemPreferred)
 
+    @TaskLocal private static var borrowed: AppLanguage?
+
     /// Changing it does not redraw views by itself: the root view is keyed on the language.
     public static var current: AppLanguage {
-        get { storage.withLock { $0 } }
-        set { storage.withLock { $0 = newValue } }
+        get { borrowed ?? storage.withLock { $0 } }
+        set {
+            guard borrowed == nil else { return }
+            storage.withLock { $0 = newValue }
+        }
+    }
+
+    /// Speaks another language only while `body` runs, and only there: what runs at the same time keeps the one of the app.
+    public static func speaking<Result>(_ language: AppLanguage, _ body: () throws -> Result) rethrows -> Result {
+        try $borrowed.withValue(language, operation: body)
     }
 
     public static var systemPreferred: AppLanguage {

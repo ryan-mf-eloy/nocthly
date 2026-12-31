@@ -418,6 +418,20 @@ struct ValueTests {
         if let expected { #expect(title == expected) } else { #expect(["Nota sem título", "Untitled note"].contains(title)) }
     }
 
+    @Test func anotherLanguageIsOnlySpokenWhereItIsAskedFor() async {
+        let usual = AppLanguage.current
+        for language in AppLanguage.allCases {
+            let elsewhere = AppLanguage.speaking(language) {
+                // A store of settings made meanwhile says the same.
+                AppLanguage.current = language
+                #expect(L("Notas", "Notes") == (language == .portuguese ? "Notas" : "Notes"))
+                return Task.detached { AppLanguage.current }
+            }
+            #expect(await elsewhere.value == usual)
+            #expect(AppLanguage.current == usual)
+        }
+    }
+
     @Test func languageFollowsTheSystem() {
         #expect(AppLanguage.preferred(from: ["pt-PT", "en"]) == .portuguese)
         #expect(AppLanguage.preferred(from: ["fr-FR"]) == .english)

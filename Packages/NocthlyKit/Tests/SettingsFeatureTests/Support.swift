@@ -7,10 +7,7 @@ import NocthlyShortcuts
 /// Runs in one language and puts the previous one back. Must not suspend: the language is shared by the process.
 @MainActor
 func inLanguage<Value>(_ language: AppLanguage, _ body: () -> Value) -> Value {
-    let previous = AppLanguage.current
-    AppLanguage.current = language
-    defer { AppLanguage.current = previous }
-    return body()
+    AppLanguage.speaking(language, body)
 }
 
 /// What the tests change and read. Everything runs on the main actor.

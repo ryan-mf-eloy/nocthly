@@ -28,13 +28,11 @@ private func track(
     }
 
     @MainActor @Test func timesAreSpokenInWords() {
-        let before = AppLanguage.current
-        defer { AppLanguage.current = before }
-        AppLanguage.current = .portuguese
-        #expect(PlayerTime.spoken(3_661) == "1 hora 1 minuto 1 segundo")
-        AppLanguage.current = .english
-        #expect(PlayerTime.spoken(125) == "2 minutes 5 seconds")
-        #expect(PlayerTime.spoken(0) == "0 seconds")
+        AppLanguage.speaking(.portuguese) { #expect(PlayerTime.spoken(3_661) == "1 hora 1 minuto 1 segundo") }
+        AppLanguage.speaking(.english) {
+            #expect(PlayerTime.spoken(125) == "2 minutes 5 seconds")
+            #expect(PlayerTime.spoken(0) == "0 seconds")
+        }
     }
 }
 
