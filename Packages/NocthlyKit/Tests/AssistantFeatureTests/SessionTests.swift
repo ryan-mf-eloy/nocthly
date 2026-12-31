@@ -427,9 +427,9 @@ struct ModelChoicesTests {
         await models.load()
         #expect(models.groups?.map(\.backend) == [.anthropicAPI, .claudeCLI, .appleOnDevice])
         #expect(models.title == L("Automático", "Automatic"))
-        models.selection = ModelRef(backend: .claudeCLI, model: "smart")
+        models.selection = ModelRef(backend: .claudeCLI, model: "opus")
         #expect(settings.settings.ai.models[.assistant]?.backend == .claudeCLI)
-        #expect(models.title == "Claude Agent · " + L("inteligente", "smart"))
+        #expect(models.title == "Claude Opus 5.6")
         models.selection = nil
         #expect(settings.settings.ai.models[.assistant] == nil)
     }

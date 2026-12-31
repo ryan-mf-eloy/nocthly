@@ -4,7 +4,7 @@ import NocthlyCore
 /// One turn of a conversation, from the person's message to the final answer.
 final class AssistantTurn {
     static let stepLimit = 24
-    /// Includes the model's reasoning.
+    /// Includes the model's reasoning. The heaviest levels get more.
     private static let outputLimit = 32_000
     /// Longer notes, such as a running transcript, are only sent with their own turn.
     private static let longestKeptNote = 2_000
@@ -53,7 +53,7 @@ final class AssistantTurn {
         for step in 1...Self.stepLimit {
             let request = AgentRequest(
                 model: choice.model.model, system: system, messages: outgoing(isLastStep: step == Self.stepLimit),
-                tools: tools, maxOutputTokens: Self.outputLimit, sessionID: session,
+                tools: tools, maxOutputTokens: Self.outputLimit, effort: choice.effort, sessionID: session,
                 // The conversation of a meeting's answer is thrown away as soon as it is written.
                 keepsSession: context.purpose != .meetingAnswer
             )

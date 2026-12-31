@@ -48,6 +48,17 @@ import Testing
 
     // MARK: Answers
 
+    @Test func everyStepThinksAsMuchAsThePersonChose() async throws {
+        let backend = ScriptedBackend(.openAIAPI, [.call("1", "look"), .done(.toolUse)], [.text("ok"), .done()])
+        let settings = SettingsBox { $0.ai.efforts[ModelRef(backend: .openAIAPI, model: "gpt-6.3-astra")] = .high }
+        _ = try await send(to: runtime(backend, tools: ScriptedTools([testTool("look")]), settings: settings))
+        #expect(backend.requests.map(\.effort) == [.high, .high])
+        // Back to automatic.
+        settings.edit { $0.ai.efforts = [:] }
+        _ = try await send(to: runtime(backend, settings: settings))
+        #expect(backend.requests.last?.effort == nil)
+    }
+
     @Test func answersAndSaves() async throws {
         let backend = ScriptedBackend(.anthropicAPI, [.event(.reasoningDelta("Hm")), .event(.reasoning(text: "Hm.", signature: "sig")), .text("Ol"), .text("á"), .event(.usage(TokenUsage(input: 3, output: 2))), .done()])
         let outcome = try await send(to: runtime(backend))

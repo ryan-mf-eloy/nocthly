@@ -17,6 +17,10 @@ public struct AntigravityBackend: AgentBackend {
     private let runtime: CLIRuntime
     private let bridge: BridgeCommandProvider?
     private let startTimeout: Duration
+    /// For finding out the levels of every model, which someone looking at a list is waiting for.
+    private let levelsLimit: Duration
+    /// The level each model starts with, learned from new sessions.
+    private let standardEfforts = MutexBox<[String: ReasoningEffort]>([:])
 
     /// - Parameter bridge: gives the command of the tool server for each turn. Nil runs without tools.
     public init(runtime: CLIRuntime, bridge: BridgeCommandProvider?) {
@@ -28,10 +32,11 @@ public struct AntigravityBackend: AgentBackend {
         self.init(runtime: runtime) { _ in bridge }
     }
 
-    init(runtime: CLIRuntime, bridge: BridgeCommandProvider?, startTimeout: Duration) {
+    init(runtime: CLIRuntime, bridge: BridgeCommandProvider?, startTimeout: Duration, levelsLimit: Duration = .seconds(10)) {
         self.runtime = runtime
         self.bridge = bridge
         self.startTimeout = startTimeout
+        self.levelsLimit = levelsLimit
     }
 
     private static let authenticationRequired = -32000
@@ -81,10 +86,50 @@ public struct AntigravityBackend: AgentBackend {
             ], timeout: startTimeout)
         }
         let images = capabilities["promptCapabilities"]?["image"]?.boolValue ?? false
-        let standard = ACPOption.Choice(value: "", name: L("Padrão da sua conta", "Your account's default"))
-        return ([standard] + (ACPOption("model", in: session)?.choices ?? [])).map { choice in
-            ModelInfo(ref: ModelRef(backend: id, model: choice.value), name: choice.name, supportsImages: images)
+        func model(_ value: String, _ name: String, _ setup: JSONValue?) -> ModelInfo {
+            let levels = setup.flatMap { ACPOption("thought_level", in: $0) }, known = ModelCatalog.gemini[value]
+            return ModelInfo(
+                ref: ModelRef(backend: id, model: value), name: name, detail: known?.strength?.text, supportsImages: images,
+                efforts: levels?.efforts.map(\.effort) ?? [], defaultEffort: levels?.currentEffort, isPrevious: known?.isPrevious ?? false
+            )
         }
+        let option = ACPOption("model", in: session)
+        var standard = model("", L("Padrão da sua conta", "Your account's default"), session)
+        standard.detail = option?.choices.first { $0.value == option?.current }?.name
+        guard let option else { return [standard] }
+
+        let setups = await setups(of: option, session, peer)
+        let models = option.choices.map { model($0.value, $0.name, setups[$0.value]) }
+        for model in models { remember(model.defaultEffort, for: model.ref.model) }
+        // The models of other companies, and those Nocthly does not know, stay in the order they came.
+        let ranks = models.map { ModelCatalog.gemini.offline.firstIndex(of: $0.ref.model) ?? .max }
+        return [standard] + models.indices.sorted {
+            (models[$0].isPrevious ? 1 : 0, ranks[$0], $0) < (models[$1].isPrevious ? 1 : 0, ranks[$1], $1)
+        }.map { models[$0] }
+    }
+
+    /// The session as it is with each model. Antigravity only tells the levels of the model in use, so each one is
+    /// put in use for a moment, in a session that is thrown away. The models it does not get to in time have none.
+    private func setups(of option: ACPOption, _ session: JSONValue, _ peer: CLIRPCPeer) async -> [String: JSONValue] {
+        guard let sessionID = session["sessionId"]?.stringValue else { return [:] }
+        var setups: [String: JSONValue] = [:]
+        if let current = option.current { setups[current] = session }
+        let deadline = ContinuousClock.now + levelsLimit
+        for choice in option.choices where setups[choice.value] == nil {
+            let left = ContinuousClock.now.duration(to: deadline)
+            guard left > .zero else { break }
+            do {
+                setups[choice.value] = try await peer.call("session/set_config_option", [
+                    "sessionId": .string(sessionID), "configId": .string(option.id), "value": .string(choice.value),
+                ], timeout: left)
+            } catch is CLIRPCError {
+                // Not in this account's plan, for example.
+                continue
+            } catch {
+                break
+            }
+        }
+        return setups
     }
 
     private func locate() async throws -> URL {
@@ -107,17 +152,7 @@ public struct AntigravityBackend: AgentBackend {
     private func connect(
         _ executable: URL, secrets: [String]
     ) async throws -> (peer: CLIRPCPeer, capabilities: JSONValue) {
-        do {
-            return try await connect(executable, ["--settings", Self.settings.jsonString, "acp"], secrets)
-        } catch AgentError.processFailed {
-            // A version that does not take the settings here. The mode and the refusals below still apply.
-            return try await connect(executable, ["acp"], secrets)
-        }
-    }
-
-    private func connect(
-        _ executable: URL, _ arguments: [String], _ secrets: [String]
-    ) async throws -> (peer: CLIRPCPeer, capabilities: JSONValue) {
+        let arguments = ["--settings", Self.settings.jsonString, "acp"]
         let peer = CLIRPCPeer(try await runtime.launch(executable, arguments, secrets: secrets), writesVersion: true)
         do {
             let result = try await translatingErrors(peer) {
@@ -134,6 +169,12 @@ public struct AntigravityBackend: AgentBackend {
                 ))
             }
             return (peer, result["agentCapabilities"] ?? [:])
+        } catch AgentError.processFailed(_, let message) where message.contains("-settings") {
+            // It never runs without them: they are what denies its own shell, files and web.
+            throw AgentError.unavailable(L(
+                "Esta versão do Antigravity não aceita os limites que o Nocthly impõe. Atualize o Antigravity.",
+                "This version of Antigravity does not accept the limits Nocthly sets. Update Antigravity."
+            ))
         } catch {
             peer.channel.stop(.terminate)
             throw error
@@ -185,8 +226,10 @@ public struct AntigravityBackend: AgentBackend {
         var parameters = Self.sessionParameters(command: command, folder: runtime.workspace)
         parameters["systemPrompt"] = instructions
         let session = try await openSession(request.sessionID, parameters, capabilities, peer)
-        let choices = try await selectModel(request.model, session, peer)
-        try await requireAskingMode(session.id, choices, peer)
+        var setup = try await selectModel(request.model, session, peer)
+        setup = try await selectEffort(request, session, setup, peer)
+        // An answer that leaves the mode out does not make it a safe one.
+        try await requireAskingMode(session.id, ACPOption("mode", in: setup) == nil ? session.setup : setup, peer)
         emit(.session(id: session.id))
 
         var prompt = CLIPrompt(request.messages, resuming: session.isResumed ? id : nil)
@@ -261,10 +304,45 @@ public struct AntigravityBackend: AgentBackend {
         guard !model.isEmpty, let option = ACPOption("model", in: session.setup), option.current != model else {
             return session.setup
         }
+        return try await change(option, to: model, session.id, session.setup, peer)
+    }
+
+    /// The same for how much the model thinks, among the levels the session offers for it.
+    ///
+    /// A level stays with its session, so going back to automatic on one that goes on takes saying which level that is.
+    private func selectEffort(
+        _ request: AgentRequest, _ session: Session, _ setup: JSONValue, _ peer: CLIRPCPeer
+    ) async throws -> JSONValue {
+        guard let option = ACPOption("thought_level", in: setup) else { return setup }
+        let model = request.model.isEmpty ? ACPOption("model", in: setup)?.current ?? "" : request.model
+        let current = option.currentEffort
+        if !session.isResumed { remember(current, for: model) }
+        let info = ModelInfo(
+            ref: ModelRef(backend: id, model: model), name: model, efforts: option.efforts.map(\.effort),
+            defaultEffort: standardEfforts.withLock { $0[model] }
+        )
+        let wanted = request.effort.flatMap(info.effort(closestTo:)) ?? (session.isResumed ? info.defaultEffort : nil)
+        guard wanted != current, let value = option.efforts.first(where: { $0.effort == wanted })?.value else { return setup }
+        do {
+            return try await change(option, to: value, session.id, setup, peer)
+        } catch is CLIRPCError {
+            // The answer matters more than how much thought goes into it.
+            return setup
+        }
+    }
+
+    private func remember(_ standard: ReasoningEffort?, for model: String) {
+        if let standard { standardEfforts.withLock { $0[model] = standard } }
+    }
+
+    /// Returns the setup after the change.
+    private func change(
+        _ option: ACPOption, to value: String, _ session: String, _ setup: JSONValue, _ peer: CLIRPCPeer
+    ) async throws -> JSONValue {
         let result = try await peer.call("session/set_config_option", [
-            "sessionId": .string(session.id), "configId": .string(option.id), "value": .string(model),
+            "sessionId": .string(session), "configId": .string(option.id), "value": .string(value),
         ], timeout: startTimeout)
-        guard var setup = session.setup.objectValue else { return result }
+        guard var setup = setup.objectValue else { return result }
         if let options = result["configOptions"], !options.isNull { setup["configOptions"] = options }
         return .object(setup)
     }
@@ -380,5 +458,23 @@ struct ACPOption: Hashable, Sendable {
         choices = entries.compactMap { entry in
             entry["value"]?.stringValue.map { Choice(value: $0, name: entry["name"]?.stringValue ?? $0) }
         }
+    }
+}
+
+extension ACPOption {
+    /// The levels Nocthly knows, lightest first, each with the text the app uses for it: that is what goes back.
+    var efforts: [(effort: ReasoningEffort, value: String)] {
+        ReasoningEffort.known.compactMap { effort in
+            choices.first { Self.effort($0) == effort }.map { (effort, $0.value) }
+        }
+    }
+
+    var currentEffort: ReasoningEffort? { choices.first { $0.value == current }.flatMap(Self.effort) }
+
+    /// By value or by name, since only the names are documented.
+    private static func effort(_ choice: Choice) -> ReasoningEffort? {
+        let words = [choice.value, choice.name].map { $0.lowercased() }
+        if words.contains(where: ["extra", "extra high", "extra-high", "extra_high"].contains) { return .xhigh }
+        return ReasoningEffort.known.first { words.contains($0.rawValue) }
     }
 }

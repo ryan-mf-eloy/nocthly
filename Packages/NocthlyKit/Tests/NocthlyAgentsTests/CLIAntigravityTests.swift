@@ -47,17 +47,29 @@ struct CLIAntigravityTests {
         #expect(!environment.keys.contains { $0.hasSuffix("API_KEY") })
     }
 
-    @Test func aVersionWithoutTheSettingsFlagStillWorks() async throws {
+    @Test func neverRunsWithoutItsLimits() async throws {
         let fake = try fake(["no-settings-flag.txt"], ["agy-start-plain.inc", "agy-plain-turn.txt"])
+        do {
+            _ = try await collect(backend(fake).stream(FakeCLI.request()))
+            Issue.record("a version that ignores the limits must not answer")
+        } catch AgentError.unavailable(let reason) {
+            #expect(reason.contains("Antigravity") && !reason.contains("flag"))
+        }
+        #expect(throws: (any Error).self) { try fake.recorded("arguments", "agy", run: "2") }
+
+        // Any other failure at the start keeps its own explanation, and is not tried again either.
+        let broken = try self.fake(["claude-crash.txt"], ["agy-start-plain.inc", "agy-plain-turn.txt"])
+        guard case .unavailable = await backend(broken).availability() else { Issue.record("it crashed"); return }
+        #expect(throws: (any Error).self) { try broken.recorded("arguments", "agy", run: "2") }
+    }
+
+    @Test func anAgentWithoutASystemPromptGetsTheInstructionsInTheMessage() async throws {
+        let fake = try fake(["agy-start-plain.inc", "agy-plain-turn.txt"])
         let events = try await collect(backend(fake).stream(FakeCLI.request()))
         #expect(events == [
             .session(id: "sess_1"), .textDelta("Hello"), .usage(TokenUsage(input: 10, output: 5)), .completed(.endTurn),
         ])
-        #expect(try fake.recorded("arguments", "agy", run: "2") == [["acp"]])
-        // This one takes no system prompt, so the instructions go with the message.
-        let prompt = try #require(
-            try fake.recorded("input", "agy", run: "2").first { $0["method"] == "session/prompt" }
-        )
+        let prompt = try #require(try fake.recorded("input", "agy").first { $0["method"] == "session/prompt" })
         let text = try #require(prompt["params"]?["prompt"]?[0]?["text"]?.stringValue)
         #expect(text == "<instructions>\nBe brief.\n</instructions>\n\nWhen is the launch?")
     }
@@ -128,8 +140,69 @@ struct CLIAntigravityTests {
     @Test func listsModelsFromTheSessionOptions() async throws {
         let fake = try fake(["agy-start.inc", "agy-models.txt"])
         let models = try await backend(fake).models()
-        #expect(models.map(\.ref.model) == ["", "gemini-3.7-flash", "gemini-3.7-pro"])
-        #expect(models.map(\.name).last == "Gemini 3.7 Pro")
+        #expect(models.map(\.ref.model) == ["", "gemini-4-carbon", "gemini-helium", "claude-sonnet-5-5", "orchestrator", "gemini-4-hydrogen"])
+        #expect(models.map(\.isPrevious) == [false, false, false, false, false, true])
+        // Each one was put in use to see its levels. One the plan does not have is skipped, not the ones after it.
+        let four: [ReasoningEffort] = [.low, .medium, .high, .xhigh]
+        #expect(models.map(\.efforts) == [four, [.low, .medium, .high], four, [], [], four])
+        #expect(models.map(\.defaultEffort) == [.high, .medium, .high, nil, nil, .medium])
+        #expect(models.first?.detail == "Gemini Helium")
+        #expect(models.last?.name == "Gemini Hydrogen")
+    }
+
+    @Test func aSlowAgentStillListsItsModels() async throws {
+        let fake = try fake(["agy-start.inc", "agy-models-slow.txt"])
+        let backend = AntigravityBackend(
+            runtime: fake.runtime, bridge: { _ in FakeCLI.bridge }, startTimeout: .seconds(45), levelsLimit: .milliseconds(300)
+        )
+        let models = try await backend.models()
+        #expect(models.count == 6)
+        #expect(models.filter { !$0.efforts.isEmpty }.map(\.ref.model) == ["", "gemini-helium"])
+    }
+
+    /// The transcript itself checks what is sent for a level, and fails when anything else is.
+    private func turn(
+        _ wish: ReasoningEffort?, _ steps: String..., model: String = "", session: String? = nil
+    ) async throws {
+        let fake = try fake(["agy-start.inc"] + steps + ["agy-short-prompt.txt"])
+        var request = FakeCLI.request(session: session, model: model)
+        request.effort = wish
+        #expect(try await collect(backend(fake).stream(request)).last == .completed(.endTurn), "\(steps)")
+    }
+
+    @Test func setsALevelTheModelHasInTheAppsOwnWords() async throws {
+        let new = "agy-new-session.inc"
+        try await turn(nil, new)
+        try await turn(.high, new)
+        try await turn(.xhigh, new, "agy-think-extra.inc")
+        try await turn(.max, new, "agy-think-extra.inc")
+        // The levels are those of the model that was just chosen.
+        try await turn(.max, new, "agy-pick-carbon.inc", "agy-carbon-high.inc", model: "gemini-4-carbon")
+        // A level it refuses in the end does not cost the answer.
+        try await turn(.low, new, "agy-think-refused.inc")
+    }
+
+    @Test func goingBackToAutomaticUndoesTheLevelOfTheSession() async throws {
+        try await turn(.medium, "agy-resumed-session.inc", "agy-think-medium.inc", session: "sess_1")
+        // Antigravity says what the default is when a session starts.
+        let fake = try fake(
+            ["agy-start.inc", "agy-new-session.inc", "agy-short-prompt.txt"],
+            ["agy-start.inc", "agy-resumed-session.inc", "agy-think-high.inc", "agy-short-prompt.txt"]
+        )
+        let backend = backend(fake)
+        _ = try await collect(backend.stream(FakeCLI.request()))
+        #expect(try await collect(backend.stream(FakeCLI.request(session: "sess_1"))).last == .completed(.endTurn))
+        // Until it did, the level may be one the person set in Antigravity, so it stays.
+        try await turn(nil, "agy-resumed-session.inc", session: "sess_1")
+    }
+
+    @Test func choosingALevelDoesNotSkipTheAskingMode() async throws {
+        let fake = try fake(["agy-start.inc", "agy-partial-answer.txt"])
+        var request = FakeCLI.request()
+        request.effort = .low
+        #expect(try await collect(backend(fake).stream(request)).last == .completed(.endTurn))
+        let changes = try fake.recorded("input", "agy").filter { $0["method"] == "session/set_config_option" }
+        #expect(changes.map { $0["params"]?["configId"] } == ["thought_level", "mode"])
     }
 }
 

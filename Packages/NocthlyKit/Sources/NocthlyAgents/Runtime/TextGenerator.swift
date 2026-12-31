@@ -44,7 +44,7 @@ public struct TextGenerator: TextGenerating {
         // The limit includes the model's reasoning, so it is much larger than the text expected.
         let request = AgentRequest(
             model: choice.model.model, system: system, messages: [.user(prompt, images: images.map(ImageFitting.fit))],
-            maxOutputTokens: purpose == .quick ? 4096 : 16_000, keepsSession: false
+            maxOutputTokens: purpose == .quick ? 4096 : 16_000, effort: choice.effort, keepsSession: false
         )
         return try await retry.run { didShow in
             var text = ""

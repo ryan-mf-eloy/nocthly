@@ -35,6 +35,9 @@ public struct AppSettings: Codable, Hashable, Sendable {
     public struct AI: Codable, Hashable, Sendable {
         /// Model per purpose. Missing purposes use the assistant's model.
         @Defaulted<EmptyDictionaryDefault<ModelPurpose, ModelRef>> public var models: [ModelPurpose: ModelRef]
+        /// How much each model thinks. One level per model, because their scales do not compare. A model that is
+        /// missing here uses its service's default.
+        @Defaulted<EmptyDictionaryDefault<ModelRef, ReasoningEffort>> public var efforts: [ModelRef: ReasoningEffort]
         /// Extra instructions appended to every prompt.
         @Defaulted<EmptyDefault<String>> public var instructions: String
         /// Names of tools the user chose to always allow.

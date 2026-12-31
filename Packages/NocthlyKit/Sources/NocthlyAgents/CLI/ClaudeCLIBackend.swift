@@ -15,17 +15,25 @@ public struct ClaudeCLIBackend: AgentBackend {
 
     private let runtime: CLIRuntime
     private let bridge: BridgeCommandProvider?
+    private let listLimit: Duration
     private let versions = MutexBox<[URL: CLIVersion]>([:])
+    /// What Claude Code last said about its models.
+    private let listed = MutexBox<[String: ModelInfo]>([:])
 
     /// - Parameter bridge: gives the command of the tool server for each turn. Nil runs without tools.
     public init(runtime: CLIRuntime, bridge: BridgeCommandProvider?) {
-        self.runtime = runtime
-        self.bridge = bridge
+        self.init(runtime: runtime, bridge: bridge, listLimit: .seconds(10))
     }
 
     /// The same bridge command for every turn.
     public init(runtime: CLIRuntime, bridge: BridgeCommand) {
         self.init(runtime: runtime) { _ in bridge }
+    }
+
+    init(runtime: CLIRuntime, bridge: BridgeCommandProvider?, listLimit: Duration) {
+        self.runtime = runtime
+        self.bridge = bridge
+        self.listLimit = listLimit
     }
 
     public func availability() async -> BackendAvailability {
@@ -48,16 +56,38 @@ public struct ClaudeCLIBackend: AgentBackend {
         }
     }
 
-    /// Claude Code cannot list models. These aliases always point to the latest version of each family.
+    /// The account's models, or the families every version knows when Claude Code does not say.
     public func models() async throws -> [ModelInfo] {
-        let families = [
-            ("opus", "Claude Opus"), ("sonnet", "Claude Sonnet"), ("haiku", "Claude Haiku"), ("fable", "Claude Fable"),
-        ]
-        return [("", L("Padrão da sua conta", "Your account's default"))].map(model) + families.map(model)
+        guard let executable = await runtime.locator.locate(Self.executableName),
+              let answer = try? await askForModels(executable),
+              let models = ClaudeModels.read(answer) else { return ClaudeModels.families }
+        listed.withLock { $0 = Dictionary(models.map { ($0.ref.model, $0) }, uniquingKeysWith: { first, _ in first }) }
+        return models
     }
 
-    private func model(_ entry: (id: String, name: String)) -> ModelInfo {
-        ModelInfo(ref: ModelRef(backend: id, model: entry.id), name: entry.name)
+    /// Opens the conversation of a turn without ever sending a message, so nothing runs and nothing is counted.
+    private func askForModels(_ executable: URL) async throws -> JSONValue {
+        let arguments = Self.arguments(
+            model: "", effort: nil, session: nil, systemFile: nil, toolsFile: nil, version: try await version(of: executable)
+        )
+        let channel = try await runtime.launch(
+            executable, arguments, environment: Self.environment.merging(Self.unsaved) { $1 }
+        )
+        defer { channel.stop(.finish) }
+        return try await withCLITimeout(listLimit) {
+            try await channel.send(ClaudeModels.question)
+            while let line = try await channel.nextLine() {
+                if let message = try? JSONValue(parsing: line), let answer = ClaudeModels.answer(in: message) { return answer }
+            }
+            throw await channel.unexpectedEnd()
+        }
+    }
+
+    /// The level to send for the one the person chose, or nil to leave it to Claude Code.
+    private func effort(for request: AgentRequest) -> ReasoningEffort? {
+        request.effort.flatMap { wish in
+            (listed.withLock { $0[request.model] } ?? ClaudeModels.info(request.model))?.effort(closestTo: wish)
+        }
     }
 
     public func stream(_ request: AgentRequest) -> AsyncThrowingStream<AgentEvent, any Error> {
@@ -135,7 +165,8 @@ public struct ClaudeCLIBackend: AgentBackend {
         return try await runtime.launch(
             executable,
             Self.arguments(
-                model: request.model, session: session, systemFile: systemFile, toolsFile: toolsFile, version: version
+                model: request.model, effort: effort(for: request), session: session, systemFile: systemFile,
+                toolsFile: toolsFile, version: version
             ),
             environment: request.keepsSession ? Self.environment : Self.environment.merging(Self.unsaved) { $1 },
             secrets: secrets, files: files
@@ -143,15 +174,15 @@ public struct ClaudeCLIBackend: AgentBackend {
     }
 
     static func arguments(
-        model: String, session: String?, systemFile: URL, toolsFile: URL?, version: CLIVersion
+        model: String, effort: ReasoningEffort?, session: String?, systemFile: URL?, toolsFile: URL?, version: CLIVersion
     ) -> [String] {
         var arguments = [
             "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
             "--include-partial-messages",
             // No built-in tools, and none of the user's hooks, skills, settings or other tool servers.
             "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands",
-            "--system-prompt-file", systemFile.path,
         ]
+        if let systemFile { arguments += ["--system-prompt-file", systemFile.path] }
         if let toolsFile {
             arguments += [
                 "--mcp-config", toolsFile.path, "--allowedTools", "mcp__\(CLIBridge.serverName)__*",
@@ -163,6 +194,10 @@ public struct ClaudeCLIBackend: AgentBackend {
         }
         if version >= CLIVersion(2, 1, 259) { arguments += ["--permission-prompts", "none"] }
         if !model.isEmpty { arguments += ["--model", model] }
+        if let effort, version >= CLIVersion(2, 1, 49) {
+            let hasExtraHigh = version >= CLIVersion(2, 1, 111)
+            arguments += ["--effort", (effort == .xhigh && !hasExtraHigh ? .high : effort).rawValue]
+        }
         if let session { arguments += ["--resume", session] }
         return arguments
     }

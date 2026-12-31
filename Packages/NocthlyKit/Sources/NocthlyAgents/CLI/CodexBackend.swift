@@ -16,6 +16,8 @@ public struct CodexBackend: AgentBackend {
     private let runtime: CLIRuntime
     private let bridge: BridgeCommandProvider?
     private let startTimeout: Duration
+    /// What Codex last said about its models, by id.
+    private let listed = MutexBox<[String: ListedModel]>([:])
 
     /// - Parameter bridge: gives the command of the tool server for each turn. Nil runs without tools.
     public init(runtime: CLIRuntime, bridge: BridgeCommandProvider?) {
@@ -50,29 +52,62 @@ public struct CodexBackend: AgentBackend {
         }
     }
 
+    private struct ListedModel: Sendable {
+        var info: ModelInfo
+        var isDefault: Bool
+    }
+
+    /// The account's models. When Codex cannot list them, only the account's default is left.
     public func models() async throws -> [ModelInfo] {
         let executable = try await locate()
         return try await withServer(executable) { peer in
-            var models = [ModelInfo(
+            let settings = await configuration(peer)
+            let models = (try? await listModels(peer, timeout: startTimeout)) ?? []
+            var standard = ModelInfo(
                 ref: ModelRef(backend: id, model: ""), name: L("Padrão da sua conta", "Your account's default")
-            )]
-            var cursor = JSONValue.null
-            repeat {
-                let page = try await peer.call(
-                    "model/list", ["cursor": cursor, "includeHidden": false], timeout: startTimeout
-                )
-                for model in page["data"]?.arrayValue ?? [] where model["hidden"]?.boolValue != true {
-                    guard let name = model["model"]?.stringValue ?? model["id"]?.stringValue else { continue }
-                    let inputs = model["inputModalities"]?.arrayValue?.compactMap(\.stringValue)
-                    models.append(ModelInfo(
-                        ref: ModelRef(backend: id, model: name), name: model["displayName"]?.stringValue ?? name,
-                        supportsImages: inputs?.contains("image") ?? true
-                    ))
-                }
-                cursor = page["nextCursor"] ?? .null
-            } while !cursor.isNull && models.count < 200
-            return models
+            )
+            let own = settings["model"]?.stringValue
+            if let model = models.first(where: { own == nil ? $0.isDefault : $0.info.ref.model == own })?.info {
+                standard.detail = model.name
+                standard.supportsImages = model.supportsImages
+                standard.efforts = model.efforts
+                standard.defaultEffort = Self.automaticEffort(model, settings)
+            }
+            return [standard] + ModelCatalog.openAI.arranged(models.map { model in
+                var info = model.info
+                info.defaultEffort = Self.automaticEffort(info, settings)
+                return (info.ref.model, info)
+            })
         }
+    }
+
+    private func listModels(_ peer: CLIRPCPeer, timeout: Duration) async throws -> [ListedModel] {
+        var models: [ListedModel] = []
+        var cursor = JSONValue.null
+        repeat {
+            let page = try await peer.call("model/list", ["cursor": cursor, "includeHidden": false], timeout: timeout)
+            models += (page["data"]?.arrayValue ?? []).compactMap(Self.model)
+            cursor = page["nextCursor"] ?? .null
+        } while !cursor.isNull && models.count < 200
+        listed.withLock { $0 = Dictionary(models.map { ($0.info.ref.model, $0) }, uniquingKeysWith: { first, _ in first }) }
+        return models
+    }
+
+    private static func model(_ item: JSONValue) -> ListedModel? {
+        guard item["hidden"]?.boolValue != true, let id = item["model"]?.stringValue ?? item["id"]?.stringValue else { return nil }
+        // Not the API's levels and defaults: Codex has its own.
+        let known = ModelCatalog.openAI[id]
+        let levels = (item["supportedReasoningEfforts"]?.arrayValue ?? []).compactMap { $0["reasoningEffort"]?.stringValue }
+        return ListedModel(
+            info: ModelInfo(
+                ref: ModelRef(backend: .codexCLI, model: id), name: known?.name ?? item["displayName"]?.stringValue ?? id,
+                detail: known?.strength?.text,
+                supportsImages: item["inputModalities"]?.arrayValue?.contains("image") ?? true,
+                efforts: ReasoningEffort.known.filter { levels.contains($0.rawValue) },
+                defaultEffort: item["defaultReasoningEffort"]?.stringValue.map(ReasoningEffort.init), isPrevious: known?.isPrevious ?? false
+            ),
+            isDefault: item["isDefault"]?.boolValue == true
+        )
     }
 
     private struct Account: Sendable {
@@ -167,16 +202,16 @@ public struct CodexBackend: AgentBackend {
         try await initialize(peer)
         guard try await readAccount(peer).isUsable else { throw AgentError.unauthorized(.codexCLI) }
 
-        let otherServers = await otherServerNames(peer)
+        let configuration = await configuration(peer)
         let settings = Self.threadSettings(
-            request, command: command, folder: runtime.workspace, otherServers: otherServers
+            request, command: command, folder: runtime.workspace, otherServers: Self.otherServerNames(configuration)
         )
-        let (thread, isResumed) = try await openThread(
-            request.sessionID, keepsSession: request.keepsSession, settings, peer
-        )
+        let opened = try await openThread(request.sessionID, keepsSession: request.keepsSession, settings, peer)
+        let thread = opened.id
         emit(.session(id: thread))
+        let effort = await effort(for: request, in: opened, configuration, peer)
 
-        let prompt = CLIPrompt(request.messages, resuming: isResumed ? id : nil)
+        let prompt = CLIPrompt(request.messages, resuming: opened.isResumed ? id : nil)
         var mapper = CodexTurnMapper()
         func handle(_ message: CLIRPCMessage) async throws {
             switch message {
@@ -190,6 +225,7 @@ public struct CodexBackend: AgentBackend {
 
         var turn: [String: JSONValue] = ["threadId": .string(thread), "input": .array(Self.input(prompt))]
         if !request.model.isEmpty { turn["model"] = .string(request.model) }
+        if let effort { turn["effort"] = .string(effort.rawValue) }
         let started = try await peer.call("turn/start", .object(turn), onMessage: handle)
         if let turn = started["turn"]?["id"]?.stringValue {
             active.withLock { $0 = ActiveTurn(thread: thread, turn: turn) }
@@ -203,17 +239,24 @@ public struct CodexBackend: AgentBackend {
         }
     }
 
+    private struct OpenThread {
+        var id: String
+        var isResumed: Bool
+        /// The model Codex says the thread uses.
+        var model: String?
+    }
+
     /// Continues the saved thread, or starts one when there is none or Codex no longer has it.
     private func openThread(
         _ session: String?, keepsSession: Bool, _ settings: [String: JSONValue], _ peer: CLIRPCPeer
-    ) async throws -> (thread: String, isResumed: Bool) {
+    ) async throws -> OpenThread {
         if let session {
             var parameters = settings
             parameters["threadId"] = .string(session)
             parameters["excludeTurns"] = true
             if let resumed = try? await peer.call("thread/resume", .object(parameters), timeout: startTimeout),
                 let id = resumed["thread"]?["id"]?.stringValue {
-                return (id, true)
+                return OpenThread(id: id, isResumed: true, model: resumed["model"]?.stringValue)
             }
             try Task.checkCancellation()
         }
@@ -223,15 +266,46 @@ public struct CodexBackend: AgentBackend {
         guard let id = result["thread"]?["id"]?.stringValue else {
             throw AgentError.invalidResponse(result.jsonString)
         }
-        return (id, false)
+        return OpenThread(id: id, isResumed: false, model: result["model"]?.stringValue)
     }
 
-    /// The names, and only the names, of the tool servers in the user's own Codex configuration, to keep them out
-    /// of Nocthly's turns: their actions would not go through Nocthly's approvals.
-    private func otherServerNames(_ peer: CLIRPCPeer) async -> [String] {
+    /// The level to send, or nil to leave the thread as it is.
+    ///
+    /// A level stays with its thread, so going back to automatic on one that goes on takes saying which level that is.
+    private func effort(
+        for request: AgentRequest, in thread: OpenThread, _ configuration: JSONValue, _ peer: CLIRPCPeer
+    ) async -> ReasoningEffort? {
+        let own = Self.ownEffort(configuration)
+        // The person's Codex may be set to a level that makes it do more than think, such as "ultra".
+        let isOwnFine = own.map(ReasoningEffort.known.contains) ?? true
+        if request.effort == nil, !thread.isResumed, isOwnFine { return nil }
+        guard let model = request.model.isEmpty ? thread.model : request.model else { return nil }
+        // Someone is waiting for the answer: better one with the thread's own level than a late one.
+        if listed.withLock({ $0[model] }) == nil { _ = try? await listModels(peer, timeout: min(startTimeout, .seconds(5))) }
+        guard let info = listed.withLock({ $0[model] })?.info else { return nil }
+        return request.effort.flatMap(info.effort(closestTo:)) ?? Self.automaticEffort(info, configuration)
+    }
+
+    /// What a new thread uses when Nocthly sends no level: the one in the person's own Codex, or the model's default.
+    private static func automaticEffort(_ model: ModelInfo, _ configuration: JSONValue) -> ReasoningEffort? {
+        ownEffort(configuration).flatMap { model.efforts.contains($0) ? $0 : nil } ?? model.defaultEffort
+    }
+
+    private static func ownEffort(_ configuration: JSONValue) -> ReasoningEffort? {
+        configuration["model_reasoning_effort"]?.stringValue.map(ReasoningEffort.init)
+    }
+
+    /// The user's own Codex configuration. It can hold secrets: only read single values from it, and keep none.
+    private func configuration(_ peer: CLIRPCPeer) async -> JSONValue {
         let parameters: JSONValue = ["includeLayers": false, "cwd": .string(runtime.workspace.path)]
         let result = try? await peer.call("config/read", parameters, timeout: startTimeout)
-        let servers = result?["config"]?["mcp_servers"]?.objectValue ?? [:]
+        return result?["config"] ?? [:]
+    }
+
+    /// The names, and only the names, of the tool servers in that configuration, to keep them out of Nocthly's
+    /// turns: their actions would not go through Nocthly's approvals.
+    private static func otherServerNames(_ configuration: JSONValue) -> [String] {
+        let servers = configuration["mcp_servers"]?.objectValue ?? [:]
         return servers.keys.filter { $0 != CLIBridge.serverName }.sorted()
     }
 
