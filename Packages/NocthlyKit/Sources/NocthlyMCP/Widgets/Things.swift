@@ -6,7 +6,10 @@ extension WidgetContext {
     var service: String? {
         if let id = connection.catalogID { return id }
         guard case .http(let url) = connection.transport else { return nil }
-        return url.scheme == "https" && url.host()?.lowercased() == "mcp.asana.com" ? "asana" : nil
+        guard url.scheme == "https" else { return nil }
+        if url.host()?.lowercased() == "mcp.asana.com" { return "asana" }
+        // A GitLab of one's own is at an address of its own, always with the same path.
+        return url.path.hasSuffix("/api/v4/mcp") ? "gitlab" : nil
     }
 
     func actions(on thing: Thing) -> [WidgetAction] {
@@ -32,6 +35,7 @@ enum Things {
     static func issue(_ item: JSONValue, key: String?, isPullRequest: Bool, _ context: WidgetContext) -> Thing? {
         switch context.service {
         case "github": gitHub(item, isPullRequest: isPullRequest, context)
+        case "gitlab": gitLab(item, isPullRequest: isPullRequest, context)
         case "linear": linear(item)
         case "atlassian": jira(item, context)
         case "clickup": task(item, id: item["id"]?.idText, name: item.text("custom_id"), people: "id", adding: "me", context)
@@ -63,6 +67,19 @@ enum Things {
             let ways = ["squash": base["allow_squash_merge"], "merge": base["allow_merge_commit"], "rebase": base["allow_rebase_merge"]]
             if ways.values.contains(where: { $0?.boolValue != nil }) { thing.merges = Set(ways.filter { $0.value?.boolValue != false }.keys) }
         }
+        return thing
+    }
+
+    private static func gitLab(_ item: JSONValue, isPullRequest: Bool, _ context: WidgetContext) -> Thing? {
+        guard let number = IssueMapper.number(of: item), let project = IssueMapper.repository(of: item) ?? context.call.arguments["project_id"]?.idText,
+            // An epic belongs to a group, and its tools take other arguments.
+            !project.hasPrefix("groups/")
+        else { return nil }
+        let name = project + (isPullRequest ? "!" : "#") + String(number)
+        var thing = Thing(kind: isPullRequest ? .pullRequest : .issue, id: name, name: name, facts: [
+            .repository: .string(project), .number: .int(number),
+        ])
+        thing.facts[.head] = item.find("diffHeadSha")
         return thing
     }
 
@@ -111,7 +128,7 @@ enum Things {
 
     /// - Parameter messages: all of them, or `nil` when the result may only have some.
     static func mail(thread id: String?, messages: [JSONValue]?, labels: [String]? = nil, _ context: WidgetContext) -> Thing? {
-        guard context.service == "gmail", let id else { return nil }
+        guard ["gmail", "superhuman"].contains(context.service), let id else { return nil }
         var thing = Thing(kind: .mail, id: id, facts: [.id: .string(id)])
         if let messages { thing.facts.merge(answer(to: messages)) { _, new in new } }
         return thing

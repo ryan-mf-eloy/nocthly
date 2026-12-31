@@ -97,8 +97,15 @@ public enum ConnectionsScenes {
             guide("setup-slack", "slack"),
             guide("setup-google", "google-calendar"),
             guide("setup-obsidian", "obsidian"),
-            guide("setup-github", "github", height: 292),
-            guide("setup-github-more", "github", height: 292) { $0.choice = 1 },
+            // Two ways into one service, and the first is a click when this copy came with its own app.
+            guide("setup-github", "github"),
+            guide("setup-github-fields", "github") { $0.advance() },
+            guide("setup-github-shipped", SampleCatalog.gitHub(shipped: true)),
+            guide("setup-github-token", "github", height: 292) { $0.use(SampleCatalog.gitHubByToken) },
+            guide("setup-github-more", "github", height: 292) {
+                $0.use(SampleCatalog.gitHubByToken)
+                $0.choice = 1
+            },
             // Another account with the app that is there already, and the way out when the company refuses it.
             guide("setup-another", "gmail", SampleStates.gmails, answer: .authorizing),
             guide("setup-another-failed", "gmail", SampleStates.gmails, answer: .failed(message: L(
@@ -255,9 +262,16 @@ public enum ConnectionsScenes {
         _ name: String, _ service: String, _ states: [ConnectionState] = [], answer: ConnectionStatus = .connecting, clipboard: String? = nil, height: CGFloat = 272,
         prepare: @escaping (SetupModel) -> Void = { _ in }
     ) -> SnapshotScene {
+        guide(name, SampleCatalog.entry(service), states, answer: answer, clipboard: clipboard, height: height, prepare: prepare)
+    }
+
+    private static func guide(
+        _ name: String, _ service: CatalogEntry, _ states: [ConnectionState] = [], answer: ConnectionStatus = .connecting, clipboard: String? = nil, height: CGFloat = 272,
+        prepare: @escaping (SetupModel) -> Void = { _ in }
+    ) -> SnapshotScene {
         scene(name, SampleConnections(states, answer: answer), clipboard: clipboard, height: height) { model in
             model.apply(states)
-            model.open(SampleCatalog.entry(service))
+            model.open(service)
             guard let setup = model.setup else { return }
             // The tick would lead to the connection before the picture is taken.
             setup.onDone = nil

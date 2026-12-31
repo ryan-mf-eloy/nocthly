@@ -313,7 +313,7 @@ final class NotesModel {
     }
 
     /// Catalog ids of the services that can hold a text, those made for it first.
-    private static let holders = ["notion", "obsidian", "google-drive", "slack", "gmail", "linear", "github"]
+    private static let holders = ["notion", "obsidian", "google-drive", "slack", "gmail", "superhuman", "linear", "github", "gitlab"]
 
     func followConnections() async {
         for await states in services.connections.states() {

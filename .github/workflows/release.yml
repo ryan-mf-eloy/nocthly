@@ -45,6 +45,9 @@ jobs:
           GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ github.event_name != 'pull_request' && secrets.GOOGLE_CLIENT_SECRET || '' }}
           MICROSOFT_CLIENT_ID: ${{ vars.MICROSOFT_CLIENT_ID }}
+          # The same for signing in with GitHub, see docs/GITHUB.md. Its own names cannot start with GITHUB.
+          GH_CLIENT_ID: ${{ vars.GH_CLIENT_ID }}
+          GH_CLIENT_SECRET: ${{ github.event_name != 'pull_request' && secrets.GH_CLIENT_SECRET || '' }}
         run: scripts/release.sh "${VERSION#v}"
       - name: Open it as a person does
         run: scripts/check-release.sh dist/*.dmg

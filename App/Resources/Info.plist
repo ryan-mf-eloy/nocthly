@@ -51,6 +51,10 @@
 	<string>O Nocthly ouve a sua voz nas reuniões que você pedir para acompanhar, nas gravações de tela com microfone e quando você fala em vez de digitar.</string>
 	<key>NSRemindersFullAccessUsageDescription</key>
 	<string>O Nocthly cria lembretes a partir das tarefas que você escolher.</string>
+	<key>NocthlyGitHubClientID</key>
+	<string>$(GH_CLIENT_ID)</string>
+	<key>NocthlyGitHubClientSecret</key>
+	<string>$(GH_CLIENT_SECRET)</string>
 	<key>NocthlyGoogleClientID</key>
 	<string>$(GOOGLE_CLIENT_ID)</string>
 	<key>NocthlyGoogleClientSecret</key>

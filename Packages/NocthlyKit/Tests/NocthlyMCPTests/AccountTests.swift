@@ -112,6 +112,18 @@ extension Harness {
         await harness.manager.stop()
     }
 
+    /// The same tool finds anybody at GitLab, so it has to be asked about the person.
+    @Test func gitLabIsAskedWhoIsSignedIn() async throws {
+        let service = FakeService([.fake("get_user", readOnly: true)]) { call in
+            let isMe = call.arguments?["me"] == .bool(true)
+            return .init(content: [.text(isMe ? #"{"id":7,"username":"ana-dev"}"# : "{}")], isError: !isMe)
+        }
+        let harness = Harness(opener: .fake(service))
+        try await harness.add(.service("gitlab"))
+        #expect(await harness.wait { $0.config.account == "ana-dev" } != nil)
+        await harness.manager.stop()
+    }
+
     @Test func aServiceThatDoesNotSayStillConnects() async throws {
         let accounts = Accounts()
         let harness = Harness(opener: accounts.opener)
@@ -145,6 +157,10 @@ extension Harness {
         ("slack", #"{"ok":true,"team":"Acme","user":"ana"}"#, "ana · Acme"),
         ("slack", #"{"ok":false,"error":"invalid_auth"}"#, nil),
         ("notion", #"{"workspace":{"id":"1","name":"Acme"},"user":{"type":"person","name":"Ana","email":"ana@acme.test"}}"#, "ana@acme.test · Acme"),
+        ("gitlab", #"{"id":7,"username":"ana-dev","name":"Ana","state":"active","web_url":"https://gitlab.com/ana-dev"}"#, "ana-dev"),
+        ("superhuman", #"{"sub":"user_1","email":"ana@acme.test","email_verified":true}"#, "ana@acme.test"),
+        ("posthog", #"{"sub":"1","email":"ana@acme.test","name":"Ana"}"#, "ana@acme.test"),
+        ("vidiq", #"{"authenticatedAs":"ana@acme.test","channels":[]}"#, "ana@acme.test"),
         ("granola", "<account><email>ana@acme.test</email></account>", "ana@acme.test"),
         ("todoist", #"{"type":"user_info","fullName":"Ana","email":"ana@acme.test"}"#, "ana@acme.test"),
         ("sentry", #"{"user":{"id":"1","name":null,"email":"ana@acme.test"},"sessionConstraints":null}"#, "ana@acme.test"),
@@ -416,6 +432,11 @@ extension Harness {
         let asked = harness.approvals.asked.withLock { $0 }
         #expect(asked.map(\.destination) == ["Gmail", "Gmail"] && asked.map(\.account) == [nil, "bia@acme.test"])
         await harness.manager.stop()
+    }
+
+    /// With one tool for everything, each question to PostHog would wait for a yes.
+    @Test func postHogTellsReadingFromWriting() {
+        #expect(ConnectionCatalog.headers(for: .service("posthog")) == ["x-posthog-mcp-mode": "cli", "x-posthog-split-writes": "true"])
     }
 
     @Test func onlyGitHubHearsAboutToolsets() {

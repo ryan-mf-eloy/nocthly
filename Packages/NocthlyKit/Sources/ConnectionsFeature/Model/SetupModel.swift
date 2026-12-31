@@ -19,7 +19,8 @@ final class SetupModel {
     private(set) var phase = Phase.filling
     /// The page of the guide. The last one is where the values go.
     private(set) var step: Int
-    let steps: [SetupStep]
+    var steps: [SetupStep] { form.entry.steps }
+    private let ways: [CatalogEntry]
     /// The one field. It empties itself as soon as it knows what was pasted.
     var paste = "" {
         didSet { if paste.count > oldValue.count + 5 { recognize() } }
@@ -46,7 +47,7 @@ final class SetupModel {
         self.form = form
         self.lender = lender
         self.connections = connections
-        steps = form.entry.steps
+        ways = [form.entry] + form.entry.ways
         connectionID = form.existing?.id
         // Who comes back to change a key knows the way, but may come for one that can do more.
         firstStep = form.existing == nil || form.entry.steps.contains { !$0.choices.isEmpty } ? 0 : max(form.entry.steps.count - 1, 0)
@@ -61,6 +62,19 @@ final class SetupModel {
         cancel()
         lender = nil
         step = 0
+    }
+
+    /// The ways of signing in besides this one. A connection that exists goes on with its own.
+    var otherWays: [CatalogEntry] { isNew && phase != .done ? ways.filter { $0.auth != form.entry.auth } : [] }
+
+    func use(_ way: CatalogEntry) {
+        cancel()
+        lender = nil
+        form.use(way)
+        (step, choice) = (0, 0)
+        paste = ""
+        hint = nil
+        phase = .filling
     }
 
     /// Nothing can be changed or sent now.
@@ -109,7 +123,13 @@ final class SetupModel {
             paste = ""
             return
         }
-        let found = PastedValues.find(paste, for: form.entry.inputs)
+        var found = PastedValues.find(paste, for: form.entry.inputs)
+        // A token says by itself which of the ways it is for.
+        if found.isEmpty, let way = otherWays.first(where: { !PastedValues.find(paste, for: $0.inputs).isEmpty }) {
+            found = PastedValues.find(paste, for: way.inputs)
+            use(way)
+            advance(toEnd: true)
+        }
         guard !found.isEmpty else { return }
         for (kind, value) in found { form[kind] = value }
         paste = ""

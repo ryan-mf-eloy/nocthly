@@ -14,20 +14,21 @@ import Testing
             "atlassian": "https://mcp.atlassian.com/v2/mcp", "todoist": "https://ai.todoist.net/mcp",
             "clickup": "https://mcp.clickup.com/mcp", "airtable": "https://mcp.airtable.com/mcp",
             "sentry": "https://mcp.sentry.dev/mcp", "intercom": "https://mcp.intercom.com/mcp",
-            "stripe": "https://mcp.stripe.com",
+            "stripe": "https://mcp.stripe.com", "gitlab": "https://gitlab.com/api/v4/mcp", "posthog": "https://mcp.posthog.com/mcp",
+            "superhuman": "https://mcp.mail.superhuman.com/mcp", "vidiq": "https://mcp.vidiq.com/mcp",
             "slack": "https://mcp.slack.com/mcp", "gmail": "https://gmailmcp.googleapis.com/mcp/v1",
             "google-calendar": "https://calendarmcp.googleapis.com/mcp/v1",
             "google-drive": "https://drivemcp.googleapis.com/mcp/v1", "github": "https://api.githubcopilot.com/mcp/",
             "obsidian": "https://127.0.0.1:27124/mcp/",
         ])
         #expect(Set(ConnectionCatalog.entries.map(\.id)).count == ConnectionCatalog.entries.count)
-        for entry in ConnectionCatalog.entries {
+        for entry in ConnectionCatalog.entries.flatMap({ [$0] + $0.ways }) {
             #expect(entry.helpURL.scheme == "https")
             #expect(!entry.symbol.isEmpty)
             #expect(entry.inputs.isEmpty == (entry.signIn == .oneClick))
             #expect(entry.steps.isEmpty == (entry.signIn == .oneClick))
-            // Every page but the last sends the person somewhere, and in the last one the values are pasted.
-            #expect(entry.steps.dropLast().allSatisfy { $0.page != nil })
+            // Every page but the last sends the person somewhere or has what to copy there, and in the last one the values are pasted.
+            #expect(entry.steps.dropLast().allSatisfy { $0.page != nil || !$0.copies.isEmpty })
             #expect(entry.steps.last?.page == nil)
             #expect(entry.summary.portuguese != entry.summary.english)
             #expect(ConnectionCatalog.isTrusted(.service(entry.id)))
@@ -52,7 +53,7 @@ import Testing
     @Test(arguments: [
         ("slack", ["7184920365.8102937465", "0a1b2c3d4e5f60718293a4b5c6d7e8f9"]),
         ("gmail", ["482913-abc123.apps.googleusercontent.com", "GOCSPX-a1B2c3D4e5F6g7H8i9J0k1L2"]),
-        ("github", ["github_pat_11ABCDEFG0aBcDeFgHiJkL_mNoPq"]),
+        ("github", ["Ov23liAbCdEfGhIjKlMn", "0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d"]),
         ("obsidian", [String(repeating: "0f", count: 32)]),
     ])
     func knowsTheShapeOfEachValue(_ id: String, _ values: [String]) throws {
@@ -67,8 +68,11 @@ import Testing
         let notion = try ConnectionCatalog.notion.newConnection()
         #expect(notion.config.auth == .oauth && notion.secret == nil && notion.config.catalogID == "notion")
 
-        let github = try ConnectionCatalog.github.newConnection([.token: " abc \n"])
+        let token = try #require(ConnectionCatalog.github.ways.first)
+        #expect("github_pat_11ABCDEFG0aBcDeFgHiJkL_mNoPq".wholeMatches(token.inputs[0].pattern))
+        let github = try token.newConnection([.token: " abc \n"])
         #expect(github.secret == "abc" && github.config.auth == .header(name: "Authorization", prefix: "Bearer "))
+        #expect(github.config.catalogID == "github" && ConnectionCatalog.isTrusted(github.config))
 
         let gmail = try ConnectionCatalog.gmail.newConnection([.clientID: "id", .clientSecret: "s"])
         #expect(gmail.config.auth == .oauthClient(clientID: "id", scopes: ["https://www.googleapis.com/auth/gmail.modify"]))
@@ -76,6 +80,41 @@ import Testing
 
         #expect(throws: CatalogEntry.MissingInput.self) { try ConnectionCatalog.github.newConnection() }
         #expect(throws: CatalogEntry.MissingInput.self) { try ConnectionCatalog.slack.newConnection([.clientID: "id"]) }
+    }
+
+    /// GitHub has two ways in, and what was saved by either goes on being that way.
+    @Test func gitHubTakesAnAppOrAToken() throws {
+        let entry = ConnectionCatalog.github
+        #expect(entry.signIn == .ownClient && entry.ways.map(\.signIn) == [.token])
+        #expect(entry.way(of: .header(name: "Authorization", prefix: "Bearer ")) == entry.ways[0])
+        #expect(entry.way(of: .oauthClient(clientID: "x", scopes: [])) == entry)
+        // The address to come back to is the one the browser is sent to, whose port may be another.
+        let given = try #require(entry.steps[1].copies.last.flatMap(URL.init(string:))), used = try BrowserSignIn(
+            isInteractive: false, openURL: { _ in }, onWaiting: { _ in }
+        ).redirectURI
+        #expect(given.host == used.host && given.path == used.path && given.port == nil)
+    }
+
+    @Test func aCopyWithItsOwnAppSignsInWithOneClick() async throws {
+        #expect(ServiceRegistration(info: ["NocthlyGitHubClientID": "$(GH_CLIENT_ID)"]).gitHub.isEmpty)
+        // GitHub refuses one without the other.
+        #expect(ConnectionCatalog.entries(ServiceRegistration(gitHub: "Ov23li")) == ConnectionCatalog.entries)
+        let registration = ServiceRegistration(info: ["NocthlyGitHubClientID": "Ov23li", "NocthlyGitHubClientSecret": " shipped "])
+        let entry = try #require(ConnectionCatalog.entries(registration).first { $0.id == "github" })
+        #expect(entry.signIn == .oneClick && entry.inputs.isEmpty && entry.steps.isEmpty && entry.ways == ConnectionCatalog.github.ways)
+
+        let harness = Harness(opener: .fake(FakeService([])), registration: registration)
+        #expect(harness.manager.catalog().contains(entry))
+        let made = try entry.newConnection()
+        guard case .oauthClient("Ov23li", _) = made.config.auth else { return #expect(Bool(false)) }
+        try await harness.manager.save(made.config, secret: nil)
+        #expect(harness.secrets.secret(for: SecretKey.secret(made.id)) == "shipped")
+        // Nobody else gets it: not another address with the name, nor an app of the person's own.
+        var other = try entry.newConnection().config
+        other.transport = .http(url: URL(string: "https://git.acme.test/mcp")!)
+        #expect(registration.secret(for: other) == nil)
+        #expect(registration.secret(for: try ConnectionCatalog.github.newConnection([.clientID: "mine", .clientSecret: "s"]).config) == nil)
+        await harness.manager.stop()
     }
 
     @Test func trustsOnlyTheRealAddress() {

@@ -397,7 +397,7 @@ final class ConnectionsModel {
         if !accounts.isEmpty { opened.insert(entry.id) }
         forgetForms()
         let form = SetupForm(entry: entry, takenNames: Set((states ?? []).map(\.config.name)))
-        if entry.signIn == .oneClick, let connection = form.build() {
+        if entry.signIn == .oneClick, entry.ways.isEmpty, let connection = form.build() {
             go(to: .list)
             add(connection)
         } else {
@@ -421,7 +421,7 @@ final class ConnectionsModel {
         self.setup = setup
     }
 
-    /// One app at Google serves Gmail, Calendar and Drive, and every account of them.
+    /// One app at Google serves Gmail, Calendar and Drive, and every account of them. One at GitHub serves every account.
     private func lender(to entry: CatalogEntry) -> ConnectionConfig? {
         let able = (states ?? []).filter { state in
             guard case .oauthClient = state.config.auth, service(of: state.config)?.sharesClient(with: entry) == true else { return false }
@@ -517,7 +517,7 @@ final class ConnectionsModel {
     ///   gets the fields of any other server.
     func edit(_ state: ConnectionState, signIn: CustomServerForm.SignIn? = nil) {
         forgetForms()
-        if let entry = service(of: state.config), !entry.inputs.isEmpty {
+        if let entry = service(of: state.config)?.way(of: state.config.auth), !entry.inputs.isEmpty {
             begin(SetupForm(entry: entry, existing: state.config))
             go(to: .setup(service: entry.id, connection: state.id))
         } else {
@@ -528,7 +528,7 @@ final class ConnectionsModel {
     }
 
     /// One-click services have nothing to fill in.
-    func canEdit(_ config: ConnectionConfig) -> Bool { service(of: config).map { !$0.inputs.isEmpty } ?? true }
+    func canEdit(_ config: ConnectionConfig) -> Bool { service(of: config).map { !$0.way(of: config.auth).inputs.isEmpty } ?? true }
 
     func submitServer() {
         guard let connection = server.build() else { return }

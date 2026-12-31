@@ -73,7 +73,7 @@ nonisolated struct ClipLink: Hashable, Sendable {
         ("clickup.com", "clickup"), ("canva.com", "canva"), ("cloudflare.com", "cloudflare"), ("discord.com", "discord"),
         ("discord.gg", "discord"), ("huggingface.co", "huggingface"), ("hubspot.com", "hubspot"), ("intercom.com", "intercom"),
         ("openai.com", "openai"), ("chatgpt.com", "openai"), ("claude.ai", "claude"), ("claude.com", "claude"), ("anthropic.com", "claude"),
-        ("sentry.io", "sentry"), ("stripe.com", "stripe"), ("supabase.com", "supabase"), ("todoist.com", "todoist"), ("vercel.com", "vercel"),
+        ("sentry.io", "sentry"), ("posthog.com", "posthog"), ("superhuman.com", "superhuman"), ("vidiq.com", "vidiq"), ("stripe.com", "stripe"), ("supabase.com", "supabase"), ("todoist.com", "todoist"), ("vercel.com", "vercel"),
         ("zapier.com", "zapier"), ("spotify.com", "spotify"), ("obsidian.md", "obsidian"), ("granola.ai", "granola"),
         ("higgsfield.ai", "higgsfield"), ("postgresql.org", "postgres"), ("modelcontextprotocol.io", "mcp"),
     ]

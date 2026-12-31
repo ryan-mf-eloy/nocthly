@@ -55,6 +55,7 @@ public actor ConnectionManager: ConnectionManaging {
     private let approvals: any ApprovalRequesting
     private let reservedToolNames: Set<String>
     private let clientVersion: String
+    private nonisolated let registration: ServiceRegistration
     private let confirmCertificate: @Sendable (LocalCertificateRequest) async -> Bool
     private let openURL: @Sendable (URL) async -> Void
     private let opener: LinkOpener
@@ -74,24 +75,25 @@ public actor ConnectionManager: ConnectionManaging {
     /// - Parameters:
     ///   - approvals: Asked before a tool that an MCP App view calls does more than read.
     ///   - reservedToolNames: The names of the app's own tools, which no server may take.
+    ///   - registration: The apps this copy came with, for services that would ask for one.
     ///   - confirmCertificate: Shows the fingerprint of a local server's certificate. `false` refuses it.
     ///   - openURL: Opens the sign-in page in the default browser.
     public init(
         repository: any ConnectionsRepository, secrets: any SecretStore, approvals: any ApprovalRequesting,
-        reservedToolNames: Set<String> = [], clientVersion: String = "1.0",
+        reservedToolNames: Set<String> = [], clientVersion: String = "1.0", registration: ServiceRegistration = .init(),
         confirmCertificate: @escaping @Sendable (LocalCertificateRequest) async -> Bool,
         openURL: @escaping @Sendable (URL) async -> Void
     ) {
         self.init(
             repository: repository, secrets: secrets, approvals: approvals, reservedToolNames: reservedToolNames,
-            clientVersion: clientVersion, confirmCertificate: confirmCertificate, openURL: openURL,
+            clientVersion: clientVersion, registration: registration, confirmCertificate: confirmCertificate, openURL: openURL,
             opener: .live(), retry: Retry()
         )
     }
 
     init(
         repository: any ConnectionsRepository, secrets: any SecretStore, approvals: any ApprovalRequesting,
-        reservedToolNames: Set<String> = [], clientVersion: String = "1.0",
+        reservedToolNames: Set<String> = [], clientVersion: String = "1.0", registration: ServiceRegistration = .init(),
         confirmCertificate: @escaping @Sendable (LocalCertificateRequest) async -> Bool,
         openURL: @escaping @Sendable (URL) async -> Void, opener: LinkOpener, retry: Retry
     ) {
@@ -100,6 +102,7 @@ public actor ConnectionManager: ConnectionManaging {
         self.approvals = approvals
         self.reservedToolNames = reservedToolNames
         self.clientVersion = clientVersion
+        self.registration = registration
         self.confirmCertificate = confirmCertificate
         self.openURL = openURL
         self.opener = opener
@@ -172,7 +175,7 @@ public actor ConnectionManager: ConnectionManaging {
 
     // MARK: Catalog
 
-    public nonisolated func catalog() -> [CatalogEntry] { ConnectionCatalog.entries }
+    public nonisolated func catalog() -> [CatalogEntry] { ConnectionCatalog.entries(registration) }
 
     public nonisolated func readImport(_ text: String) throws -> ConnectionImport { try .parse(text) }
 
@@ -242,7 +245,8 @@ public actor ConnectionManager: ConnectionManaging {
         let hasMoved = old.map { !ConnectionRules.isSameServer($0, config) } ?? false
         let hasOtherSignIn = hasMoved || old.map { $0.auth != config.auth } ?? false
         config.account = hasMoved ? nil : old?.account
-        let secret = try secret.map { try self.secret($0, for: config, hasMoved: hasMoved) }
+        let given = secret ?? (old?.auth == config.auth ? nil : registration.secret(for: config))
+        let secret = try given.map { try self.secret($0, for: config, hasMoved: hasMoved) }
         do {
             if hasOtherSignIn {
                 await entries[id]?.tokens?.close()
@@ -600,7 +604,7 @@ public actor ConnectionManager: ConnectionManaging {
     }
 
     private func isBlocked(_ lookup: AccountLookup, for id: UUID) -> Bool {
-        guard case .tool(let name) = lookup.way else { return false }
+        guard case .tool(let name, _) = lookup.way else { return false }
         return entries[id]?.config.policies[name] == .block
     }
 

@@ -3,7 +3,8 @@ import NocthlyCore
 
 /// What a service of the catalogue asks for before it can be connected.
 nonisolated struct SetupForm: Equatable {
-    let entry: CatalogEntry
+    /// The way of signing in that is being filled in.
+    private(set) var entry: CatalogEntry
     /// The connection being changed. Its secrets stay as they are when their fields are left empty.
     let existing: ConnectionConfig?
     /// The service's name, with a number when there is another account of it.
@@ -21,6 +22,12 @@ nonisolated struct SetupForm: Equatable {
         }
         self.name = existing?.name ?? name
         if case .oauthClient(let clientID, _) = existing?.auth { values[.clientID] = clientID }
+    }
+
+    /// Another way of signing in to the same service.
+    mutating func use(_ way: CatalogEntry) {
+        entry = way
+        values = [:]
     }
 
     /// What is in a field, as typed.

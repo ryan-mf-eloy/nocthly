@@ -89,10 +89,12 @@ targets:
         NSDocumentsFolderUsageDescription: O Nocthly lê os arquivos e as pastas que você der ao assistente.
         NSDownloadsFolderUsageDescription: O Nocthly lê os arquivos e as pastas que você der ao assistente.
         NSAppleEventsUsageDescription: O Nocthly mostra o que toca nos seus players, como Música, TV e Spotify, e obedece aos botões do player.
-        # What this copy is called at Google and Microsoft. See docs/AGENDAS.md.
+        # What this copy is called at Google, Microsoft and GitHub. See docs/AGENDAS.md and docs/GITHUB.md.
         NocthlyGoogleClientID: $(GOOGLE_CLIENT_ID)
         NocthlyGoogleClientSecret: $(GOOGLE_CLIENT_SECRET)
         NocthlyMicrosoftClientID: $(MICROSOFT_CLIENT_ID)
+        NocthlyGitHubClientID: $(GH_CLIENT_ID)
+        NocthlyGitHubClientSecret: $(GH_CLIENT_SECRET)
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.nocthly.Nocthly

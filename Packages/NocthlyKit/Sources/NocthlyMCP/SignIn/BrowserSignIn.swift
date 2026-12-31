@@ -96,14 +96,21 @@ final class BrowserSignIn: OAuthAuthorizationDelegate {
 
     /// Google only issues a refresh token when asked with its own parameters. It goes on with the account that is open in
     /// the browser unless told to ask, or told which one: https://developers.google.com/identity/protocols/oauth2/native-app
+    /// GitHub does the same: https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps
     static func adjusted(_ url: URL, account: String? = nil) -> URL {
-        guard url.host?.lowercased() == "accounts.google.com",
+        guard let host = url.host?.lowercased(), ["accounts.google.com", "github.com"].contains(host),
             var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
         else { return url }
         let present = Set(components.queryItems?.map(\.name) ?? [])
-        let hint = account.flatMap { $0.contains("@") ? $0.addingPercentEncoding(withAllowedCharacters: .alphanumerics) : nil }
-        var extra = [("access_type", "offline"), ("prompt", hint == nil ? "select_account%20consent" : "consent")]
-        if let hint { extra.append(("login_hint", hint)) }
+        let isGitHub = host == "github.com"
+        let hint = account.flatMap { isGitHub || $0.contains("@") ? $0.addingPercentEncoding(withAllowedCharacters: .alphanumerics) : nil }
+        var extra: [(String, String)]
+        if isGitHub {
+            extra = [hint.map { ("login", $0) } ?? ("prompt", "select_account")]
+        } else {
+            extra = [("access_type", "offline"), ("prompt", hint == nil ? "select_account%20consent" : "consent")]
+            if let hint { extra.append(("login_hint", hint)) }
+        }
         extra.removeAll { present.contains($0.0) }
         // The encoded form keeps what the SDK escaped, such as "+".
         components.percentEncodedQueryItems = (components.percentEncodedQueryItems ?? [])

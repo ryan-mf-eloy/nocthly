@@ -40,7 +40,7 @@ struct ActionRule: Sendable {
         case choice(String, [String] = [])
     }
 
-    enum Subject: Sendable { case person, author, choices, choicesByName, lastMessage, failedRun(String), head }
+    enum Subject: Sendable { case person, author, choices, choicesByName, lastMessage, failedRun(String), head(String) }
 
     struct Asks: Sendable {
         var subject: Subject
@@ -64,12 +64,15 @@ extension ActionRule {
         switch (service, kind) {
         case ("github", .pullRequest): pullRequest
         case ("github", .issue): gitHubIssue
+        case ("gitlab", .pullRequest): mergeRequest
+        case ("gitlab", .issue): workItem
         case ("linear", .issue): linear
         case ("atlassian", .issue): jira
         case ("clickup", .issue): clickUp
         case ("todoist", .issue): todoist
         case ("asana", .issue): asana
         case ("gmail", .mail): gmail
+        case ("superhuman", .mail): superhuman
         case ("google-calendar", .event): googleCalendar
         case ("notion", .page): notion
         case ("slack", .message): slack
@@ -95,7 +98,7 @@ extension ActionRule {
         // What was seen is what goes in: GitHub refuses when somebody pushed meanwhile.
         ActionRule(kind: .merge, tools: ["merge_pull_request"], arguments: [
             "owner": .fact(.owner), "repo": .fact(.repository), "pullNumber": .fact(.number), "expectedHeadSha": .asked(.head),
-        ], said: .choice("merge_method", ["squash", "merge", "rebase"]), asks: Asks(subject: .head, tools: ["pull_request_read"], arguments: [
+        ], said: .choice("merge_method", ["squash", "merge", "rebase"]), asks: Asks(subject: .head("expectedHeadSha"), tools: ["pull_request_read"], arguments: [
             "method": .fixed("get"), "owner": .fact(.owner), "repo": .fact(.repository), "pullNumber": .fact(.number),
         ])),
         ActionRule(kind: .comment, tools: ["add_issue_comment"], arguments: [
@@ -131,6 +134,38 @@ extension ActionRule {
             "assignees": .fact(.assignees),
         ], asks: Asks(subject: .person, tools: ["get_me"])),
     ]
+
+    // MARK: GitLab
+
+    /// https://docs.gitlab.com/user/model_context_protocol/mcp_server_tools/
+    private static let mergeRequest: [ActionRule] = [
+        ActionRule(kind: .approve, tools: ["save_merge_request_review"], arguments: [
+            "method": .fixed("approve"), "project_id": .fact(.repository), "merge_request_iid": .fact(.number), "sha?": .known(.head),
+        ]),
+        // GitLab refuses when somebody pushed meanwhile, and the project says how it merges.
+        ActionRule(kind: .merge, tools: ["accept_merge_request"], arguments: [
+            "project_id": .fact(.repository), "merge_request_iid": .fact(.number), "sha": .asked(.head),
+        ], asks: Asks(subject: .head("sha"), tools: ["get_merge_request"], arguments: [
+            "project_id": .fact(.repository), "merge_request_iid": .fact(.number),
+        ])),
+        ActionRule(kind: .comment, tools: ["save_note"], arguments: [
+            "method": .fixed("create_note"), "project_id": .fact(.repository), "merge_request_iid": .fact(.number),
+        ], said: .text("body")),
+    ] + [("close", WidgetAction.Kind.close), ("reopen", .reopen)].map { event, kind in
+        ActionRule(kind: kind, tools: ["save_merge_request"], arguments: [
+            "project_id": .fact(.repository), "merge_request_iid": .fact(.number), "state_event": .fixed(.string(event)),
+        ])
+    }
+
+    private static let workItem: [ActionRule] = [
+        ActionRule(kind: .comment, tools: ["save_note"], arguments: [
+            "method": .fixed("create_note"), "project_id": .fact(.repository), "work_item_iid": .fact(.number),
+        ], said: .text("body")),
+    ] + [("closed", WidgetAction.Kind.close), ("opened", .reopen)].map { state, kind in
+        ActionRule(kind: kind, tools: ["save_work_item"], arguments: [
+            "project_id": .fact(.repository), "work_item_iid": .fact(.number), "state": .fixed(.string(state)),
+        ])
+    }
 
     // MARK: Work
 
@@ -204,6 +239,13 @@ extension ActionRule {
         ])),
         ActionRule(kind: .archive, tools: ["unlabel_thread"], arguments: ["threadId": .fact(.id), "labelIds": .fixed(["INBOX"])]),
         ActionRule(kind: .trash, tools: ["trash_thread"], arguments: ["threadId": .fact(.id)]),
+    ]
+
+    /// Superhuman publishes what its tools do and not what they take, so these exist only if its schemas have these names.
+    /// Archiving is what it calls done.
+    private static let superhuman: [ActionRule] = [
+        ActionRule(kind: .archive, tools: ["update_thread"], arguments: ["thread_id": .fact(.id), "mark_done": .fixed(true)]),
+        ActionRule(kind: .trash, tools: ["trash_thread"], arguments: ["thread_id": .fact(.id)]),
     ]
 
     private static let googleCalendar: [ActionRule] = [("accepted", WidgetAction.Kind.accept), ("tentative", .maybe), ("declined", .decline)]
@@ -316,7 +358,7 @@ extension ActionRule.Asks {
     fileprivate var isAlwaysNeeded: Bool {
         switch subject {
         case .person, .choices, .choicesByName, .failedRun: true
-        // Without an answer GitHub decides about that itself.
+        // Without an answer the service decides about that itself.
         case .author, .lastMessage, .head: false
         }
     }
@@ -332,7 +374,7 @@ extension ActionRule.Asks {
         case .choicesByName: subject = .choices(byName: true)
         case .lastMessage: subject = .lastMessage
         case .failedRun(let argument): subject = .failedRun(argument: argument)
-        case .head: subject = .head(argument: "expectedHeadSha")
+        case .head(let argument): subject = .head(argument: argument)
         }
         for name in tools {
             guard let tool = live[name], tool.access == .read else { continue }

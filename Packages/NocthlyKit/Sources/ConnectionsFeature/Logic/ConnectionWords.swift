@@ -70,10 +70,19 @@ nonisolated enum ConnectionWords {
 
     /// Why an account may not take the app made with another one, while its page is open in the browser.
     static func otherApp(_ service: String) -> String {
-        service == "slack"
-            ? L("Outro workspace pede outro app.", "Another workspace needs its own app.")
-            : L("Se a conta for recusada, crie um app com ela.", "If the account is refused, make an app with it.")
+        switch service {
+        case "slack": L("Outro workspace pede outro app.", "Another workspace needs its own app.")
+        case "github": L("Uma organização pode pedir o próprio app.", "An organization may want its own app.")
+        default: L("Se a conta for recusada, crie um app com ela.", "If the account is refused, make an app with it.")
+        }
     }
+
+    /// The button that leads to another way of signing in.
+    static func use(_ way: CatalogEntry) -> String {
+        way.signIn == .token ? L("Usar um token", "Use a token") : signIn(to: way)
+    }
+
+    static func signIn(to entry: CatalogEntry) -> String { L("Entrar com o \(entry.name)", "Sign in with \(entry.name)") }
 
     /// The whole state, for VoiceOver.
     static func status(_ state: ConnectionState) -> String {
@@ -234,6 +243,22 @@ nonisolated enum ConnectionWords {
         case "github": [
             L("Quais pull requests esperam minha revisão?", "Which pull requests are waiting for my review?"),
             L("Resuma as issues abertas esta semana", "Summarize the issues opened this week"),
+        ]
+        case "gitlab": [
+            L("Quais merge requests esperam minha revisão?", "Which merge requests are waiting for my review?"),
+            L("Quais issues do GitLab estão abertas comigo?", "Which GitLab issues are open and mine?"),
+        ]
+        case "superhuman": [
+            L("Quais e-mails precisam de resposta?", "Which emails need an answer?"),
+            L("O que tenho na agenda amanhã?", "What is on my calendar tomorrow?"),
+        ]
+        case "posthog": [
+            L("Quantos usuários ativos tive por dia esta semana?", "How many daily active users did I have this week?"),
+            L("Quais erros atingem mais gente no PostHog?", "Which PostHog errors affect the most people?"),
+        ]
+        case "vidiq": [
+            L("Quais canais eu tenho no vidIQ?", "Which channels do I have in vidIQ?"),
+            L("Quantos créditos me restam no vidIQ?", "How many vidIQ credits do I have left?"),
         ]
         case "obsidian": [
             L("O que anotei no Obsidian esta semana?", "What did I write in Obsidian this week?"),

@@ -34,7 +34,7 @@ public enum ActionReplies {
             guard let run = failedRun(among: runs) else { throw runs.contains(where: hasFailed) ? WidgetActionError.unknown : .nothingFailed }
             action.arguments = action.arguments.setting(.int(run), at: path)
         case .head(let path):
-            guard let head = json.find("head")?.find("sha")?.stringValue else { throw WidgetActionError.unknown }
+            guard let head = (json.find("head")?.find("sha") ?? json.find("diffHeadSha"))?.stringValue else { throw WidgetActionError.unknown }
             action.arguments = action.arguments.setting(.string(head), at: path)
         }
         return action

@@ -60,6 +60,7 @@ nonisolated struct ServiceStyle: Hashable, Sendable {
         "google-meet": "#00AC47", "obsidian": "#A88BFA", "granola": "#B5C94A", "higgsfield": "#DAFD55", "claude": "#D97757",
         "codex": "#7A9DFF", "gemini": "#6EA3FF", "antigravity": "#6EA3FF", "zoom": "#4F87FF", "teams": "#7B83EB", "figma": "#A259FF",
         "deepgram": "#E042FF", "dropbox": "#3D8BFF", "box": "#3D8BFF", "onedrive": "#28A8EA", "outlook": "#28A8EA", "icloud": "#3E9BFF",
+        "gitlab": "#FC6D26", "posthog": "#F54E00", "superhuman": "#D4C7FF", "vidiq": "#2574F5",
     ]
 
     static let known: [String: Known] = {

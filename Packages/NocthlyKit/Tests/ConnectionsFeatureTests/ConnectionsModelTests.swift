@@ -437,6 +437,39 @@ func settle(_ model: ConnectionsModel, _ connections: SampleConnections, until d
         #expect(model.page == .detail(connections.saved[0].id))
     }
 
+    // MARK: Two ways in
+
+    @Test func gitHubIsSignedInToOrGivenAToken() async throws {
+        let connections = SampleConnections(answer: .authorizing)
+        let (model, setup) = try open("github", connections)
+        #expect(setup.form.entry.signIn == .ownClient && setup.otherWays.map(\.signIn) == [.token])
+        setup.use(setup.otherWays[0])
+        #expect(setup.form.entry.signIn == .token && setup.otherWays.map(\.signIn) == [.ownClient] && setup.step == 0)
+        setup.use(setup.otherWays[0])
+        setup.advance(toEnd: true)
+        #expect(setup.step == 2)
+        setup.paste = "Ov23liAbCdEfGhIjKlMn 0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d"
+        await settle(model, connections) { setup.phase == .waiting }
+        #expect(connections.saved.map(\.config.auth) == [.oauthClient(clientID: "Ov23liAbCdEfGhIjKlMn", scopes: ["read"])])
+        // Changing one's mind while the browser is open leaves nothing behind.
+        setup.use(setup.otherWays[0])
+        #expect(setup.phase == .filling && setup.form.entry.signIn == .token)
+        await settle(model, connections) { connections.currentStates().isEmpty }
+    }
+
+    @Test func aCopyWithItsOwnAppOnlyNeedsAClick() async throws {
+        let connections = SampleConnections(answer: .authorizing)
+        let model = makeModel(connections)
+        model.open(SampleCatalog.gitHub(shipped: true))
+        let setup = try #require(model.setup)
+        #expect(connections.saved.isEmpty && setup.steps.isEmpty && !setup.hasGuide && setup.isAtTheEnd)
+        #expect(setup.otherWays == [SampleCatalog.gitHubByToken])
+        setup.submit()
+        await settle(model, connections) { setup.phase == .waiting }
+        #expect(connections.saved.map(\.config.auth) == [.oauthClient(clientID: "Ov23liNocthly", scopes: ["repo"])])
+        #expect(connections.saved.map(\.secret) == [nil])
+    }
+
     @Test func waitsForBothValuesInAnyOrder() async throws {
         let connections = SampleConnections(answer: .authorizing)
         let (model, setup) = try open("slack", connections)
@@ -452,6 +485,7 @@ func settle(_ model: ConnectionsModel, _ connections: SampleConnections, until d
     @Test func aValueOfAnotherShapeIsTakenWithAClick() async throws {
         let connections = SampleConnections(answer: .failed(message: "refused"))
         let (model, setup) = try open("github", connections)
+        setup.use(try #require(setup.otherWays.first))
         for key in ["a key", "one-two-three", "another-one-here"] {
             setup.paste = key
             #expect(!setup.isBusy && setup.paste == key)
@@ -553,6 +587,8 @@ func settle(_ model: ConnectionsModel, _ connections: SampleConnections, until d
         let model = makeModel(SampleConnections([SampleStates.github]))
         model.edit(SampleStates.github)
         let setup = try #require(model.setup)
+        // It goes on with its own way of signing in.
+        #expect(setup.form.entry.signIn == .token && setup.otherWays.isEmpty)
         // The page with the choice comes first, and who has the key already goes past it.
         #expect(setup.step == 0 && setup.steps[0].choices.count == 2 && !setup.canGoBack)
         setup.advance(toEnd: true)

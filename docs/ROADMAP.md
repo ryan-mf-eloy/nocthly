@@ -40,7 +40,8 @@ Estados: `a fazer` · `em curso` · `CI` (compila, testado e visto no CI) · `Ma
 | R32 | Várias contas por conexão, telas "Conectadas" e "Adicionar" | `NocthlyMCP`, `ConnectionsFeature` | Mac |
 | R33 | Ações nos cartões das conexões | `NocthlyMCP`, `NocthlyAgents`, `AssistantFeature` | Mac |
 | R34 | O que o assistente sabe: preferências, conhecimento, jargões e memória | `NocthlyStore`, `NocthlyAgents`, `SettingsFeature` | Mac |
+| R35 | GitLab, Superhuman, PostHog e vidIQ; GitHub por login ou token | `NocthlyMCP`, `ConnectionsFeature` | Mac |
 
-As agendas diretas (R31) dependem também de registrar o app no Google e na Microsoft: ver [AGENDAS](AGENDAS.md). A conta do Mac funciona sem isso. A transcrição na nuvem (R11) é opcional e pede uma chave da Deepgram ou da ElevenLabs.
+As agendas diretas (R31) dependem também de registrar o app no Google e na Microsoft: ver [AGENDAS](AGENDAS.md). A conta do Mac funciona sem isso. Entrar no GitHub com um clique (R35) também: ver [GITHUB](GITHUB.md). A transcrição na nuvem (R11) é opcional e pede uma chave da Deepgram ou da ElevenLabs.
 
 Nada está `pronto`: isso só acontece depois do roteiro em um Mac de verdade. O pacote para baixar está na [spec 12](specs/12-qualidade-e-release.md): falta a conta de desenvolvedor da Apple para notarizar.

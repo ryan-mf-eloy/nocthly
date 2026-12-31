@@ -1,7 +1,9 @@
-// What this copy of the app is called at Google and Microsoft, for signing in to their calendars. docs/AGENDAS.md says how to
-// get them. They stay empty here, and a service without one is not offered: yours go in the file below, which git ignores.
+// What this copy of the app is called at Google and Microsoft, for signing in to their calendars, and at GitHub.
+// docs/AGENDAS.md and docs/GITHUB.md say how to get them. They stay empty here, and a service without one is not offered: yours go in the file below, which git ignores.
 GOOGLE_CLIENT_ID =
 GOOGLE_CLIENT_SECRET =
 MICROSOFT_CLIENT_ID =
+GH_CLIENT_ID =
+GH_CLIENT_SECRET =
 
 #include? "Registration.local.xcconfig"
