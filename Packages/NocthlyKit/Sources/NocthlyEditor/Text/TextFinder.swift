@@ -33,6 +33,12 @@ nonisolated struct TextFinder: Hashable, Sendable {
         return first.lowerBound..<last.upperBound
     }
 
+    /// Where the highlights are not what they were. Going from one match to another only touches those two.
+    func changes(since old: TextFinder) -> [Range<Int>] {
+        let ranges = matches == old.matches ? current == old.current ? [] : [old.currentMatch, currentMatch] : [old.span, span]
+        return ranges.compactMap(\.self)
+    }
+
     /// The matches that touch a line. They are in order, so a long list costs little.
     func matches(in range: Range<Int>) -> [Range<Int>] {
         var lower = 0

@@ -20,6 +20,12 @@ nonisolated struct MarkdownDocument: Hashable, Sendable {
     var count: Int { units.count }
     var text: String { units.string }
 
+    /// Where writing starts when the text opens: at the top, or below a title that has nothing under it yet.
+    var startingCaret: Int {
+        guard lines.count > 1, lines[0].headingLevel != nil, lines.dropFirst().allSatisfy({ $0.textLength == 0 }) else { return 0 }
+        return count
+    }
+
     /// Replaces a range of UTF-16 units.
     /// - Returns: the lines that may look different now.
     @discardableResult

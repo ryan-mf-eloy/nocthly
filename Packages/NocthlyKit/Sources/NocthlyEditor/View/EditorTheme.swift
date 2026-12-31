@@ -86,6 +86,8 @@ final class EditorTheme {
         style.paragraphSpacing = spaceBelow
         style.tabStops = []
         style.defaultTabInterval = line.isCode ? digitWidth * 4 : LineMetrics.column(fontSize) * 4
+        // Markers, bars, surfaces and columns are placed from the left, so their text starts there in every language.
+        if line.isCode || line.isTable || line.item != nil || line.quoteDepth > 0 { style.baseWritingDirection = .leftToRight }
         if line.isCode {
             style.firstLineHeadIndent = Self.codePadding
             style.headIndent = metrics.hang + Self.codePadding

@@ -44,8 +44,10 @@ nonisolated final class EditorFragment: NSTextLayoutFragment {
 
     /// Without the empty last line of the note, which belongs to the fragment above it but not to its block.
     private var textHeight: CGFloat {
-        guard let last = textLineFragments.last, last.characterRange.length == 0, textLineFragments.count > 1 else { return layoutFragmentFrame.height }
-        return last.typographicBounds.minY
+        let lines = textLineFragments
+        guard let last = lines.last, last.characterRange.length == 0, lines.count > 1 else { return layoutFragmentFrame.height }
+        // Since macOS 15 the empty line can say that it is higher than the text before it.
+        return max(last.typographicBounds.minY, lines[lines.count - 2].typographicBounds.maxY)
     }
 
     /// The middle of the capital letters of a line.
@@ -178,7 +180,7 @@ nonisolated final class EditorFragment: NSTextLayoutFragment {
         // When the note ends right after this line, the empty last line belongs to this fragment. The space for the
         // picture is before it, or else the picture goes below.
         if let extra = lines.last, extra.characterRange.length == 0, extra.typographicBounds.minY - top < picture.size.height {
-            top = extra.typographicBounds.maxY + EditorTheme.pictureGap
+            top = max(top, extra.typographicBounds.maxY + EditorTheme.pictureGap)
         }
         let frame = CGRect(origin: CGPoint(x: origin.x + picture.x, y: origin.y + top), size: picture.size)
         let radius = min(NTheme.Radius.control, frame.height / 2, frame.width / 2)

@@ -96,8 +96,9 @@ nonisolated enum SlashEntry: Hashable, Identifiable, Sendable {
     }
 
     /// The entries that match, best first. With nothing typed, all of them in order.
-    static func filter(_ query: String, actions: [EditorSlashAction]) -> [SlashEntry] {
-        let all = builtIn + actions.map(SlashEntry.action)
+    /// - Parameter hidden: what the screen around the editor cannot do.
+    static func filter(_ query: String, actions: [EditorSlashAction], without hidden: Set<SlashEntry> = []) -> [SlashEntry] {
+        let all = builtIn.filter { !hidden.contains($0) } + actions.map(SlashEntry.action)
         let query = fold(query.trimmingCharacters(in: .whitespaces))
         guard !query.isEmpty else { return all }
         return all.enumerated()

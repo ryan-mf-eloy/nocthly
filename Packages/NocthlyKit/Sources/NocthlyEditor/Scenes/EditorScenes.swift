@@ -15,6 +15,7 @@ public enum EditorScenes {
             scene("editor-find", text: rich, staging: .finding(L("orçamento", "budget"), replacing: false)),
             scene("editor-replace", text: rich, staging: .finding(L("orçamento", "budget"), replacing: true)),
             scene("editor-find-nothing", text: rich, staging: .finding("xyz", replacing: false)),
+            scene("editor-last-picture", text: rich + "\n\n![](Attachments/a.png)\n", staging: .scrolledToEnd),
             scene("editor-empty", text: ""),
         ]
     }
@@ -139,6 +140,7 @@ private struct StagedEditor: View {
     private var hooks: EditorHooks {
         var hooks = EditorHooks()
         hooks.imageURL = { _ in SamplePicture.url }
+        hooks.pickImage = { nil }
         hooks.linkSuggestions = { _ in Self.notes }
         hooks.slashActions = [
             EditorSlashAction(id: "continue", title: L("Continuar o texto", "Continue writing"), symbol: "sparkles"),

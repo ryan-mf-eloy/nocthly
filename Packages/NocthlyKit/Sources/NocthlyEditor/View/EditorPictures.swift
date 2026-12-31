@@ -1,5 +1,6 @@
 import AppKit
 import ImageIO
+import UniformTypeIdentifiers
 
 /// The images of a note, decoded at the size they are shown. Only local files: a note never makes the app call a server.
 final class EditorPictures {
@@ -78,14 +79,31 @@ nonisolated enum ImageReader {
     static func data(at url: URL) async -> Data? {
         guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= maximumBytes,
               let data = try? Data(contentsOf: url) else { return nil }
-        return storable(data)
+        return isStorable(data) ? data : await converted(data)
     }
 
-    /// PNG or JPEG, the formats the assistant can read too. Everything else is converted.
-    static func storable(_ data: Data) -> Data? {
-        let bytes = [UInt8](data.prefix(4))
-        if bytes.starts(with: [0x89, 0x50, 0x4E, 0x47]) || bytes.starts(with: [0xFF, 0xD8, 0xFF]) { return data }
-        guard data.count <= maximumBytes else { return nil }
-        return NSBitmapImageRep(data: data)?.representation(using: .png, properties: [:])
+    /// PNG or JPEG, the formats the assistant can read too.
+    static func isStorable(_ data: Data) -> Bool { data.starts(with: [0x89, 0x50, 0x4E, 0x47]) || data.starts(with: [0xFF, 0xD8, 0xFF]) }
+
+    /// One of those two, from any other format. Off the main actor: a picture of a whole screen is felt.
+    @concurrent
+    static func converted(_ data: Data) async -> Data? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil), var image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+        let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        if let orientation = properties?[kCGImagePropertyOrientation] as? Int, orientation != 1 {
+            // The new file does not say how to turn the photo.
+            let options: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: max(image.width, image.height),
+            ]
+            image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) ?? image
+        }
+        // A photo from an iPhone would be about ten times larger as PNG.
+        let isPhoto = CGImageSourceGetType(source).map { [UTType.heic.identifier, UTType.heif.identifier].contains($0 as String) } ?? false
+        let type: UTType = isPhoto && properties?[kCGImagePropertyHasAlpha] as? Bool != true ? .jpeg : .png
+        let output = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(output as CFMutableData, type.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.9] as CFDictionary)
+        return CGImageDestinationFinalize(destination) ? output as Data : nil
     }
 }

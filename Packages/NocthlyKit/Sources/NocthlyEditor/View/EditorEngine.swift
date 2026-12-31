@@ -16,7 +16,6 @@ final class EditorEngine: NSObject {
     private let content = NSTextContentStorage()
     private let layout = NSTextLayoutManager()
     private let container = NSTextContainer(size: CGSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
-    private let undoManager = UndoManager()
 
     /// The same text as the storage, read as Markdown.
     private(set) var document = MarkdownDocument("")
@@ -37,7 +36,12 @@ final class EditorEngine: NSObject {
     private var openDivider: Int?
     private var finder = TextFinder()
     private var tablePaddings: (block: ClosedRange<Int>, paddings: [Int: [TableLayout.Padding]])?
+    /// The text view's own undo does not bring back what the engine changes.
+    private var history = EditHistory()
     private var undoGrouping = UndoGrouping()
+    private var isRecording = true
+    /// An input method is replacing the text it wrote.
+    var isComposing = false
     /// Text changed since the last search, so what is highlighted on screen may be anywhere.
     private var isSearchStale = false
 
@@ -116,33 +120,42 @@ final class EditorEngine: NSObject {
         sharedText = text
         let edit = TextEdit.difference(from: document.units, to: Array(text.utf16), selection: selection)
         guard edit.changesText else { return }
+        let isFirst = document.count == 0
         let changes = [EditSession.Change(edit.range, edit.replacement)]
         let lower = EditSession.map(selection.lowerBound, through: changes, staysBefore: true)
         let upper = EditSession.map(selection.upperBound, through: changes, staysBefore: true)
         closePopup()
+        isRecording = false
         replace(edit)
+        isRecording = true
         refreshStaleLines()
         // Steps recorded for the old text would undo the wrong characters.
-        undoManager.removeAllActions()
-        textView.setSelectedRange(NSRange(location: lower, length: max(upper - lower, 0)))
+        history = EditHistory()
+        undoGrouping.reset()
+        let caret = NSRange(location: lower, length: max(upper - lower, 0))
+        textView.setSelectedRange(isFirst ? NSRange(location: document.startingCaret, length: 0) : caret)
         searchLater()
         publish()
     }
 
     /// Makes an edit as one step of undo, with the selection before and after it.
-    func apply(_ edit: TextEdit) {
+    /// - Parameter reveals: scrolls to the caret, now and on undo. A click changes text away from it.
+    func apply(_ edit: TextEdit, reveals: Bool = true) {
         guard textView.isEditable else { return }
-        guard edit.changesText else { return select(edit.selection) }
-        textView.breakUndoCoalescing()
-        keepSelection(textView.selectedRange(), forUndo: true)
-        guard textView.shouldChangeText(in: edit.range.nsRange, replacementString: edit.replacement.string) else { return }
-        replace(edit)
-        textView.didChangeText()
-        select(edit.selection)
-        keepSelection(edit.selection.nsRange, forUndo: false)
-        textView.breakUndoCoalescing()
+        guard edit.changesText else { return select(edit.selection, reveals: reveals) }
+        history.close()
+        guard write(edit, reveals: reveals) else { return }
+        history.close(after: edit.selection, reveals: reveals)
         undoGrouping.reset()
         updatePopup()
+    }
+
+    private func write(_ edit: TextEdit, reveals: Bool) -> Bool {
+        guard textView.shouldChangeText(in: edit.range.nsRange, replacementString: edit.replacement.string) else { return false }
+        replace(edit)
+        textView.didChangeText()
+        select(edit.selection, reveals: reveals)
+        return true
     }
 
     private func replace(_ edit: TextEdit) {
@@ -150,18 +163,9 @@ final class EditorEngine: NSObject {
         content.performEditingTransaction { storage.replaceCharacters(in: edit.range.nsRange, with: new) }
     }
 
-    private func select(_ range: Range<Int>) {
+    private func select(_ range: Range<Int>, reveals: Bool = true) {
         textView.setSelectedRange(range.nsRange)
-        textView.scrollRangeToVisible(range.nsRange)
-    }
-
-    /// Undo puts the text back but not the selection. The step before the edit restores it on undo, and the one after
-    /// the edit on redo, since steps run backwards both ways.
-    private func keepSelection(_ range: NSRange, forUndo: Bool) {
-        undoManager.registerUndo(withTarget: self) { engine in
-            if engine.undoManager.isUndoing == forUndo { engine.select(Range(range).clamped(to: 0..<engine.document.count)) }
-            engine.keepSelection(range, forUndo: forUndo)
-        }
+        if reveals { textView.scrollRangeToVisible(range.nsRange) }
     }
 
     private func applyTheme() {
@@ -267,8 +271,8 @@ final class EditorEngine: NSObject {
             let text = selection.isEmpty ? "" : document.units.string(selection)
             if controller.formats != formats { controller.formats = formats }
             if controller.selectedText != text { controller.selectedText = text }
-            if controller.canUndo != undoManager.canUndo { controller.canUndo = undoManager.canUndo }
-            if controller.canRedo != undoManager.canRedo { controller.canRedo = undoManager.canRedo }
+            if controller.canUndo != history.canUndo { controller.canUndo = history.canUndo }
+            if controller.canRedo != history.canRedo { controller.canRedo = history.canRedo }
         }
     }
 
@@ -292,6 +296,7 @@ extension EditorEngine: @MainActor NSTextStorageDelegate, @MainActor NSTextConte
         var new = [UInt16](repeating: 0, count: editedRange.length)
         textStorage.mutableString.getCharacters(&new, range: editedRange)
         let old = editedRange.location..<editedRange.location + editedRange.length - delta
+        if isRecording { history.record(old, old: Array(document.units[old]), new: new, selection: selection, isComposing: isComposing) }
         let countBefore = document.lines.count
         let lines = document.replace(old, with: new)
         tablePaddings = nil
@@ -355,7 +360,6 @@ extension EditorEngine: NSTextViewDelegate {
         publish()
     }
 
-    func undoManager(for view: NSTextView) -> UndoManager? { undoManager }
 }
 
 // MARK: - Keys
@@ -370,8 +374,13 @@ extension EditorEngine {
             didType(text, isComposed: false)
             return true
         }
-        if undoGrouping.startsNewStep(typing: text, at: ProcessInfo.processInfo.systemUptime) { textView.breakUndoCoalescing() }
+        if undoGrouping.startsNewStep(typing: text, at: ProcessInfo.processInfo.systemUptime) { history.close() }
         return false
+    }
+
+    /// An input method starts to write.
+    func willCompose() {
+        if undoGrouping.startsNewStep(typing: "", at: ProcessInfo.processInfo.systemUptime) { history.close() }
     }
 
     /// - Parameter isComposed: the character came out of an input method, as accent keys do with quotes.
@@ -387,11 +396,11 @@ extension EditorEngine {
     }
 
     /// Runs an edit rule. - Returns: false when it does not apply and the key does what it always does.
-    func edit(_ rule: (MarkdownDocument, Range<Int>) -> TextEdit?) -> Bool {
+    func edit(reveals: Bool = true, _ rule: (MarkdownDocument, Range<Int>) -> TextEdit?) -> Bool {
         guard textView.isEditable, !textView.hasMarkedText(), let edit = rule(document, selection) else { return false }
         isTyping = true
         defer { isTyping = false }
-        apply(edit)
+        apply(edit, reveals: reveals)
         return true
     }
 
@@ -475,18 +484,17 @@ extension EditorEngine: EditorCommandTarget {
         }
     }
 
-    func undo() {
-        finishComposing()
-        closePopup()
-        if undoManager.canUndo { undoManager.undo() }
-        undoGrouping.reset()
-        publish()
-    }
+    func undo() { travel { $0.undo() } }
+    func redo() { travel { $0.redo() } }
 
-    func redo() {
+    private func travel(_ step: (inout EditHistory) -> EditHistory.Move?) {
+        guard textView.isEditable else { return }
         finishComposing()
         closePopup()
-        if undoManager.canRedo { undoManager.redo() }
+        guard let move = step(&history) else { return }
+        isRecording = false
+        defer { isRecording = true }
+        _ = write(move.edit, reveals: move.reveals)
         undoGrouping.reset()
         publish()
     }
@@ -544,7 +552,7 @@ extension EditorEngine {
 
     func perform(_ action: ClickAction) {
         switch action {
-        case .toggleTask(let line): _ = edit { ListEditing.toggleTask(at: line, in: $0, selection: $1) }
+        case .toggleTask(let line): _ = edit(reveals: false) { ListEditing.toggleTask(at: line, in: $0, selection: $1) }
         case .open(let target): open(target)
         }
     }
@@ -573,15 +581,16 @@ extension EditorEngine {
         if !isPlain {
             let files = (pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
             let images = files.filter { UTType(filenameExtension: $0.pathExtension)?.conforms(to: .image) == true }
-            if !images.isEmpty {
+            if storesImages, !images.isEmpty {
                 insertImages(at: images)
                 return true
             }
             if !files.isEmpty { return false }
         }
-        guard let text = pasteboard.string(forType: .string), !text.isEmpty else {
-            return !isPlain && insertImage(from: pasteboard)
-        }
+        let text = pasteboard.string(forType: .string) ?? ""
+        let hasStyledText = pasteboard.availableType(from: [.html, .rtf]) != nil
+        if !isPlain, PasteRules.isPictureFirst(text: text, hasStyledText: hasStyledText), insertImage(from: pasteboard) { return true }
+        guard !text.isEmpty else { return false }
         let edit = isPlain
             ? PasteRules.plainEdit(pasting: text, in: document, selection: selection)
             : PasteRules.edit(pasting: text, html: pasteboard.string(forType: .html), in: document, selection: selection)
@@ -589,10 +598,16 @@ extension EditorEngine {
         return true
     }
 
+    var storesImages: Bool { hooks.saveImage != nil }
+
     private func insertImage(from pasteboard: NSPasteboard) -> Bool {
         let types: [NSPasteboard.PasteboardType] = [.png, NSPasteboard.PasteboardType("public.jpeg"), .tiff]
-        guard let data = types.lazy.compactMap({ pasteboard.data(forType: $0) }).first, let image = ImageReader.storable(data) else { return false }
-        return insertImage(image)
+        guard storesImages, let data = types.lazy.compactMap({ pasteboard.data(forType: $0) }).first else { return false }
+        if ImageReader.isStorable(data) { return insertImage(data) }
+        Task { [weak self] in
+            if let image = await ImageReader.converted(data) { self?.insertImage(image) }
+        }
+        return true
     }
 
     private func insertImages(at files: [URL]) {
@@ -606,12 +621,14 @@ extension EditorEngine {
 
     @discardableResult
     private func insertImage(_ data: Data) -> Bool {
-        guard textView.isEditable, let path = hooks.saveImage(data) else { return false }
+        guard textView.isEditable, let path = hooks.saveImage?(data) else { return false }
         insertImage(path: path)
         return true
     }
 
+    /// Something may have been typed since the image was asked for.
     private func insertImage(path: String) {
+        finishComposing()
         apply(BlockFormatting.insertImage(path: path, in: document, selection: selection))
     }
 }
@@ -627,7 +644,10 @@ extension EditorEngine {
         let caret = selection.lowerBound
         if let start = slashStart {
             guard let query = SlashTrigger.query(in: document, start: start, caret: caret) else { return closePopup() }
-            let entries = SlashEntry.filter(query.text, actions: hooks.slashActions).map(EditorPopup.Item.slash)
+            var hidden: Set<SlashEntry> = []
+            if hooks.pickImage == nil { hidden.insert(.image) }
+            if hooks.linkSuggestions == nil { hidden.insert(.noteLink) }
+            let entries = SlashEntry.filter(query.text, actions: hooks.slashActions, without: hidden).map(EditorPopup.Item.slash)
             return show(entries, kind: .slash, at: start)
         }
         guard let query = LinkTrigger.query(in: document, caret: caret) else {
@@ -640,10 +660,11 @@ extension EditorEngine {
     }
 
     private func suggest(_ query: TriggerQuery) {
+        guard let linkSuggestions = hooks.linkSuggestions else { return }
         suggestionTask?.cancel()
-        suggestionTask = Task { [weak self, hooks] in
+        suggestionTask = Task { [weak self] in
             guard !Task.isCancelled else { return }
-            let notes = await hooks.linkSuggestions(query.text)
+            let notes = await linkSuggestions(query.text)
             guard !Task.isCancelled, let self else { return }
             var items = notes.prefix(8).map(EditorPopup.Item.note)
             let title = query.text.trimmingCharacters(in: .whitespaces)
@@ -741,7 +762,7 @@ extension EditorEngine {
             apply(TextEdit(caret..<caret, "[[]]", selection: caret + 2..<caret + 2))
         case .image:
             Task { [weak self, hooks] in
-                guard let path = await hooks.pickImage(), let self else { return }
+                guard let path = await hooks.pickImage?(), let self else { return }
                 insertImage(path: path)
                 focus()
             }
@@ -822,7 +843,7 @@ extension EditorEngine {
 
     /// Changes the search and redraws the lines with an old or a new match.
     private func showMatches(_ change: (inout TextFinder) -> Void) {
-        let old = finder.span
+        let old = finder
         change(&finder)
         model.matchNumber = finder.current.map { $0 + 1 } ?? 0
         model.matchCount = finder.matches.count
@@ -830,8 +851,8 @@ extension EditorEngine {
             isSearchStale = false
             return refresh(0..<document.lines.count)
         }
-        for span in [old, finder.span].compactMap(\.self) {
-            let lines = document.lineIndices(in: span.clamped(to: 0..<document.count))
+        for range in finder.changes(since: old) {
+            let lines = document.lineIndices(in: range.clamped(to: 0..<document.count))
             refresh(lines.lowerBound..<lines.upperBound + 1)
         }
     }
@@ -861,6 +882,9 @@ extension EditorEngine {
             model.findQuery = words
             model.isReplacing = isReplacing
             openFind()
+        case .scrolledToEnd:
+            textView.scrollRangeToVisible(NSRange(location: document.count, length: 0))
+            textView.scroll(NSPoint(x: 0, y: textView.frame.height))
         }
     }
 }

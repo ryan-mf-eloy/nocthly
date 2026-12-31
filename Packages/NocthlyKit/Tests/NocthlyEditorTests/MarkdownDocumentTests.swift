@@ -70,6 +70,14 @@ struct BlockScannerTests {
         #expect(MarkdownDocument("a | b\n--|--\n- fim").kinds == [.tableHeader, .tableDelimiter, bullet()])
     }
 
+    @Test func writingStartsBelowALonelyTitle() {
+        #expect(MarkdownDocument("# Ideias\n\n").startingCaret == 10)
+        #expect(MarkdownDocument("# Ideias").startingCaret == 0)
+        #expect(MarkdownDocument("# Ideias\n\ntexto\n").startingCaret == 0)
+        #expect(MarkdownDocument("texto\n\n").startingCaret == 0)
+        #expect(MarkdownDocument("").startingCaret == 0)
+    }
+
     @Test func lineBreaksOfEveryKind() {
         let document = MarkdownDocument("a\r\nb\rc\nd\u{2029}e\n")
         #expect(document.lines.map(\.start) == [0, 3, 5, 7, 9, 11])

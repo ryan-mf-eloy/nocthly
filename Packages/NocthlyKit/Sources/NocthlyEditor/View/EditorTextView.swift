@@ -11,7 +11,8 @@ final class EditorTextView: NSTextView {
     func setUp() {
         isRichText = false
         importsGraphics = false
-        allowsUndo = true
+        // The engine keeps the steps.
+        allowsUndo = false
         drawsBackground = false
         textContainerInset = NSSize(width: 4, height: 8)
         isVerticallyResizable = true
@@ -56,8 +57,18 @@ final class EditorTextView: NSTextView {
         let text = (string as? NSAttributedString)?.string ?? string as? String ?? ""
         let isComposed = hasMarkedText()
         if engine?.willType(text, replacing: replacementRange) == true { return }
+        engine?.isComposing = isComposed
         super.insertText(string, replacementRange: replacementRange)
+        engine?.isComposing = false
         engine?.didType(text, isComposed: isComposed)
+    }
+
+    override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
+        let isOngoing = hasMarkedText()
+        if !isOngoing { engine?.willCompose() }
+        engine?.isComposing = isOngoing
+        super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
+        engine?.isComposing = false
     }
 
     override func insertNewline(_ sender: Any?) {
@@ -152,7 +163,8 @@ final class EditorTextView: NSTextView {
     }
 
     private func holdsPicture(_ sender: any NSDraggingInfo) -> Bool {
-        isEditable && sender.draggingPasteboard.availableType(from: [.fileURL, .png, NSPasteboard.PasteboardType("public.jpeg"), .tiff]) != nil
+        guard isEditable, engine?.storesImages == true else { return false }
+        return sender.draggingPasteboard.availableType(from: [.fileURL, .png, NSPasteboard.PasteboardType("public.jpeg"), .tiff]) != nil
     }
 
     private func followPicture(_ sender: any NSDraggingInfo) -> NSDragOperation {
