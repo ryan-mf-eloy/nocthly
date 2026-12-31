@@ -35,6 +35,10 @@ public actor MeetingController: MeetingControlling {
     var detection: Task<Void, Never>?
     var detectionRun = 0
     var activeCall: DetectedMeeting?
+    /// What the calendar and the last hour tell of it. `callLook` is the search, and `activeDetails` what it found.
+    var callLook: Task<CallDetails, Never>?
+    var activeDetails: CallDetails?
+    var history = CallHistory()
     /// The call the user already decided about. It is not announced again.
     var answeredCall: DetectedMeeting?
     var answeredCallEndedAt: Date?
@@ -128,7 +132,9 @@ public actor MeetingController: MeetingControlling {
     @discardableResult
     public func start(_ meeting: DetectedMeeting?, event: CalendarEvent?, project: UUID?) async throws -> UUID {
         isQuitting = false
-        let call = meeting ?? activeCall
+        // Whoever starts it may only know the browser.
+        let known = event ?? (meeting?.bundleID == activeCall?.bundleID ? activeDetails?.event : nil)
+        let call = meeting?.named(by: known) ?? activeDetails?.call ?? activeCall
         if let session = current {
             switch session.phase {
             case .preparing, .listening:

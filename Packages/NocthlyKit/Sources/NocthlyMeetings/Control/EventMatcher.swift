@@ -24,6 +24,13 @@ enum EventMatcher {
         return scored.max { $0.score == $1.score ? $0.distance > $1.distance : $0.score < $1.score }?.event
     }
 
+    /// Whether an event is the one of this call, and not only at the same time: its link leads where the call is, or both have
+    /// the same name.
+    static func isCertain(_ event: CalendarEvent, for call: DetectedMeeting) -> Bool {
+        if let title = call.title, ContentWords(title).similarity(to: ContentWords(event.title)) >= 0.5 { return true }
+        return event.joinURL.map { isLink($0, for: call) } ?? false
+    }
+
     private static func isLink(_ url: URL, for call: DetectedMeeting?) -> Bool {
         guard let call, let host = url.host()?.lowercased() else { return false }
         let hosts: [(apps: [String], host: String)] = [
@@ -32,7 +39,9 @@ enum EventMatcher {
             (["com.hnc.Discord"], "discord"), (["com.tinyspeck.slackmacgap"], "slack"),
         ]
         if let match = hosts.first(where: { $0.apps.contains(call.bundleID) }) { return host.contains(match.host) }
-        // Browsers: Google Meet has no app of its own.
+        // A browser takes any of them, unless the detector could read which one it is.
+        if call.isInBrowser, let service = MeetingLink.service(of: url) { return service == call.appName || !MeetingLink.isService(call.appName) }
+        // Google Meet has no app of its own.
         return host == "meet.google.com"
     }
 }

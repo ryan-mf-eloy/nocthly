@@ -204,12 +204,8 @@ extension MeetingController {
     private func attachEvent(to session: MeetingSession) async {
         session.hasLookedForEvent = true
         let now = clock.now()
-        let events = try? await withDeadline(.seconds(2), clock: clock) { [calendar] in
-            try await calendar.events(
-                from: now.addingTimeInterval(-EventMatcher.late - 12 * 3600), to: now.addingTimeInterval(EventMatcher.early)
-            )
-        }
-        guard session.isRunning, let event = EventMatcher.event(for: session.call, in: events ?? [], at: now) else { return }
+        let events = await events(around: now, within: .seconds(2))
+        guard session.isRunning, let event = EventMatcher.event(for: session.call, in: events, at: now) else { return }
         session.record.meeting.title = event.title.isEmpty ? session.record.meeting.title : event.title
         session.record.meeting.attendees = event.attendees
         session.record.meeting.calendarEventID = event.id
