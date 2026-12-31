@@ -17,7 +17,7 @@ struct LicencesPage: View {
                 HStack(spacing: NTheme.Space.m) {
                     Text(L("O Nocthly é aberto, sob a licença MIT.", "Nocthly is open source, under the MIT licence."))
                         .nText(.body, NTheme.textSecondary)
-                    if let page = Project.license { LinkButton(L("Ler", "Read it")) { system.open(page) } }
+                    if let page = AppLinks.license { LinkButton(L("Ler", "Read it")) { system.open(page) } }
                 }
                 .padding(.bottom, NTheme.Space.s)
                 ForEach(licences) { licence in

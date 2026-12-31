@@ -135,4 +135,20 @@ struct DatabaseTests {
         #expect(FileManager.default.fileExists(atPath: kept.path))
         #expect(!FileManager.default.fileExists(atPath: orphan.path))
     }
+
+    /// What people already have goes on in the version with projects and with what was copied.
+    @Test func anOlderFileKeepsWhatItHad() throws {
+        let queue = try DatabaseQueue()
+        try Schema.migrator.migrate(queue, upTo: "1")
+        let id = UUID()
+        try queue.write { db in
+            try db.execute(
+                sql: "INSERT INTO meeting (id, title, appName, startedAt, attendees, summary) VALUES (?, 'Antiga', '', 0, '[]', '')", arguments: [id]
+            )
+        }
+        try Schema.migrator.migrate(queue)
+        let row = try queue.read { try Row.fetchOne($0, sql: "SELECT id, title, projectID FROM meeting") }
+        #expect(row?["title"] == "Antiga")
+        #expect(row?["projectID"] == UUID?.none)
+    }
 }

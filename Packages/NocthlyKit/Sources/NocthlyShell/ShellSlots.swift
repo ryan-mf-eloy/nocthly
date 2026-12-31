@@ -4,6 +4,7 @@ import NocthlyCore
 import NocthlyDesign
 import NocthlyNotch
 import NocthlyShortcuts
+import PlayerFeature
 import SwiftUI
 
 extension ShellContext {
@@ -70,6 +71,7 @@ private struct CompactLeading: View {
         case .permission(let kind):
             Image(systemName: kind.symbol).font(NTheme.Fonts.symbol(13, weight: .medium)).foregroundStyle(NTheme.textPrimary)
                 .accessibilityLabel(kind.name)
+        case .playing: PlayerCompactLeading(services: context.services)
         case .greeting: WakingFace()
         }
     }
@@ -87,6 +89,7 @@ private struct CompactTrailing: View {
             RecordingCompactTrailing(isFinishing: context.captures.isFinishingRecording) { context.captures.stopRecording() }
         case .agentWorking: NSpinner().accessibilityLabel(L("O assistente está trabalhando", "The assistant is working"))
         case .permission: NSpinner().accessibilityLabel(L("Esperando a sua resposta", "Waiting for your answer"))
+        case .playing: PlayerCompactTrailing(services: context.services)
         case .greeting:
             Text(HotkeyStore.shared.keys(for: .toggle).joined(separator: " "))
                 .nText(.captionStrong, NTheme.textSecondary)

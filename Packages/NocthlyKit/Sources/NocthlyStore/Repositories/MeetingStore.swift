@@ -8,10 +8,13 @@ public struct MeetingStore: MeetingsRepository {
     public init(database: NocthlyDatabase) { self.database = database }
 
     /// Most recent first.
-    public func meetings(limit: Int) async throws -> [Meeting] {
+    public func meetings(in projectID: UUID?, limit: Int) async throws -> [Meeting] {
         try await database.read { db in
             try Row.fetchAll(
-                db, sql: "SELECT * FROM meeting ORDER BY startedAt DESC, pk DESC LIMIT ?", arguments: [max(limit, 0)]
+                db, sql: """
+                    SELECT * FROM meeting WHERE \(projectID == nil ? "?1 IS NULL" : "projectID = ?1")
+                    ORDER BY startedAt DESC, pk DESC LIMIT ?2
+                    """, arguments: [projectID, max(limit, 0)]
             ).map(Meeting.init(row:))
         }
     }
@@ -35,15 +38,15 @@ public struct MeetingStore: MeetingsRepository {
     public func save(_ meeting: Meeting) async throws {
         try await database.write([.meetings]) { db in
             try db.execute(sql: """
-                INSERT INTO meeting (id, title, appName, startedAt, endedAt, attendees, calendarEventID, summary)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO meeting (id, title, appName, startedAt, endedAt, attendees, calendarEventID, summary, projectID)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, \(ProjectStore.existing))
                 ON CONFLICT (id) DO UPDATE SET
                     title = excluded.title, appName = excluded.appName, startedAt = excluded.startedAt,
                     endedAt = excluded.endedAt, attendees = excluded.attendees,
                     calendarEventID = excluded.calendarEventID, summary = excluded.summary
                 """, arguments: [
                     meeting.id, meeting.title, meeting.appName, meeting.startedAt.stored, meeting.endedAt?.stored,
-                    try JSONColumn.encode(meeting.attendees), meeting.calendarEventID, meeting.summary,
+                    try JSONColumn.encode(meeting.attendees), meeting.calendarEventID, meeting.summary, meeting.projectID,
                 ])
         }
     }
@@ -110,7 +113,7 @@ public struct MeetingStore: MeetingsRepository {
 
     /// Finds transcript segments that have every word of `query`, ignoring accents and case. Words may be incomplete.
     /// Equally good matches come from the most recent meeting first.
-    public func search(_ query: String, limit: Int) async throws -> [(meeting: Meeting, segment: TranscriptSegment)] {
+    public func search(_ query: String, in projectID: UUID?, limit: Int) async throws -> [(meeting: Meeting, segment: TranscriptSegment)] {
         let query = SearchQuery(query)
         guard !query.isEmpty, limit > 0 else { return [] }
         return try await database.read { db in
@@ -122,14 +125,14 @@ public struct MeetingStore: MeetingsRepository {
                     )
                     SELECT segment.* FROM hit
                     JOIN segment ON segment.pk = hit.pk JOIN meeting ON meeting.id = segment.meetingID
-                    WHERE true\(symbols)
+                    WHERE (?2 IS NULL OR meeting.projectID = ?2)\(symbols)
                     ORDER BY round(hit.score, 2), meeting.startedAt DESC, segment.start LIMIT ?
-                    """, arguments: StatementArguments([pattern] + query.symbols) + [limit])
+                    """, arguments: [pattern, projectID] + StatementArguments(query.symbols) + [limit])
             } else {
                 try Row.fetchAll(db, sql: """
                     SELECT segment.* FROM segment JOIN meeting ON meeting.id = segment.meetingID
-                    WHERE true\(symbols) ORDER BY meeting.startedAt DESC, segment.start LIMIT ?
-                    """, arguments: StatementArguments(query.symbols) + [limit])
+                    WHERE (?1 IS NULL OR meeting.projectID = ?1)\(symbols) ORDER BY meeting.startedAt DESC, segment.start LIMIT ?
+                    """, arguments: [projectID] + StatementArguments(query.symbols) + [limit])
             }
             var meetings: [UUID: Meeting] = [:]
             return try rows.compactMap { row in
@@ -170,7 +173,7 @@ private extension Meeting {
         self.init(
             id: row["id"], title: row["title"], appName: row["appName"], startedAt: Date(stored: row["startedAt"]),
             endedAt: (row["endedAt"] as Double?).map(Date.init(stored:)), attendees: try JSONColumn.decode(from: row["attendees"]),
-            calendarEventID: row["calendarEventID"], summary: row["summary"]
+            calendarEventID: row["calendarEventID"], summary: row["summary"], projectID: row["projectID"]
         )
     }
 }

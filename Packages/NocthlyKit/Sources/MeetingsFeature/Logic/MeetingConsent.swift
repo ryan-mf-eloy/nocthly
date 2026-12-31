@@ -52,7 +52,7 @@ nonisolated struct MeetingStarter: Sendable {
     init(control: any MeetingControlling) { self.control = control }
 
     func start(_ told: ParticipantsTold) async throws -> UUID {
-        try await control.start(told.request.call, event: told.request.event)
+        try await control.start(told.request.call, event: told.request.event, project: nil)
     }
 
     /// Listens again after the transcription failed. The participants were already told about this meeting.
@@ -63,7 +63,7 @@ nonisolated struct MeetingStarter: Sendable {
             break
         }
         guard let current, Self.canResume(current), current.record.meeting.id == meetingID else { return .needsConsent }
-        let id = try await control.start(nil, event: nil)
+        let id = try await control.start(nil, event: nil, project: nil)
         guard id == meetingID else {
             // It ended in between and a new one began without anybody agreeing to it.
             await control.stop()

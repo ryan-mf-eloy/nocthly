@@ -8,10 +8,13 @@ public struct ConversationStore: ConversationsRepository {
     public init(database: NocthlyDatabase) { self.database = database }
 
     /// Most recently active first.
-    public func conversations(limit: Int) async throws -> [Conversation] {
+    public func conversations(in projectID: UUID?, limit: Int) async throws -> [Conversation] {
         try await database.read { db in
             try Row.fetchAll(
-                db, sql: "SELECT * FROM conversation ORDER BY updatedAt DESC, pk DESC LIMIT ?", arguments: [max(limit, 0)]
+                db, sql: """
+                    SELECT * FROM conversation WHERE \(projectID == nil ? "?1 IS NULL" : "projectID = ?1")
+                    ORDER BY updatedAt DESC, pk DESC LIMIT ?2
+                    """, arguments: [projectID, max(limit, 0)]
             ).map(Conversation.init(row:))
         }
     }
@@ -25,13 +28,14 @@ public struct ConversationStore: ConversationsRepository {
     public func save(_ conversation: Conversation) async throws {
         try await database.write([.conversations]) { db in
             try db.execute(sql: """
-                INSERT INTO conversation (id, title, createdAt, updatedAt, model, backendSessionID) VALUES (?, ?, ?, ?, ?, ?)
+                INSERT INTO conversation (id, title, createdAt, updatedAt, model, backendSessionID, projectID)
+                VALUES (?, ?, ?, ?, ?, ?, \(ProjectStore.existing))
                 ON CONFLICT (id) DO UPDATE SET
                     title = excluded.title, createdAt = excluded.createdAt, updatedAt = excluded.updatedAt,
                     model = excluded.model, backendSessionID = excluded.backendSessionID
                 """, arguments: [
                     conversation.id, conversation.title, conversation.createdAt.stored, conversation.updatedAt.stored,
-                    try conversation.model.map(JSONColumn.encode), conversation.backendSessionID,
+                    try conversation.model.map(JSONColumn.encode), conversation.backendSessionID, conversation.projectID,
                 ])
         }
     }
@@ -102,7 +106,7 @@ private extension Conversation {
             id: row["id"], title: row["title"],
             createdAt: Date(stored: row["createdAt"]), updatedAt: Date(stored: row["updatedAt"]),
             model: try (row["model"] as String?).map { try JSONColumn.decode(from: $0) },
-            backendSessionID: row["backendSessionID"]
+            backendSessionID: row["backendSessionID"], projectID: row["projectID"]
         )
     }
 }

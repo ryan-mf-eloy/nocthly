@@ -27,6 +27,11 @@ struct DataEraserTests {
             CaptureItem(kind: .screenshot, fileURL: app.url.appending(path: "Fora/captura.png"), pixelWidth: 1, pixelHeight: 1, recognizedText: "segredocaptura")
         )
         try await ConnectionStore(database: database).save(ConnectionConfig(name: "segredoconexao", transport: .stdio(command: "x", arguments: [], environment: [:])))
+        try await ProjectStore(database: database).save(Project(name: "segredoprojeto", symbol: "folder", colorHex: "#FFFFFF"))
+        try await ClipStore(database: database).save(
+            Clip(kind: .image, text: "segredocopiado"),
+            payload: ClipPayload(items: [.init(representations: [.init(type: "public.png", data: pngBytes)])])
+        )
     }
 
     /// Everything SQLite keeps on disk.
@@ -39,22 +44,31 @@ struct DataEraserTests {
 
     @Test func countsEachScope() async throws {
         let count = try await DataEraser(database: database).count()
-        #expect(count == StoredDataCount(conversations: 1, meetings: 1, notes: 3, captures: 1, connections: 1))
-        #expect(DataScope.allCases.map { count[$0] } == [1, 1, 3, 7])
+        #expect(count == StoredDataCount(conversations: 1, meetings: 1, notes: 3, captures: 1, connections: 1, clips: 1, projects: 1))
+        #expect(DataScope.allCases.map { count[$0] } == [1, 1, 3, 1, 9])
     }
 
     @Test func erasesConversations() async throws {
         let changes = ConversationStore(database: database).changes()
         try await DataEraser(database: database).erase(.conversations)
         #expect(await receivesChange(changes))
-        #expect(try await DataEraser(database: database).count() == StoredDataCount(meetings: 1, notes: 3, captures: 1, connections: 1))
+        #expect(try await DataEraser(database: database).count() == StoredDataCount(meetings: 1, notes: 3, captures: 1, connections: 1, clips: 1, projects: 1))
         #expect(try await database.read { try Int.fetchOne($0, sql: "SELECT count(*) FROM message") } == 0)
         #expect(try storedBytes().range(of: Data("segredomensagem".utf8)) == nil)
     }
 
+    @Test func erasesWhatWasCopiedWithItsFiles() async throws {
+        #expect(app.exists("Clips"))
+        try await DataEraser(database: database).erase(.clips)
+        let left = try await DataEraser(database: database).count()
+        #expect(left == StoredDataCount(conversations: 1, meetings: 1, notes: 3, captures: 1, connections: 1, projects: 1))
+        #expect(!app.exists("Clips"))
+        #expect(try storedBytes().range(of: Data("segredocopiado".utf8)) == nil)
+    }
+
     @Test func erasesMeetingsWithTheirFiles() async throws {
         try await DataEraser(database: database).erase(.meetings)
-        #expect(try await DataEraser(database: database).count() == StoredDataCount(conversations: 1, notes: 3, captures: 1, connections: 1))
+        #expect(try await DataEraser(database: database).count() == StoredDataCount(conversations: 1, notes: 3, captures: 1, connections: 1, clips: 1, projects: 1))
         #expect(!app.exists("Meetings"))
         #expect(try await NoteStore(database: database).notes().allSatisfy { $0.meetingID == nil })
         #expect(try await MeetingStore(database: database).search("segredotranscrito", limit: 1).isEmpty)

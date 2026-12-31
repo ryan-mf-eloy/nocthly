@@ -3,7 +3,7 @@ import NocthlyCore
 
 /// Global shortcuts. The raw value is also the name the shortcut is stored under, so it must not change.
 public nonisolated enum Hotkey: String, CaseIterable, Sendable {
-    case toggle, ask, quickNote, screenshot, record, panic
+    case toggle, ask, quickNote, screenshot, record, clipboard, player, panic
 
     /// The name the shortcut is stored under. To read or change it, use `HotkeyStore`.
     public var name: KeyboardShortcuts.Name {
@@ -14,6 +14,8 @@ public nonisolated enum Hotkey: String, CaseIterable, Sendable {
         case .screenshot: .screenshot
         case .record: .record
         case .quickNote: .quickNote
+        case .clipboard: .clipboard
+        case .player: .player
         }
     }
 
@@ -25,6 +27,8 @@ public nonisolated enum Hotkey: String, CaseIterable, Sendable {
         case .screenshot: L("Capturar uma área", "Capture an area")
         case .record: L("Gravar a tela", "Record the screen")
         case .quickNote: L("Nota rápida", "Quick note")
+        case .clipboard: L("Copiados", "Clipboard")
+        case .player: L("Tocando agora", "Now playing")
         }
     }
 }
@@ -36,6 +40,8 @@ public nonisolated extension KeyboardShortcuts.Name {
     static let screenshot = Self("screenshot", initial: .init(.four, modifiers: [.control, .option]))
     static let record = Self("record", initial: .init(.five, modifiers: [.control, .option]))
     static let quickNote = Self("quickNote", initial: .init(.m, modifiers: [.control, .option]))
+    static let clipboard = Self("clipboard", initial: .init(.v, modifiers: [.control, .option]))
+    static let player = Self("player", initial: .init(.k, modifiers: [.control, .option]))
 }
 
 /// Connects the global shortcuts to what they do. They work with any app in front and need no permission.

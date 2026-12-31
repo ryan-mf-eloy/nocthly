@@ -219,7 +219,7 @@ struct FakeCall: MeetingControlling {
     func live() -> AsyncStream<LiveMeeting?> { AsyncStream { $0.finish() } }
     func mentions() -> AsyncStream<MeetingMention> { AsyncStream { $0.finish() } }
     func detected() -> AsyncStream<DetectedMeeting?> { AsyncStream { $0.finish() } }
-    func start(_ meeting: DetectedMeeting?, event: CalendarEvent?) async throws -> UUID { UUID() }
+    func start(_ meeting: DetectedMeeting?, event: CalendarEvent?, project: UUID?) async throws -> UUID { UUID() }
     func stop() async {}
     func takeShot() async throws {}
     func ask(_ question: String, about meetingID: UUID) -> AsyncThrowingStream<String, any Error> { AsyncThrowingStream { $0.finish() } }

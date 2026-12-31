@@ -1,7 +1,7 @@
 import Foundation
 
-/// Where the project lives.
-nonisolated enum Project {
+/// Where the source of the app lives.
+nonisolated enum AppLinks {
     static let repository = URL(string: "https://github.com/ryan-mf-eloy/nocthly")
     static let license = URL(string: "https://github.com/ryan-mf-eloy/nocthly/blob/main/LICENSE")
 }

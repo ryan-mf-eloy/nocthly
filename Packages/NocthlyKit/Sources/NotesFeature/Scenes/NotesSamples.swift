@@ -213,7 +213,7 @@ enum NotesSamples {
         private let behaviour: Behaviour
         init(_ behaviour: Behaviour) { self.behaviour = behaviour }
 
-        func notes() async throws -> [Note] {
+        func notes(in projectID: UUID?) async throws -> [Note] {
             switch behaviour {
             case .empty: return []
             case .neverAnswers: try await Task.sleep(for: .seconds(3_600)); return []
@@ -226,7 +226,7 @@ enum NotesSamples {
         func save(_ note: Note) async throws { if behaviour == .readOnly { throw Failure(isReading: false) } }
         func delete(id: UUID) async throws {}
         /// Without fragments, which the screen then takes from the notes. The ones of the demo repeat the title.
-        func search(_ query: String, limit: Int) async throws -> [NoteSearchHit] {
+        func search(_ query: String, in projectID: UUID?, limit: Int) async throws -> [NoteSearchHit] {
             try await notes().filter { $0.body.localizedCaseInsensitiveContains(query) }.sorted { $0.updatedAt > $1.updatedAt }
                 .prefix(limit).map { NoteSearchHit(note: $0, snippet: "") }
         }

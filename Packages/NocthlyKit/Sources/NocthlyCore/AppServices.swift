@@ -6,6 +6,12 @@ public struct AppServices: Sendable {
     public var conversations: any ConversationsRepository
     public var meetings: any MeetingsRepository
     public var captures: any CapturesRepository
+    public var projects: any ProjectsRepository
+    /// The projects and the one in use, for the screens.
+    public var projectDesk: ProjectDesk
+    public var clips: any ClipsRepository
+    public var clipboard: any ClipboardService
+    public var media: any MediaService
     public var connections: any ConnectionManaging
     public var assistant: any AssistantService
     public var text: any TextGenerating
@@ -28,7 +34,8 @@ public struct AppServices: Sendable {
 
     public init(
         notes: any NotesRepository, conversations: any ConversationsRepository, meetings: any MeetingsRepository,
-        captures: any CapturesRepository, connections: any ConnectionManaging, assistant: any AssistantService,
+        captures: any CapturesRepository, projects: any ProjectsRepository, clips: any ClipsRepository,
+        clipboard: any ClipboardService, media: any MediaService, connections: any ConnectionManaging, assistant: any AssistantService,
         text: any TextGenerating, backends: [any AgentBackend], meetingControl: any MeetingControlling,
         capture: any CaptureService, calendar: any CalendarService, permissions: any PermissionsService,
         secrets: any SecretStore, approvals: any ApprovalQueueing, system: any SystemActions,
@@ -38,6 +45,11 @@ public struct AppServices: Sendable {
         self.conversations = conversations
         self.meetings = meetings
         self.captures = captures
+        self.projects = projects
+        projectDesk = ProjectDesk(projects)
+        self.clips = clips
+        self.clipboard = clipboard
+        self.media = media
         self.connections = connections
         self.assistant = assistant
         self.text = text

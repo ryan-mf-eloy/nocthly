@@ -287,6 +287,8 @@ nonisolated extension SettingsSection {
         case .meetings: L("Reuniões", "Meetings")
         case .capture: L("Capturas", "Captures")
         case .notes: L("Notas", "Notes")
+        case .clipboard: L("Copiados", "Clipboard")
+        case .player: L("Tocando agora", "Now playing")
         case .privacy: L("Privacidade", "Privacy")
         }
     }

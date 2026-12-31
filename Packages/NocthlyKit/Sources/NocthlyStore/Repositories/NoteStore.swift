@@ -10,9 +10,13 @@ public struct NoteStore: NotesRepository {
 
     public init(database: NocthlyDatabase) { self.database = database }
 
-    public func notes() async throws -> [Note] {
+    public func notes(in projectID: UUID?) async throws -> [Note] {
         try await database.read { db in
-            try Row.fetchAll(db, sql: "SELECT * FROM note ORDER BY isPinned DESC, updatedAt DESC, pk DESC").map(Note.init(row:))
+            let condition = projectID == nil ? "" : "WHERE projectID = ?"
+            return try Row.fetchAll(
+                db, sql: "SELECT * FROM note \(condition) ORDER BY isPinned DESC, updatedAt DESC, pk DESC",
+                arguments: StatementArguments([projectID].compactMap { $0 })
+            ).map(Note.init(row:))
         }
     }
 
@@ -31,12 +35,12 @@ public struct NoteStore: NotesRepository {
     /// Finds notes that have every word of `query`, ignoring accents and case. Words may be incomplete.
     /// Matches in the title come first; equally good matches are ordered by last change.
     /// A snippet shows the text below the title, so it is empty for a note that is only a title.
-    public func search(_ query: String, limit: Int) async throws -> [NoteSearchHit] {
+    public func search(_ query: String, in projectID: UUID?, limit: Int) async throws -> [NoteSearchHit] {
         let query = SearchQuery(query)
         let limit = min(limit, Self.maximumHits)
         guard !query.isEmpty, limit > 0 else { return [] }
         return try await database.read { db in
-            guard let pattern = query.pattern else { return try Self.notes(withSymbolsOf: query, limit: limit, in: db) }
+            guard let pattern = query.pattern else { return try Self.notes(withSymbolsOf: query, in: projectID, limit: limit, from: db) }
 
             // Titles are looked up apart because bm25 gives no weight to words that most notes have.
             let best = try Int64.fetchAll(db, sql: """
@@ -46,9 +50,9 @@ public struct NoteStore: NotesRepository {
                     SELECT rowid AS pk FROM note_search WHERE note_search MATCH ?
                 )
                 SELECT hit.pk FROM hit JOIN note ON note.pk = hit.pk
-                WHERE true\(query.symbolConditions(on: "note.body"))
+                WHERE (?3 IS NULL OR note.projectID = ?3)\(query.symbolConditions(on: "note.body"))
                 ORDER BY hit.pk IN titled DESC, round(hit.score, 2), note.updatedAt DESC LIMIT ?
-                """, arguments: StatementArguments([pattern, "title : (\(pattern))"] + query.symbols) + [limit])
+                """, arguments: [pattern, "title : (\(pattern))", projectID] + StatementArguments(query.symbols) + [limit])
             // The unary plus keeps SQLite from running the whole match again for each row.
             let rows = try Row.fetchAll(db, sql: """
                 SELECT note.*, snippet(note_search, 1, '', '', '…', 16) AS snippet
@@ -62,10 +66,10 @@ public struct NoteStore: NotesRepository {
         }
     }
 
-    private static func notes(withSymbolsOf query: SearchQuery, limit: Int, in db: Database) throws -> [NoteSearchHit] {
+    private static func notes(withSymbolsOf query: SearchQuery, in projectID: UUID?, limit: Int, from db: Database) throws -> [NoteSearchHit] {
         try Row.fetchAll(
-            db, sql: "SELECT * FROM note WHERE true\(query.symbolConditions(on: "body")) ORDER BY updatedAt DESC LIMIT ?",
-            arguments: StatementArguments(query.symbols) + [limit]
+            db, sql: "SELECT * FROM note WHERE (?1 IS NULL OR projectID = ?1)\(query.symbolConditions(on: "body")) ORDER BY updatedAt DESC LIMIT ?",
+            arguments: [projectID] + StatementArguments(query.symbols) + [limit]
         ).map { NoteSearchHit(note: Note(row: $0), snippet: query.excerpt(of: $0["text"])) }
     }
 
@@ -76,7 +80,8 @@ extension Note {
     init(row: Row) {
         self.init(
             id: row["id"], body: row["body"], isPinned: row["isPinned"],
-            createdAt: Date(stored: row["createdAt"]), updatedAt: Date(stored: row["updatedAt"]), meetingID: row["meetingID"]
+            createdAt: Date(stored: row["createdAt"]), updatedAt: Date(stored: row["updatedAt"]), meetingID: row["meetingID"],
+            projectID: row["projectID"]
         )
     }
 
@@ -88,12 +93,14 @@ extension Note {
         let plain = PlainText(markdown: body)
         let links = plain.links.filter { NoteAttachments.name(in: $0) == nil }.joined(separator: " ")
         try db.cachedStatement(sql: """
-            INSERT INTO note (id, isPinned, createdAt, updatedAt, meetingID, body, title, text, links)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO note (id, isPinned, createdAt, updatedAt, meetingID, projectID, body, title, text, links)
+            VALUES (?, ?, ?, ?, ?, \(ProjectStore.existing), ?, ?, ?, ?)
             ON CONFLICT (id) DO UPDATE SET
                 isPinned = excluded.isPinned, createdAt = excluded.createdAt, updatedAt = excluded.updatedAt,
                 meetingID = excluded.meetingID, body = excluded.body,
                 title = excluded.title, text = excluded.text, links = excluded.links
-            """).execute(arguments: [id, isPinned, createdAt.stored, updatedAt.stored, meetingID, body, plain.title, plain.text, links])
+            """).execute(arguments: [
+                id, isPinned, createdAt.stored, updatedAt.stored, meetingID, projectID, body, plain.title, plain.text, links,
+            ])
     }
 }

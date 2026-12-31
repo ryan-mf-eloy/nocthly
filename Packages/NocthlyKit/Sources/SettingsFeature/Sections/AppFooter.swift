@@ -13,7 +13,7 @@ struct AppFooter: View {
             HStack(spacing: NTheme.Space.m) {
                 Text(model.updates.version).nText(.caption, NTheme.textTertiary)
                 LinkButton(SettingID.licences.title, isExternal: false) { model.show(.licences) }.setting(.licences)
-                if let page = Project.repository { LinkButton("GitHub") { model.services.system.open(page) } }
+                if let page = AppLinks.repository { LinkButton("GitHub") { model.services.system.open(page) } }
                 LinkButton(L("Apresentação", "Introduction"), isExternal: false) { model.notch.send(.open(.onboarding)) }.setting(.introduction)
                 Spacer(minLength: 0)
                 update(state).setting(.updates)

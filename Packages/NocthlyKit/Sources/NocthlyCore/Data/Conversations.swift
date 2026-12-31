@@ -9,10 +9,12 @@ public struct Conversation: Codable, Hashable, Identifiable, Sendable {
     public var model: ModelRef?
     /// Session of a command-line backend.
     public var backendSessionID: String?
+    /// What the assistant may reach in it. `nil` is everything.
+    public var projectID: UUID?
 
     public init(
         id: UUID = UUID(), title: String = "", createdAt: Date = Date(), updatedAt: Date = Date(),
-        model: ModelRef? = nil, backendSessionID: String? = nil
+        model: ModelRef? = nil, backendSessionID: String? = nil, projectID: UUID? = nil
     ) {
         self.id = id
         self.title = title
@@ -20,12 +22,15 @@ public struct Conversation: Codable, Hashable, Identifiable, Sendable {
         self.updatedAt = updatedAt
         self.model = model
         self.backendSessionID = backendSessionID
+        self.projectID = projectID
     }
 }
 
 public protocol ConversationsRepository: Sendable {
-    func conversations(limit: Int) async throws -> [Conversation]
+    /// - Parameter projectID: `nil` for every project.
+    func conversations(in projectID: UUID?, limit: Int) async throws -> [Conversation]
     func conversation(id: UUID) async throws -> Conversation?
+    /// One that exists keeps its project, so that a copy read before a move does not undo it. Moving is `ProjectsRepository.assign`.
     func save(_ conversation: Conversation) async throws
     func delete(id: UUID) async throws
     func messages(in conversationID: UUID) async throws -> [ChatMessage]
@@ -35,4 +40,8 @@ public protocol ConversationsRepository: Sendable {
     /// agent's session still remembers them, so the conversation lets go of it too. Unknown ids change nothing.
     func rewind(_ conversationID: UUID, before messageID: UUID) async throws
     func changes() -> AsyncStream<Void>
+}
+
+extension ConversationsRepository {
+    public func conversations(limit: Int) async throws -> [Conversation] { try await conversations(in: nil, limit: limit) }
 }

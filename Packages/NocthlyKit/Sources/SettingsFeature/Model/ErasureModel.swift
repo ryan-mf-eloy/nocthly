@@ -9,6 +9,7 @@ nonisolated enum ErasureText {
         case .conversations: L("Conversas", "Conversations")
         case .meetings: L("Reuniões", "Meetings")
         case .notes: L("Notas", "Notes")
+        case .clips: L("Copiados", "Clipboard")
         case .everything: L("Tudo", "Everything")
         }
     }
@@ -20,6 +21,7 @@ nonisolated enum ErasureText {
         case .conversations: conversations(number)
         case .meetings: meetings(number)
         case .notes: notes(number)
+        case .clips: clips(number)
         case .everything: plural(number, L("item", "item"), L("itens", "items"))
         }
     }
@@ -41,6 +43,9 @@ nonisolated enum ErasureText {
                                "Transcripts, summaries and images go away from the app. Notes made from them and the files in your folder stay."))
         case .notes:
             sentences.append(L("O texto e as imagens somem deste Mac.", "Their text and images go away from this Mac."))
+        case .clips:
+            sentences.append(L("O histórico some deste Mac, com os itens fixados. O que está copiado agora continua pronto para colar.",
+                               "The history goes away from this Mac, pinned items included. What is copied now is still there to paste."))
         case .everything:
             sentences.append(L("Somem deste Mac: \(list(count)).", "This goes away from this Mac: \(list(count))."))
         }
@@ -64,6 +69,7 @@ nonisolated enum ErasureText {
         case .conversations: L("Conversas apagadas", "Conversations erased")
         case .meetings: L("Reuniões apagadas", "Meetings erased")
         case .notes: L("Notas apagadas", "Notes erased")
+        case .clips: L("Copiados apagados", "Clipboard erased")
         case .everything: L("Tudo apagado", "Everything erased")
         }
     }
@@ -75,6 +81,8 @@ nonisolated enum ErasureText {
             (count.notes, notes(count.notes)),
             (count.captures, plural(count.captures, L("captura no histórico", "capture in the history"), L("capturas no histórico", "captures in the history"))),
             (count.connections, plural(count.connections, L("conexão", "connection"), L("conexões", "connections"))),
+            (count.clips, clips(count.clips)),
+            (count.projects, plural(count.projects, L("projeto", "project"), L("projetos", "projects"))),
         ]
         return parts.filter { $0.0 > 0 }.map(\.1).formatted(.list(type: .and).locale(AppLanguage.current.locale))
     }
@@ -89,6 +97,10 @@ nonisolated enum ErasureText {
 
     private static func notes(_ number: Int) -> String {
         plural(number, L("nota", "note"), L("notas", "notes"))
+    }
+
+    private static func clips(_ number: Int) -> String {
+        plural(number, L("item copiado", "copied item"), L("itens copiados", "copied items"))
     }
 
     private static func plural(_ number: Int, _ one: String, _ many: String) -> String {

@@ -74,7 +74,7 @@ nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
     var words: Words {
         switch self {
         case .mainShortcut: Words("Abrir ou fechar", "Open or close", "atalho principal tecla teclado chamar hotkey shortcut keyboard key main")
-        case .otherShortcuts: Words("Outros atalhos", "Other shortcuts", "tecla teclado perguntar nota rápida capturar gravar esconder pânico hotkey keyboard ask quick note capture record hide panic")
+        case .otherShortcuts: Words("Outros atalhos", "Other shortcuts", "tecla teclado perguntar nota rápida capturar gravar esconder pânico copiados colar música tocando hotkey keyboard ask quick note capture record hide panic clipboard paste music playing")
         case .language: Words("Idioma", "Language", "língua português inglês tradução portuguese english translation locale")
         case .openAtLogin: Words("Abrir ao iniciar sessão", "Open at login", "login ligar iniciar automático startup launch boot start")
         case .screen: Words("Tela", "Screen", "monitor display ponteiro externo pointer external")

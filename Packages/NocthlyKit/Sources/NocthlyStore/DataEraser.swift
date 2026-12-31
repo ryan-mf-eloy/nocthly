@@ -28,7 +28,7 @@ public struct DataEraser: DataErasing {
             func count(_ table: String) throws -> Int { try Int.fetchOne(db, sql: "SELECT count(*) FROM \(table)") ?? 0 }
             return StoredDataCount(
                 conversations: try count("conversation"), meetings: try count("meeting"), notes: try count("note"),
-                captures: try count("capture"), connections: try count("connection")
+                captures: try count("capture"), connections: try count("connection"), clips: try count("clip"), projects: try count("project")
             )
         }
     }
@@ -38,6 +38,7 @@ public struct DataEraser: DataErasing {
         let erasesConversations = isEverything || scope == .conversations
         let erasesMeetings = isEverything || scope == .meetings
         let erasesNotes = isEverything || scope == .notes
+        let erasesClips = isEverything || scope == .clips
 
         // One thing that cannot be removed, e.g. a secret in a locked keychain, does not keep the rest.
         var failure: (any Error)?
@@ -61,7 +62,12 @@ public struct DataEraser: DataErasing {
                 try db.execute(sql: "DELETE FROM note")
                 try db.execute(sql: "INSERT INTO note_search(note_search) VALUES ('rebuild')")
             }
+            if erasesClips {
+                try db.execute(sql: "DELETE FROM clip")
+                try db.execute(sql: "INSERT INTO clip_search(clip_search) VALUES ('rebuild')")
+            }
             if isEverything {
+                try db.execute(sql: "DELETE FROM project")
                 try db.execute(sql: "DELETE FROM capture")
                 if forgetsConnections { try db.execute(sql: "DELETE FROM connection") }
                 if mirror == nil { try db.execute(sql: "DELETE FROM mirrored_note") }
@@ -83,6 +89,7 @@ public struct DataEraser: DataErasing {
         var files: [URL] = []
         if erasesMeetings { files.append(database.meetingsFolder) }
         if erasesNotes { files.append(NoteAttachments(database: database).folder) }
+        if erasesClips { files.append(database.clipsFolder) }
         // A database put aside because it was damaged still has most of its text.
         if isEverything { files += database.damagedFiles }
         for file in files {

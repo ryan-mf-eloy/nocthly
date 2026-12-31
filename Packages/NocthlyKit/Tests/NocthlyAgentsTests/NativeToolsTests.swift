@@ -9,11 +9,11 @@ import CoreGraphics
 private final class Notes: NotesRepository {
     let items: MutexBox<[Note]>
     init(_ notes: [Note]) { items = MutexBox(notes) }
-    func notes() async throws -> [Note] { items.withLock { $0 } }
+    func notes(in projectID: UUID?) async throws -> [Note] { items.withLock { $0 } }
     func note(id: UUID) async throws -> Note? { items.withLock { $0.first { $0.id == id } } }
     func save(_ note: Note) async throws { items.withLock { list in list.removeAll { $0.id == note.id }; list.append(note) } }
     func delete(id: UUID) async throws { items.withLock { $0.removeAll { $0.id == id } } }
-    func search(_ query: String, limit: Int) async throws -> [NoteSearchHit] {
+    func search(_ query: String, in projectID: UUID?, limit: Int) async throws -> [NoteSearchHit] {
         Array(items.withLock { $0 }.filter { $0.body.localizedCaseInsensitiveContains(query) }.map { NoteSearchHit(note: $0, snippet: "…\(query)…") }.prefix(limit))
     }
     func changes() -> AsyncStream<Void> { AsyncStream { _ in } }
@@ -21,7 +21,7 @@ private final class Notes: NotesRepository {
 
 private struct Meetings: MeetingsRepository {
     var records: [MeetingRecord]
-    func meetings(limit: Int) async throws -> [Meeting] { Array(records.map(\.meeting).prefix(limit)) }
+    func meetings(in projectID: UUID?, limit: Int) async throws -> [Meeting] { Array(records.map(\.meeting).prefix(limit)) }
     func record(id: UUID) async throws -> MeetingRecord? { records.first { $0.meeting.id == id } }
     func save(_ meeting: Meeting) async throws {}
     func append(_ segments: [TranscriptSegment], to meetingID: UUID) async throws {}
@@ -29,7 +29,7 @@ private struct Meetings: MeetingsRepository {
     func save(_ shot: MeetingShot, in meetingID: UUID) async throws {}
     func delete(id: UUID) async throws {}
     func deleteShot(id: UUID, from meetingID: UUID) async throws {}
-    func search(_ query: String, limit: Int) async throws -> [(meeting: Meeting, segment: TranscriptSegment)] {
+    func search(_ query: String, in projectID: UUID?, limit: Int) async throws -> [(meeting: Meeting, segment: TranscriptSegment)] {
         Array(records.flatMap { record in
             record.segments.filter { $0.text.localizedCaseInsensitiveContains(query) }.map { (meeting: record.meeting, segment: $0) }
         }.prefix(limit))

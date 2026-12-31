@@ -9,10 +9,11 @@ public struct Note: Codable, Hashable, Identifiable, Sendable {
     public var updatedAt: Date
     /// The meeting this note came from.
     public var meetingID: UUID?
+    public var projectID: UUID?
 
     public init(
         id: UUID = UUID(), body: String = "", isPinned: Bool = false,
-        createdAt: Date = Date(), updatedAt: Date = Date(), meetingID: UUID? = nil
+        createdAt: Date = Date(), updatedAt: Date = Date(), meetingID: UUID? = nil, projectID: UUID? = nil
     ) {
         self.id = id
         self.body = body
@@ -20,6 +21,7 @@ public struct Note: Codable, Hashable, Identifiable, Sendable {
         self.createdAt = createdAt
         self.updatedAt = updatedAt
         self.meetingID = meetingID
+        self.projectID = projectID
     }
 
     public var title: String {
@@ -39,8 +41,8 @@ public struct Note: Codable, Hashable, Identifiable, Sendable {
 
 extension Note {
     /// A new note that keeps the other version of a text changed in two places, so that neither is lost.
-    public static func conflictCopy(of body: String, updatedAt: Date, meetingID: UUID? = nil) -> Note {
-        Note(body: markedAsConflict(body), updatedAt: updatedAt, meetingID: meetingID)
+    public static func conflictCopy(of body: String, updatedAt: Date, meetingID: UUID? = nil, projectID: UUID? = nil) -> Note {
+        Note(body: markedAsConflict(body), updatedAt: updatedAt, meetingID: meetingID, projectID: projectID)
     }
 
     private static func markedAsConflict(_ body: String) -> String {
@@ -66,10 +68,17 @@ public struct NoteSearchHit: Hashable, Identifiable, Sendable {
 
 public protocol NotesRepository: Sendable {
     /// Pinned first, then most recently updated.
-    func notes() async throws -> [Note]
+    /// - Parameter projectID: `nil` for every project.
+    func notes(in projectID: UUID?) async throws -> [Note]
     func note(id: UUID) async throws -> Note?
+    /// One that exists keeps its project, so that a copy read before a move does not undo it. Moving is `ProjectsRepository.assign`.
     func save(_ note: Note) async throws
     func delete(id: UUID) async throws
-    func search(_ query: String, limit: Int) async throws -> [NoteSearchHit]
+    func search(_ query: String, in projectID: UUID?, limit: Int) async throws -> [NoteSearchHit]
     func changes() -> AsyncStream<Void>
+}
+
+extension NotesRepository {
+    public func notes() async throws -> [Note] { try await notes(in: nil) }
+    public func search(_ query: String, limit: Int) async throws -> [NoteSearchHit] { try await search(query, in: nil, limit: limit) }
 }

@@ -85,10 +85,12 @@ public struct Meeting: Codable, Hashable, Identifiable, Sendable {
     public var calendarEventID: String?
     /// Markdown.
     public var summary: String
+    /// Also what the suggested answers may reach. `nil` is everything.
+    public var projectID: UUID?
 
     public init(
         id: UUID = UUID(), title: String, appName: String, startedAt: Date = Date(), endedAt: Date? = nil,
-        attendees: [String] = [], calendarEventID: String? = nil, summary: String = ""
+        attendees: [String] = [], calendarEventID: String? = nil, summary: String = "", projectID: UUID? = nil
     ) {
         self.id = id
         self.title = title
@@ -98,6 +100,7 @@ public struct Meeting: Codable, Hashable, Identifiable, Sendable {
         self.attendees = attendees
         self.calendarEventID = calendarEventID
         self.summary = summary
+        self.projectID = projectID
     }
 }
 
@@ -115,8 +118,10 @@ public struct MeetingRecord: Hashable, Sendable {
 }
 
 public protocol MeetingsRepository: Sendable {
-    func meetings(limit: Int) async throws -> [Meeting]
+    /// - Parameter projectID: `nil` for every project.
+    func meetings(in projectID: UUID?, limit: Int) async throws -> [Meeting]
     func record(id: UUID) async throws -> MeetingRecord?
+    /// One that exists keeps its project, so that a copy read before a move does not undo it. Moving is `ProjectsRepository.assign`.
     func save(_ meeting: Meeting) async throws
     func append(_ segments: [TranscriptSegment], to meetingID: UUID) async throws
     func save(_ insight: MeetingInsight, in meetingID: UUID) async throws
@@ -125,8 +130,15 @@ public protocol MeetingsRepository: Sendable {
     func delete(id: UUID) async throws
     /// Deletes one image and its file.
     func deleteShot(id: UUID, from meetingID: UUID) async throws
-    func search(_ query: String, limit: Int) async throws -> [(meeting: Meeting, segment: TranscriptSegment)]
+    func search(_ query: String, in projectID: UUID?, limit: Int) async throws -> [(meeting: Meeting, segment: TranscriptSegment)]
     /// Folder for the meeting's images.
     func folder(for meetingID: UUID) throws -> URL
     func changes() -> AsyncStream<Void>
+}
+
+extension MeetingsRepository {
+    public func meetings(limit: Int) async throws -> [Meeting] { try await meetings(in: nil, limit: limit) }
+    public func search(_ query: String, limit: Int) async throws -> [(meeting: Meeting, segment: TranscriptSegment)] {
+        try await search(query, in: nil, limit: limit)
+    }
 }

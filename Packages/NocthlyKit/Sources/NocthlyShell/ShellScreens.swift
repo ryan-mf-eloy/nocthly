@@ -1,5 +1,6 @@
 import AssistantFeature
 import CaptureFeature
+import ClipboardFeature
 import ConnectionsFeature
 import HomeFeature
 import MeetingsFeature
@@ -8,6 +9,8 @@ import NocthlyDesign
 import NocthlyNotch
 import NocthlyShortcuts
 import NotesFeature
+import PlayerFeature
+import ProjectsFeature
 import SettingsFeature
 import SwiftUI
 
@@ -57,6 +60,9 @@ struct PanelView: View {
         case .meetings: MeetingsRootView(services: services, notch: notch, settings: settings)
         case .notes: NotesRootView(services: services, notch: notch, settings: settings)
         case .captures: CaptureRootView(services: services, notch: notch, settings: settings)
+        case .clipboard: ClipboardRootView(services: services, notch: notch, settings: settings)
+        case .player: PlayerRootView(services: services, notch: notch, settings: settings)
+        case .projects: ProjectsRootView(services: services, notch: notch, settings: settings)
         case .connections: ConnectionsRootView(services: services, notch: notch, settings: settings)
         case .settings, .onboarding:
             SettingsRootView(

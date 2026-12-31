@@ -52,7 +52,7 @@ final class RecordingNotes: NotesRepository {
         broadcaster.send(())
     }
 
-    func notes() async throws -> [Note] {
+    func notes(in projectID: UUID?) async throws -> [Note] {
         let (list, gate) = state.withLock { (Array($0.notes.values), $0.readGate) }
         await gate?.wait()
         return list
@@ -78,7 +78,7 @@ final class RecordingNotes: NotesRepository {
         broadcaster.send(())
     }
 
-    func search(_ query: String, limit: Int) async throws -> [NoteSearchHit] {
+    func search(_ query: String, in projectID: UUID?, limit: Int) async throws -> [NoteSearchHit] {
         state.withLock { state in
             state.searches.append(query)
             return state.notes.values.filter { $0.body.localizedCaseInsensitiveContains(query) }

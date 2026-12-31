@@ -1,6 +1,6 @@
 /// What "erase data" in the privacy settings can remove.
 public enum DataScope: String, CaseIterable, Sendable {
-    case conversations, meetings, notes, everything
+    case conversations, meetings, notes, clips, everything
 }
 
 /// How many items each scope holds, for the confirmation text.
@@ -11,13 +11,18 @@ public struct StoredDataCount: Hashable, Sendable {
     /// Entries of the capture history. The files in the user's folder are never erased.
     public var captures: Int
     public var connections: Int
+    /// What was copied, pinned ones included.
+    public var clips: Int
+    public var projects: Int
 
-    public init(conversations: Int = 0, meetings: Int = 0, notes: Int = 0, captures: Int = 0, connections: Int = 0) {
+    public init(conversations: Int = 0, meetings: Int = 0, notes: Int = 0, captures: Int = 0, connections: Int = 0, clips: Int = 0, projects: Int = 0) {
         self.conversations = conversations
         self.meetings = meetings
         self.notes = notes
         self.captures = captures
         self.connections = connections
+        self.clips = clips
+        self.projects = projects
     }
 
     public subscript(scope: DataScope) -> Int {
@@ -25,7 +30,8 @@ public struct StoredDataCount: Hashable, Sendable {
         case .conversations: conversations
         case .meetings: meetings
         case .notes: notes
-        case .everything: conversations + meetings + notes + captures + connections
+        case .clips: clips
+        case .everything: conversations + meetings + notes + captures + connections + clips + projects
         }
     }
 }

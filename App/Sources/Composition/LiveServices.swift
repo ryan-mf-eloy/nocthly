@@ -4,6 +4,7 @@ import NocthlyAgents
 import NocthlyAudio
 import NocthlyCapture
 import NocthlyCore
+import NocthlyDemo
 import NocthlyMCP
 import NocthlyMeetings
 import NocthlyStore
@@ -143,6 +144,8 @@ final class LiveServices {
 
         var services = AppServices(
             notes: notes, conversations: conversations, meetings: meetingStore, captures: CaptureStore(database: database),
+            projects: ProjectStore(database: database), clips: ClipStore(database: database),
+            clipboard: DemoClipboard(ClipboardStatus()), media: DemoMedia(),
             connections: connections, assistant: assistant, text: text, backends: backends, meetingControl: meetings,
             capture: capture, calendar: calendar, permissions: permissions, secrets: secrets, approvals: approvals,
             system: system, noteImages: attachments, storage: storage,

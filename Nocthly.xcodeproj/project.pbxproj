@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		0180DB375E6B140C80E30605 /* NocthlyMeetings in Frameworks */ = {isa = PBXBuildFile; productRef = B7D8CB6CD82D77ABD3769EA8 /* NocthlyMeetings */; };
 		11F0FDCDCA4744F6754743E3 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = FA7C33376D1C695C5A3534F8 /* InfoPlist.xcstrings */; };
+		2CCCDE28A123B71E35719F8E /* NocthlyClipboard in Frameworks */ = {isa = PBXBuildFile; productRef = 7041E17FFED7F637A138256E /* NocthlyClipboard */; };
 		2E3F543812B9BF2239783FF8 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 27E3C017206C241DC7DB1F16 /* Localizable.xcstrings */; };
 		350CCB7D556B8B5C20471D48 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = F19F97A83165E41CBA1D4511 /* main.swift */; };
 		3949DDE1B9F3B330D760E914 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 51CC87FEB9444C36420476CF /* AppIcon.icon */; };
@@ -16,6 +17,7 @@
 		5069BEACA2A881BDE1C74F1A /* NocthlyShell in Frameworks */ = {isa = PBXBuildFile; productRef = 86D44B826D30F562ACA0B10D /* NocthlyShell */; };
 		56A4AE8252C4A455D2674281 /* NocthlyAgents in Frameworks */ = {isa = PBXBuildFile; productRef = 9CD03CDBDCFD633BCEA8CA3C /* NocthlyAgents */; };
 		5B3BA3355B345AEDA99234CA /* NocthlyCapture in Frameworks */ = {isa = PBXBuildFile; productRef = D2F26D797BCB984AFCA92B46 /* NocthlyCapture */; };
+		5F28A4486736760498C329F8 /* NocthlyMedia in Frameworks */ = {isa = PBXBuildFile; productRef = 6F0EEF0150E0C21BD6621D33 /* NocthlyMedia */; };
 		6565CF40BA53689A7D0AF9F4 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3FA30465E926026F7D42877 /* main.swift */; };
 		82070ACC233B6E1B7B7C96B9 /* nocthly-bridge in Embed Dependencies */ = {isa = PBXBuildFile; fileRef = F3FE83E4F59A09E279388E8E /* nocthly-bridge */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		A2F5A08C66F3D1601810E4C8 /* NocthlyMCP in Frameworks */ = {isa = PBXBuildFile; productRef = FFEA42CFBBF459684E37301B /* NocthlyMCP */; };
@@ -87,6 +89,8 @@
 				5B3BA3355B345AEDA99234CA /* NocthlyCapture in Frameworks */,
 				F074828913D53AEE31DB200B /* NocthlyAudio in Frameworks */,
 				EDD82D76338F080ED1F489F5 /* NocthlySystem in Frameworks */,
+				2CCCDE28A123B71E35719F8E /* NocthlyClipboard in Frameworks */,
+				5F28A4486736760498C329F8 /* NocthlyMedia in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -214,6 +218,8 @@
 				D2F26D797BCB984AFCA92B46 /* NocthlyCapture */,
 				6BF3BAC046AE4F37F659A8E2 /* NocthlyAudio */,
 				7D75507AA7E6ED83960AA16F /* NocthlySystem */,
+				7041E17FFED7F637A138256E /* NocthlyClipboard */,
+				6F0EEF0150E0C21BD6621D33 /* NocthlyMedia */,
 			);
 			productName = Nocthly;
 			productReference = 75759BC795A3B511A0289341 /* Nocthly.app */;
@@ -570,6 +576,14 @@
 		6BF3BAC046AE4F37F659A8E2 /* NocthlyAudio */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = NocthlyAudio;
+		};
+		6F0EEF0150E0C21BD6621D33 /* NocthlyMedia */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = NocthlyMedia;
+		};
+		7041E17FFED7F637A138256E /* NocthlyClipboard */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = NocthlyClipboard;
 		};
 		7D75507AA7E6ED83960AA16F /* NocthlySystem */ = {
 			isa = XCSwiftPackageProductDependency;

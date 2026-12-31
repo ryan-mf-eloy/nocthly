@@ -38,6 +38,9 @@ O Nocthly é um copiloto de IA para macOS que vive no notch. Fechado, é indisti
 | R22 | Navegação por gestos no trackpad | 02 |
 | R23 | Pasta geral de armazenamento, no Mac ou em um drive | 10 |
 | R24 | Interface limpa, com pouco texto, sem caixas dentro de caixas | 03 |
+| R25 | Histórico do que é copiado, em qualquer formato, sem guardar senhas | 13 |
+| R26 | Projetos que separam reuniões, notas, conversas e o contexto do assistente | 14 |
+| R27 | O que está tocando, com player, prévia e atalho | 15 |
 
 ## Início
 
@@ -46,5 +49,5 @@ Uma linha para escrever e uma coisa em foco. A linha pergunta à IA, encontra no
 ## Fora desta versão
 
 - Comandos de voz e controle do Mac (estilo Skydive). A camada de agentes já trata a entrada como texto vindo de qualquer origem, então a voz entra sem mudar o resto.
-- Player de música, senhas, clipboard e snippets: aparecem nas imagens de referência, mas só como referência visual.
+- Gerenciador de senhas e snippets: aparecem nas imagens de referência, mas só como referência visual.
 - Windows, iOS e Macs com macOS anterior ao 26.

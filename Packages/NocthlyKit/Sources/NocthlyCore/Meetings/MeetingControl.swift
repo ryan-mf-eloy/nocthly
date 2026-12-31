@@ -76,9 +76,13 @@ public protocol MeetingControlling: Sendable {
     /// Whether somebody may be seeing this screen now: a meeting is being assisted or a call was noticed, whatever the
     /// user answered about it. Ask before opening a window of macOS, which screen sharing shows.
     func isInCall() async -> Bool
+    /// The project such a meeting belongs to, from the ones before it. `nil` when nothing says.
+    func suggestedProject(for meeting: DetectedMeeting?, event: CalendarEvent?) async -> UUID?
     /// Starts assisting. The UI must have the user's consent confirmation before calling this.
     @discardableResult
-    func start(_ meeting: DetectedMeeting?, event: CalendarEvent?) async throws -> UUID
+    func start(_ meeting: DetectedMeeting?, event: CalendarEvent?, project: UUID?) async throws -> UUID
+    /// Moves the running meeting to another project, at once also for the answers it suggests.
+    func setProject(_ id: UUID?) async
     func stop() async
     /// Saves an image of the meeting window, or of the user's own shared screen.
     func takeShot() async throws
@@ -91,6 +95,9 @@ public protocol MeetingControlling: Sendable {
 }
 
 extension MeetingControlling {
+    public func suggestedProject(for meeting: DetectedMeeting?, event: CalendarEvent?) async -> UUID? { nil }
+    public func setProject(_ id: UUID?) async {}
+
     public func setSnapshots(_ isOn: Bool) async {}
 
     public func isInCall() async -> Bool {

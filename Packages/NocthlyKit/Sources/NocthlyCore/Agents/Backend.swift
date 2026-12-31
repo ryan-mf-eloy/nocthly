@@ -225,10 +225,13 @@ public struct AssistantContext: Hashable, Sendable {
     public var notes: [String]
     public var images: [ImageAttachment]
     public var purpose: ModelPurpose
-    public init(notes: [String] = [], images: [ImageAttachment] = [], purpose: ModelPurpose = .assistant) {
+    /// The project of a conversation that this turn starts. One that exists keeps its own.
+    public var projectID: UUID?
+    public init(notes: [String] = [], images: [ImageAttachment] = [], purpose: ModelPurpose = .assistant, projectID: UUID? = nil) {
         self.notes = notes
         self.images = images
         self.purpose = purpose
+        self.projectID = projectID
     }
 }
 

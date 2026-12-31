@@ -2,7 +2,7 @@ import Foundation
 
 /// In the order they are shown.
 public enum SettingsSection: String, CaseIterable, Codable, Hashable, Sendable {
-    case general, appearance, ai, storage, meetings, capture, notes, privacy
+    case general, appearance, ai, storage, meetings, capture, clipboard, notes, player, privacy
 }
 
 /// Screens of the expanded panel.
@@ -12,21 +12,27 @@ public enum NotchRoute: Hashable, Sendable {
     case meetings(meeting: UUID?)
     case notes(note: UUID?)
     case captures(capture: UUID?)
+    case clipboard
     case connections
     case settings(SettingsSection)
     case onboarding
+    /// What is playing.
+    case player
+    /// All the projects, or the page of one.
+    case projects(project: UUID?)
 
     public enum Tab: String, CaseIterable, Hashable, Sendable {
-        case home, assistant, meetings, notes, captures, connections, settings
+        case home, assistant, meetings, notes, captures, clipboard, connections, settings
     }
 
     public var tab: Tab? {
         switch self {
-        case .home: .home
+        case .home, .player, .projects: .home
         case .assistant: .assistant
         case .meetings: .meetings
         case .notes: .notes
         case .captures: .captures
+        case .clipboard: .clipboard
         case .connections: .connections
         case .settings: .settings
         case .onboarding: nil
@@ -40,6 +46,7 @@ public enum NotchRoute: Hashable, Sendable {
         case .meetings: .meetings(meeting: nil)
         case .notes: .notes(note: nil)
         case .captures: .captures(capture: nil)
+        case .clipboard: .clipboard
         case .connections: .connections
         case .settings: .settings(.general)
         }
@@ -52,6 +59,8 @@ public enum NotchRoute: Hashable, Sendable {
         case .meetings(.some): .meetings(meeting: nil)
         case .notes(.some): .notes(note: nil)
         case .captures(.some): .captures(capture: nil)
+        case .projects(.some): .projects(project: nil)
+        case .player, .projects: .home
         default: nil
         }
     }
@@ -62,6 +71,8 @@ public enum LiveActivity: Hashable, Sendable {
     case meeting(id: UUID, startedAt: Date)
     case recording(startedAt: Date)
     case agentWorking(conversation: UUID, label: String)
+    /// Music or a video. What it is comes from `AppServices.media`, so that a new song is not a new activity.
+    case playing
     /// macOS is asking the person something, or they are in System Settings. The panel is out of the way until then.
     case permission(PermissionKind)
     /// The face wakes up beside the notch and shows the shortcut, for a moment. See `NotchModel.greet()`.
@@ -70,10 +81,11 @@ public enum LiveActivity: Hashable, Sendable {
     /// The most important one is shown when several run at once.
     public var priority: Int {
         switch self {
-        case .permission: 4
-        case .recording: 3
-        case .meeting: 2
-        case .agentWorking: 1
+        case .permission: 5
+        case .recording: 4
+        case .meeting: 3
+        case .agentWorking: 2
+        case .playing: 1
         case .greeting: 0
         }
     }

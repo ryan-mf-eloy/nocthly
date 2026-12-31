@@ -78,6 +78,7 @@ public final class Shell {
     }
 
     public func start() {
+        services.projectDesk.start(remembering: settings)
         controller.start()
         assistant.start()
         captures.start()
@@ -88,6 +89,8 @@ public final class Shell {
         hotkeys.on(.panic) { [weak self] in self?.panic() }
         hotkeys.on(.ask) { [weak self] in self?.write() }
         hotkeys.on(.quickNote) { [weak self] in self?.newNote() }
+        hotkeys.on(.clipboard) { [notch] in notch.write(in: .clipboard) }
+        hotkeys.on(.player) { [notch] in notch.send(.open(.player)) }
         hotkeys.on(.screenshot) { [foundation] in foundation.actions.beginScreenshot() }
         hotkeys.on(.record) { [foundation] in foundation.actions.beginRecording() }
         startGuide()

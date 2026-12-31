@@ -6,6 +6,7 @@ enum Schema {
     static var migrator: DatabaseMigrator {
         var migrator = DatabaseMigrator()
         migrator.registerMigration("1") { try $0.execute(sql: version1) }
+        migrator.registerMigration("2") { try $0.execute(sql: version2) }
         return migrator
     }
 
@@ -163,5 +164,64 @@ enum Schema {
             copies TEXT NOT NULL,
             PRIMARY KEY (folder, noteID)
         ) WITHOUT ROWID;
+        """
+
+    // A search table of its own, because what was copied is never mixed with what was written.
+    private static let version2 = """
+        CREATE TABLE project (
+            pk INTEGER PRIMARY KEY,
+            id BLOB NOT NULL UNIQUE,
+            name TEXT NOT NULL,
+            symbol TEXT NOT NULL,
+            colorHex TEXT NOT NULL,
+            context TEXT NOT NULL,
+            connections TEXT,
+            isArchived INTEGER NOT NULL,
+            createdAt REAL NOT NULL,
+            updatedAt REAL NOT NULL
+        );
+        ALTER TABLE note ADD COLUMN projectID BLOB REFERENCES project(id) ON DELETE SET NULL;
+        ALTER TABLE meeting ADD COLUMN projectID BLOB REFERENCES project(id) ON DELETE SET NULL;
+        ALTER TABLE conversation ADD COLUMN projectID BLOB REFERENCES project(id) ON DELETE SET NULL;
+        CREATE INDEX note_project ON note(projectID, updatedAt DESC) WHERE projectID IS NOT NULL;
+        CREATE INDEX meeting_project ON meeting(projectID, startedAt DESC) WHERE projectID IS NOT NULL;
+        CREATE INDEX conversation_project ON conversation(projectID, updatedAt DESC) WHERE projectID IS NOT NULL;
+
+        CREATE TABLE clip (
+            pk INTEGER PRIMARY KEY,
+            id BLOB NOT NULL UNIQUE,
+            kind TEXT NOT NULL,
+            text TEXT NOT NULL,
+            title TEXT,
+            sourceID TEXT,
+            sourceName TEXT,
+            copiedAt REAL NOT NULL,
+            isPinned INTEGER NOT NULL,
+            hasFormatting INTEGER NOT NULL,
+            pixelWidth INTEGER,
+            pixelHeight INTEGER,
+            byteCount INTEGER NOT NULL,
+            -- Of the payload, to find the same thing copied again.
+            fingerprint TEXT NOT NULL UNIQUE,
+            -- What is small enough to live here. The rest is a file in Clips/<id>.
+            payload BLOB
+        );
+        CREATE INDEX clip_order ON clip(isPinned DESC, copiedAt DESC);
+        CREATE VIRTUAL TABLE clip_search USING fts5(
+            text, title, sourceName, content='clip', content_rowid='pk',
+            tokenize='unicode61 remove_diacritics 2', prefix='1 2 3'
+        );
+        CREATE TRIGGER clip_inserted AFTER INSERT ON clip BEGIN
+            INSERT INTO clip_search(rowid, text, title, sourceName) VALUES (new.pk, new.text, new.title, new.sourceName);
+        END;
+        CREATE TRIGGER clip_deleted AFTER DELETE ON clip BEGIN
+            INSERT INTO clip_search(clip_search, rowid, text, title, sourceName)
+            VALUES ('delete', old.pk, old.text, old.title, old.sourceName);
+        END;
+        CREATE TRIGGER clip_updated AFTER UPDATE OF text, title, sourceName ON clip BEGIN
+            INSERT INTO clip_search(clip_search, rowid, text, title, sourceName)
+            VALUES ('delete', old.pk, old.text, old.title, old.sourceName);
+            INSERT INTO clip_search(rowid, text, title, sourceName) VALUES (new.pk, new.text, new.title, new.sourceName);
+        END;
         """
 }

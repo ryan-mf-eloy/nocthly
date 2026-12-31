@@ -96,6 +96,33 @@ public struct AppSettings: Codable, Hashable, Sendable {
         public init() {}
     }
 
+    /// The history of what is copied. Off until the person asks for it, because macOS may ask about it.
+    public struct Clipboard: Codable, Hashable, Sendable {
+        @Defaulted<FalseDefault> public var isEnabled: Bool
+        /// 0 keeps them forever.
+        @Defaulted<ThirtyDefault> public var keepsDays: Int
+        /// Also leaves out what only looks like a password, a key or a card.
+        @Defaulted<TrueDefault> public var refusesSecrets: Bool
+        /// Bundle identifiers of apps the person never wants copied from. Password managers are always left out.
+        @Defaulted<EmptyDefault<[String]>> public var excludedApps: [String]
+        public init() {}
+    }
+
+    public struct Player: Codable, Hashable, Sendable {
+        @Defaulted<TrueDefault> public var isEnabled: Bool
+        /// The cover and the bars beside the closed notch.
+        @Defaulted<TrueDefault> public var showsWhenClosed: Bool
+        /// The name of each new song, for a moment.
+        @Defaulted<TrueDefault> public var announcesTracks: Bool
+        public init() {}
+    }
+
+    public struct Projects: Codable, Hashable, Sendable {
+        /// The one in use, on every screen. `nil` is everything. Read it through `ProjectDesk`.
+        @Defaulted<NilDefault<UUID>> public var current: UUID?
+        public init() {}
+    }
+
     @Defaulted<InitDefault<General>> public var general: General
     @Defaulted<InitDefault<Appearance>> public var appearance: Appearance
     @Defaulted<InitDefault<Privacy>> public var privacy: Privacy
@@ -104,6 +131,9 @@ public struct AppSettings: Codable, Hashable, Sendable {
     @Defaulted<InitDefault<Storage>> public var storage: Storage
     @Defaulted<InitDefault<Notes>> public var notes: Notes
     @Defaulted<InitDefault<Capture>> public var capture: Capture
+    @Defaulted<InitDefault<Clipboard>> public var clipboard: Clipboard
+    @Defaulted<InitDefault<Player>> public var player: Player
+    @Defaulted<InitDefault<Projects>> public var projects: Projects
 
     public init() {}
 

@@ -175,7 +175,7 @@ nonisolated struct SampleMeetingControl: MeetingControlling {
     func live() -> AsyncStream<LiveMeeting?> { AsyncStream { $0.yield(current) } }
     func mentions() -> AsyncStream<MeetingMention> { AsyncStream { _ in } }
     func detected() -> AsyncStream<DetectedMeeting?> { AsyncStream { $0.yield(call) } }
-    func start(_ meeting: DetectedMeeting?, event: CalendarEvent?) -> UUID { DemoData.meetingID }
+    func start(_ meeting: DetectedMeeting?, event: CalendarEvent?, project: UUID?) -> UUID { DemoData.meetingID }
     func stop() {}
     func takeShot() {}
     func setSnapshots(_ isOn: Bool) {}
@@ -203,7 +203,7 @@ nonisolated struct UnreadableMeetings: MeetingsRepository {
         var errorDescription: String? { L("O arquivo de dados está em uso por outro programa.", "The data file is in use by another program.") }
     }
 
-    func meetings(limit: Int) throws -> [Meeting] { throw Failure() }
+    func meetings(in projectID: UUID?, limit: Int) throws -> [Meeting] { throw Failure() }
     func record(id: UUID) throws -> MeetingRecord? { throw Failure() }
     func save(_ meeting: Meeting) throws { throw Failure() }
     func append(_ segments: [TranscriptSegment], to meetingID: UUID) throws { throw Failure() }
@@ -211,7 +211,7 @@ nonisolated struct UnreadableMeetings: MeetingsRepository {
     func save(_ shot: MeetingShot, in meetingID: UUID) throws { throw Failure() }
     func delete(id: UUID) throws { throw Failure() }
     func deleteShot(id: UUID, from meetingID: UUID) throws { throw Failure() }
-    func search(_ query: String, limit: Int) throws -> [(meeting: Meeting, segment: TranscriptSegment)] { throw Failure() }
+    func search(_ query: String, in projectID: UUID?, limit: Int) throws -> [(meeting: Meeting, segment: TranscriptSegment)] { throw Failure() }
     func folder(for meetingID: UUID) throws -> URL { throw Failure() }
     func changes() -> AsyncStream<Void> { AsyncStream { _ in } }
 }

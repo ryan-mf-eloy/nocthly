@@ -5,7 +5,7 @@ import Testing
 
 private final class FakeConversations: ConversationsRepository {
     let titles = MutexBox<[UUID: String]>([:])
-    func conversations(limit: Int) -> [Conversation] { [] }
+    func conversations(in projectID: UUID?, limit: Int) -> [Conversation] { [] }
     func conversation(id: UUID) -> Conversation? { nil }
     func save(_ conversation: Conversation) { titles.withLock { $0[conversation.id] = conversation.title } }
     func delete(id: UUID) { titles.withLock { $0[id] = nil } }

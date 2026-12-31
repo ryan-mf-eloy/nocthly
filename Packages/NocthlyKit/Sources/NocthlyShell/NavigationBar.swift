@@ -4,8 +4,8 @@ import NocthlyDesign
 import SwiftUI
 
 /// The floating pill below the panel: one icon per screen, with the name of the current one. Beside it, when the
-/// pointer comes near, the way to close the panel, or to keep it if a click outside closes it. In the settings there is also the way out of the app, which has no icon in the
-/// Dock and no menu to quit from.
+/// pointer comes near, the way to close the panel, or to keep it if a click outside closes it. In the settings there is
+/// also the way out of the app, which has no icon in the Dock and no menu to quit from.
 struct NavigationBar: View {
     let notch: NotchModel
     let assistant: AssistantSession
@@ -65,6 +65,7 @@ extension NotchRoute.Tab {
         case .meetings: L("Reuniões", "Meetings")
         case .notes: L("Notas", "Notes")
         case .captures: L("Capturas", "Captures")
+        case .clipboard: L("Copiados", "Clipboard")
         case .connections: L("Conexões", "Connections")
         case .settings: L("Ajustes", "Settings")
         }
@@ -77,6 +78,7 @@ extension NotchRoute.Tab {
         case .meetings: "waveform"
         case .notes: "doc.text"
         case .captures: "viewfinder"
+        case .clipboard: "doc.on.clipboard"
         case .connections: "square.grid.2x2"
         case .settings: "gearshape"
         }

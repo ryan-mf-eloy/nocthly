@@ -95,7 +95,7 @@ public actor MeetingController: MeetingControlling {
     /// While a transcription is down it only means "go on": another meeting is one whose participants were not told.
     /// Without an event it looks for one in the calendar.
     @discardableResult
-    public func start(_ meeting: DetectedMeeting?, event: CalendarEvent?) async throws -> UUID {
+    public func start(_ meeting: DetectedMeeting?, event: CalendarEvent?, project: UUID?) async throws -> UUID {
         isQuitting = false
         let call = meeting ?? activeCall
         if let session = current {
@@ -120,7 +120,7 @@ public actor MeetingController: MeetingControlling {
         let preferences = settings()
         let info = Meeting(
             title: Self.title(event: event, call: call), appName: call?.appName ?? "", startedAt: clock.now(),
-            attendees: event?.attendees ?? [], calendarEventID: event?.id
+            attendees: event?.attendees ?? [], calendarEventID: event?.id, projectID: project
         )
         let session = MeetingSession(
             record: MeetingRecord(meeting: info), people: MeetingPeople(settings: preferences, attendees: info.attendees),

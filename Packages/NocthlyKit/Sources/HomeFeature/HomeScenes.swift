@@ -150,16 +150,16 @@ private struct BrokenCalendar: CalendarService {
 }
 
 private struct BrokenNotes: NotesRepository {
-    func notes() throws -> [Note] { throw Broken() }
+    func notes(in projectID: UUID?) throws -> [Note] { throw Broken() }
     func note(id: UUID) throws -> Note? { throw Broken() }
     func save(_ note: Note) throws { throw Broken() }
     func delete(id: UUID) throws { throw Broken() }
-    func search(_ query: String, limit: Int) throws -> [NoteSearchHit] { throw Broken() }
+    func search(_ query: String, in projectID: UUID?, limit: Int) throws -> [NoteSearchHit] { throw Broken() }
     func changes() -> AsyncStream<Void> { AsyncStream { _ in } }
 }
 
 private struct BrokenConversations: ConversationsRepository {
-    func conversations(limit: Int) throws -> [Conversation] { throw Broken() }
+    func conversations(in projectID: UUID?, limit: Int) throws -> [Conversation] { throw Broken() }
     func conversation(id: UUID) throws -> Conversation? { throw Broken() }
     func save(_ conversation: Conversation) throws { throw Broken() }
     func delete(id: UUID) throws { throw Broken() }
@@ -170,7 +170,7 @@ private struct BrokenConversations: ConversationsRepository {
 }
 
 private struct BrokenMeetings: MeetingsRepository {
-    func meetings(limit: Int) throws -> [Meeting] { throw Broken() }
+    func meetings(in projectID: UUID?, limit: Int) throws -> [Meeting] { throw Broken() }
     func record(id: UUID) throws -> MeetingRecord? { throw Broken() }
     func save(_ meeting: Meeting) throws { throw Broken() }
     func append(_ segments: [TranscriptSegment], to meetingID: UUID) throws { throw Broken() }
@@ -178,7 +178,7 @@ private struct BrokenMeetings: MeetingsRepository {
     func save(_ shot: MeetingShot, in meetingID: UUID) throws { throw Broken() }
     func delete(id: UUID) throws { throw Broken() }
     func deleteShot(id: UUID, from meetingID: UUID) throws { throw Broken() }
-    func search(_ query: String, limit: Int) throws -> [(meeting: Meeting, segment: TranscriptSegment)] { throw Broken() }
+    func search(_ query: String, in projectID: UUID?, limit: Int) throws -> [(meeting: Meeting, segment: TranscriptSegment)] { throw Broken() }
     func folder(for meetingID: UUID) throws -> URL { throw Broken() }
     func changes() -> AsyncStream<Void> { AsyncStream { _ in } }
 }

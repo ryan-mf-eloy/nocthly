@@ -18,7 +18,8 @@ public enum NotchLayout {
         let height: CGFloat = switch route {
         case .home: 216
         case .onboarding: 310
-        case .assistant, .meetings, .notes, .captures, .connections, .settings: 440
+        case .player: 260
+        case .assistant, .meetings, .notes, .captures, .clipboard, .connections, .settings, .projects: 440
         }
         return CGSize(width: panelWidth, height: height)
     }

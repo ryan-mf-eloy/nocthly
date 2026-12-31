@@ -155,6 +155,7 @@ private struct SampleNavigation: View {
         case .meetings: "waveform"
         case .notes: "note.text"
         case .captures: "camera.viewfinder"
+        case .clipboard: "doc.on.clipboard"
         case .connections: "puzzlepiece.extension"
         case .settings: "gearshape"
         }

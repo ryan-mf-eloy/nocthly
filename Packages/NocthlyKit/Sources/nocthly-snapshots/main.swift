@@ -1,6 +1,7 @@
 import AppKit
 import AssistantFeature
 import CaptureFeature
+import ClipboardFeature
 import ConnectionsFeature
 import HomeFeature
 import MeetingsFeature
@@ -11,6 +12,8 @@ import NocthlyEditor
 import NocthlyNotch
 import NocthlyShell
 import NotesFeature
+import PlayerFeature
+import ProjectsFeature
 import SettingsFeature
 import SwiftUI
 
@@ -25,6 +28,7 @@ NSApplication.shared.appearance = NSAppearance(named: .darkAqua)
 func allScenes() -> [SnapshotScene] {
     DesignScenes.all() + NotchScenes.all() + HomeScenes.all() + AssistantScenes.all() + MeetingsScenes.all() + NotesScenes.all()
         + CaptureScenes.all() + ConnectionsScenes.all() + SettingsScenes.all() + EditorScenes.all()
+        + ClipboardScenes.all() + PlayerScenes.all() + ProjectsScenes.all()
         + AppViewScenes.all() + ShellScenes.all()
 }
 

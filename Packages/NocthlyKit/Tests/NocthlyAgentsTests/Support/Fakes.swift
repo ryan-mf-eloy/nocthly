@@ -13,7 +13,7 @@ final class MemoryConversations: ConversationsRepository {
     /// Behaves like a database: refuses work from a cancelled task.
     private func check() throws { try Task.checkCancellation() }
 
-    func conversations(limit: Int) async throws -> [Conversation] { Array(items.withLock { Array($0.values) }.prefix(limit)) }
+    func conversations(in projectID: UUID?, limit: Int) async throws -> [Conversation] { Array(items.withLock { Array($0.values) }.prefix(limit)) }
     func conversation(id: UUID) async throws -> Conversation? { items.withLock { $0[id] } }
     func save(_ conversation: Conversation) async throws { try check(); items.withLock { $0[conversation.id] = conversation } }
     func delete(id: UUID) async throws { items.withLock { $0[id] = nil } }

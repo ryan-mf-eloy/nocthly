@@ -69,7 +69,7 @@ struct MeetingLifeCycleTests {
 
     @Test func timeStartsWithTheListeningNotWithTheDownload() async throws {
         let studio = Studio()
-        _ = try await studio.control.start(Studio.zoom, event: nil)
+        _ = try await studio.control.start(Studio.zoom, event: nil, project: nil)
         await eventually("a transcription") { !studio.transcriber.requests.isEmpty }
         studio.transcriber.send(.preparing(progress: 0.4))
         await studio.eventuallyLive("progress") { $0.status == .preparing(progress: 0.4) }
@@ -82,8 +82,8 @@ struct MeetingLifeCycleTests {
 
     @Test func startingTwiceIsOneMeeting() async throws {
         let studio = Studio()
-        async let first = studio.control.start(Studio.zoom, event: nil)
-        async let second = studio.control.start(Studio.zoom, event: nil)
+        async let first = studio.control.start(Studio.zoom, event: nil, project: nil)
+        async let second = studio.control.start(Studio.zoom, event: nil, project: nil)
         let ids = try await [first, second]
         #expect(ids[0] == ids[1])
         #expect(studio.meetings.all.count == 1)
@@ -117,7 +117,7 @@ struct MeetingLifeCycleTests {
 
     @Test func stoppingDuringPreparationLeavesNothing() async throws {
         let studio = Studio()
-        let id = try await studio.control.start(Studio.zoom, event: nil)
+        let id = try await studio.control.start(Studio.zoom, event: nil, project: nil)
         await eventually("a transcription") { !studio.transcriber.requests.isEmpty }
         studio.transcriber.send(.preparing(progress: 0.1))
         await studio.control.stop()
@@ -134,7 +134,7 @@ struct MeetingLifeCycleTests {
     @Test func stopWhileTheStartIsStillBeingStored() async throws {
         for _ in 0..<30 {
             let studio = Studio()
-            let start = Task { try? await studio.control.start(Studio.zoom, event: nil) }
+            let start = Task { try? await studio.control.start(Studio.zoom, event: nil, project: nil) }
             await Task.yield()
             await studio.control.stop()
             _ = await start.value
@@ -198,7 +198,7 @@ struct MeetingLifeCycleTests {
         await studio.control.stop()
         #expect(await studio.live?.status == .finishing)
 
-        let second = try await studio.control.start(DetectedMeeting(bundleID: "com.microsoft.teams2", appName: "Teams"), event: nil)
+        let second = try await studio.control.start(DetectedMeeting(bundleID: "com.microsoft.teams2", appName: "Teams"), event: nil, project: nil)
         #expect(second != first)
         #expect(await studio.live?.record.meeting.id == second)
         gate.withLock { $0 = true }
@@ -269,7 +269,7 @@ struct MeetingLifeCycleTests {
         #expect(await studio.live?.record.segments.count == 1)
 
         // Starting again continues the same meeting, with the clock where it is.
-        #expect(try await studio.control.start(Studio.zoom, event: nil) == id)
+        #expect(try await studio.control.start(Studio.zoom, event: nil, project: nil) == id)
         await eventually("a second transcription") { studio.transcriber.requests.count == 2 }
         studio.transcriber.send(.listening)
         await studio.say(.others, "Segunda parte, depois da falha.", at: 5)
@@ -291,7 +291,7 @@ struct MeetingLifeCycleTests {
         studio.detector.detect(DetectedMeeting(bundleID: "com.microsoft.teams2", appName: "Teams"))
         await eventually("the other call") { await studio.control.activeCall?.bundleID == "com.microsoft.teams2" }
 
-        #expect(try await studio.control.start(nil, event: nil) == id)
+        #expect(try await studio.control.start(nil, event: nil, project: nil) == id)
         await eventually("the second transcription") { studio.transcriber.requests.count == 2 }
         #expect(studio.transcriber.requests.last?.appBundleID == "us.zoom.xos")
         #expect(studio.meetings.all.count == 1)
@@ -348,7 +348,7 @@ struct MeetingLifeCycleTests {
     @Test func aStartThatCannotBeStoredFails() async throws {
         let studio = Studio()
         studio.meetings.isFailing = true
-        await #expect(throws: FakeFailure.self) { try await studio.control.start(Studio.zoom, event: nil) }
+        await #expect(throws: FakeFailure.self) { try await studio.control.start(Studio.zoom, event: nil, project: nil) }
         #expect(await studio.live == nil)
         studio.meetings.isFailing = false
         try await studio.begin()

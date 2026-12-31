@@ -71,6 +71,8 @@ private struct SettingsBody: View {
         case .meetings: MeetingsSection(model: model)
         case .capture: CaptureSection(model: model)
         case .notes: NotesSection(model: model)
+        case .clipboard: ClipboardSection(model: model)
+        case .player: PlayerSection(model: model)
         case .privacy: PrivacySection(model: model)
         }
     }

@@ -142,7 +142,7 @@ final class FakeMeetings: MeetingsRepository {
         if isFailing { throw FakeFailure() }
     }
 
-    func meetings(limit: Int) async throws -> [Meeting] {
+    func meetings(in projectID: UUID?, limit: Int) async throws -> [Meeting] {
         Array(items.withLock { $0.values.map(\.meeting) }.sorted { $0.startedAt > $1.startedAt }.prefix(limit))
     }
     func record(id: UUID) async throws -> MeetingRecord? { items.withLock { $0[id] } }
@@ -179,7 +179,7 @@ final class FakeMeetings: MeetingsRepository {
         try? FileManager.default.removeItem(at: folder(for: id))
         broadcaster.send(())
     }
-    func search(_ query: String, limit: Int) async throws -> [(meeting: Meeting, segment: TranscriptSegment)] { [] }
+    func search(_ query: String, in projectID: UUID?, limit: Int) async throws -> [(meeting: Meeting, segment: TranscriptSegment)] { [] }
     func folder(for meetingID: UUID) -> URL { root.appending(path: meetingID.uuidString) }
     func changes() -> AsyncStream<Void> { broadcaster.stream() }
 }
@@ -188,7 +188,7 @@ final class FakeNotes: NotesRepository {
     private let items = MutexBox<[Note]>([])
     let isFailing = MutexBox(false)
     var all: [Note] { items.withLock { $0 } }
-    func notes() async throws -> [Note] { all }
+    func notes(in projectID: UUID?) async throws -> [Note] { all }
     func note(id: UUID) async throws -> Note? { all.first { $0.id == id } }
     func save(_ note: Note) async throws {
         if isFailing.withLock({ $0 }) { throw FakeFailure() }
@@ -198,7 +198,7 @@ final class FakeNotes: NotesRepository {
         }
     }
     func delete(id: UUID) async throws { items.withLock { $0.removeAll { $0.id == id } } }
-    func search(_ query: String, limit: Int) async throws -> [NoteSearchHit] { [] }
+    func search(_ query: String, in projectID: UUID?, limit: Int) async throws -> [NoteSearchHit] { [] }
     func changes() -> AsyncStream<Void> { AsyncStream { _ in } }
 }
 

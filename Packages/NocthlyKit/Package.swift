@@ -40,6 +40,8 @@ var targets: [Target] = [
     module("NocthlyAgents", [core]),
     module("NocthlyMCP", [core, .product(name: "MCP", package: "swift-sdk")]),
     module("NocthlyMeetings", [core]),
+    module("NocthlyClipboard", [core]),
+    module("NocthlyMedia", [core]),
     module("NocthlyDemo", [core]),
     .executableTarget(name: "nocthly-bridge", swiftSettings: strict),
 
@@ -48,6 +50,8 @@ var targets: [Target] = [
     tests("NocthlyAgents", fixtures: true),
     tests("NocthlyMCP", [.product(name: "MCP", package: "swift-sdk")], fixtures: true),
     tests("NocthlyMeetings"),
+    tests("NocthlyClipboard"),
+    tests("NocthlyMedia", fixtures: true),
 ]
 
 // MARK: - macOS modules
@@ -61,7 +65,7 @@ dependencies += [
 
 let features = [
     "HomeFeature", "AssistantFeature", "MeetingsFeature", "NotesFeature",
-    "CaptureFeature", "ConnectionsFeature", "SettingsFeature",
+    "CaptureFeature", "ConnectionsFeature", "SettingsFeature", "ClipboardFeature", "PlayerFeature", "ProjectsFeature",
 ]
 
 targets += [

@@ -113,7 +113,7 @@ final class Studio: Sendable {
     @discardableResult
     func begin(_ call: DetectedMeeting? = Studio.zoom, event: CalendarEvent? = nil) async throws -> UUID {
         let count = transcriber.requests.count
-        let id = try await control.start(call, event: event)
+        let id = try await control.start(call, event: event, project: nil)
         await eventually("a transcription") { self.transcriber.requests.count > count }
         transcriber.send(.listening)
         await eventuallyLive("listening") { $0.status == .listening }

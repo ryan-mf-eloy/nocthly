@@ -4,7 +4,7 @@ import NocthlyCore
 
 /// The app's SQLite file, plus the folders for files that belong to its records.
 public final class NocthlyDatabase: Sendable {
-    enum Area: CaseIterable, Sendable { case notes, conversations, meetings, captures }
+    enum Area: CaseIterable, Sendable { case notes, conversations, meetings, captures, projects, clips }
 
     public static let fileName = "nocthly.sqlite"
     private static let damagedPrefix = "damaged-"
@@ -105,6 +105,7 @@ public final class NocthlyDatabase: Sendable {
     // MARK: Files
 
     var meetingsFolder: URL { folder.appending(path: "Meetings") }
+    var clipsFolder: URL { folder.appending(path: "Clips") }
 
     static func makePrivateFolder(_ url: URL) throws {
         let permissions: [FileAttributeKey: Any] = [.posixPermissions: 0o700]
@@ -119,6 +120,7 @@ public final class NocthlyDatabase: Sendable {
     public func removeOrphanedFiles(olderThan age: TimeInterval = 86_400) async throws -> Int {
         try await NoteAttachments(database: self).removeOrphans(olderThan: age)
             + MeetingStore(database: self).removeOrphanedFolders(olderThan: age)
+            + ClipStore(database: self).removeOrphanedFolders(olderThan: age)
     }
 }
 

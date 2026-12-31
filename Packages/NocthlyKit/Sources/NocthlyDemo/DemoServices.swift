@@ -12,6 +12,10 @@ extension AppServices {
             conversations: DemoConversations(isEmpty: isEmpty),
             meetings: DemoMeetings(isEmpty ? [] : [DemoData.record, MeetingRecord(meeting: DemoData.pastMeeting, segments: DemoData.segments, insights: DemoData.insights)]),
             captures: DemoCaptures(),
+            projects: DemoProjects(isEmpty ? [] : DemoData.projects, items: isEmpty ? [:] : DemoData.projectItems),
+            clips: DemoClips(isEmpty ? [] : DemoData.clips),
+            clipboard: DemoClipboard(ClipboardStatus(state: isEmpty ? .off : .watching)),
+            media: DemoMedia(isEmpty ? nil : DemoData.song),
             connections: DemoConnections(isEmpty ? [] : DemoData.connections),
             assistant: DemoAssistant(),
             text: DemoText(),
@@ -44,14 +48,14 @@ public final class DemoNotes: NotesRepository {
     private let items: MutexBox<[UUID: Note]>
     private let broadcaster = ChangeBroadcaster<Void>()
     public init(_ notes: [Note]) { items = MutexBox(Dictionary(uniqueKeysWithValues: notes.map { ($0.id, $0) })) }
-    public func notes() -> [Note] {
-        items.withLock { Array($0.values) }.sorted { ($0.isPinned ? 1 : 0, $0.updatedAt) > ($1.isPinned ? 1 : 0, $1.updatedAt) }
+    public func notes(in projectID: UUID?) -> [Note] {
+        items.withLock { Array($0.values) }.filter { projectID == nil || $0.projectID == projectID }.sorted { ($0.isPinned ? 1 : 0, $0.updatedAt) > ($1.isPinned ? 1 : 0, $1.updatedAt) }
     }
     public func note(id: UUID) -> Note? { items.withLock { $0[id] } }
     public func save(_ note: Note) { items.withLock { $0[note.id] = note }; broadcaster.send(()) }
     public func delete(id: UUID) { items.withLock { $0[id] = nil }; broadcaster.send(()) }
-    public func search(_ query: String, limit: Int) -> [NoteSearchHit] {
-        notes().filter { $0.body.localizedCaseInsensitiveContains(query) }.prefix(limit).map { NoteSearchHit(note: $0, snippet: String($0.body.prefix(80))) }
+    public func search(_ query: String, in projectID: UUID?, limit: Int) -> [NoteSearchHit] {
+        notes(in: projectID).filter { $0.body.localizedCaseInsensitiveContains(query) }.prefix(limit).map { NoteSearchHit(note: $0, snippet: String($0.body.prefix(80))) }
     }
     public func changes() -> AsyncStream<Void> { broadcaster.stream() }
 }
@@ -64,8 +68,8 @@ public final class DemoConversations: ConversationsRepository {
         items = MutexBox(isEmpty ? [:] : [DemoData.conversationID: DemoData.conversation])
         stored = MutexBox(isEmpty ? [:] : [DemoData.conversationID: DemoData.messages])
     }
-    public func conversations(limit: Int) -> [Conversation] {
-        Array(items.withLock { Array($0.values) }.sorted { $0.updatedAt > $1.updatedAt }.prefix(limit))
+    public func conversations(in projectID: UUID?, limit: Int) -> [Conversation] {
+        Array(items.withLock { Array($0.values) }.filter { projectID == nil || $0.projectID == projectID }.sorted { $0.updatedAt > $1.updatedAt }.prefix(limit))
     }
     public func conversation(id: UUID) -> Conversation? { items.withLock { $0[id] } }
     public func save(_ conversation: Conversation) { items.withLock { $0[conversation.id] = conversation }; broadcaster.send(()) }
@@ -100,8 +104,8 @@ public final class DemoMeetings: MeetingsRepository {
     private let items: MutexBox<[UUID: MeetingRecord]>
     private let broadcaster = ChangeBroadcaster<Void>()
     public init(_ records: [MeetingRecord]) { items = MutexBox(Dictionary(uniqueKeysWithValues: records.map { ($0.meeting.id, $0) })) }
-    public func meetings(limit: Int) -> [Meeting] {
-        Array(items.withLock { $0.values.map(\.meeting) }.sorted { $0.startedAt > $1.startedAt }.prefix(limit))
+    public func meetings(in projectID: UUID?, limit: Int) -> [Meeting] {
+        Array(items.withLock { $0.values.map(\.meeting) }.filter { projectID == nil || $0.projectID == projectID }.sorted { $0.startedAt > $1.startedAt }.prefix(limit))
     }
     public func record(id: UUID) -> MeetingRecord? { items.withLock { $0[id] } }
     public func save(_ meeting: Meeting) {
@@ -127,8 +131,8 @@ public final class DemoMeetings: MeetingsRepository {
         items.withLock { $0[meetingID]?.shots.removeAll { $0.id == id } }
         broadcaster.send(())
     }
-    public func search(_ query: String, limit: Int) -> [(meeting: Meeting, segment: TranscriptSegment)] {
-        let records = items.withLock { Array($0.values) }
+    public func search(_ query: String, in projectID: UUID?, limit: Int) -> [(meeting: Meeting, segment: TranscriptSegment)] {
+        let records = items.withLock { Array($0.values) }.filter { projectID == nil || $0.meeting.projectID == projectID }
         return Array(records.flatMap { record in
             record.segments.filter { $0.text.localizedCaseInsensitiveContains(query) }.map { (meeting: record.meeting, segment: $0) }
         }.prefix(limit))
@@ -247,10 +251,20 @@ public final class DemoMeetingControl: MeetingControlling {
     public func detected() -> AsyncStream<DetectedMeeting?> {
         AsyncStream { continuation in continuation.yield(detection) }
     }
-    public func start(_ meeting: DetectedMeeting?, event: CalendarEvent?) -> UUID {
-        current.withLock { $0 = DemoData.live }
-        liveBroadcaster.send(DemoData.live)
+    public func suggestedProject(for meeting: DetectedMeeting?, event: CalendarEvent?) -> UUID? { DemoData.launchProjectID }
+    public func start(_ meeting: DetectedMeeting?, event: CalendarEvent?, project: UUID?) -> UUID {
+        var live = DemoData.live
+        live.record.meeting.projectID = project
+        current.withLock { $0 = live }
+        liveBroadcaster.send(live)
         return DemoData.meetingID
+    }
+    public func setProject(_ id: UUID?) {
+        let live = current.withLock { live in
+            live?.record.meeting.projectID = id
+            return live
+        }
+        liveBroadcaster.send(live)
     }
     public func stop() {
         current.withLock { $0 = nil }
@@ -319,7 +333,7 @@ public struct DemoEraser: DataErasing {
     private let isEmpty: Bool
     public init(isEmpty: Bool = false) { self.isEmpty = isEmpty }
     public func count() -> StoredDataCount {
-        isEmpty ? StoredDataCount() : StoredDataCount(conversations: 12, meetings: 8, notes: 34, captures: 21, connections: 3)
+        isEmpty ? StoredDataCount() : StoredDataCount(conversations: 12, meetings: 8, notes: 34, captures: 21, connections: 3, clips: 57, projects: 2)
     }
     public func erase(_ scope: DataScope) {}
 }

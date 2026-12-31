@@ -62,7 +62,7 @@ final class RecordingControl: MeetingControlling {
     func live() -> AsyncStream<LiveMeeting?> { AsyncStream { $0.yield(current.withLock { $0 }) } }
     func mentions() -> AsyncStream<MeetingMention> { AsyncStream { $0.finish() } }
     func detected() -> AsyncStream<DetectedMeeting?> { AsyncStream { $0.finish() } }
-    func start(_ meeting: DetectedMeeting?, event: CalendarEvent?) -> UUID {
+    func start(_ meeting: DetectedMeeting?, event: CalendarEvent?, project: UUID?) -> UUID {
         starts.withLock { $0.append(Start(call: meeting, event: event)) }
         return startedID
     }
