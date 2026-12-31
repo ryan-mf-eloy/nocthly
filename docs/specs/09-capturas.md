@@ -38,7 +38,7 @@ No fim, o vídeo toca no lugar, com as alças de corte na própria tira de quadr
 
 ## Onde ficam
 
-Na pasta geral do app (`AppSettings.folder(for: .captures)`), que pode estar em um drive, ou em uma pasta própria. Se ela não estiver disponível, em Imagens, com aviso.
+Na pasta geral do app (`AppSettings.folder(for: .captures)`), que pode estar em um drive, ou em uma pasta própria. Se a pasta só de capturas sumir, vão para a geral; se a geral não estiver disponível, para este Mac (`~/Pictures/Nocthly`), com aviso.
 
 ## Ajustes
 

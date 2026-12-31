@@ -440,9 +440,9 @@ struct HistoryTests {
         let repository = DemoConversations(isEmpty: false)
         let model = HistoryModel(repository: repository, now: { now })
         let undo = try await model.delete(DemoData.conversation)
-        #expect(repository.conversations(limit: 9).isEmpty)
+        #expect(repository.conversations(in: nil, limit: 9).isEmpty)
         try await undo()
-        #expect(repository.conversations(limit: 9) == [DemoData.conversation])
+        #expect(repository.conversations(in: nil, limit: 9) == [DemoData.conversation])
         #expect(repository.messages(in: DemoData.conversationID) == DemoData.messages)
     }
 }

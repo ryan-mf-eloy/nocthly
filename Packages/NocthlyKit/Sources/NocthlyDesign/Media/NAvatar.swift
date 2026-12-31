@@ -38,9 +38,9 @@ public struct NAvatar: View {
             .accessibilityHidden(name == nil)
     }
 
-    /// First letters of the first and the last name: "Marina Alves Costa" is "MC".
+    /// First letters of the first and the last name: "Marina Alves Costa" is "MC". An address is who comes before the @.
     nonisolated static func initials(of name: String) -> String {
-        let words = name.split { !$0.isLetter && !$0.isNumber }
+        let words = name.prefix { $0 != "@" }.split { !$0.isLetter && !$0.isNumber }
         let picked = words.count > 1 ? [words.first, words.last] : [words.first]
         let letters = picked.compactMap { $0?.first }.map { String($0).uppercased() }.joined()
         return letters.isEmpty ? "?" : letters

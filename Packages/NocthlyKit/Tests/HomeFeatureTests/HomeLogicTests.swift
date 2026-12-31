@@ -264,7 +264,8 @@ struct HomeModelTests {
         let task = Task { await model.run() }
         var request = DemoData.approval
         request.destination = slack.name
-        let asking = Task { await services.approvals.decide(request) }
+        let first = request
+        let asking = Task { await services.approvals.decide(first) }
         await wait { model.approval != nil }
         #expect(model.approvalMark == "slack")
         services.approvals.resolve(id: request.id, with: .deny)

@@ -78,7 +78,10 @@ private struct WhoAnswers: View {
 
     private var picker: some View {
         NModelPicker(
-            providers: providers.ids.map { NModelProvider(id: $0, name: $0.displayName, isReady: providers.isReady($0)) },
+            // One still being checked is not said to be disconnected: asking for its models waits for the answer.
+            providers: providers.ids.map {
+                NModelProvider(id: $0, name: $0.displayName, isReady: providers.states[$0] == nil || providers.isReady($0))
+            },
             selection: $model.choices[purpose], effort: $model.choices[effortOf: purpose],
             models: { await models(of: $0) },
             onConnect: { connect($0) }

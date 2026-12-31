@@ -258,7 +258,10 @@ extension MeetingController {
 
     /// The person can rename the meeting, move it to another project, tick tasks and delete images while it runs; those changes go to the repository.
     private func followEdits(of session: MeetingSession) async {
-        for await _ in meetings.changes() {
+        let changes = meetings.changes()
+        // What changed before this began to listen.
+        await readEdits(of: session)
+        for await _ in changes {
             guard !Task.isCancelled, session.isRunning else { return }
             await readEdits(of: session)
             guard (try? await clock.sleep(for: .seconds(1))) != nil else { return }
@@ -268,7 +271,9 @@ extension MeetingController {
     func readEdits(of session: MeetingSession) async {
         // An image saved after this began may not be in what is read.
         let shots = Set(session.record.shots.map(\.id))
+        session.hasUnreadEdits = true
         guard session.pendingSaves == 0, let stored = try? await meetings.record(id: session.id), session.pendingSaves == 0 else { return }
+        session.hasUnreadEdits = false
         var hasChanged = false
         if stored.meeting.title != session.record.meeting.title {
             session.record.meeting.title = stored.meeting.title

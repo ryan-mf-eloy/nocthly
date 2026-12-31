@@ -58,6 +58,7 @@ O aviso de falha só aparece se as imagens já funcionavam nesta reunião.
 3. **Parada e desenhada.** Entre duas olhadas a área quase não muda, tem mais de metade em dois tons e bordas nítidas. Câmeras têm todos os tons e nunca param.
 4. **Texto.** Só para uma imagem nova que passou por tudo: ao menos 6 palavras que não sejam nomes nem botões. "Fulano está apresentando" facilita; "você está apresentando" recusa.
 
+- No navegador, só conta a página que tem o nome da reunião como uma parte inteira do título. No Discord e no Slack a chamada tem o nome do canal, e a janela com as mensagens também: ela não é a chamada.
 - Guarda só a área compartilhada; sem bordas claras, a janela inteira, e só se o app disser que alguém apresenta.
 - O minuto é o da primeira vez que a imagem apareceu, não o de quando foi salva.
 - Cada imagem vista fica na memória até o fim da reunião: voltar a um slide não repete, e uma apagada não volta.
@@ -66,9 +67,9 @@ O aviso de falha só aparece se as imagens já funcionavam nesta reunião.
 - Sob demanda (`takeShot`) vale tudo o que está na janela, ou a tela quando a pessoa compartilha: ela pediu.
 - OCR pelo Vision. A imagem entra na linha do tempo, no resumo, nos insights e no contexto do agente.
 
-## Pasta da reunião
+## Pasta e projeto
 
-Ao terminar, cada reunião ganha uma pasta com imagens, notas e transcrição. Ver "Onde guardar" na spec 10.
+Ao terminar, cada reunião ganha uma pasta com imagens, notas e transcrição. Ver "Onde guardar" na spec 10. O projeto da reunião, e como ele é escolhido sem perguntar, está na spec 14.
 
 ## Perguntar à reunião
 

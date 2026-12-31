@@ -177,11 +177,12 @@ final class RecordingDetailModel {
         pause()
         progress = 0
         let (item, range, media) = (item, trim.range, media)
+        let report: @Sendable (Double) -> Void = { [weak self] value in
+            Task { @MainActor in if self?.progress != nil { self?.progress = value } }
+        }
         cutting = Task {
             do {
-                let result = try await media.trim(item, range, replacing) { [weak self] value in
-                    Task { @MainActor in if self?.progress != nil { self?.progress = value } }
-                }
+                let result = try await media.trim(item, range, replacing, report)
                 await finished(result, replacing: replacing)
             } catch is CancellationError {
                 progress = nil

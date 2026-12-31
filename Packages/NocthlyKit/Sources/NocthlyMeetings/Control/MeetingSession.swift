@@ -78,6 +78,8 @@ final class MeetingSession {
     var saving: Task<Void, Never>?
     /// Changes on their way to the repository: until they land, what is stored there is old.
     var pendingSaves = 0
+    /// Something changed in the repository while a save was on its way, so it was not read yet.
+    var hasUnreadEdits = false
     var mentionCheck: Task<Void, Never>?
     var mentionWait: Task<Void, Never>?
     var answers: [UUID: Task<Void, Never>] = [:]

@@ -31,7 +31,7 @@ public struct ToolProject: Hashable, Sendable {
     public init(_ project: Project) { self.init(id: project.id, connections: project.connections.map(Set.init)) }
 
     /// For a caller nobody can place: a project with nothing in it.
-    static var none: ToolProject { ToolProject(id: UUID(), connections: []) }
+    static var nothing: ToolProject { ToolProject(id: UUID(), connections: []) }
 
     func allows(_ tool: ToolDescriptor) -> Bool {
         guard case .connection(let id, _) = tool.origin, let connections else { return true }
@@ -192,7 +192,7 @@ public final class ToolHub: ToolProvider {
         serving.withLock { scopes in
             if let turn = Self.servedTurn { return scopes[turn] }
             let projects = Set(scopes.values.compactMap(\.project))
-            return ToolScope(isReadOnly: scopes.values.contains(where: \.isReadOnly), project: projects.count > 1 ? .none : projects.first)
+            return ToolScope(isReadOnly: scopes.values.contains(where: \.isReadOnly), project: projects.count > 1 ? .nothing : projects.first)
         }
     }
 

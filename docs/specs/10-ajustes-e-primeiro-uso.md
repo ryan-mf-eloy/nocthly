@@ -13,6 +13,8 @@ Uma coluna de nomes à esquerda, sem ícones, e o conteúdo à direita, direto n
 | Reuniões | Como te chamam, idioma, o que fazer quando te chamam, imagens automáticas, áudio |
 | Capturas | Ver spec 09 |
 | Notas | Tamanho da letra, pasta própria (um cofre do Obsidian, por exemplo) |
+| Copiados | Ligar, por quanto tempo guardar, deixar de fora o que parece segredo, apps que nunca entram, pausar, apagar |
+| Tocando agora | Ligar, capa e barras com o notch fechado, nome de cada faixa, de onde vem |
 | Privacidade | Ocultação com o resultado do teste, o que fica e o que sai, permissões, o que roda sem perguntar, apagar dados. No rodapé: versão, licenças, apresentação e atualização |
 
 - Mudanças valem na hora, sem botão de salvar.
@@ -28,7 +30,7 @@ Uma pasta geral para o app inteiro, com uma subpasta por assunto: Reuniões, Cap
 
 - Os drives aparecem como logos. Os instalados neste Mac estão prontos: um clique escolhe, e o app deles envia para a nuvem. O que não está instalado aparece apagado e leva à página dele. Não há conta para conectar nem chave para guardar.
 - O banco de dados do Nocthly e uma cópia das imagens das reuniões ficam sempre neste Mac. Se o drive estiver fora do ar, nada se perde: o que falta vai quando ele voltar.
-- Trocar de pasta oferece uma vez, em uma linha, levar o que já existe. Nada é apagado do lugar antigo sem a pessoa pedir.
+- Trocar de pasta oferece uma vez, em uma linha, levar o que já existe, também de uma pasta escolhida no meio do caminho. Nada é apagado do lugar antigo sem a pessoa pedir.
 - Capturas e Notas podem ter uma pasta só delas.
 
 **Drives** (`CloudDrives`). Achados pelos nomes em `~/Library/CloudStorage`, pelo iCloud Drive e, sem eles, pelas pastas antigas (`~/Dropbox`). Cada conta é um lugar, com um nome curto. Olhar dentro de um drive faz o macOS perguntar à pessoa, então isso só acontece depois da escolha, com o motivo em `NSFileProviderDomainUsageDescription`. O Google só aceita arquivos em "Meu Drive", cujo nome segue o idioma do sistema: o app supõe o nome e o corrige depois da escolha. Disponível quer dizer que um arquivo minúsculo foi gravado e apagado ali, fora da thread principal e com limite de tempo: um drive travado não trava o app.
@@ -58,7 +60,7 @@ Os contratos são `StorageLocating`, `StorageMoving` e `AppSettings.folder(for:)
 Três passos de menos de um minuto. Cada um tem uma ação e tudo pode ser pulado.
 
 1. **"Eu moro aqui em cima."** O rosto acorda e mostra o atalho em teclas grandes, que descem junto com as da pessoa. Apertar o atalho leva ao próximo passo: ela aprende fazendo. Clicar nas teclas grava outro atalho ali mesmo. Embaixo, uma linha de texto com o cursor piscando e quatro palavras: "Seu cursor fica aí."
-2. **"Encontrei o Claude neste Mac."** O app já procurou os CLIs instalados e o modelo do aparelho. O que está pronto ganha um visto, um depois do outro, e um botão usa o melhor. O que falta aceita uma chave colada ali mesmo: um campo só, que reconhece de quem ela é, guarda, testa e vira o visto. Uma chave recusada não fica guardada. Se o formato não diz de quem é, um clique no logo responde. Com o programa instalado e sem login, dá para copiar o comando e o app percebe quando a pessoa entrar. Sem nada no Mac, o título diz isso e o campo é o centro da tela.
+2. **"Encontrei o Claude neste Mac."** O app já procurou os CLIs instalados e o modelo do aparelho. O que está pronto ganha um visto, um depois do outro, e um botão usa o melhor. O que falta aceita uma chave colada ali mesmo: um campo só, que reconhece de quem ela é, guarda, testa e vira o visto. Uma chave recusada não fica guardada. Se o formato não diz de quem é, um clique no logo responde. Com o programa instalado e sem login, o app copia o comando, abre o Terminal e percebe quando a pessoa entrar. Sem nada no Mac, o título diz isso e o campo é o centro da tela.
 3. **"O que mais posso fazer?"** Ouvir reuniões, ver a tela e saber da agenda. Cada um pede a permissão com o guia abaixo e o botão vira um visto. "Começar" está sempre disponível: o painel se recolhe no notch e o rosto aparece ali por um instante.
 
 - O botão de cada passo fica no mesmo lugar nos três: dá para passar sem mover o ponteiro. "Pular" sai na hora, sem pergunta. "Voltar", Esc, ⌘[ e dois dedos para o lado voltam um passo.

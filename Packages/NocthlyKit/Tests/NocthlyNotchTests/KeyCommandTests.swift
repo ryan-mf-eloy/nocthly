@@ -13,7 +13,7 @@ struct KeyCommandTests {
         for (index, tab) in NotchRoute.Tab.allCases.enumerated() {
             #expect(NotchKeyCommand(keyCode: 0, characters: "\(index + 1)", modifiers: .command) == .tab(tab))
         }
-        #expect(NotchKeyCommand(keyCode: 0, characters: "8", modifiers: .command) == nil)
+        #expect(NotchKeyCommand(keyCode: 0, characters: "9", modifiers: .command) == nil)
         #expect(NotchKeyCommand(keyCode: 0, characters: "0", modifiers: .command) == nil)
         #expect(NotchKeyCommand(keyCode: 18, characters: "1", modifiers: []) == nil)
         #expect(NotchKeyCommand(keyCode: 18, characters: "1", modifiers: [.command, .shift]) == nil)
@@ -22,7 +22,7 @@ struct KeyCommandTests {
     @Test func numberRowWorksWhereItTypesSymbols() {
         // French layout: the key of the 1 types "&".
         #expect(NotchKeyCommand(keyCode: 18, characters: "&", modifiers: .command) == .tab(.home))
-        #expect(NotchKeyCommand(keyCode: 26, characters: "è", modifiers: .command) == .tab(.settings))
+        #expect(NotchKeyCommand(keyCode: 28, characters: "_", modifiers: .command) == .tab(.settings))
     }
 
     @Test func commandCommaOpensSettings() {

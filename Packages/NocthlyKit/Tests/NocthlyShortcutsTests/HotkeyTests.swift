@@ -13,6 +13,8 @@ struct HotkeyTests {
             (.quickNote, .m, [.control, .option]),
             (.screenshot, .four, [.control, .option]),
             (.record, .five, [.control, .option]),
+            (.clipboard, .v, [.control, .option]),
+            (.player, .k, [.control, .option]),
             (.panic, .n, [.control, .option, .command]),
         ]
         #expect(expected.map(\.0) == Hotkey.allCases)

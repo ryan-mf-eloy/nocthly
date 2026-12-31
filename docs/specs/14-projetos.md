@@ -39,7 +39,7 @@ O escopo é uma barreira, não um pedido ao modelo.
 - O nome e o contexto do projeto entram nas instruções do sistema. O contexto é texto da pessoa; o resto continua não confiável.
 - A resposta sugerida quando chamam a pessoa em uma reunião usa o projeto da reunião.
 - A checagem é no `ToolHub`, pelo `ToolScope`, e vale também para os programas de linha de comando.
-- Mudar o projeto de uma conversa começa uma sessão nova no programa de linha de comando, para que ele não lembre do que leu antes.
+- Mudar o projeto de uma conversa começa uma sessão nova no programa de linha de comando, para que ele não lembre do que leu antes. As mensagens já trocadas continuam na conversa, e quem a move leva junto o que está escrito nelas.
 - A conversa mostra o que o assistente alcança: a cor e o nome do projeto ao lado do campo de escrever.
 
 ## Arquivos

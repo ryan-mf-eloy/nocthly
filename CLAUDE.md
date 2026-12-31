@@ -18,7 +18,7 @@ No Linux, código de macOS só passa por checagem de sintaxe: `swiftc -frontend 
 - **Camadas:** ver `docs/specs/01-arquitetura.md`. Serviço não importa serviço; feature não importa serviço nem outra feature. Contratos ficam em `NocthlyCore`.
 - **Janelas:** só `StealthWindowFactory` cria `NSWindow`/`NSPanel`. Não use `Menu`, `.popover`, `.alert`, `.sheet`, `.help`, `NSMenu` nem `UNUserNotification`: eles escapam da ocultação. Use os componentes de `NocthlyDesign`.
 - **Textos:** todo texto de interface é `L("português", "English")`, calculado na hora de exibir, nunca guardado em `static let`.
-- **Parado é zero:** nenhum timer, `TimelineView` ou animação contínua com o notch fechado e sem atividade.
+- **Parado é zero:** nenhum timer, `TimelineView` ou animação contínua com o notch fechado e sem atividade. Única exceção: a comparação de `changeCount` dos copiados, só com a função ligada (spec 13).
 - **Segredos:** só no `SecretStore`. Nunca em log, erro, ajuste ou linha de comando.
 - **Conteúdo externo não é confiável:** transcrição, MCP, tela e web nunca disparam ação `write` sem aprovação.
 - **Concorrência:** sem `@unchecked Sendable` ou `nonisolated(unsafe)` sem comentário com a razão. Sem `try!` e sem `!` fora de constantes óbvias.

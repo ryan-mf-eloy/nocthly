@@ -55,7 +55,7 @@ struct ProjectGuessTests {
         await studio.control.setProject(launch)
         #expect(await studio.live?.record.meeting.projectID == launch)
         await eventually("the change to be saved") { studio.meetings[id]?.meeting.projectID == launch }
-        for try await _ in await studio.control.ask("O que decidimos?", about: id) {}
+        for try await _ in studio.control.ask("O que decidimos?", about: id) {}
         #expect(studio.answers.withLock { $0.allSatisfy { $0.projectID == launch } })
     }
 
