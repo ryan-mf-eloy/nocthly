@@ -55,7 +55,8 @@ struct SpeechLine: View {
             }
         }
         .padding(.vertical, 3)
-        .padding(.trailing, NTheme.Space.xs)
+        // Clear of the scroll bar.
+        .padding(.trailing, NTheme.Space.m)
         .background(NTheme.textPrimary.opacity(isMarked ? 0.13 : 0), in: RoundedRectangle(cornerRadius: NTheme.Radius.small, style: .continuous))
         .padding(.top, speaker == nil ? 0 : NTheme.Space.s)
         .animation(.easeOut(duration: 0.35), value: isMarked)

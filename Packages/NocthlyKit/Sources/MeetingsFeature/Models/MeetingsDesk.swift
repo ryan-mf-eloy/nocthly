@@ -2,8 +2,8 @@ import Foundation
 import NocthlyCore
 import Observation
 
-/// What has to outlive the panel, which forgets its screens when it closes: a request to assist made elsewhere, the
-/// questions asked about each meeting and the reminders already created.
+/// What has to outlive the panel, which forgets its screens when it closes: a request to assist made elsewhere or not
+/// answered yet, the questions asked about each meeting and the reminders already created.
 @Observable
 public final class MeetingsDesk {
     /// Where to go inside a meeting that is about to open.
@@ -18,10 +18,13 @@ public final class MeetingsDesk {
     private(set) var request: MeetingStartRequest?
     private(set) var target: Target?
     private(set) var remindedInsights: Set<UUID> = []
+    @ObservationIgnored private var asking: (request: MeetingStartRequest, since: Date)?
     @ObservationIgnored private var askModels: [UUID: AskModel] = [:]
     @ObservationIgnored private var askOrder: [UUID] = []
 
     private static let rememberedMeetings = 8
+    /// After this long the call is probably another one.
+    private static let consentLasts: TimeInterval = 10 * 60
 
     init() {}
 
@@ -36,6 +39,17 @@ public final class MeetingsDesk {
         guard let request else { return nil }
         self.request = nil
         return request
+    }
+
+    /// Pasting the notice in the call's chat is a click outside, which closes the panel. The question has to be there
+    /// when the person comes back; the confirmation is not kept.
+    func keepAsking(_ request: MeetingStartRequest, at now: Date) { asking = (request, now) }
+
+    func stopAsking() { asking = nil }
+
+    func isAsking(at now: Date) -> MeetingStartRequest? {
+        guard let asking, now.timeIntervalSince(asking.since) < Self.consentLasts else { return nil }
+        return asking.request
     }
 
     func open(_ target: Target, in notch: NotchModel) {

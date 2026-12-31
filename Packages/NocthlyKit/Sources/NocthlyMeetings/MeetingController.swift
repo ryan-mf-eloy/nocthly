@@ -45,7 +45,10 @@ public actor MeetingController: MeetingControlling {
     static let levelInterval: TimeInterval = 0.1
     static let insightInterval: Duration = .seconds(60)
     static let insightMinimum = 400
-    static let screenInterval: Duration = .seconds(5)
+    /// Between two looks at the screen, and at whether the computer slept.
+    static let watchInterval: Duration = .seconds(5)
+    /// A meeting goes on after a sleep shorter than this.
+    static let longestNap: Duration = .seconds(60)
 
     /// - Parameters:
     ///   - settings: `SettingsStore.reader`.
@@ -89,6 +92,7 @@ public actor MeetingController: MeetingControlling {
     /// meeting exists; what follows is reported by `live()`.
     ///
     /// Without a detected call it adopts the one the detector sees, if any, and otherwise listens to all system audio.
+    /// While a transcription is down it only means "go on": another meeting is one whose participants were not told.
     /// Without an event it looks for one in the calendar.
     @discardableResult
     public func start(_ meeting: DetectedMeeting?, event: CalendarEvent?) async throws -> UUID {
@@ -98,7 +102,7 @@ public actor MeetingController: MeetingControlling {
             switch session.phase {
             case .preparing, .listening:
                 return session.id
-            case .failed where call == nil || session.call == nil || session.call?.bundleID == call?.bundleID:
+            case .failed where meeting == nil || session.call == nil || session.call?.bundleID == meeting?.bundleID:
                 beginTranscription(session)
                 return session.id
             case .failed:

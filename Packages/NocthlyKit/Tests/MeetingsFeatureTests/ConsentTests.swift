@@ -78,6 +78,7 @@ extension MeetingsFeatureSuite {
                 #expect(mixed.destination == .providers([BackendID.anthropicAPI.displayName]))
                 #expect(mixed.listens.contains("Zoom"))
                 #expect(mixed.leaves.contains("only the ones you save"))
+                #expect(mixed.leaves.contains("your connections"))
                 #expect(mixed.stays.contains("discarded"))
 
                 settings.meetings.keepsAudio = true
@@ -90,6 +91,7 @@ extension MeetingsFeatureSuite {
                 settings.ai.models = [.assistant: ModelRef(backend: .appleOnDevice, model: "b")]
                 let local = MeetingDisclosure(settings: settings, request: request)
                 #expect(local.destination == .thisMac)
+                #expect(!local.leaves.contains("your connections"))
                 #expect(local.notice(in: .english).contains("nothing leaves my computer"))
                 #expect(local.notice(in: .portuguese).contains("nada sai do meu computador"))
             }
@@ -122,6 +124,17 @@ extension MeetingsFeatureSuite {
             #expect(waiting.actions.map(\.id) == ["meeting.open"])
             #expect(answered.actions.map(\.id) == ["meeting.copyAnswer", "meeting.open"])
             #expect(answered.title == "What was the rate?" && answered.message == "0.8%")
+        }
+
+        @Test func thereIsNothingToCopyWithoutAnAnswer() {
+            let notch = NotchModel()
+            var mention = mention(nil)
+            MeetingPeeks.announce(mention, in: notch)
+            let waiting = notch.state.peeks.map(\.message)
+            mention.isUnanswered = true
+            MeetingPeeks.announce(mention, in: notch)
+            #expect(notch.state.peeks.count == 1 && notch.state.peeks.map(\.message) != waiting)
+            #expect(notch.state.peeks.first?.actions.map(\.id) == ["meeting.open"])
         }
 
         @Test func theAnswerReplacesTheWaitingNotice() {

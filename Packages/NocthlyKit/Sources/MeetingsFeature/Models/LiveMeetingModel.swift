@@ -32,7 +32,6 @@ final class LiveMeetingModel {
         enum Answer: Hashable {
             case searching
             case suggestion(String)
-            /// The service explains why there is none.
             case unavailable(String)
         }
 
@@ -54,8 +53,8 @@ final class LiveMeetingModel {
     private(set) var isResuming = false
     private(set) var folder: URL?
     private(set) var destination: TranscriptDestination?
-    /// Explanations for calls that got no answer, by insight.
-    private var excuses: [UUID: String] = [:]
+    /// Calls that will not get an answer, by insight.
+    private var unanswered: Set<UUID> = []
 
     let levels = LevelsModel()
     let insights: InsightsModel
@@ -82,6 +81,7 @@ final class LiveMeetingModel {
         if live.record.meeting != meeting { meeting = live.record.meeting }
         if live.status != status { status = live.status }
         if live.warning != warning { warning = live.warning }
+        if live.unanswered != unanswered { unanswered = live.unanswered }
         levels.receive(live.levels)
         insights.receive(live.record.insights)
 
@@ -113,12 +113,6 @@ final class LiveMeetingModel {
         }
     }
 
-    /// The service only tells here when it could not prepare an answer.
-    func hear(_ mention: MeetingMention) {
-        guard mention.meetingID == meetingID, let detail = mention.insight.detail else { return }
-        excuses[mention.insight.id] = detail
-    }
-
     // MARK: State
 
     var isListening: Bool { status == .listening }
@@ -135,7 +129,7 @@ final class LiveMeetingModel {
     var call: Call? {
         guard let insight = insights.all.filter({ $0.kind == .mention && !$0.isDone }).max(by: { $0.time < $1.time }) else { return nil }
         if let answer = insight.detail, !answer.isEmpty { return Call(insight: insight, answer: .suggestion(answer)) }
-        if let excuse = excuses[insight.id] { return Call(insight: insight, answer: .unavailable(excuse)) }
+        if unanswered.contains(insight.id) { return Call(insight: insight, answer: .unavailable(MeetingText.noAnswer)) }
         return Call(insight: insight, answer: isRunning ? .searching : .unavailable(L("A reunião acabou antes da resposta.", "The meeting ended before the answer.")))
     }
 

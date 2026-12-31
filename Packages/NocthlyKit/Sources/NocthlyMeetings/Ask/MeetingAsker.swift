@@ -66,7 +66,7 @@ struct MeetingAsker: Sendable {
         - Cite the minute of everything taken from the meeting, as [12:34].
         - When the answer is not there, say so. Never guess.
         - Be brief and answer in the language of the question.
-        \(people.promptLines)
+        \(people.userLines)
         """
     }
 
@@ -111,7 +111,7 @@ enum MentionAnswer {
                 - At most three short sentences in \(language.englishName), in the first person, ready to be spoken. No \
                 greeting, no Markdown.
                 - State only what you found. If you found nothing, suggest an honest reply that promises to check.
-                \(people.promptLines)
+                \(people.userLines)
                 """,
             context: [
                 "Question\n" + question,

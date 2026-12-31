@@ -16,16 +16,19 @@ public struct LiveMeeting: Hashable, Sendable {
     public var volatile: [AudioSource: String]
     public var levels: [AudioSource: Float]
     public var warning: MeetingWarning?
+    /// Mentions, by insight, for which no answer could be prepared.
+    public var unanswered: Set<UUID>
 
     public init(
         record: MeetingRecord, status: Status, volatile: [AudioSource: String] = [:],
-        levels: [AudioSource: Float] = [:], warning: MeetingWarning? = nil
+        levels: [AudioSource: Float] = [:], warning: MeetingWarning? = nil, unanswered: Set<UUID> = []
     ) {
         self.record = record
         self.status = status
         self.volatile = volatile
         self.levels = levels
         self.warning = warning
+        self.unanswered = unanswered
     }
 }
 
@@ -36,17 +39,20 @@ public struct MeetingMention: Hashable, Sendable {
     public var question: String
     /// The insight that will hold the suggested answer.
     public var insight: MeetingInsight
-    public init(meetingID: UUID, question: String, insight: MeetingInsight) {
+    /// No answer could be prepared, so the insight stays without one.
+    public var isUnanswered: Bool
+    public init(meetingID: UUID, question: String, insight: MeetingInsight, isUnanswered: Bool = false) {
         self.meetingID = meetingID
         self.question = question
         self.insight = insight
+        self.isUnanswered = isUnanswered
     }
 }
 
 public protocol MeetingControlling: Sendable {
     /// Current value first, then every change. `nil` when no meeting is running.
     func live() -> AsyncStream<LiveMeeting?>
-    /// Emitted when the call is noticed and again when the suggested answer is ready.
+    /// Emitted when the call is noticed and again when the suggested answer is ready, or could not be prepared.
     func mentions() -> AsyncStream<MeetingMention>
     /// Calls the detector noticed and the user has not answered about yet; `nil` when the call ends.
     func detected() -> AsyncStream<DetectedMeeting?>

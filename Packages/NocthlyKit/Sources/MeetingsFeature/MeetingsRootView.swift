@@ -25,7 +25,6 @@ public struct MeetingsRootView: View {
         .nAnimation(.route, value: model.screen.id)
         .nToast($model.toast)
         .task { await model.followLive() }
-        .task { await model.followMentions() }
         .onChange(of: model.notch.state.route) { model.settle() }
         .onChange(of: model.desk.request) { model.settle() }
         .onDisappear { model.leave() }

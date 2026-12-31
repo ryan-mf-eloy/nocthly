@@ -10,14 +10,14 @@ extension MeetingController {
     // MARK: End
 
     /// Stops listening and stores the transcript. Whoever arrives second waits for the first.
-    func end(_ session: MeetingSession, at time: Date? = nil, summarizes: Bool = true) async {
+    func end(_ session: MeetingSession, summarizes: Bool = true) async {
         guard session.isRunning else {
             await session.closing?.value
             return
         }
         let wasListening = session.phase == .listening
         session.phase = .finishing
-        session.record.meeting.endedAt = time ?? clock.now()
+        session.record.meeting.endedAt = session.callLeftAt ?? clock.now()
         finishing[session.id] = session
         session.isDraining = wasListening && transcriber is any TranscriptionFinishing
         session.stopWork(keepingTranscription: session.isDraining)
@@ -45,7 +45,8 @@ extension MeetingController {
         session.assembler.finish()
         session.record.segments = session.assembler.segments
 
-        let isMistake = !session.hasContent && (!session.hasListened || elapsed(session) < Self.shortestSilence)
+        let length = session.record.meeting.endedAt?.timeIntervalSince(session.record.meeting.startedAt) ?? 0
+        let isMistake = !session.hasContent && (!session.hasListened || length < Self.shortestSilence)
         let isDeleted = await isDeleted(session)
         if isMistake || isDeleted {
             while let persistence = session.persistence { await persistence.value }
@@ -56,6 +57,9 @@ extension MeetingController {
             return
         }
         await flushTranscript(session)
+        // The person may have just renamed it.
+        await flushSaves(session)
+        await readEdits(of: session)
         save(session.record.meeting, of: session)
         await flushSaves(session)
         publish(session)

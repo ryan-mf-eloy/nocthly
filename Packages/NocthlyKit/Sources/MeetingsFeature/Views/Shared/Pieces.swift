@@ -85,6 +85,8 @@ struct EditableTitle: View {
                 return .handled
             }
             .onChange(of: isFocused) { _, focused in if !focused { commit() } }
+            // The panel can close, or the meeting end, before the field gives up the focus.
+            .onDisappear(perform: commit)
         } else {
             QuietButton(action: begin) { isHovered in
                 HStack(spacing: 6) {

@@ -6,7 +6,7 @@ import SwiftUI
 
 /// Every state of the meetings area at its real size, with a fixed clock.
 public enum MeetingsScenes {
-    public static func all() -> [SnapshotScene] { lists + consents + lives + pasts + [compact] }
+    public static func all() -> [SnapshotScene] { lists + consents + lives + pasts + compacts }
 
     // MARK: List
 
@@ -67,9 +67,13 @@ public enum MeetingsScenes {
             live("meetings-live-downloading", empty(.preparing(progress: 0.42))),
             live("meetings-live-starting", empty(.preparing(progress: nil))),
             live("meetings-live-silent", empty(.listening)),
-            live("meetings-live-warning", MeetingSamples.live {
-                $0.warning = MeetingWarning(L("O microfone não está liberado. Só os outros estão sendo transcritos.", "The microphone is not allowed. Only the others are being transcribed."), permission: .microphone)
+            live("meetings-live-unanswered", MeetingSamples.live { live in
+                for index in live.record.insights.indices where live.record.insights[index].kind == .mention {
+                    live.record.insights[index].detail = nil
+                    live.unanswered.insert(live.record.insights[index].id)
+                }
             }),
+            live("meetings-live-warning", MeetingSamples.live { $0.warning = microphoneWarning }),
             live("meetings-live-failed", MeetingSamples.live(status: .failed(message: L("O som do sistema parou de chegar.", "The system sound stopped coming in.")))),
             live("meetings-live-finishing", MeetingSamples.live(status: .finishing) { $0.record.meeting.endedAt = DemoData.now }),
             live("meetings-live-no-name", MeetingSamples.live(), userName: ""),
@@ -102,7 +106,7 @@ public enum MeetingsScenes {
                 $0.open(id, at: 1410, query: "beta")
             },
             scene("meetings-past-answered", Stage(control: answered, route: route)) {
-                $0.desk.ask(about: id, control: answered).ask(L("O que ficou para mim?", "What is on me?"))
+                $0.desk.ask(about: id, control: answered).ask(L("O que ficou para mim?", "What do I need to do?"))
             },
             scene("meetings-past-no-summary", Stage(route: .meetings(meeting: MeetingSamples.silentID))) { model in
                 model.receive(nil)
@@ -118,18 +122,29 @@ public enum MeetingsScenes {
 
     // MARK: Closed notch
 
-    private static var compact: SnapshotScene {
-        var services = AppServices.demo()
-        services.meetingControl = SampleMeetingControl(current: MeetingSamples.live())
-        return SnapshotScene("meetings-compact", size: CGSize(width: 318, height: 32)) {
-            HStack {
-                MeetingCompactLeading(services: services)
-                Spacer()
-                MeetingCompactTrailing(services: services, clock: MeetingSamples.clock)
+    private static var compacts: [SnapshotScene] {
+        func compact(_ name: String, _ meeting: LiveMeeting) -> SnapshotScene {
+            var services = AppServices.demo()
+            services.meetingControl = SampleMeetingControl(current: meeting)
+            return SnapshotScene(name, size: CGSize(width: 318, height: 32)) { [services] in
+                HStack {
+                    MeetingCompactLeading(services: services)
+                    Spacer()
+                    MeetingCompactTrailing(services: services, clock: MeetingSamples.clock)
+                }
+                .padding(.horizontal, NTheme.Space.m)
+                .nocthlyEnvironment()
             }
-            .padding(.horizontal, NTheme.Space.m)
-            .nocthlyEnvironment()
         }
+        return [
+            compact("meetings-compact", MeetingSamples.live()),
+            compact("meetings-compact-warning", MeetingSamples.live { $0.warning = microphoneWarning }),
+            compact("meetings-compact-stopped", MeetingSamples.live(status: .failed(message: ""))),
+        ]
+    }
+
+    private static var microphoneWarning: MeetingWarning {
+        MeetingWarning(L("O microfone não está liberado. Só os outros estão sendo transcritos.", "The microphone is not allowed. Only the others are being transcribed."), permission: .microphone)
     }
 
     // MARK: Building

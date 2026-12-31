@@ -72,25 +72,34 @@ extension MeetingController {
     }
 
     private func suggestAnswer(to insight: MeetingInsight, in session: MeetingSession) {
+        session.unanswered.remove(insight.id)
         session.answers[insight.id] = Task {
             let answer = await answer(to: insight, in: session)
+            // The person may have dismissed the call while the answer was being written.
+            await flushSaves(session)
+            await readEdits(of: session)
             guard !Task.isCancelled, session.isRunning else { return }
             session.answers[insight.id] = nil
             guard let index = session.record.insights.firstIndex(where: { $0.id == insight.id }) else { return }
             guard let answer else {
-                // Tell the person not to wait, without storing an excuse as if it were an answer.
-                var unanswered = session.record.insights[index]
-                unanswered.detail = L("Não consegui preparar uma sugestão a tempo.", "Could not prepare a suggestion in time.")
-                mentionBroadcaster.send(MeetingMention(meetingID: session.id, question: insight.text, insight: unanswered))
+                session.unanswered.insert(insight.id)
+                publish(session)
+                announce(session.record.insights[index], isUnanswered: true, in: session)
                 return
             }
             session.record.insights[index].detail = answer.text
             session.record.insights[index].sources = answer.sources
             let answered = session.record.insights[index]
             publish(session)
-            mentionBroadcaster.send(MeetingMention(meetingID: session.id, question: insight.text, insight: answered))
+            announce(answered, isUnanswered: false, in: session)
             save(answered, of: session)
         }
+    }
+
+    /// Whoever dismissed the call is not disturbed again about it.
+    private func announce(_ insight: MeetingInsight, isUnanswered: Bool, in session: MeetingSession) {
+        guard !insight.isDone else { return }
+        mentionBroadcaster.send(MeetingMention(meetingID: session.id, question: insight.text, insight: insight, isUnanswered: isUnanswered))
     }
 
     /// Notes, past meetings and connections through the agent; the transcript alone when the agent cannot run.

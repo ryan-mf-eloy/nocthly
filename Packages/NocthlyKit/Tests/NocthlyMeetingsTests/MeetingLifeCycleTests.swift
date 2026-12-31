@@ -105,6 +105,9 @@ struct MeetingLifeCycleTests {
         studio.transcriber.guess(.others, "bom dia", at: 0)
         await studio.eventuallyLive("the text") { $0.volatile[.others] == "bom dia" }
         studio.transcriber.send(.level(.others, 7))
+        // Updates are read in order, so with this text on screen the level before it was read too.
+        studio.transcriber.guess(.others, "bom dia a todos", at: 0)
+        await studio.eventuallyLive("the next text") { $0.volatile[.others] == "bom dia a todos" }
         await studio.clock.advance(by: 0.1)
         await studio.eventuallyLive("the last level") { $0.levels[.others] == 1 }
         await studio.control.stop()
@@ -278,6 +281,23 @@ struct MeetingLifeCycleTests {
         #expect(studio.meetings[id]?.meeting.summary.isEmpty == false)
     }
 
+    /// Starting another one would listen to people nobody told.
+    @Test func resumingNeverTurnsIntoAnotherMeeting() async throws {
+        let studio = Studio()
+        let id = try await studio.begin()
+        await studio.say(.others, "Vamos lançar na quinta.", at: 0)
+        studio.transcriber.fail(FakeFailure())
+        await studio.eventuallyFails(.transcriptionStopped)
+        studio.detector.detect(DetectedMeeting(bundleID: "com.microsoft.teams2", appName: "Teams"))
+        await eventually("the other call") { await studio.control.activeCall?.bundleID == "com.microsoft.teams2" }
+
+        #expect(try await studio.control.start(nil, event: nil) == id)
+        await eventually("the second transcription") { studio.transcriber.requests.count == 2 }
+        #expect(studio.transcriber.requests.last?.appBundleID == "us.zoom.xos")
+        #expect(studio.meetings.all.count == 1)
+        await studio.control.stop()
+    }
+
     @Test func aTranscriberThatJustEndsIsAFailureToo() async throws {
         let studio = Studio()
         try await studio.begin()
@@ -362,6 +382,20 @@ struct MeetingLifeCycleTests {
         await studio.eventuallyGone()
         #expect(studio.meetings[id]?.meeting.title == "Título da pessoa")
         #expect(studio.meetings[id]?.insights.first?.isDone == true)
+        #expect(studio.notes.all.first?.title == "Título da pessoa")
+    }
+
+    @Test func aTitleTypedJustBeforeTheEndIsKept() async throws {
+        let studio = Studio()
+        let id = try await studio.begin()
+        await studio.say(.others, "Vamos lançar na quinta.", at: 0)
+        var meeting = try #require(studio.meetings[id]?.meeting)
+        meeting.title = "Título da pessoa"
+        try await studio.meetings.save(meeting)
+        await studio.control.stop()
+        #expect(studio.meetings[id]?.meeting.title == "Título da pessoa")
+        await studio.eventuallyGone()
+        #expect(studio.meetings[id]?.meeting.title == "Título da pessoa")
         #expect(studio.notes.all.first?.title == "Título da pessoa")
     }
 

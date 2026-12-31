@@ -7,7 +7,15 @@ import SwiftUI
 /// What the closed notch shows of a running meeting. Reads the meeting a few times per second and never faster.
 @Observable
 final class CompactModel {
+    enum Trouble: Hashable {
+        /// Nothing is heard any more, and the meeting goes on.
+        case stopped
+        /// It listens, but something is missing: a permission, the model, the disk.
+        case warning
+    }
+
     private(set) var isListening = false
+    private(set) var trouble: Trouble?
     private(set) var level: Float = 0
     private(set) var meeting: Meeting?
 
@@ -25,6 +33,8 @@ final class CompactModel {
     func receive(_ live: LiveMeeting?) {
         let isListening = live?.status == .listening
         if isListening != self.isListening { self.isListening = isListening }
+        let trouble = Self.trouble(of: live)
+        if trouble != self.trouble { self.trouble = trouble }
         let level = isListening ? live?.levels.values.max() ?? 0 : 0
         if level != self.level { self.level = level }
         guard let meeting = live?.record.meeting else {
@@ -35,9 +45,17 @@ final class CompactModel {
             self.meeting = meeting
         }
     }
+
+    private static func trouble(of live: LiveMeeting?) -> Trouble? {
+        switch live?.status {
+        case .failed: live?.record.meeting.endedAt == nil ? .stopped : nil
+        case .listening: live?.warning == nil ? nil : .warning
+        case .preparing, .finishing, nil: nil
+        }
+    }
 }
 
-/// Left ear: the sound of the meeting.
+/// Left ear: the sound of the meeting, and whether it needs the person.
 public struct MeetingCompactLeading: View {
     @State private var model = CompactModel()
     private let services: AppServices
@@ -45,12 +63,28 @@ public struct MeetingCompactLeading: View {
     public init(services: AppServices) { self.services = services }
 
     public var body: some View {
-        Waveform(level: model.level, bars: 5, color: NTheme.accent, barWidth: 2.5)
-            .frame(height: 14)
-            .opacity(model.isListening ? 1 : 0.4)
-            .task { await model.follow(services.meetingControl) }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(model.isListening ? L("Ouvindo a reunião", "Listening to the meeting") : L("Reunião", "Meeting"))
+        HStack(spacing: 6) {
+            if model.trouble != .stopped {
+                Waveform(level: model.level, bars: 5, color: NTheme.accent, barWidth: 2.5)
+                    .frame(height: 14)
+                    .opacity(model.isListening ? 1 : 0.4)
+            }
+            if let trouble = model.trouble {
+                Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(trouble == .stopped ? NTheme.danger : NTheme.warning)
+            }
+        }
+        .task { await model.follow(services.meetingControl) }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+    }
+
+    private var label: String {
+        switch model.trouble {
+        case .stopped: L("A escuta da reunião parou", "Listening to the meeting stopped")
+        case .warning: L("Ouvindo a reunião, com um aviso", "Listening to the meeting, with a warning")
+        case nil: model.isListening ? L("Ouvindo a reunião", "Listening to the meeting") : L("Reunião", "Meeting")
+        }
     }
 }
 

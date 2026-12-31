@@ -31,17 +31,18 @@ public nonisolated enum MeetingPeeks {
         )
     }
 
-    /// "You were called": the question, and the suggested answer once there is one.
+    /// "You were called": the question, and the suggested answer once there is one, or that there will be none.
     ///
     /// The waiting notice and the answered one have different ids, because a notice leaves on the timer of its id.
     public static func called(_ mention: MeetingMention) -> Peek {
         let answer = mention.insight.detail?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let question = mention.question.trimmingCharacters(in: .whitespacesAndNewlines)
         let open = Peek.Action(id: ActionID.open, title: L("Ver na reunião", "See in meeting"))
+        let waiting = mention.isUnanswered ? MeetingText.noAnswer : L("Chamaram você. Buscando uma resposta…", "You were called. Looking for an answer…")
         return Peek(
-            id: answer.isEmpty ? waitingID(of: mention) : mention.insight.id, symbol: "person.wave.2.fill",
+            id: answer.isEmpty && !mention.isUnanswered ? waitingID(of: mention) : mention.insight.id, symbol: "person.wave.2.fill",
             title: question.isEmpty ? L("Chamaram você", "You were called") : question,
-            message: answer.isEmpty ? L("Chamaram você. Buscando uma resposta…", "You were called. Looking for an answer…") : answer,
+            message: answer.isEmpty ? waiting : answer,
             actions: answer.isEmpty
                 ? [open]
                 : [Peek.Action(id: ActionID.copyAnswer, title: L("Copiar resposta", "Copy answer"), isPrimary: true), open],

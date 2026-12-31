@@ -30,6 +30,10 @@ final class MeetingSession {
     var call: DetectedMeeting?
     /// The detector saw this call, so it can also tell when it ends.
     var didSeeCall = false
+    /// When the call went away. Cleared if it comes back in time.
+    var callLeftAt: Date?
+    /// What was said after that. It only belongs to the meeting if the call comes back.
+    var heardAfterCall: [TranscriptEvent] = []
     var people: MeetingPeople
     /// The calendar event was given or already looked for.
     var hasLookedForEvent = false
@@ -68,6 +72,8 @@ final class MeetingSession {
     var mentionCheck: Task<Void, Never>?
     var mentionWait: Task<Void, Never>?
     var answers: [UUID: Task<Void, Never>] = [:]
+    /// Mentions whose answer could not be prepared.
+    var unanswered: Set<UUID> = []
     var grace: Task<Void, Never>?
     var levelFlush: Task<Void, Never>?
     var lastLevelUpdate = Date.distantPast
@@ -106,7 +112,7 @@ final class MeetingSession {
         return LiveMeeting(
             record: record, status: status, volatile: isRunning ? assembler.volatile : [:],
             levels: isRunning ? levels : [:],
-            warning: (storageProblem ?? transcriberProblem ?? modelProblem ?? screenProblem)?.warning
+            warning: (storageProblem ?? transcriberProblem ?? modelProblem ?? screenProblem)?.warning, unanswered: unanswered
         )
     }
 

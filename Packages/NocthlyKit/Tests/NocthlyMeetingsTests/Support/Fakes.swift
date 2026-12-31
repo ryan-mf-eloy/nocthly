@@ -52,7 +52,9 @@ struct FinishingTranscriber: TranscriptionFinishing {
         base.transcribe(request)
     }
 
+    /// Delivers a lot at once, so that whoever listens is still reading when this returns.
     func finish() async {
+        for _ in 0..<200 { base.guess(lastWords.source, "hum", at: lastWords.start) }
         base.send(.transcript(lastWords))
         base.finish()
     }
@@ -201,6 +203,7 @@ final class FakeCapture: CaptureService {
         var image = Data()
         var text = ""
         var fails = false
+        var attempts = 0
         var targets: [CaptureTarget] = []
         var recognitions = 0
     }
@@ -216,6 +219,7 @@ final class FakeCapture: CaptureService {
     }
     func windows() async throws -> [CapturableWindow] {
         try state.withLock { state in
+            state.attempts += 1
             if state.fails { throw FakeFailure() }
             return state.windows
         }
