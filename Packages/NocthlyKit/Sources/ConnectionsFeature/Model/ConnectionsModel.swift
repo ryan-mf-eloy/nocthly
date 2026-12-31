@@ -8,52 +8,84 @@ import Observation
 final class ConnectionsModel {
     enum Page: Hashable {
         case list
-        /// A service of the catalogue being added, or changed when it has a connection.
-        case setup(service: String, connection: UUID?)
-        case custom(connection: UUID?)
-        case importing
-        /// Commands that will run on this Mac, waiting for a yes.
-        case review
         case detail(UUID)
-        case allowed
+        /// The guide of a service that needs something from the person, or a change of what was given.
+        case setup(service: String, connection: UUID?)
+        /// A server that is not in the catalogue, being changed.
+        case server(UUID)
+        /// Commands that will run on this Mac, or several servers, waiting for a yes.
+        case review
+
+        var depth: Int {
+            switch self {
+            case .list: 0
+            case .detail, .setup(_, nil): 1
+            case .setup, .server: 2
+            case .review: 3
+            }
+        }
     }
 
     let services: AppServices
     let notch: NotchModel
     let settings: SettingsStore
     let catalog: [CatalogEntry]
+    let clipboard: any ClipboardReading
 
     /// `nil` until the first answer.
     private(set) var states: [ConnectionState]?
     private(set) var page = Page.list
-    private(set) var isMovingBack = false
     var toast: NToastItem?
 
     /// What the current page is filling in. They live here so that going to the review and back loses nothing.
     var setup: SetupModel?
-    var custom = CustomServerForm()
-    var customFailure: String?
-    var importText = ""
-    var importReview: ImportReview?
-    var importFailure: String?
-    private(set) var commands: [NewConnection] = []
+    var server = CustomServerForm()
+    var review: ServerReview?
+    private(set) var failure: String?
     private(set) var isSaving = false
+
+    /// The field that takes anything, and what it understood.
+    var paste = "" {
+        didSet { if paste != oldValue { readPaste() } }
+    }
+    private(set) var pasted = Pasted.nothing
+    /// What comes from the field keeps this id, so its logo can travel from the field to the list.
+    private(set) var pasteID = UUID()
+    /// The person says that the pasted server takes a key.
+    var usesKey = false
+    var key = ""
+    /// What could be pasted, once the person goes to a field.
+    private(set) var offer: ClipboardOffer?
+    private(set) var offerName: String?
+
+    /// The connection whose name is being written.
+    private(set) var renaming: UUID?
 
     /// What cannot be taken back waits for a yes.
     enum Question { case signOut, remove }
     private(set) var question = Question.remove
     var isAsking = false
 
+    /// Connections made now that never worked yet. Giving up on one leaves nothing behind.
+    private(set) var fresh: Set<UUID> = []
+    /// The ones that have just connected for the first time.
+    private(set) var arrived: Set<UUID> = []
+
     /// Changes on their way to the disk. They win over what the stream says until they get there.
     @ObservationIgnored private var unsaved: [UUID: (config: ConnectionConfig, count: Int)] = [:]
+    /// Shown before the manager knows about them.
+    @ObservationIgnored private var arriving: [ConnectionState] = []
+    /// Hidden before the manager forgets them.
+    @ObservationIgnored private var leaving: Set<UUID> = []
     @ObservationIgnored private var saving: Task<Void, Never>?
-    /// Where the review came from.
+    @ObservationIgnored private var latest: [ConnectionState] = []
     @ObservationIgnored private var reviewOrigin = Page.list
 
-    init(services: AppServices, notch: NotchModel, settings: SettingsStore) {
+    init(services: AppServices, notch: NotchModel, settings: SettingsStore, clipboard: any ClipboardReading = SystemClipboard()) {
         self.services = services
         self.notch = notch
         self.settings = settings
+        self.clipboard = clipboard
         catalog = services.connections.catalog()
     }
 
@@ -65,14 +97,36 @@ final class ConnectionsModel {
     }
 
     func apply(_ new: [ConnectionState]) {
-        states = new.map { state in
+        latest = new
+        arriving.removeAll { waiting in new.contains { $0.id == waiting.id } }
+        refresh()
+    }
+
+    private func refresh() {
+        states = (latest + arriving).filter { !leaving.contains($0.id) }.map { state in
             guard let pending = unsaved[state.id] else { return state }
             var state = state
             state.config = pending.config
             return state
         }
-        if case .detail(let id) = page, state(id) == nil { go(to: .list, back: true) }
+        for state in states ?? [] where fresh.contains(state.id) {
+            if case .connected = state.status { welcome(state.id) }
+        }
+        switch page {
+        case .detail(let id) where state(id) == nil, .server(let id) where state(id) == nil: go(to: .list)
+        default: break
+        }
         setup?.follow(state(setup?.connectionID))
+    }
+
+    /// A tick for a moment, and from then on it is one more connection.
+    private func welcome(_ id: UUID) {
+        fresh.remove(id)
+        arrived.insert(id)
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1.4))
+            self?.arrived.remove(id)
+        }
     }
 
     func state(_ id: UUID?) -> ConnectionState? { states?.first { $0.id == id } }
@@ -90,230 +144,321 @@ final class ConnectionsModel {
         return catalog.filter { !used.contains($0.id) }
     }
 
-    // MARK: Navigation
-
-    func go(to page: Page, back: Bool = false) {
-        guard page != self.page else { return }
-        isMovingBack = back
-        self.page = page
+    /// What the logo of a connection is, wherever it is drawn. The first one of a service took it from the catalogue.
+    func logoID(_ state: ConnectionState) -> String {
+        guard let service = state.config.catalogID, states?.first(where: { $0.config.catalogID == service })?.id == state.id
+        else { return state.id.uuidString }
+        return service
     }
 
-    /// One step up. `false` at the list, where Esc closes the panel.
+    // MARK: Navigation
+
+    func go(to page: Page) { if page != self.page { self.page = page } }
+
+    /// The place the way back leads to. `nil` at the list.
+    var back: String? {
+        switch page {
+        case .list: nil
+        case .detail: L("Conexões", "Connections")
+        case .setup(_, nil): setup?.canGoBack == true ? L("Voltar", "Back") : L("Conexões", "Connections")
+        case .setup(_, let id?), .server(let id): state(id)?.config.name ?? L("Voltar", "Back")
+        case .review: reviewOrigin == .list ? L("Conexões", "Connections") : L("Voltar", "Back")
+        }
+    }
+
+    /// One step up. `false` at the list.
     @discardableResult
     func goBack() -> Bool {
         switch page {
+        case .detail where renaming != nil:
+            renaming = nil
         case .list:
             return false
         case .review:
-            go(to: reviewOrigin, back: true)
-        case .importing where importReview != nil:
-            importReview = nil
+            go(to: reviewOrigin)
+        case .setup where setup?.goBack() == true:
+            break
         case .setup(_, nil):
-            // One that failed and was left behind would only be in the way. A login still open in the browser goes on.
-            if case .failed = setup?.phase { setup?.cancel() }
-            leaveForms(for: .list)
-        case .setup(_, let id?), .custom(let id?):
-            leaveForms(for: .detail(id))
-        default:
-            leaveForms(for: .list)
+            leaveSetup()
+        case .setup(_, let id?), .server(let id):
+            go(to: .detail(id))
+        case .detail:
+            go(to: .list)
         }
         return true
     }
 
-    private func leaveForms(for page: Page) {
+    private func leaveSetup() {
+        // One that failed and was left behind would only be in the way. A login still open in the browser goes on.
+        switch setup?.phase {
+        case .failed: if let id = setup?.connectionID { withdraw(id) }
+        case .connecting, .waiting: if let id = setup?.connectionID { fresh.insert(id) }
+        case .filling, .done, nil: break
+        }
         setup?.onDone = nil
-        go(to: page, back: true)
+        go(to: .list)
     }
 
     /// Called when a page is off the screen, so that it does not empty itself while it fades. Nothing typed stays
     /// in memory after that: some of it are keys.
     func pageLeft() {
+        failure = nil
+        renaming = nil
         switch page {
-        case .list, .detail, .allowed: forgetForms()
-        case .setup, .custom, .importing, .review: break
+        case .list: forgetForms()
+        case .detail:
+            forgetForms()
+            clearPaste()
+        case .setup, .server, .review: break
         }
     }
 
     private func forgetForms() {
         setup?.onDone = nil
         setup = nil
-        custom = CustomServerForm()
-        customFailure = nil
-        importText = ""
-        importReview = nil
-        importFailure = nil
-        commands = []
+        server = CustomServerForm()
+        review = nil
     }
 
+    // MARK: The field
+
+    private func readPaste() {
+        pasted = PasteReader(catalog: catalog, json: services.connections.readImport).read(paste)
+        key = ""
+        if case .address(let form) = pasted { usesKey = form.signIn == .key } else { usesKey = false }
+        if !paste.isEmpty { offer = nil }
+    }
+
+    /// Whether the key a server needs came with the text.
+    var hasKey: Bool { if case .address(let form) = pasted { !form.key.isEmpty } else { false } }
+
+    func clearPaste() {
+        paste = ""
+        pasteID = UUID()
+        offer = nil
+    }
+
+    /// The person went to a field. Only then is the clipboard looked at.
+    func offerClipboard() {
+        guard paste.isEmpty else { return }
+        offer = clipboard.offer()
+        offerName = nil
+        // In the list only something that makes sense there is worth showing, and by name.
+        if page == .list, case .text(let text) = offer {
+            let found = text.count < 20_000 ? PasteReader(catalog: catalog, json: services.connections.readImport).read(text) : .nothing
+            if found.isUnderstood { offerName = ConnectionWords.name(found) } else { offer = nil }
+        }
+    }
+
+    func forgetOffer() { offer = nil }
+
+    func pasteFromClipboard() {
+        guard let text = clipboard.text() else { return }
+        if let setup { setup.paste = text } else { paste = text }
+        offer = nil
+    }
+
+    /// The connection of the pasted service or address, when there is one already.
+    var pastedMatch: ConnectionState? {
+        switch pasted {
+        case .service(let entry): states?.first { service(of: $0.config) == entry }
+        case .address(let form):
+            form.url.flatMap { url in states?.first { ServerReview.isSame($0.config.transport, .http(url: url)) } }
+        case .nothing, .unclear, .servers: nil
+        }
+    }
+
+    /// Return, or the button beside what was understood.
+    func submitPaste() {
+        if let match = pastedMatch {
+            clearPaste()
+            go(to: .detail(match.id))
+            return notch.returnKeyboard()
+        }
+        switch pasted {
+        case .nothing, .unclear:
+            return
+        case .service(let entry):
+            clearPaste()
+            open(entry)
+        case .address(var form):
+            if usesKey {
+                form.signIn = .key
+                if form.key.isEmpty { form.key = key }
+            }
+            guard var connection = form.build() else { return }
+            connection.config.id = pasteID
+            connection.config.catalogID = catalog.first { $0.transport == connection.config.transport }?.id
+            clearPaste()
+            add(connection)
+        case .servers(let found):
+            ask(about: found)
+        }
+        notch.returnKeyboard()
+    }
+
+    // MARK: Adding
+
+    /// One click is one click: the service goes to the list at once and connects there. The others open their guide.
     func open(_ entry: CatalogEntry) {
         forgetForms()
-        let names = Set((states ?? []).map(\.config.name))
-        begin(SetupForm(entry: entry, takenNames: names))
-        go(to: .setup(service: entry.id, connection: nil))
-        // One click is one click.
-        if entry.signIn == .oneClick { setup?.submit() }
+        let form = SetupForm(entry: entry, takenNames: Set((states ?? []).map(\.config.name)))
+        if entry.signIn == .oneClick, let connection = form.build() {
+            go(to: .list)
+            add(connection)
+        } else {
+            begin(form)
+            go(to: .setup(service: entry.id, connection: nil))
+        }
     }
 
     private func begin(_ form: SetupForm) {
-        let setup = SetupModel(form: form, connections: services.connections)
+        let setup = SetupModel(form: form, clientID: siblingClient(form.entry), connections: services.connections)
         setup.onDone = { [weak self] id in
-            guard let self else { return }
-            go(to: .detail(id))
-            toast = NToastItem(L("\(form.entry.name) conectado", "\(form.entry.name) connected"), symbol: "checkmark")
+            Task { [weak self] in
+                // Long enough to see the tick.
+                try? await Task.sleep(for: .milliseconds(650))
+                if let self, self.setup?.connectionID == id, case .setup = page { go(to: .detail(id)) }
+            }
         }
         self.setup = setup
     }
 
-    func openCustom(_ kind: CustomServerForm.Kind = .web) {
-        forgetForms()
-        custom.kind = kind
-        go(to: .custom(connection: nil))
+    /// One app at Google serves Gmail, Calendar and Drive.
+    private func siblingClient(_ entry: CatalogEntry) -> String? {
+        guard entry.signIn == .ownClient else { return nil }
+        return (states ?? []).lazy.compactMap { [self] state -> String? in
+            guard case .oauthClient(let id, _) = state.config.auth, let other = service(of: state.config), other.id != entry.id,
+                other.steps.first?.page?.url == entry.steps.first?.page?.url
+            else { return nil }
+            return id
+        }.first
     }
 
-    func openImport() {
-        forgetForms()
-        go(to: .importing)
+    /// Shows a connection at once and saves it.
+    private func add(_ connection: NewConnection) {
+        fresh.insert(connection.id)
+        arriving.append(ConnectionState(config: connection.config, status: .connecting))
+        refresh()
+        let previous = saving
+        saving = Task { [connections = services.connections] in
+            await previous?.value
+            do {
+                try await connections.save(connection.config, secret: connection.secret)
+            } catch {
+                fresh.remove(connection.id)
+                arriving.removeAll { $0.id == connection.id }
+                toast = NToastItem(error.localizedDescription, symbol: "exclamationmark.triangle")
+            }
+            apply(await connections.currentStates())
+        }
     }
 
-    func edit(_ state: ConnectionState) {
+    // MARK: Review
+
+    /// Nothing that runs code on this Mac is saved before the person has seen the whole command.
+    private func ask(about found: ConnectionImport) {
+        review = ServerReview(found, existing: (states ?? []).map(\.config))
+        failure = nil
+        reviewOrigin = page
+        go(to: .review)
+    }
+
+    /// For the fields of the review.
+    subscript(reviewValue id: UUID, at position: Int) -> String {
+        get { review?.items.first { $0.id == id }?.variables[position].value ?? "" }
+        set {
+            guard let index = review?.items.firstIndex(where: { $0.id == id }) else { return }
+            review?.items[index].variables[position].value = newValue
+        }
+    }
+
+    subscript(reviewKey id: UUID) -> String {
+        get { review?.items.first { $0.id == id }?.key ?? "" }
+        set {
+            guard let index = review?.items.firstIndex(where: { $0.id == id }) else { return }
+            review?.items[index].key = newValue
+        }
+    }
+
+    func confirmReview() {
+        guard let review, review.isComplete, !isSaving else { return }
+        notch.returnKeyboard()
+        Task { await save(review.chosen) }
+    }
+
+    /// Saves and leaves, or stays and says what went wrong.
+    func save(_ connections: [NewConnection]) async {
+        guard !isSaving, !connections.isEmpty else { return }
+        isSaving = true
+        defer { isSaving = false }
+        failure = nil
+        var saved: Set<UUID> = []
+        for connection in connections {
+            do {
+                try await services.connections.save(connection.config, secret: connection.secret)
+                if state(connection.id) == nil { fresh.insert(connection.id) }
+                saved.insert(connection.id)
+            } catch {
+                failure = error.localizedDescription
+                // A second try is only about what is left.
+                review?.items.removeAll { saved.contains($0.id) }
+                return
+            }
+        }
+        apply(await services.connections.currentStates())
+        clearPaste()
+        if case .server(let id) = page == .review ? reviewOrigin : page { go(to: .detail(id)) } else { go(to: .list) }
+    }
+
+    // MARK: Changing
+
+    /// - Parameter signIn: what a server that is not in the catalogue turned out to need.
+    func edit(_ state: ConnectionState, signIn: CustomServerForm.SignIn? = nil) {
         forgetForms()
         if let entry = service(of: state.config) {
             begin(SetupForm(entry: entry, existing: state.config))
             go(to: .setup(service: entry.id, connection: state.id))
         } else {
-            custom = CustomServerForm(existing: state.config)
-            go(to: .custom(connection: state.id))
+            server = CustomServerForm(existing: state.config)
+            if let signIn { (server.signIn, server.needsClient) = (signIn, signIn == .browser) }
+            go(to: .server(state.id))
         }
     }
 
     /// One-click services have nothing to fill in.
     func canEdit(_ config: ConnectionConfig) -> Bool { service(of: config).map { !$0.inputs.isEmpty } ?? true }
 
-    // MARK: Adding
-
-    func cancelSetup() {
-        guard let setup else { return }
-        setup.cancel()
-        // Without fields there is nothing to go back to.
-        if setup.form.entry.inputs.isEmpty { goBack() }
-    }
-
-    func submitCustom() {
-        guard let connection = custom.build() else { return }
-        customFailure = nil
-        let isSameCommand = connection.config.transport == custom.existing?.transport
-        if connection.config.transport.commandLine != nil, !isSameCommand {
-            review([connection])
+    func submitServer() {
+        guard let connection = server.build() else { return }
+        notch.returnKeyboard()
+        if connection.config.transport.commandLine != nil, connection.config.transport != server.existing?.transport {
+            ask(about: ConnectionImport(connections: [connection]))
         } else {
             Task { await save([connection]) }
         }
     }
 
-    func readImport() {
-        importFailure = nil
-        do {
-            let found = try services.connections.readImport(importText)
-            guard !found.connections.isEmpty || !found.problems.isEmpty else {
-                importFailure = L("Nenhum servidor neste texto.", "There are no servers in this text.")
-                return
-            }
-            importReview = ImportReview(found, existing: (states ?? []).map(\.config))
-        } catch {
-            importFailure = error.localizedDescription
-        }
-    }
-
-    func submitImport() {
-        guard let chosen = importReview?.chosen, !chosen.isEmpty else { return }
-        if chosen.contains(where: { $0.config.transport.commandLine != nil }) {
-            review(chosen)
-        } else {
-            Task { await save(chosen) }
-        }
-    }
-
-    /// Nothing that runs code on this Mac is saved before the person has seen the whole command.
-    private func review(_ connections: [NewConnection]) {
-        commands = connections
-        reviewOrigin = page
-        go(to: .review)
-    }
-
-    func confirmCommands() {
-        let connections = commands
-        Task { await save(connections) }
-    }
-
-    /// Saves what was filled in and leaves, or stays and says what went wrong.
-    func save(_ connections: [NewConnection]) async {
-        guard !isSaving, !connections.isEmpty else { return }
-        isSaving = true
-        defer { isSaving = false }
-        var saved: [NewConnection] = []
-        var failure: String?
-        for connection in connections {
-            do {
-                try await services.connections.save(connection.config, secret: connection.secret)
-                saved.append(connection)
-            } catch {
-                failure = error.localizedDescription
-                break
-            }
-        }
-        if let failure {
-            fail(failure, saved: Set(saved.map(\.id)))
-        } else {
-            apply(await services.connections.currentStates())
-            leave(after: saved)
-        }
-    }
-
-    private func fail(_ failure: String, saved: Set<UUID>) {
-        if page == .review { go(to: reviewOrigin, back: true) }
-        commands = []
-        if case .importing = page {
-            importFailure = failure
-            importReview?.items.removeAll { saved.contains($0.id) }
-        } else {
-            customFailure = failure
-        }
-    }
-
-    private func leave(after saved: [NewConnection]) {
-        if saved.count == 1, let only = saved.first {
-            go(to: .detail(only.id))
-        } else {
-            go(to: .list, back: true)
-            toast = NToastItem(
-                L("\(saved.count) conexões adicionadas", "\(saved.count) connections added"), symbol: "checkmark"
-            )
-        }
-    }
-
-    // MARK: Changing
-
     /// Shows the change at once and saves it in order, even if the screen goes away.
     func change(_ id: UUID, _ edit: (inout ConnectionConfig) -> Void) {
-        guard let index = states?.firstIndex(where: { $0.id == id }), var config = states?[index].config else { return }
-        let old = config
+        guard let old = state(id)?.config else { return }
+        var config = old
         edit(&config)
         guard config != old else { return }
-        states?[index].config = config
         enqueue(config)
     }
 
     private func enqueue(_ config: ConnectionConfig, secret: String? = nil) {
         unsaved[config.id] = (config, (unsaved[config.id]?.count ?? 0) + 1)
+        refresh()
         let previous = saving
         saving = Task { [connections = services.connections] in
             await previous?.value
             var failure: String?
             do { try await connections.save(config, secret: secret) } catch { failure = error.localizedDescription }
             settle(config.id)
-            if let failure {
-                toast = NToastItem(failure, symbol: "exclamationmark.triangle")
-                apply(await connections.currentStates())
-            }
+            if let failure { toast = NToastItem(failure, symbol: "exclamationmark.triangle") }
+            apply(await connections.currentStates())
         }
     }
 
@@ -325,10 +470,17 @@ final class ConnectionsModel {
     /// Waits for every change made so far.
     func finishSaving() async { await saving?.value }
 
-    func rename(_ id: UUID, to name: String) {
-        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { return }
-        change(id) { $0.name = name }
+    func startRenaming(_ id: UUID) {
+        renaming = id
+        notch.write(in: .connections)
+    }
+
+    /// - Parameter name: `nil` leaves it as it was, and so does an empty one.
+    func finishRenaming(_ id: UUID, as name: String?) {
+        renaming = nil
+        notch.returnKeyboard()
+        let name = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !name.isEmpty { change(id) { $0.name = name } }
     }
 
     /// For a switch. Swift 6.3 crashes on the isolated closures of `Binding(get:set:)`.
@@ -341,9 +493,13 @@ final class ConnectionsModel {
         Task { [connections = services.connections] in await connections.connect(id: id) }
     }
 
-    /// Stops an attempt, such as a sign-in left open in the browser.
+    /// Stops an attempt, such as a sign-in left open in the browser. A connection that never worked goes away with it.
     func stop(_ id: UUID) {
-        Task { [connections = services.connections] in await connections.disconnect(id: id) }
+        if fresh.contains(id) {
+            withdraw(id)
+        } else {
+            Task { [connections = services.connections] in await connections.disconnect(id: id) }
+        }
     }
 
     func ask(_ question: Question) {
@@ -372,31 +528,33 @@ final class ConnectionsModel {
             enqueue(empty)
             enqueue(config)
         }
-        if let index = states?.firstIndex(where: { $0.id == id }) { states?[index].config = config }
     }
 
     func remove(_ id: UUID) {
-        guard let state = state(id) else { return }
-        states?.removeAll { $0.id == id }
-        go(to: .list, back: true)
+        guard let name = state(id)?.config.name else { return }
+        withdraw(id, saying: L("\(name) removida", "\(name) removed"))
+    }
+
+    private func withdraw(_ id: UUID, saying message: String? = nil) {
+        fresh.remove(id)
+        leaving.insert(id)
+        refresh()
         let previous = saving
         saving = Task { [connections = services.connections] in
             await previous?.value
             do {
                 try await connections.remove(id: id)
-                toast = NToastItem(L("\(state.config.name) removida", "\(state.config.name) removed"))
+                if let message { toast = NToastItem(message) }
             } catch {
                 toast = NToastItem(error.localizedDescription, symbol: "exclamationmark.triangle")
-                apply(await connections.currentStates())
             }
+            arriving.removeAll { $0.id == id }
+            leaving.remove(id)
+            apply(await connections.currentStates())
         }
     }
 
     // MARK: Tools
-
-    func policy(_ tool: ToolDescriptor, in config: ConnectionConfig) -> ToolPolicy {
-        ToolPolicies.current(tool, in: config)
-    }
 
     func choose(_ policy: ToolPolicy, for tools: [ToolDescriptor], in id: UUID) {
         change(id) { config in
@@ -404,35 +562,44 @@ final class ConnectionsModel {
         }
     }
 
-    // MARK: Always allowed
-
-    struct AllowedTool: Identifiable, Equatable {
-        var id: String
-        var title: String
-        /// The connection it belongs to; `nil` for Nocthly's own tools.
-        var connection: ConnectionConfig?
-    }
-
-    var allowedTools: [AllowedTool] {
-        settings.settings.ai.alwaysAllowedTools.map { AllowedTool(id: $0, title: $0) }
-            + (states ?? []).flatMap(\.allowedTools).map { AllowedTool(id: $0.id, title: $0.title, connection: $0.connection) }
-    }
-
-    func stopAllowing(_ id: String) {
-        let message = L("Vai perguntar de novo", "It will ask again")
-        if let tool = (states ?? []).flatMap(\.allowedTools).first(where: { $0.id == id }) {
-            change(tool.connection.id) { $0.policies[tool.toolName] = .ask }
-            toast = NToastItem(message) { [weak self] in
-                self?.change(tool.connection.id) { $0.policies[tool.toolName] = .allow }
-            }
-        } else if let index = settings.settings.ai.alwaysAllowedTools.firstIndex(of: id) {
-            settings.settings.ai.alwaysAllowedTools.remove(at: index)
-            toast = NToastItem(message) { [settings] in
-                var names = settings.settings.ai.alwaysAllowedTools
-                guard !names.contains(id) else { return }
-                names.insert(id, at: min(index, names.count))
-                settings.settings.ai.alwaysAllowedTools = names
+    /// For the choice of a whole group. `nil` is a group whose tools differ, and cannot be chosen.
+    subscript(policy access: ToolAccess, in id: UUID) -> ToolPolicy? {
+        get { state(id).flatMap { ToolPolicies.shared(tools(access, in: $0), in: $0.config) } }
+        set {
+            guard let newValue, let before = state(id) else { return }
+            let tools = tools(access, in: before)
+            let wasMixed = ToolPolicies.shared(tools, in: before.config) == nil
+            choose(newValue, for: tools, in: id)
+            // Exceptions made one by one are gone, or things that asked now do not.
+            guard wasMixed || (newValue == .allow && access != .read), state(id)?.config != before.config else { return }
+            toast = NToastItem("\(ConnectionWords.group(access)): \(ConnectionWords.policy(newValue).lowercased())") { [weak self] in
+                self?.change(id) { config in
+                    for key in tools.map(ToolPolicies.key) { config.policies[key] = before.config.policies[key] }
+                }
             }
         }
+    }
+
+    /// For the choice of one tool, by its name.
+    subscript(tool name: String, in id: UUID) -> ToolPolicy {
+        get {
+            guard let state = state(id), let tool = state.tools.first(where: { $0.name == name }) else { return .ask }
+            return ToolPolicies.current(tool, in: state.config)
+        }
+        set { choose(newValue, for: state(id)?.tools.filter { $0.name == name } ?? [], in: id) }
+    }
+
+    private func tools(_ access: ToolAccess, in state: ConnectionState) -> [ToolDescriptor] {
+        ToolPolicies.groups(state.tools).first { $0.access == access }?.tools ?? []
+    }
+
+    // MARK: Trying
+
+    func examples(for state: ConnectionState) -> [String] {
+        ConnectionWords.examples(service(of: state.config)?.id, name: state.config.name)
+    }
+
+    func tryOut(_ question: String) {
+        services.handoff.ask(AssistantDraft(text: question, sendsNow: true), in: notch)
     }
 }

@@ -1,6 +1,7 @@
 import AppKit
 import NocthlyCore
 import NocthlyNotch
+import UniformTypeIdentifiers
 
 /// What the screens ask of the system: links, the clipboard, file pickers, captures.
 public final class ShellActions: SystemActions {
@@ -57,6 +58,10 @@ public final class ShellActions: SystemActions {
 
     public func pickImage() async -> URL? {
         await pick { $0.allowedContentTypes = [.image] }
+    }
+
+    public func pickFile(kinds: [String]) async -> URL? {
+        await pick { $0.allowedContentTypes = kinds.compactMap { UTType(filenameExtension: $0) } }
     }
 
     /// The only windows of the app that macOS draws. They get the same capture setting, which macOS may not honour,

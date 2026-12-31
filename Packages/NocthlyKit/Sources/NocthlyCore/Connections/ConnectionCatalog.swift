@@ -31,15 +31,21 @@ public struct CatalogEntry: Hashable, Identifiable, Sendable {
         public var kind: Kind
         public var label: BilingualText
         public var placeholder: String
+        /// What the service's values look like, as a regular expression, to know one when it is pasted. Empty when they
+        /// have no shape of their own.
+        public var pattern: String
         public var isRequired: Bool
         public var id: Kind { kind }
         /// Show it in a secure field. Its value belongs in the keychain.
         public var isSecret: Bool { kind != .clientID }
 
-        public init(kind: Kind, label: BilingualText, placeholder: String = "", isRequired: Bool = true) {
+        public init(
+            kind: Kind, label: BilingualText, placeholder: String = "", pattern: String = "", isRequired: Bool = true
+        ) {
             self.kind = kind
             self.label = label
             self.placeholder = placeholder
+            self.pattern = pattern
             self.isRequired = isRequired
         }
     }
@@ -53,14 +59,14 @@ public struct CatalogEntry: Hashable, Identifiable, Sendable {
     public var signIn: SignIn
     public var inputs: [Input]
     /// What to do at the service before connecting. Empty for one-click services.
-    public var steps: [BilingualText]
+    public var steps: [SetupStep]
     public var helpURL: URL
     /// SF Symbol to use when there is no glyph for `id`.
     public var symbol: String
 
     public init(
         id: String, name: String, summary: BilingualText, transport: ConnectionTransport, auth: ConnectionAuth,
-        signIn: SignIn, inputs: [Input] = [], steps: [BilingualText] = [], helpURL: URL, symbol: String
+        signIn: SignIn, inputs: [Input] = [], steps: [SetupStep] = [], helpURL: URL, symbol: String
     ) {
         self.id = id
         self.name = name
@@ -118,10 +124,14 @@ public struct ConnectionImport: Hashable, Sendable {
     public var connections: [NewConnection]
     /// Entries that could not be read, or were read in part, explained for the person.
     public var problems: [String]
+    /// Names of the variables whose values the text leaves for the person to fill in, such as `<your-key>`. A header
+    /// that waits for its key has no secret instead.
+    public var missing: [NewConnection.ID: [String]]
 
-    public init(connections: [NewConnection], problems: [String] = []) {
+    public init(connections: [NewConnection], problems: [String] = [], missing: [NewConnection.ID: [String]] = [:]) {
         self.connections = connections
         self.problems = problems
+        self.missing = missing
     }
 }
 

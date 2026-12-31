@@ -38,12 +38,17 @@ extension ConnectionCatalog {
     /// Only for the literals below, which the tests load.
     private static func constant(_ address: String) -> URL { URL(string: address)! }
 
-    private static let clientID = CatalogEntry.Input(
-        kind: .clientID, label: BilingualText("ID do cliente", "Client ID")
-    )
-    private static let clientSecret = CatalogEntry.Input(
-        kind: .clientSecret, label: BilingualText("Segredo do cliente", "Client secret")
-    )
+    /// The names the services themselves use, so they are easy to find there.
+    private static func client(id: String, secret: String) -> [CatalogEntry.Input] {
+        [
+            CatalogEntry.Input(kind: .clientID, label: BilingualText("Client ID", "Client ID"), pattern: id),
+            CatalogEntry.Input(kind: .clientSecret, label: BilingualText("Client Secret", "Client Secret"), pattern: secret),
+        ]
+    }
+
+    private static func page(_ service: String, _ address: String) -> SetupStep.Page {
+        SetupStep.Page(BilingualText("Abrir o \(service)", "Open \(service)"), url: constant(address))
+    }
 
     // MARK: One click
 
@@ -77,29 +82,43 @@ extension ConnectionCatalog {
 
     // MARK: The person's own OAuth client
 
+    private static let slackScopes = [
+        "search:read.public", "search:read.private", "search:read.mpim", "search:read.im", "search:read.files",
+        "search:read.users", "channels:history", "groups:history", "mpim:history", "im:history", "channels:read",
+        "groups:read", "users:read", "chat:write", "canvases:read",
+    ]
+
+    /// Slack creates the app from the description in the link, so the redirect address, the scopes and the MCP switch
+    /// do not have to be set one by one. See https://docs.slack.dev/app-manifests
+    private static let slackApp: String = {
+        let scopes = slackScopes.map { "\"\($0)\"" }.joined(separator: ",")
+        let manifest = """
+            {"display_information":{"name":"Nocthly"},\
+            "oauth_config":{"redirect_urls":["http://127.0.0.1"],"scopes":{"user":[\(scopes)]}},\
+            "settings":{"is_mcp_enabled":true}}
+            """
+        let encoded = manifest.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+        return "https://api.slack.com/apps?new_app=1&manifest_json=\(encoded)"
+    }()
+
     static let slack = CatalogEntry(
         id: "slack", name: "Slack",
         summary: BilingualText("Canais, conversas e busca", "Channels, conversations and search"),
         transport: http("https://mcp.slack.com/mcp"),
-        auth: .oauthClient(clientID: "", scopes: [
-            "search:read.public", "search:read.private", "search:read.mpim", "search:read.im", "search:read.files",
-            "search:read.users", "channels:history", "groups:history", "mpim:history", "im:history", "channels:read",
-            "groups:read", "users:read", "chat:write", "canvases:read",
-        ]),
-        signIn: .ownClient, inputs: [clientID, clientSecret],
+        auth: .oauthClient(clientID: "", scopes: slackScopes),
+        signIn: .ownClient, inputs: client(id: #"\d{6,}\.\d{6,}"#, secret: "[0-9a-f]{32}"),
         steps: [
-            BilingualText(
-                "Crie um app interno em api.slack.com/apps e, em Agents, ligue o servidor MCP.",
-                "Create an internal app at api.slack.com/apps and, under Agents, turn on the MCP server."
+            SetupStep(
+                BilingualText(
+                    "Escolha o workspace e clique em Create: o resto já vem preenchido.",
+                    "Choose the workspace and click Create: the rest is already filled in."
+                ),
+                page: page("Slack", slackApp)
             ),
-            BilingualText(
-                "Em OAuth & Permissions, adicione http://127.0.0.1 às Redirect URLs e os escopos de usuário.",
-                "Under OAuth & Permissions, add http://127.0.0.1 to the Redirect URLs, and the user scopes."
-            ),
-            BilingualText(
-                "Copie o Client ID e o Client Secret de Basic Information.",
-                "Copy the Client ID and Client Secret from Basic Information."
-            ),
+            SetupStep(BilingualText(
+                "Copie o Client ID e o Client Secret da página do app.",
+                "Copy the Client ID and the Client Secret from the app's page."
+            )),
         ],
         helpURL: constant("https://docs.slack.dev/ai/slack-mcp-server/connect-to-harnesses"), symbol: "number"
     )
@@ -107,13 +126,12 @@ extension ConnectionCatalog {
     static let gmail = google(
         id: "gmail", name: "Gmail", host: "gmailmcp",
         summary: BilingualText("Leitura, busca e rascunhos de e-mail", "Read, search and draft email"),
-        api: "Gmail", scopes: ["https://www.googleapis.com/auth/gmail.modify"], symbol: "envelope"
+        scopes: ["https://www.googleapis.com/auth/gmail.modify"], symbol: "envelope"
     )
 
     static let googleCalendar = google(
         id: "google-calendar", name: "Google Calendar", host: "calendarmcp",
         summary: BilingualText("Eventos e horários livres", "Events and free time"),
-        api: "Google Calendar",
         scopes: [
             "https://www.googleapis.com/auth/calendar.events",
             "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
@@ -125,30 +143,34 @@ extension ConnectionCatalog {
     static let googleDrive = google(
         id: "google-drive", name: "Google Drive", host: "drivemcp",
         summary: BilingualText("Arquivos, documentos e busca", "Files, documents and search"),
-        api: "Google Drive",
         scopes: ["https://www.googleapis.com/auth/drive.readonly", "https://www.googleapis.com/auth/drive.file"],
         symbol: "folder"
     )
 
+    /// Google's page for a client of one's own account: it makes the project, turns on the APIs and the MCP servers of
+    /// Workspace and creates the client, with no consent screen to fill in. One client serves all three.
+    private static let googleApp =
+        "https://console.cloud.google.com/auth/overview/personal?apis=ws,wsmcp,tasksmcp&clientType=desktop&isAgent=true"
+
     private static func google(
-        id: String, name: String, host: String, summary: BilingualText, api: String, scopes: [String], symbol: String
+        id: String, name: String, host: String, summary: BilingualText, scopes: [String], symbol: String
     ) -> CatalogEntry {
         CatalogEntry(
             id: id, name: name, summary: summary, transport: http("https://\(host).googleapis.com/mcp/v1"),
-            auth: .oauthClient(clientID: "", scopes: scopes), signIn: .ownClient, inputs: [clientID, clientSecret],
+            auth: .oauthClient(clientID: "", scopes: scopes), signIn: .ownClient,
+            inputs: client(id: #"[0-9a-z-]+\.apps\.googleusercontent\.com"#, secret: #"GOCSPX-[\w-]{16,}"#),
             steps: [
-                BilingualText(
-                    "No Google Cloud, crie um projeto e ative a API e o servidor MCP: \(api).",
-                    "In Google Cloud, create a project and enable the API and the MCP server: \(api)."
+                SetupStep(
+                    BilingualText(
+                        "Cole o nome, aceite os termos e clique em Continue.",
+                        "Paste the name, accept the terms and click Continue."
+                    ),
+                    page: page("Google Cloud", googleApp), copies: ["Nocthly"]
                 ),
-                BilingualText(
-                    "Na tela de consentimento, ponha seu e-mail como usuário de teste. Depois crie um cliente OAuth do tipo App para computador.",
-                    "On the consent screen, add your email as a test user. Then create an OAuth client of type Desktop app."
-                ),
-                BilingualText(
-                    "Copie o ID e o segredo do cliente. O mesmo cliente serve para Gmail, Agenda e Drive.",
-                    "Copy the client ID and secret. The same client works for Gmail, Calendar and Drive."
-                ),
+                SetupStep(BilingualText(
+                    "Copie o Client ID e o Client Secret, ou baixe o JSON.",
+                    "Copy the Client ID and the Client Secret, or download the JSON."
+                )),
             ],
             helpURL: constant("https://developers.google.com/workspace/guides/configure-mcp-servers"), symbol: symbol
         )
@@ -156,19 +178,29 @@ extension ConnectionCatalog {
 
     // MARK: A key or token
 
+    /// A token for reading code and working with issues and pull requests. All of it can be changed on the page.
+    private static let githubToken = "https://github.com/settings/personal-access-tokens/new"
+        + "?name=Nocthly&expires_in=90&contents=read&issues=write&pull_requests=write"
+
     static let github = CatalogEntry(
         id: "github", name: "GitHub",
         summary: BilingualText("Repositórios, issues e pull requests", "Repositories, issues and pull requests"),
         transport: http("https://api.githubcopilot.com/mcp/"),
         auth: .header(name: "Authorization", prefix: "Bearer "), signIn: .token,
         inputs: [.init(
-            kind: .token, label: BilingualText("Token de acesso pessoal", "Personal access token"),
-            placeholder: "github_pat_…"
+            kind: .token, label: BilingualText("Token", "Token"), placeholder: "github_pat_…",
+            pattern: #"(github_pat_|gh[a-z]_)\w{20,}"#
         )],
-        steps: [BilingualText(
-            "Crie um token de acesso pessoal em github.com/settings/tokens com acesso aos repositórios que quiser usar.",
-            "Create a personal access token at github.com/settings/tokens with access to the repositories you want to use."
-        )],
+        steps: [
+            SetupStep(
+                BilingualText(
+                    "Escolha os repositórios e clique em Generate token.",
+                    "Choose the repositories and click Generate token."
+                ),
+                page: page("GitHub", githubToken)
+            ),
+            SetupStep(BilingualText("Copie o token que o GitHub mostra.", "Copy the token GitHub shows.")),
+        ],
         helpURL: constant(
             "https://docs.github.com/en/copilot/how-tos/provide-context/use-mcp/set-up-the-github-mcp-server"
         ),
@@ -180,16 +212,17 @@ extension ConnectionCatalog {
         summary: BilingualText("As notas do seu cofre, neste Mac", "The notes in your vault, on this Mac"),
         transport: http("https://127.0.0.1:27124/mcp/"),
         auth: .header(name: "Authorization", prefix: "Bearer "), signIn: .token,
-        inputs: [.init(kind: .token, label: BilingualText("Chave da API", "API key"))],
+        inputs: [.init(kind: .token, label: BilingualText("Chave", "Key"), pattern: "[0-9a-f]{64}")],
         steps: [
-            BilingualText(
-                "No Obsidian, instale e ative o plugin Local REST API.",
-                "In Obsidian, install and enable the Local REST API plugin."
+            SetupStep(
+                BilingualText(
+                    "Instale e ative o plugin Local REST API.", "Install and enable the Local REST API plugin."
+                ),
+                page: page("Obsidian", "obsidian://show-plugin?id=obsidian-local-rest-api")
             ),
-            BilingualText(
-                "Copie a chave em Ajustes > Local REST API e deixe o Obsidian aberto.",
-                "Copy the key from Settings > Local REST API and keep Obsidian open."
-            ),
+            SetupStep(BilingualText(
+                "Copie a chave em Ajustes > Local REST API.", "Copy the key from Settings > Local REST API."
+            )),
         ],
         helpURL: constant("https://community.obsidian.md/plugins/obsidian-local-rest-api"), symbol: "diamond"
     )

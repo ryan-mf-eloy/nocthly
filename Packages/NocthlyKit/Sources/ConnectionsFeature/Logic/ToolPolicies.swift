@@ -31,7 +31,25 @@ nonisolated enum ToolPolicies {
 
     /// Something that destroys always asks.
     static func choices(for access: ToolAccess) -> [ToolPolicy] {
-        access == .destructive ? [.ask, .block] : [.ask, .allow, .block]
+        access == .destructive ? [.ask, .block] : [.allow, .ask, .block]
+    }
+
+    /// What can be decided for a group at once. Tools that cannot have the choice stay as they are.
+    static func choices(for group: Group) -> [ToolPolicy] {
+        choices(for: group.access == .destructive || group.tools.allSatisfy { $0.access == .destructive } ? .destructive : group.access)
+    }
+
+    /// What all of them do, or `nil` when they differ.
+    static func shared(_ tools: [ToolDescriptor], in config: ConnectionConfig) -> ToolPolicy? {
+        let all = Set(tools.map { current($0, in: config) })
+        return all.count == 1 ? all.first : nil
+    }
+
+    /// What most of them do. The others are the exceptions worth pointing out. In a tie, the more careful one.
+    static func usual(_ tools: [ToolDescriptor], in config: ConnectionConfig) -> ToolPolicy {
+        let counts = Dictionary(grouping: tools) { current($0, in: config) }.mapValues(\.count)
+        let careful: [ToolPolicy] = [.block, .ask, .allow]
+        return careful.max { counts[$0, default: 0] < counts[$1, default: 0] } ?? .ask
     }
 
     /// What happens when the tool is used.
@@ -49,8 +67,7 @@ nonisolated enum ToolPolicies {
     }
 
     /// The next choice in a direction, for the arrow keys.
-    static func next(after policy: ToolPolicy, by step: Int, for access: ToolAccess) -> ToolPolicy {
-        let choices = choices(for: access)
+    static func next(after policy: ToolPolicy, by step: Int, among choices: [ToolPolicy]) -> ToolPolicy {
         guard let index = choices.firstIndex(of: policy) else { return .ask }
         return choices[min(max(index + step, 0), choices.count - 1)]
     }

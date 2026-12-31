@@ -103,6 +103,7 @@ public struct CertificateCard: View {
     private let onAnswer: @MainActor (Bool) -> Void
     @State private var trusts: Bool
     @FocusState private var isFocused: Bool
+    @Environment(\.nHasKeyboard) private var hasKeyboard
 
     public init(question: CertificateQuestion, onAnswer: @escaping @MainActor (Bool) -> Void) {
         self.question = question
@@ -112,25 +113,25 @@ public struct CertificateCard: View {
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: NTheme.Space.l) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(title).font(NTheme.Fonts.title).foregroundStyle(NTheme.textPrimary).accessibilityAddTraits(.isHeader)
-                Text(explanation).font(NTheme.Fonts.body).foregroundStyle(NTheme.textSecondary)
+        VStack(spacing: NTheme.Space.l) {
+            ServiceIcon(id: nil, name: question.connectionName, size: 34).accessibilityHidden(true)
+            VStack(spacing: 6) {
+                Text(title).nText(.heading, NTheme.textPrimary).accessibilityAddTraits(.isHeader)
+                Text(explanation).nText(.body, NTheme.textSecondary).lineSpacing(2)
             }
+            .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
             fingerprint
             HStack(spacing: NTheme.Space.s) {
-                Spacer(minLength: 0)
-                NButton(L("Agora não", "Not now")) { onAnswer(false) }
-                    .overlay { ring(isFocused && !trusts) }
-                NButton(L("Confiar", "Trust"), kind: question.isChange ? .danger : .primary) { onAnswer(true) }
-                    .overlay { ring(isFocused && trusts) }
+                NButton(L("Agora não", "Not now"), fillsWidth: true) { onAnswer(false) }
+                    .focusRing(isFocused && hasKeyboard && !trusts, in: Capsule())
+                NButton(L("Confiar", "Trust"), kind: question.isChange ? .danger : .primary, fillsWidth: true) { onAnswer(true) }
+                    .focusRing(isFocused && hasKeyboard && trusts, in: Capsule())
             }
         }
         .padding(NTheme.Space.xl)
-        .frame(maxWidth: 400)
-        .background(NTheme.surfaceRaised, in: shape)
-        .overlay { shape.strokeBorder(NTheme.line) }
+        .frame(width: 340)
+        .floatingSurface(cornerRadius: NTheme.Radius.panel)
         .focusable()
         .focused($isFocused)
         .focusEffectDisabled()
@@ -149,23 +150,17 @@ public struct CertificateCard: View {
         .accessibilityAction(.escape) { onAnswer(false) }
     }
 
+    /// To compare with what the app shows.
     private var fingerprint: some View {
-        VStack(alignment: .leading, spacing: NTheme.Space.xs) {
-            HStack {
-                Text(L("Impressão digital", "Fingerprint"))
-                Spacer(minLength: NTheme.Space.s)
-                Text(revealed(question.address)).lineLimit(1).truncationMode(.middle)
-            }
-            .font(NTheme.Fonts.captionStrong)
-            .foregroundStyle(NTheme.textSecondary)
+        VStack(spacing: 6) {
+            Text(revealed(question.address)).nText(.caption, NTheme.textSecondary).lineLimit(1).truncationMode(.middle)
             Text(Self.lines(of: question.fingerprint))
-                .font(NTheme.Fonts.code)
-                .foregroundStyle(NTheme.textPrimary)
+                .nText(.code, question.isChange ? NTheme.warning : NTheme.textSecondary)
+                .lineSpacing(2)
                 .fixedSize(horizontal: false, vertical: true)
+                .accessibilityLabel(L("Impressão digital do certificado", "Fingerprint of the certificate"))
+                .accessibilityValue(question.fingerprint)
         }
-        .padding(NTheme.Space.m)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(NTheme.surface, in: RoundedRectangle(cornerRadius: NTheme.Radius.control, style: .continuous))
     }
 
     private var title: String {
@@ -176,17 +171,11 @@ public struct CertificateCard: View {
 
     private var explanation: String {
         question.isChange
-            ? L("Isso acontece quando o app é reinstalado. Se não foi o caso, não confie: outro programa pode estar no lugar dele e receberia sua chave.",
-                "This happens when the app is reinstalled. If that is not the case, do not trust it: another program may be in its place and would get your key.")
-            : L("Ele está neste Mac e usa um certificado feito por ele mesmo. Se você esperava esta conexão, confie. O Nocthly só pergunta de novo se a impressão digital mudar.",
-                "It is on this Mac and uses a certificate it made itself. If you were expecting this connection, trust it. Nocthly only asks again if the fingerprint changes.")
+            ? L("Só confie se você reinstalou o app: outro programa no lugar dele receberia sua chave.",
+                "Only trust it if you reinstalled the app: another program in its place would get your key.")
+            : L("Ele está neste Mac e usa um certificado próprio. O Nocthly só pergunta de novo se ele mudar.",
+                "It is on this Mac and uses a certificate of its own. Nocthly only asks again if it changes.")
     }
-
-    private func ring(_ isVisible: Bool) -> some View {
-        Capsule().stroke(NTheme.accent, lineWidth: 2).padding(-2).opacity(isVisible ? 1 : 0).allowsHitTesting(false)
-    }
-
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: NTheme.Radius.card, style: .continuous) }
 
     /// Eight pairs per line, so two fingerprints can be compared by eye.
     nonisolated static func lines(of fingerprint: String) -> String {

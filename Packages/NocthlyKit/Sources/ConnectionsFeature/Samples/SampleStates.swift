@@ -35,11 +35,22 @@ nonisolated enum SampleStates {
 
     static var github: ConnectionState {
         state("github", id: 3, status: .failed(message: L(
-            "O GitHub recusou o token. Ele pode ter vencido.", "GitHub refused the token. It may have expired."
+            "O servidor recusou a chave. Confira se ela está certa.", "The server refused the key. Check that it is right."
         )))
     }
 
     static var linear: ConnectionState { state("linear", id: 4, status: .authorizing) }
+
+    static var gmail: ConnectionState {
+        state("gmail", id: 7, status: .failed(message: L("Entre de novo para continuar.", "Sign in again to continue.")))
+    }
+
+    static var obsidian: ConnectionState {
+        state("obsidian", id: 8, status: .failed(message: L(
+            "O servidor não está aberto. Se for um app deste Mac, abra-o e tente de novo.",
+            "The server is not running. If it is an app on this Mac, open it and try again."
+        )))
+    }
 
     static var slack: ConnectionState {
         var state = state("slack", id: 5, status: .disconnected)
@@ -66,7 +77,18 @@ nonisolated enum SampleStates {
         ])
     }
 
-    static var all: [ConnectionState] { [notion, granola, linear, github, files, slack] }
+    static var all: [ConnectionState] { [notion, granola, gmail, linear, obsidian, files, slack] }
+
+    /// With no internet, what is on this Mac goes on working.
+    static var offline: [ConnectionState] {
+        [notion, granola, linear, files].map { state in
+            var state = state
+            if case .http = state.config.transport {
+                state.status = .failed(message: L("Sem conexão com a internet.", "No internet connection."))
+            }
+            return state
+        }
+    }
 
     /// All of them, two with a tool that no longer asks.
     static var allowing: [ConnectionState] {
@@ -78,25 +100,14 @@ nonisolated enum SampleStates {
         }
     }
 
-    private static let sentry = URL(string: "https://mcp.sentry.dev/mcp")!
-
-    static var found: ConnectionImport {
-        ConnectionImport(connections: [
-            NewConnection(config: ConnectionConfig(
-                id: uuid(20), name: "Filesystem",
-                transport: .stdio(command: "npx", arguments: ["-y", "@modelcontextprotocol/server-filesystem", "/Users/ana/Projetos"], environment: [:])
-            )),
-            NewConnection(config: ConnectionConfig(
-                id: uuid(21), name: "Postgres",
-                transport: .stdio(
-                    command: "uvx", arguments: ["postgres-mcp", "--access-mode=restricted"], environment: ["DATABASE_URI": "postgres://…"]
-                )
-            )),
-            NewConnection(config: ConnectionConfig(
-                id: uuid(22), name: "Sentry", transport: .http(url: sentry), auth: .oauth
-            )),
-        ], problems: [L("figma: falta o endereço ou o comando.", "figma: the address or the command is missing.")])
-    }
+    /// As it is in the documentation of a program, with a key to fill in.
+    static let configuration = """
+        {"mcpServers": {
+          "Filesystem": {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "/Users/ana/Projetos"]},
+          "Postgres": {"command": "uvx", "args": ["postgres-mcp", "--access-mode=restricted"], "env": {"DATABASE_URI": "postgres://ana@localhost/loja"}},
+          "Sentry": {"url": "https://mcp.sentry.dev/mcp"}
+        }}
+        """
 
     static func uuid(_ number: Int) -> UUID {
         UUID(uuidString: "C0000000-0000-4000-8000-" + String(format: "%012d", number)) ?? UUID()

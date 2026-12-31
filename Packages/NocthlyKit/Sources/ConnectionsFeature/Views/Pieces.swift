@@ -2,92 +2,21 @@ import NocthlyCore
 import NocthlyDesign
 import SwiftUI
 
-/// The state of a connection in one small sign.
-struct StatusSign: View {
-    let state: ConnectionState
-
-    var body: some View {
-        Group {
-            switch state.status {
-            case .connecting, .authorizing: NSpinner(size: 11, color: NTheme.textSecondary)
-            default: Circle().fill(color).frame(width: 7, height: 7)
-            }
-        }
-        .frame(width: 12, height: 12)
-        .accessibilityHidden(true)
-    }
-
-    private var color: Color {
-        switch state.status {
-        case .connected: NTheme.success
-        case .failed: NTheme.danger
-        case .disconnected, .connecting, .authorizing: NTheme.textTertiary
-        }
-    }
-}
-
-/// The look of a card that can be clicked or reached with the keyboard.
-struct CardButtonStyle: ButtonStyle {
-    let isHighlighted: Bool
-
-    func makeBody(configuration: Configuration) -> some View {
-        CardSurface(label: configuration.label, isPressed: configuration.isPressed, isHighlighted: isHighlighted)
-    }
-}
-
-private struct CardSurface<Label: View>: View {
-    let label: Label
-    let isPressed: Bool
-    let isHighlighted: Bool
-    @State private var isHovered = false
-    @Environment(\.nocthlyReduceMotion) private var reduceMotion
-
-    var body: some View {
-        label
-            .background(isHovered || isHighlighted ? NTheme.surfaceActive : NTheme.surface, in: shape)
-            .overlay { if isHighlighted { shape.strokeBorder(NTheme.accent.opacity(0.8), lineWidth: 1.5) } }
-            .contentShape(shape)
-            .scaleEffect(isPressed && !reduceMotion ? 0.98 : 1)
-            .onHover { isHovered = $0 }
-            .animation(NMotion.hover, value: isHovered)
-            .animation(NMotion.hover, value: isPressed)
-    }
-
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: NTheme.Radius.card, style: .continuous) }
-}
-
-extension CGFloat {
-    /// Rows have room around their text for the highlight. Lists of them are wider than the page by as much, so the
-    /// text lines up with everything else.
-    static var rowInset: CGFloat { 10 }
-}
-
-/// A list that follows the cursor of the arrow keys. Rows need the item as their `id`, and everything else in it
-/// needs `rowInset` at the sides.
-struct CursorScroll<Item: Hashable, Content: View>: View {
-    private let cursor: Item?
-    private let content: Content
-
-    init(_ cursor: Item?, @ViewBuilder content: () -> Content) {
-        self.cursor = cursor
-        self.content = content()
-    }
-
-    var body: some View {
-        ScrollViewReader { proxy in
-            NScroll { content }
-                .onChange(of: cursor) { _, item in
-                    if let item { proxy.scrollTo(item, anchor: nil) }
-                }
-        }
-        .padding(.horizontal, -.rowInset)
-        .takesKeys()
-    }
-}
-
 extension View {
-    /// Starts with the keyboard, so the arrows, Return and Esc work before anything is clicked.
+    /// Makes the panel as tall as this content and the header above it.
+    func fitsPanel(_ notch: NotchModel) -> some View {
+        onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+            notch.fitPanel(height: height + PanelFit.header(notch))
+        }
+    }
+
+    /// Starts with the keyboard, when the panel has it, so the arrows and Return work before anything is clicked.
     func takesKeys() -> some View { modifier(KeyTarget()) }
+}
+
+enum PanelFit {
+    /// What `NPanelHeader` takes.
+    static func header(_ notch: NotchModel) -> CGFloat { max(notch.notchSize.height, 30) + NTheme.Space.xs }
 }
 
 private struct KeyTarget: ViewModifier {
@@ -102,28 +31,71 @@ private struct KeyTarget: ViewModifier {
     }
 }
 
-/// A quiet paragraph beside a form.
-struct SideNote: View {
-    let title: String
-    let text: String
-    let symbol: String
+/// A row whose text is a button, and whose controls stay in sight beside it.
+struct PlainRow<Label: View, Controls: View>: View {
+    private let height: CGFloat
+    private let isSelected: Bool
+    private let action: @MainActor () -> Void
+    private let label: Label
+    private let controls: (Bool) -> Controls
+    @State private var isHovered = false
+    @FocusState private var isFocused: Bool
 
-    init(_ title: String, _ text: String, symbol: String) {
-        self.title = title
-        self.text = text
-        self.symbol = symbol
+    /// - Parameter controls: receives whether the pointer, or the cursor of the arrow keys, is over the row.
+    init(
+        height: CGFloat = NTheme.Space.row, isSelected: Bool = false, action: @escaping @MainActor () -> Void,
+        @ViewBuilder label: () -> Label, @ViewBuilder controls: @escaping (Bool) -> Controls
+    ) {
+        self.height = height
+        self.isSelected = isSelected
+        self.action = action
+        self.label = label()
+        self.controls = controls
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: NTheme.Space.s) {
-            Image(systemName: symbol).font(.system(size: 17)).foregroundStyle(NTheme.textSecondary).accessibilityHidden(true)
-            Text(title).font(NTheme.Fonts.headline).foregroundStyle(NTheme.textPrimary)
-            Text(text).font(NTheme.Fonts.caption).foregroundStyle(NTheme.textSecondary).lineSpacing(2)
+        HStack(spacing: NTheme.Space.s) {
+            Button(action: action) {
+                label.frame(maxWidth: .infinity, minHeight: height, alignment: .leading).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .focused($isFocused)
+            .focusEffectDisabled()
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
+            controls(isHovered || isSelected)
         }
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .accessibilityElement(children: .combine)
+        .background { shape.fill(NTheme.textPrimary.opacity(isSelected ? 0.1 : isHovered ? 0.07 : 0)).padding(.horizontal, -NTheme.Space.m) }
+        .focusRing(isFocused, in: shape)
+        .contentShape(Rectangle())
+        .onHover { isHovered = $0 }
+        .nAnimation(.press, value: isHovered)
+        .nAnimation(.press, value: isSelected)
     }
+
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: NTheme.Radius.control, style: .continuous) }
+}
+
+/// The logo of a connection. A server that nobody knows has none, and gets the sign of what it is.
+struct ConnectionLogo: View {
+    let model: ConnectionsModel
+    let config: ConnectionConfig
+    let size: CGFloat
+
+    var body: some View { ServiceIcon(id: model.service(of: config)?.id, name: config.name, size: size).accessibilityHidden(true) }
+}
+
+/// "Paste", for who has the hand on the pointer. It is only there when there is something to paste.
+struct PasteChip: View {
+    let model: ConnectionsModel
+
+    var body: some View {
+        if model.offer != nil {
+            NButton(title, symbol: "doc.on.clipboard", kind: .ghost, size: .small) { model.pasteFromClipboard() }
+                .transition(.opacity.combined(with: .offset(x: 6)))
+        }
+    }
+
+    private var title: String { model.offerName.map { L("Colar \($0)", "Paste \($0)") } ?? L("Colar", "Paste") }
 }
 
 /// Text that has to be read exactly, such as a command: whole, however many lines it takes.
@@ -134,12 +106,26 @@ struct ExactText: View {
 
     var body: some View {
         Text(text)
-            .font(NTheme.Fonts.code)
-            .foregroundStyle(NTheme.textPrimary)
+            .nText(.code, NTheme.textPrimary)
             .lineSpacing(3)
+            .textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(NTheme.Space.m)
-            .background(NTheme.surface, in: RoundedRectangle(cornerRadius: NTheme.Radius.control, style: .continuous))
+    }
+}
+
+/// One line that asks to be careful.
+struct Caution: View {
+    let text: String
+
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Image(systemName: "exclamationmark.triangle").font(NTheme.Fonts.symbol(11)).accessibilityHidden(true)
+            Text(text).nText(.caption).fixedSize(horizontal: false, vertical: true)
+        }
+        .foregroundStyle(NTheme.warning)
+        .accessibilityElement(children: .combine)
     }
 }

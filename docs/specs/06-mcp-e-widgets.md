@@ -15,7 +15,18 @@ Base: `modelcontextprotocol/swift-sdk` 1.0, que cobre as revisões 2024-11-05 a 
 | GitHub | `https://api.githubcopilot.com/mcp/` | Token pessoal no cabeçalho |
 | Obsidian | `https://127.0.0.1:27124/mcp/` | Chave do plugin Local REST API |
 
-Customizadas: HTTP com OAuth, cabeçalho ou sem autenticação; stdio com comando, argumentos e ambiente; ou colando o JSON `mcpServers` usado por outros apps.
+O catálogo guarda também o caminho de cada serviço (`SetupStep`): a página a abrir, já preenchida, e o formato dos valores que ela devolve. O Slack cria o app a partir do manifesto no link; o Google usa a página de cliente pessoal, que liga as APIs e serve para os três serviços; o GitHub abre o token com as permissões marcadas; o Obsidian abre o plugin.
+
+Customizadas: HTTP com OAuth, cabeçalho ou sem autenticação; stdio com comando, argumentos e ambiente.
+
+## Tela
+
+- **Um campo no topo aceita qualquer coisa:** endereço, comando, `claude/codex/gemini mcp add …`, JSON `mcpServers` com um ou vários servidores, ou o nome de um serviço. Ele mostra o que entendeu, com logo e nome, antes de um botão. `mcp-remote <endereço>` vira a conexão direta. A área de transferência só é vista depois do clique no campo, e só é lida ali se o macOS não for perguntar.
+- **Lista:** logo, nome e uma coisa só: ponto verde, estado, motivo em até três palavras ou "Entrar de novo". Abaixo, os serviços que faltam, só com logo e nome. Os de um clique vão para a lista na hora e conectam ali; os outros abrem o guia.
+- **Guia:** uma frase e uma ação por página. O último campo reconhece o que foi colado (ID, segredo, token ou o JSON do Google, que também pode ser solto ou escolhido) e segue sozinho quando completa.
+- **Detalhe:** três linhas, "Ler", "Alterar" e "Apagar", cada uma com Livre, Perguntar ou Nunca. "Apagar" nunca tem Livre. Um grupo com ferramentas diferentes mostra "Misto"; abrir o grupo mostra só as exceções. Soltar um grupo de mudanças, ou perder exceções, dá para desfazer.
+- **Comandos** passam sempre pela pergunta "Rodar neste Mac?": o que ele faz em palavras, o comando inteiro, aviso se há uma chave nele, e as variáveis com o valor atrás de um clique. Mudar o comando pergunta de novo. Vários servidores colados juntos também passam por ela.
+- Uma conexão que nunca funcionou some ao cancelar. Remover e sair da conta pedem confirmação.
 
 ## Conexão
 
@@ -27,7 +38,7 @@ Customizadas: HTTP com OAuth, cabeçalho ou sem autenticação; stdio com comand
 ## Ferramentas
 
 - Nome para o modelo: `<serviço>_<ferramenta>`, até 64 caracteres, com sufixo de hash se colidir.
-- Acesso: `readOnlyHint` → `read`; `destructiveHint` → `destructive`; sem anotação → `write`. A pessoa pode mudar para perguntar, permitir ou bloquear, mas `destructive` nunca vira "permitir".
+- Acesso: `readOnlyHint` → `read`; `destructiveHint` → `destructive`; sem anotação → `write`. A pessoa pode mudar para livre, perguntar ou nunca, mas `destructive` nunca vira "livre".
 - As anotações vêm do servidor e não são confiáveis: um servidor customizado começa com tudo em "perguntar".
 
 ## Widgets

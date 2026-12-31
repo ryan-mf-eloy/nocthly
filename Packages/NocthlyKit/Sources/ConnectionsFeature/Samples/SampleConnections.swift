@@ -12,17 +12,17 @@ final nonisolated class SampleConnections: ConnectionManaging {
     private let broadcaster = ChangeBroadcaster<[ConnectionState]>()
     private let answer: ConnectionStatus
     private let refusal: String?
-    private let found: ConnectionImport
+    private let found: ConnectionImport?
     private let isSilent: Bool
 
     /// - Parameters:
     ///   - answer: what happens to a connection that is saved or asked to connect.
     ///   - refusal: makes every save fail.
-    ///   - found: what is read from any pasted text.
+    ///   - found: what is read from any JSON, instead of what is in it.
     ///   - isSilent: never tells the states, as while they load.
     init(
         _ states: [ConnectionState] = [], answer: ConnectionStatus = .connected(toolCount: 0), refusal: String? = nil,
-        found: ConnectionImport = ConnectionImport(connections: []), isSilent: Bool = false
+        found: ConnectionImport? = nil, isSilent: Bool = false
     ) {
         items = MutexBox(states)
         self.answer = answer
@@ -46,9 +46,25 @@ final nonisolated class SampleConnections: ConnectionManaging {
     }
 
     func catalog() -> [CatalogEntry] { SampleCatalog.entries }
+
+    /// The plain cases of the real reader, which lives in a module this one cannot see.
     func readImport(_ text: String) throws -> ConnectionImport {
-        guard text.contains("{") else { throw Failure(errorDescription: L("Isto não é um JSON.", "This is not JSON.")) }
-        return found
+        if let found { return found }
+        let root = try? JSONDecoder().decode(JSONValue.self, from: Data(text.utf8))
+        guard let servers = (root?["mcpServers"] ?? root)?.objectValue else {
+            throw Failure(errorDescription: L("Isto não é um JSON válido.", "This is not valid JSON."))
+        }
+        return ConnectionImport(connections: servers.sorted { $0.key < $1.key }.compactMap { name, server in
+            if let command = server["command"]?.stringValue {
+                let environment = server["env"]?.objectValue?.compactMapValues(\.stringValue) ?? [:]
+                return NewConnection(config: ConnectionConfig(name: name, transport: .stdio(
+                    command: command, arguments: server["args"]?.arrayValue?.compactMap(\.stringValue) ?? [], environment: environment
+                )))
+            }
+            guard let url = server["url"]?.stringValue.flatMap(URL.init(string:)) else { return nil }
+            let entry = SampleCatalog.entries.first { $0.transport == .http(url: url) }
+            return NewConnection(config: ConnectionConfig(name: name, catalogID: entry?.id, transport: .http(url: url), auth: .oauth))
+        })
     }
 
     func states() -> AsyncStream<[ConnectionState]> {
@@ -81,4 +97,13 @@ final nonisolated class SampleConnections: ConnectionManaging {
     func callFromApp(tool: String, arguments: JSONValue, connectionID: UUID) -> ToolResult { .text("", callID: "app") }
     func tools() -> [ToolDescriptor] { items.withLock { $0.flatMap(\.tools) } }
     func call(_ call: ToolCall) -> ToolResult { .text("", callID: call.id) }
+}
+
+/// A clipboard with something in it, that nobody reads by accident.
+struct SampleClipboard: ClipboardReading {
+    var content: String?
+    var isReadable = true
+
+    func offer() -> ClipboardOffer? { content.map { isReadable ? .text($0) : .unread } }
+    func text() -> String? { content }
 }

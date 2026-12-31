@@ -4,96 +4,156 @@ import NocthlyDemo
 import NocthlyDesign
 import SwiftUI
 
-/// Every state of the connections screen that is worth looking at.
+/// Every state of the connections screen that is worth looking at, as tall as the panel makes itself for it.
 public enum ConnectionsScenes {
-    public static func all() -> [SnapshotScene] { list + adding + details + questions }
+    public static func all() -> [SnapshotScene] { list + field + connecting + setup + details + questions + certificates }
 
     private static var list: [SnapshotScene] {
         [
-            scene("list", SampleConnections(SampleStates.allowing)),
-            scene("empty", SampleConnections()),
-            scene("loading", SampleConnections(isSilent: true)),
-            scene("allowed", SampleConnections(SampleStates.allowing)) { model in
-                model.settings.settings.ai.alwaysAllowedTools = ["notes_create"]
-                model.go(to: .allowed)
-            },
+            scene("list", SampleConnections(SampleStates.all), height: 470),
+            scene("empty", SampleConnections(), height: 268),
+            scene("offline", SampleConnections(SampleStates.offline), height: 368),
         ]
     }
 
-    private static var adding: [SnapshotScene] {
+    private static var field: [SnapshotScene] {
         [
-            scene("one-click", SampleConnections(answer: .authorizing)) { $0.open(SampleCatalog.entry("notion")) },
-            scene("one-click-failed", SampleConnections(answer: .failed(message: L(
-                "O login não foi concluído a tempo.", "The sign-in was not finished in time."
-            )))) { $0.open(SampleCatalog.entry("linear")) },
-            scene("own-client", SampleConnections()) { $0.open(SampleCatalog.entry("slack")) },
-            scene("own-client-waiting", SampleConnections(answer: .authorizing)) { model in
-                model.open(SampleCatalog.entry("google-calendar"))
-                model.setup?.form[.clientID] = "482913.apps.googleusercontent.com"
-                model.setup?.form[.clientSecret] = "secret"
-                model.setup?.submit()
-            },
-            scene("token-missing", SampleConnections()) { model in
-                model.open(SampleCatalog.entry("github"))
-                model.setup?.submit()
-            },
-            scene("token-refused", SampleConnections(answer: .failed(message: L(
-                "O GitHub recusou o token.", "GitHub refused the token."
-            )))) { model in
-                model.open(SampleCatalog.entry("github"))
-                model.setup?.form[.token] = "github_pat_1"
-                model.setup?.submit()
-            },
-            scene("custom-web", SampleConnections()) { model in
-                model.openCustom(.web)
-                model.custom.address = "https://mcp.exemplo.com.br/mcp"
-                model.custom.signIn = .key
-            },
-            scene("custom-oauth", SampleConnections()) { model in
-                model.openCustom(.web)
-                model.custom.address = "https://mcp.exemplo.com.br/mcp"
-                model.custom.clientID = "nocthly-ana"
-            },
-            scene("custom-command", SampleConnections()) { model in
-                model.openCustom(.command)
-                model.custom.command = "npx -y @modelcontextprotocol/server-filesystem ~/Documents"
-                model.custom.variables = [.init(name: "API_KEY", value: "secret"), .init(name: "LOG_LEVEL", value: "info")]
-            },
-            scene("command-review", SampleConnections()) { model in
-                model.openCustom(.command)
-                model.custom.command = "npx -y @modelcontextprotocol/server-filesystem '/Users/ana/Meus documentos' --read-only"
-                model.custom.variables = [.init(name: "API_KEY", value: "secret")]
-                model.submitCustom()
-            },
-            scene("import", SampleConnections()) { $0.openImport() },
-            scene("import-review", SampleConnections([SampleStates.files], found: SampleStates.found)) { model in
-                model.apply([SampleStates.files])
-                model.openImport()
-                model.importText = "{}"
-                model.readImport()
-            },
+            pasted("offer", "", clipboard: "https://mcp.linear.com/mcp", height: 330),
+            pasted("pasted-service", "https://mcp.linear.com/mcp", height: 376),
+            pasted("pasted-address", "https://mcp.exemplo.com.br/mcp", height: 376),
+            pasted("pasted-key", "https://mcp.exemplo.com.br/mcp", height: 420) { $0.usesKey = true },
+            pasted("pasted-command", "npx -y @modelcontextprotocol/server-filesystem ~/Documents", height: 376),
+            pasted("pasted-many", SampleStates.configuration, height: 432),
+            pasted("pasted-unclear", "github.com/acme/mcp-server", height: 366),
         ]
+    }
+
+    /// The logo goes from the catalogue to the list, the browser opens, and a tick is drawn.
+    private static var connecting: [SnapshotScene] {
+        [connecting(1, nil), connecting(2, .connecting), connecting(3, .authorizing), connecting(4, .connected(toolCount: 9))]
+    }
+
+    private static func connecting(_ moment: Int, _ status: ConnectionStatus?) -> SnapshotScene {
+        scene(
+            "connecting-\(moment)", SampleConnections([SampleStates.granola], answer: status ?? .connecting), height: 330,
+            // The tick is only there for a moment, so it starts when the scene does.
+            onAppear: { if status != nil { $0.open(SampleCatalog.entry("notion")) } },
+            prepare: { $0.apply([SampleStates.granola]) }
+        )
+    }
+
+    private static var setup: [SnapshotScene] {
+        [
+            guide("setup-slack", "slack"),
+            guide("setup-google", "google-calendar", height: 292),
+            guide("setup-obsidian", "obsidian"),
+            guide("setup-paste", "slack", clipboard: "7184920365.8102937465", height: 292) { $0.advance() },
+            guide("setup-paste-half", "slack", height: 292) { setup in
+                setup.advance()
+                setup.paste = "7184920365.8102937465"
+            },
+            guide("setup-paste-google", "gmail", height: 292) { $0.advance() },
+            guide("setup-waiting", "slack", answer: .authorizing, prepare: fill),
+            guide("setup-failed", "slack", answer: .failed(message: L(
+                "O login não foi concluído a tempo.", "The sign-in was not finished in time."
+            )), height: 312, prepare: fill),
+            guide("setup-done", "slack", answer: .connected(toolCount: 14), prepare: fill),
+        ]
+    }
+
+    private static func fill(_ setup: SetupModel) {
+        setup.advance()
+        setup.paste = "Client ID: 7184920365.8102937465 Client Secret: 0a1b2c3d4e5f60718293a4b5c6d7e8f9"
     }
 
     private static var details: [SnapshotScene] {
         [
-            detail("detail", SampleStates.notion),
-            detail("detail-custom", SampleStates.files),
-            detail("detail-failed", SampleStates.github),
-            detail("detail-signing-in", SampleStates.linear),
-            detail("detail-off", SampleStates.slack),
-            detail("remove", SampleStates.notion) { $0.ask(.remove) },
+            detail("detail", SampleStates.notion, height: 340),
+            detail("detail-open", SampleStates.allowing[0], height: 508, open: [.write]),
+            detail("detail-custom", SampleStates.files, height: 364),
+            detail("detail-key", SampleStates.github, height: 190),
+            detail("detail-sign-in", SampleStates.gmail, height: 190),
+            detail("detail-closed-app", SampleStates.obsidian, height: 190),
+            detail("detail-waiting", SampleStates.linear, height: 190),
+            detail("detail-off", SampleStates.slack, height: 140),
+            detail("detail-rename", SampleStates.notion, height: 340) { $0.startRenaming(SampleStates.notion.id) },
+            detail("remove", SampleStates.notion, height: 340) { $0.ask(.remove) },
         ]
     }
 
     private static var questions: [SnapshotScene] {
+        [
+            scene("review", SampleConnections(), height: 300) { model in
+                model.paste = "API_KEY=sk-123 REGION= npx -y @modelcontextprotocol/server-filesystem '/Users/ana/Meus documentos' --read-only"
+                model.submitPaste()
+            },
+            scene("review-key", SampleConnections(), height: 240) { model in
+                model.paste = "npx -y weather-mcp --api-key 8f3a91c2"
+                model.submitPaste()
+            },
+            scene("review-many", SampleConnections([SampleStates.files]), height: 460) { model in
+                model.apply([SampleStates.files])
+                model.paste = SampleStates.configuration
+                model.submitPaste()
+            },
+            scene("server-web", SampleConnections([web]), height: 330) { model in
+                model.apply([web])
+                model.edit(web, signIn: .browser)
+            },
+            scene("server-command", SampleConnections([SampleStates.files]), height: 300) { model in
+                model.apply([SampleStates.files])
+                model.edit(SampleStates.files)
+            },
+        ]
+    }
+
+    private static var web: ConnectionState {
+        ConnectionState(
+            config: ConnectionConfig(
+                id: SampleStates.uuid(30), name: "Exemplo", transport: .http(url: SampleCatalog.url("https://mcp.exemplo.com.br/mcp")), auth: .oauth
+            ),
+            status: .disconnected
+        )
+    }
+
+    private static var certificates: [SnapshotScene] {
         [certificate("certificate", isChange: false), certificate("certificate-changed", isChange: true)]
     }
 
-    private static func detail(
-        _ name: String, _ state: ConnectionState, prepare: @escaping (ConnectionsModel) -> Void = { _ in }
+    // MARK: Making them
+
+    private static func pasted(
+        _ name: String, _ text: String, clipboard: String? = nil, height: CGFloat, prepare: @escaping (ConnectionsModel) -> Void = { _ in }
     ) -> SnapshotScene {
-        scene(name, SampleConnections([state])) { model in
+        let states = [SampleStates.notion, SampleStates.granola]
+        return scene(name, SampleConnections(states), clipboard: clipboard, height: height) { model in
+            model.apply(states)
+            model.paste = text
+            if text.isEmpty { model.offerClipboard() }
+            prepare(model)
+        }
+    }
+
+    private static func guide(
+        _ name: String, _ service: String, answer: ConnectionStatus = .connecting, clipboard: String? = nil, height: CGFloat = 272,
+        prepare: @escaping (SetupModel) -> Void = { _ in }
+    ) -> SnapshotScene {
+        scene(name, SampleConnections(answer: answer), clipboard: clipboard, height: height) { model in
+            model.apply([])
+            model.open(SampleCatalog.entry(service))
+            guard let setup = model.setup else { return }
+            // The tick would lead to the connection before the picture is taken.
+            setup.onDone = nil
+            prepare(setup)
+            model.offerClipboard()
+        }
+    }
+
+    private static func detail(
+        _ name: String, _ state: ConnectionState, height: CGFloat, open: Set<ToolAccess> = [],
+        prepare: @escaping (ConnectionsModel) -> Void = { _ in }
+    ) -> SnapshotScene {
+        scene(name, SampleConnections([state]), height: height, open: open) { model in
             model.apply([state])
             model.go(to: .detail(state.id))
             prepare(model)
@@ -108,19 +168,22 @@ public enum ConnectionsScenes {
                 fingerprint: (0..<32).map { String(format: "%02X", ($0 * 37 + 11) % 256) }.joined(separator: ":"), isChange: isChange
             ))
         }
-        return scene(name, SampleConnections(SampleStates.all), desk: desk)
+        return scene(name, SampleConnections(SampleStates.all), height: 470, desk: desk)
     }
 
     private static func scene(
-        _ name: String, _ connections: SampleConnections, desk: CertificateDesk = CertificateDesk(),
+        _ name: String, _ connections: SampleConnections, clipboard: String? = nil, height: CGFloat, open: Set<ToolAccess> = [],
+        desk: CertificateDesk = CertificateDesk(), onAppear: @escaping (ConnectionsModel) -> Void = { _ in },
         prepare: (ConnectionsModel) -> Void = { _ in }
     ) -> SnapshotScene {
         var services = AppServices.demo()
         services.connections = connections
-        let model = ConnectionsModel(services: services, notch: NotchModel(), settings: settings())
+        let model = ConnectionsModel(
+            services: services, notch: NotchModel(), settings: settings(), clipboard: SampleClipboard(content: clipboard)
+        )
         prepare(model)
-        return SnapshotScene("connections-\(name)", size: NotchLayout.size(for: .connections)) {
-            ConnectionsRootView(model: model).certificateQuestion(desk).nocthlyEnvironment()
+        return SnapshotScene("connections-\(name)", size: CGSize(width: NotchLayout.panelWidth, height: height)) {
+            ConnectionsRootView(model: model, open: open).certificateQuestion(desk).nocthlyEnvironment().onAppear { onAppear(model) }
         }
     }
 
