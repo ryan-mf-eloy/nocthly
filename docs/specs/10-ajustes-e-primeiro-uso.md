@@ -11,7 +11,7 @@ Uma coluna de nomes à esquerda, sem ícones, e o conteúdo à direita, direto n
 | Inteligência | Provedores juntos, com estado e uma ação; quem responde (modelo e esforço) no assistente e nas reuniões; o resto em linhas que abrem |
 | Assistente | Preferências, conhecimento, jargões e memória. Ver abaixo |
 | Onde guardar | Este Mac, iCloud Drive, Google Drive, Dropbox, OneDrive, Box ou outra pasta; o que vai para lá |
-| Reuniões | Idioma, quem transcreve, o que fazer quando te chamam, imagens automáticas, áudio, quanto avisar das chamadas e de quais apps não, depois de quanto tempo apagar |
+| Reuniões | Idioma, quem transcreve, quantos minutos antes avisar de cada reunião da agenda, o que fazer quando te chamam, imagens automáticas, áudio, quanto avisar das chamadas e de quais apps não, depois de quanto tempo apagar |
 | Capturas | Ver spec 09 |
 | Notas | Tamanho da letra, pasta própria (um cofre do Obsidian, por exemplo) |
 | Copiados | Ligar, pausar, por quanto tempo guardar, prévia dos links, deixar de fora o que parece segredo, apps que nunca entram (os de senhas já estão lá e não saem), apagar. Um prazo menor diz quantos itens vão embora e pergunta antes |

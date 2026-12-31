@@ -88,7 +88,8 @@ struct EffortTrace: View {
             // Starts from the moment that stays without motion, in which the drawing is whole.
             let time = 4 + (reduceMotion ? 0 : context.date.timeIntervalSince(start))
             Canvas { graphics, size in
-                if effect.pattern == .glow { graphics.addFilter(.blur(radius: 8)) }
+                let lights = effect.lights(in: size, at: time, isSmall: true)
+                if !lights.isEmpty { effect.paint(lights, in: &graphics, size: size) { _ in EffortEffect.quietStrength } }
                 for mark in effect.trace(in: size, at: time) {
                     graphics.fill(mark.isRound ? Path(ellipseIn: mark.frame) : Path(mark.frame), with: .color(mark.color.color))
                 }
@@ -107,20 +108,21 @@ nonisolated extension EffortEffect {
         var color: NColorValue
     }
 
-    /// The same drawing in the space of a chip, quiet enough for the words over it.
+    /// Of the particles of light, under the words of the chip.
+    static let quietStrength = 0.46
+
+    private var isMadeOfCells: Bool {
+        switch pattern {
+        case .mosaic, .ripple, .rays, .hills, .moon: true
+        case .lattice, .tubes, .bubbles, .orbit, .streaks, .sparkler, .aurora: false
+        }
+    }
+
+    /// The same drawing in the space of a chip, quiet enough for the words over it. Of cells alone: particles have
+    /// `lights(in:at:isSmall:)`.
     func trace(in size: CGSize, at time: TimeInterval) -> [Mark] {
         let light = colors.count > 2 ? colors[2] : NColorValue(white: 1)
-        guard size.width > 0, size.height > 0 else { return [] }
-        if pattern == .glow {
-            return (0..<2).map { index in
-                let phase = time * (0.8 + 0.3 * Double(index)) + Double(index) * 2.4
-                let place = CGPoint(x: size.width * (0.86 - 0.2 * Double(index) + 0.1 * sin(phase)), y: size.height * (0.5 + 0.3 * cos(phase * 1.3)))
-                let color = index == 0 ? light : colors[1].mixed(with: NColorValue(white: 1), by: 0.2)
-                return Mark(
-                    frame: CGRect(x: place.x - 22, y: place.y - 12, width: 44, height: 24), isRound: true, color: color.withOpacity(0.7)
-                )
-            }
-        }
+        guard size.width > 0, size.height > 0, isMadeOfCells else { return [] }
         let step: CGFloat = 4, center = CGPoint(x: size.width - 14, y: size.height / 2)
         var marks: [Mark] = []
         for column in 0...Int(size.width / step) {

@@ -123,6 +123,17 @@ public struct Peek: Hashable, Identifiable, Sendable {
         }
     }
 
+    /// An event of the calendar that is about to begin.
+    public struct Event: Hashable, Sendable {
+        /// Of its calendar, "#RRGGBB".
+        public var colorHex: String
+        public var joinURL: URL?
+        public init(colorHex: String, joinURL: URL? = nil) {
+            self.colorHex = colorHex
+            self.joinURL = joinURL
+        }
+    }
+
     public var id: UUID
     public var symbol: String
     /// Catalog id or `BackendID` whose mark is shown instead of the symbol.
@@ -133,6 +144,8 @@ public struct Peek: Hashable, Identifiable, Sendable {
     public var picture: Picture?
     /// It is about what is playing. The cover, from `AppServices.media`, is shown instead of the symbol, on one line.
     public var isTrack: Bool
+    /// It says that an event is coming, on one short line: the title, and the time left as the message.
+    public var event: Event?
     public var title: String
     public var message: String
     /// The message is what matters, such as an answer to say out loud, and the title only says where it comes from.
@@ -145,7 +158,7 @@ public struct Peek: Hashable, Identifiable, Sendable {
 
     public init(
         id: UUID = UUID(), symbol: String, service: String? = nil, app: String? = nil, picture: Picture? = nil, isTrack: Bool = false,
-        title: String, message: String = "", leadsWithMessage: Bool = false, actions: [Action] = [], route: NotchRoute? = nil, duration: TimeInterval? = 6
+        event: Event? = nil, title: String, message: String = "", leadsWithMessage: Bool = false, actions: [Action] = [], route: NotchRoute? = nil, duration: TimeInterval? = 6
     ) {
         self.id = id
         self.symbol = symbol
@@ -153,6 +166,7 @@ public struct Peek: Hashable, Identifiable, Sendable {
         self.app = app
         self.picture = picture
         self.isTrack = isTrack
+        self.event = event
         self.title = title
         self.message = message
         self.leadsWithMessage = leadsWithMessage

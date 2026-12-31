@@ -44,8 +44,13 @@ public enum NotchLayout {
     public static let noticeCover: CGFloat = 44
     public static let noticeCoverInset: CGFloat = 14
 
+    /// The line of an event that is coming, and its distance from the bottom.
+    public static let noticeLine: CGFloat = 28
+    public static let noticeLineInset: CGFloat = 8
+
     private static func size(of peek: Peek, notch: CGSize) -> CGSize {
         if peek.isTrack { return CGSize(width: max(330, notch.width + 130), height: notch.height + 6 + noticeCover + noticeCoverInset) }
+        if peek.event != nil { return CGSize(width: max(320, notch.width + 130), height: notch.height + 4 + noticeLine + noticeLineInset) }
         if peek.picture != nil { return CGSize(width: max(380, notch.width + 190), height: notch.height + 8 + noticePicture + 16) }
         let lines = lines(of: peek)
         let title = CGFloat(lines.title) * 17

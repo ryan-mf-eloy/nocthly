@@ -19,7 +19,7 @@ nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
     // Onde guardar
     case place, meetingImages, captureFiles, noteFiles
     // Reuniões
-    case meetingLanguage, transcription, calledByName, automaticImages, audio, noticesMeetings, insights, meetingNote, meetingDays
+    case meetingLanguage, transcription, beforeMeetings, calledByName, automaticImages, audio, noticesMeetings, insights, meetingNote, meetingDays
     // Capturas
     case imageFormat, opensEditor, copies, screenshotPointer, quality, systemSound, microphone, frameRate, recordingPointer, captureFolder
     // Notas
@@ -38,7 +38,7 @@ nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
         case .claude, .chatGPT, .gemini, .onThisMac, .assistantModel, .meetingModel, .otherModels: .ai
         case .name, .role, .tone, .answerLength, .answerLanguage, .instructions, .knowledge, .glossary, .memory: .assistant
         case .place, .meetingImages, .captureFiles, .noteFiles: .storage
-        case .meetingLanguage, .calledByName, .automaticImages, .audio, .noticesMeetings, .insights, .meetingNote, .meetingDays, .transcription: .meetings
+        case .meetingLanguage, .beforeMeetings, .calledByName, .automaticImages, .audio, .noticesMeetings, .insights, .meetingNote, .meetingDays, .transcription: .meetings
         case .imageFormat, .opensEditor, .copies, .screenshotPointer, .quality, .systemSound, .microphone, .frameRate, .recordingPointer,
              .captureFolder: .capture
         case .textSize, .notesFolder: .notes
@@ -125,6 +125,7 @@ nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
         case .captureFiles: Words("Capturas e gravações", "Captures and recordings", "arquivos pasta files folder")
         case .noteFiles: Words("Notas em Markdown", "Notes as Markdown", "md arquivos exportar obsidian files export")
         case .meetingLanguage: Words("Idioma falado", "Spoken language", "língua transcrição reunião ditado ditar falar transcription meeting dictation")
+        case .beforeMeetings: Words("Avisar antes da reunião", "Tell me before a meeting", "notificação notificações lembrete lembrar minutos agenda calendário evento notification reminder remind minutes calendar event")
         case .calledByName: Words("Avisar quando chamarem você", "Tell me when my name comes up", "nome alerta resposta name alert answer")
         case .automaticImages: Words("Imagens automáticas", "Automatic images", "fotos captura tela compartilhada slides photos screenshots shared screen")
         case .audio: Words("Guardar o áudio", "Keep the audio", "som gravação voz sound recording voice")

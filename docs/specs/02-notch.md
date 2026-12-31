@@ -18,7 +18,7 @@
 |---|---|
 | `disguised` | Exatamente o notch. Em telas sem notch, nada é desenhado |
 | `compact` | O notch alarga para os lados: ícone ou onda à esquerda, tempo à direita |
-| `peek` | Cartão curto com a logo do serviço ou o ícone do app (`service`, `app`), título, texto e até 3 ações; uma ação com `symbol` aparece como ícone, no canto. Com `Peek.picture`, a própria imagem e as ações como ícones |
+| `peek` | Cartão curto com a logo do serviço ou o ícone do app (`service`, `app`), título, texto e até 3 ações; uma ação com `symbol` aparece como ícone, no canto. Com `Peek.picture`, a própria imagem e as ações como ícones. Com `Peek.event`, uma linha só, o menor dos avisos: a reunião que vem aí (spec 07) |
 | `expanded` | Painel da rota atual |
 
 As regras de transição são puras e vivem em `NotchState`. A camada de janela só envia eventos e anima até `phase`.

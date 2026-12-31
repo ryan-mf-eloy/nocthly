@@ -40,6 +40,7 @@ Estados: `a fazer` · `em curso` · `CI` (compila, testado e visto no CI) · `Ma
 | R32 | Várias contas por conexão, telas "Conectadas" e "Adicionar" | `NocthlyMCP`, `ConnectionsFeature` | Mac |
 | R33 | Ações nos cartões das conexões | `NocthlyMCP`, `NocthlyAgents`, `AssistantFeature` | Mac |
 | R34 | O que o assistente sabe: preferências, conhecimento, jargões e memória | `NocthlyStore`, `NocthlyAgents`, `SettingsFeature` | Mac |
+| R35 | Aviso discreto antes de cada reunião da agenda | `NocthlyCore`, `NocthlyShell`, `MeetingsFeature` | Mac |
 
 As agendas diretas (R31) dependem também de registrar o app no Google e na Microsoft: ver [AGENDAS](AGENDAS.md). A conta do Mac funciona sem isso. A transcrição na nuvem (R11) é opcional e pede uma chave da Deepgram ou da ElevenLabs.
 

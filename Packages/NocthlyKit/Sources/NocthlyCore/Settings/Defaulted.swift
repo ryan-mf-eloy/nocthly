@@ -36,6 +36,7 @@ public enum FifteenDefault: DefaultProvider { public static var defaultValue: Do
 public enum ZeroDefault: DefaultProvider { public static var defaultValue: Int { 0 } }
 public enum ThirtyDefault: DefaultProvider { public static var defaultValue: Int { 30 } }
 public enum SixtyDefault: DefaultProvider { public static var defaultValue: Int { 60 } }
+public enum TenMinutesDefault: DefaultProvider { public static var defaultValue: [Int] { [10] } }
 
 public enum NilDefault<Wrapped: Codable & Hashable & Sendable>: DefaultProvider {
     public static var defaultValue: Wrapped? { nil }

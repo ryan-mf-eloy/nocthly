@@ -33,6 +33,11 @@ extension ShellContext {
     @ViewBuilder func notice(_ peek: Peek) -> some View {
         if peek.isTrack {
             TrackNotice(services: services, peek: peek) { open(peek) }
+        } else if peek.event != nil {
+            EventNotice(peek: peek, isPointedAt: notch.state.heldNotice == peek.id, onOpen: { open(peek) }) { url in
+                services.system.open(url)
+                notch.send(.dismissPeek(id: peek.id))
+            }
         } else if peek.picture == nil {
             PeekView(
                 peek: peek,

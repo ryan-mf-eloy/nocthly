@@ -81,7 +81,7 @@ O tempo é uma linha, e os eventos são pequenos notches pendurados nela: cantos
 
 ## Esforço máximo
 
-`NEffortSlider` mostra exatamente os níveis que o modelo aceita. No último, a linha se abre numa faixa com um desenho em movimento, um por fabricante e linha de modelos (`EffortEffect`): Claude em pixels com o rosto do Nocthly, OpenAI em pontos (ondas, sol, colinas, lua), Gemini em luz com faíscas. O `NModelChip` guarda o mesmo desenho, pequeno e discreto, atrás do nome do modelo, a no máximo 16 quadros por segundo. Só anima à vista: o chip some com o painel, um nível abaixo do último não tem desenho, e com movimento reduzido ele fica parado.
+`NEffortSlider` mostra exatamente os níveis que o modelo aceita. No último, a linha se abre numa faixa com um desenho em movimento, um por fabricante e linha de modelos (`EffortEffect`): Claude em pixels com o rosto do Nocthly, OpenAI em pontos (ondas, sol, colinas, lua), Gemini em partículas de luz, um desenho pelo nome de cada modelo (`EffortLight`): Carbon é uma rede de grafeno, Neon são tubos de gás, Helium são bolhas que sobem, Hydrogen é um elétron em volta do núcleo, Flash são riscos rápidos, Flash-Lite é uma estrelinha de festa, e Pro ou um nome desconhecido é uma aurora. Cada desenho é uma função do tempo, sem estado guardado. O `NModelChip` guarda o mesmo desenho, pequeno e discreto, atrás do nome do modelo, a no máximo 16 quadros por segundo. Só anima à vista: o chip some com o painel, um nível abaixo do último não tem desenho, e com movimento reduzido ele fica parado.
 
 ## Fundos
 
