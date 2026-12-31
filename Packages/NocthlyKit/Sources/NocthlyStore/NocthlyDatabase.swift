@@ -139,6 +139,7 @@ public final class NocthlyDatabase: Sendable {
 
     var meetingsFolder: URL { folder.appending(path: "Meetings") }
     var clipsFolder: URL { folder.appending(path: "Clips") }
+    var filesFolder: URL { folder.appending(path: "Files") }
 
     static func makePrivateFolder(_ url: URL) throws {
         let permissions: [FileAttributeKey: Any] = [.posixPermissions: 0o700]
@@ -160,13 +161,14 @@ public final class NocthlyDatabase: Sendable {
     }
 
     /// Removes the files that no record refers to. Meant to run once per launch.
-    /// - Parameter age: younger attachments and meetings are kept, because what refers to them may not be saved yet, or may be restored by undo.
-    /// - Returns: how many were removed. None of those two while a damaged database is kept: its records may still need them.
+    /// - Parameter age: younger attachments, files and meetings are kept, because what refers to them may not be saved yet, or may be restored by undo.
+    /// - Returns: how many were removed. None of those three while a damaged database is kept: its records may still need them.
     @discardableResult
     public func removeOrphanedFiles(olderThan age: TimeInterval = 86_400) async throws -> Int {
         try await NoteAttachments(database: self).removeOrphans(olderThan: age)
             + MeetingStore(database: self).removeOrphanedFolders(olderThan: age)
             + ClipStore(database: self).removeLeftovers()
+            + AttachmentStore(database: self).removeOrphans(olderThan: age)
     }
 }
 

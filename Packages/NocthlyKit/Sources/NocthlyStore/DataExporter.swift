@@ -115,9 +115,18 @@ public struct DataExporter: DataExporting {
         for id in try await ids(of: "conversation") {
             guard let conversation = try await store.conversation(id: id) else { continue }
             let title = MirrorFileName.safe(conversation.title)
-            let data = try Self.json(ConversationFile(conversation: conversation, messages: try await store.messages(in: id)))
+            let messages = try await store.messages(in: id)
+            let data = try Self.json(ConversationFile(conversation: conversation, messages: messages))
             try await work(in: folder) {
                 _ = try SafeFile.create(data, named: title.isEmpty ? L("Conversa", "Conversation") : title, extension: "json", in: folder)
+            }
+            // By id, which is how the messages point to them.
+            for file in messages.flatMap(\.files) {
+                guard let copy = await AttachmentStore(database: database).url(for: file.id) else { continue }
+                let place = folder.appending(path: L("Arquivos", "Files")).appending(path: file.id.uuidString)
+                // The same one may be in a question that was asked twice.
+                guard !SafeFile.exists(place.appending(path: copy.lastPathComponent)) else { continue }
+                try await work(in: place) { try FileManager.default.copyItem(at: copy, to: place.appending(path: copy.lastPathComponent)) }
             }
         }
     }

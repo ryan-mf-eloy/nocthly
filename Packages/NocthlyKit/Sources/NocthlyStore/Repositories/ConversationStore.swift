@@ -4,8 +4,13 @@ import NocthlyCore
 
 public struct ConversationStore: ConversationsRepository {
     private let database: NocthlyDatabase
+    private let undoTime: Duration
 
-    public init(database: NocthlyDatabase) { self.database = database }
+    /// - Parameter undoTime: how long the files of a deleted conversation wait for it to be brought back.
+    public init(database: NocthlyDatabase, undoTime: Duration = .seconds(60)) {
+        self.database = database
+        self.undoTime = undoTime
+    }
 
     /// Most recently active first.
     public func conversations(in projectID: UUID?, limit: Int) async throws -> [Conversation] {
@@ -42,10 +47,20 @@ public struct ConversationStore: ConversationsRepository {
         }
     }
 
-    /// Deletes the conversation and its messages.
+    /// Deletes the conversation and its messages. Its files go a little later, or with the orphans of a later launch if the app quits first.
     public func delete(id: UUID) async throws {
-        try await database.write([.conversations]) { try $0.execute(sql: "DELETE FROM conversation WHERE id = ?", arguments: [id]) }
+        let files = try await database.write([.conversations]) { db in
+            let files = try AttachmentStore.files(of: id, db)
+            try db.execute(sql: "DELETE FROM conversation WHERE id = ?", arguments: [id])
+            return files
+        }
         await database.emptyLog()
+        guard !files.isEmpty else { return }
+        Task(priority: .background) { [database, undoTime] in
+            try await Task.sleep(for: undoTime)
+            // Brought back meanwhile, its messages mention them again.
+            try await AttachmentStore(database: database).removeOrphans(among: files, olderThan: 0)
+        }
     }
 
     public func messages(in conversationID: UUID) async throws -> [ChatMessage] {
