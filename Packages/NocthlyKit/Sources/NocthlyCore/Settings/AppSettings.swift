@@ -105,6 +105,9 @@ public struct AppSettings: Codable, Hashable, Sendable {
         @Defaulted<TrueDefault> public var refusesSecrets: Bool
         /// Bundle identifiers of apps the person never wants copied from. Password managers are always left out.
         @Defaulted<EmptyDefault<[String]>> public var excludedApps: [String]
+        /// Nothing is kept until then, `.distantFuture` being until the person says so. It is here for a pause to last when
+        /// the app opens again. Set it through `ClipboardService`.
+        @Defaulted<NilDefault<Date>> public var pausedUntil: Date?
         public init() {}
     }
 

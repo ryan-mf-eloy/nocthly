@@ -1,0 +1,149 @@
+import Foundation
+import NocthlyCore
+import Testing
+@testable import NocthlyClipboard
+
+/// What only looks like a secret has to be refused, and what people copy all day has to be kept. When one of these two
+/// tables grows, the other one has to keep passing.
+struct SecretShapeTests {
+    // MARK: Everyday
+
+    static let everyday: [String] = [
+        // People and places
+        "Marina", "Marina Alves de Souza", "O'Neill2026", "Rua das Laranjeiras, 210, sala 4 — 22240-006", "1600 Amphitheatre Pkwy, CA 94043",
+        "maria.silva2@example.com", "MariaSilva2026@example.com.br", "Maria <maria@example.com>", "@maria_2026", "@Maria2026Souza@mastodon.social",
+        "(11) 98765-4321", "+55 11 98765-4321", "+5511987654321", "tel:+5511987654321", "Flamengo1981",
+        // Documents and money
+        "123.456.789-09", "12.345.678/0001-95", "12.ABC.345/01DE-35", "MG-12.345.678", "R$ 1.250,00", "R$1.250,00", "US$1,299.99", "1.299.000",
+        "BR1500000000000010932840814P2", "DE89 3704 0044 0532 0130 00", "DE89370400440532013000", "GB29NWBK60161331926819",
+        "35200714200166000187550010000000046550000046", "23793.38128 60007.827136 95000.063305 9 84660000010000",
+        "8c1ed6ce-2b1a-4c5e-9d1f-0a9b8c7d6e5f",
+        "00020126580014br.gov.bcb.pix0136123e4567-e12b-12d1-a456-4266554400005204000053039865802BR5913Fulano de Tal6008BRASILIA62070503***63041D3D",
+        // Orders, tickets, parcels and serial numbers
+        "Pedido #48213", "Pedido#12345", "701-1234567-1234567", "MLB3456789012", "8012345678901234", "QC123456785BR", "1Z999AA10123456784",
+        "9400111899223197428490", "INV-2024-001-Rev2", "PO-2024-00123", "SKU-49302-XL-Azul", "ABC1D23", "XK7P2Q", "LA8084", "B07XJ8C8F5",
+        "ISBN 978-85-333-0227-3", "4006381333931", "350123451234560", "C02XK1ZGJGH5", "SW1A-2AA", "87G8Q2PQ+VX", "G5L-14-DC12",
+        // Times, places on a map, measures and formulas
+        "15h30", "10h30min-12h15min", "Seg-Sex:9h-18h", "31/12/2026 23:59", "2024-01-01T10:00:00Z", "2026-12-31T23:59:59.123-03:00", "1735689600",
+        "1712345678901234", "-23.5505,-46.6333", "40.7128N,74.0060W", "C6H12O6", "K2Cr2O7", "=SUM(A1:B20)", "=PROCV(A2;Plan1!B:C;2;0)",
+        "Planilha1!$A$1:$B$20", "100%Algodao",
+        // Products and versions
+        "iPhone15ProMax", "AirPodsPro2USBC", "iPadOS18.2b3", "macOS26.1", "Windows11Pro", "GeForceRTX5090Ti", "RTX4090Ti-OC24G", "WH-1000XM5",
+        "MacBookPro18,3", "Galaxy-S24Ultra", "AppleSiliconM4Max", "Apache-2.0", "v2.4.1-beta.3+build.20260101", "1.2.3", "H.264/AVC+HEVC",
+        "gpt-4.1-mini-2025-04-14", "claude-opus-4-5@20251101", "Qwen2.5-Coder-32B-Instruct-GGUF", "stabilityai/stable-diffusion-xl-base-1.0",
+        "WPA2-PSK/AES256", "CR2032/BR2032", "Q1/Q2-2026/Rev3", "Sala-203B/Bloco-C",
+        // Colours, hashes and identifiers of machines
+        "#F4511E", "\"#F4511E\"", "#fff", "rgba(24, 119, 242, 0.5)", "0x7fff5fbff8a0", "ec77f97", "ec77f973396f3ba25ada7878451941b6d6a59a02",
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "123E4567-E89B-12D3-A456-426614174000",
+        "{123e4567-e89b-12d3-a456-426614174000}", "sha512-Ap+pnyeBdF8iBWQtGxWsnhsB2q2jvPiQKy6yBOdvgvY8wMuM7rhqBhRkhqmxp5rk1lPyvGzp8vKkpPjcKcHfNQ==",
+        "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "192.168.0.1:8080", "fe80::1ff:fe23:4567:890a", "00:1B:44:11:3A:B7",
+        "dQw4w9WgXcQ", "nginx-7c5ddbdf54-x2k9q", "01ARZ3NDEKTSV4RRFFQ69G5FAV", "cl9ebqhxk00003b600tymydho", "arXiv:2301.00234v2",
+        "10.1038/s41586-020-2649-2",
+        // Files and links
+        "~/Library/Application Support/Nocthly", "/Users/ana/Projetos/NocthlyKit2/Sources/PainelV2.swift", "C:\\Users\\Ana\\Relatorio2026.docx",
+        "IMG_20240101_123456.HEIC", "Relatorio-Final-v2.pdf", "CapturaXy7Zk9.png", "com.apple.dt.Xcode26", "file:///Users/ana/Foto%201.png",
+        "https://www.youtube.com/watch?v=dQw4w9WgXcQ&list=PLrAXtmErZgOeiKm4sgNOknGvNjby9efdf",
+        "https://docs.google.com/document/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms/edit?usp=sharing#heading=h.4k2Jx9Qw",
+        "https://zoom.us/j/93412345678?pwd=QWxhZGRpbjpPcGVuU2VzYW1l", "https://meet.google.com/abc-defg-hij",
+        "https://www.amazon.com.br/dp/B07XJ8C8F5/ref=sr_1_3?keywords=fone&qid=1712345678&sr=8-3",
+        "https://news.example.com/unsubscribe?u=4539578763621486&token=8f3aB2cD9e", "git@github.com:groue/GRDB.swift.git", "deploy@Server01",
+        "ssh://git@example.com:22/repo.git", "www.example.com/Promo2026XyZ", "https://web.archive.org/web/2020/https://example.com/",
+        "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAAAwCAIAAAAuKetIAAAB3ElEQVR42tXTVU5DURSF4T0wXOpe6i0V3N11PLi7u0tx13nAvskJ4aUnaaDQdbM=",
+        // Code
+        "let panel = NotchPanel(frame: frame, hiddenFromCapture: true)", "getUserByIDV2", "kCGSSessionSecureInputPID", "NSURLSessionConfiguration",
+        "MTLPixelFormatBGRA8Unorm", "AVAudioPCMBuffer2", "x86_64-apple-macosx26.0", "Cp1252ToUtf8Converter", "OAuth2PasswordGrant",
+        "max_output_tokens_v2", "Win32_OperatingSystem", "MAX_RETRY_COUNT_2", "content-type-2x", "MainActor.assumeIsolated", "items[0].firstName",
+        "Array<Int32>()", "$0.isFileURL", "^[A-Z]{2}\\d{4}$", "{\"id\":1,\"name\":\"Ana\"}", "UInt32($0.count)", "std::vector<Int64>", "index2==Count3",
+        "<div class=\"Card2Wide\">", "--max-old-space-size=4096", "Content-Type: application/json", "SELECT id, name FROM users WHERE id = 42;",
+        "func signIn(password: String, token: String?) async throws -> User", "const API_KEY = process.env.API_KEY;",
+        "let token = try await session.refreshToken(for: user2)", "password = auth[2]", "secret = config.clientSecret2", "\"password\": \"********\",",
+        "token: ${{ secrets.GITHUB_TOKEN }}", "Authorization: Bearer <your-token>", "curl -u user:$PASSWORD https://api.example.com/v2/items",
+        "DB_PASSWORD=${DB_PASSWORD}", "API_KEY=your-api-key-here-123", "postgres://user:password@localhost:5432/app2", "max_tokens: 4096",
+        "export ANTHROPIC_API_KEY=sk-ant-xxxxxxxxxxxxxxxxxxxxxxxx", "sk-ant-…", "AKIA", "sk-cube-grid sk-cube-wrapper sk-folding-cube-container",
+        "-----BEGIN CERTIFICATE-----", "-----BEGIN PUBLIC KEY-----", "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl ana",
+        // Talking about secrets without telling them
+        "A senha é obrigatória.", "Senha alterada: 10h30min", "Esqueci minha senha", "Sua senha expira em 12/05/2026", "Senha: A123, guichê 4",
+        "The password must have at least 8 characters.", "Password: min. 8 characters", "Token expires: 2026-01-01", "O segredo: descansar bem.",
+        "Secret Santa: Ana2 e Beto", "#BlackFriday2026", "Terça às 15h30, na sala 2B.", "Reunião movida para quinta-feira.", "🎂", "日本語のテキスト2026Ab",
+    ]
+
+    @Test(arguments: everyday) func keeps(_ text: String) {
+        #expect(SecretShape.reason(for: text) == nil)
+    }
+
+    // MARK: Secrets
+
+    struct Secret: Sendable, CustomTestStringConvertible {
+        var reason: ClipRefusal.Reason
+        var name: String
+        var text: String
+        var testDescription: String { name }
+    }
+
+    static let secrets: [Secret] = {
+        func token(_ name: String, _ text: String) -> Secret { Secret(reason: .token, name: name, text: text) }
+        func password(_ name: String, _ text: String) -> Secret { Secret(reason: .looksLikePassword, name: name, text: text) }
+        let word = Letters.all + "-_"
+        let github = made("ghp_", 36), webToken = made("eyJ", 33) + "." + made("eyJ", 60) + "." + made("", 43, of: word)
+        let body = made("", 64, of: Letters.all + "+/")
+        return [
+            Secret(reason: .privateKey, name: "RSA key", text: "-----BEGIN RSA PRIVATE KEY-----\n\(body)\n-----END RSA PRIVATE KEY-----"),
+            Secret(reason: .privateKey, name: "OpenSSH key", text: "chave:\n-----BEGIN OPENSSH PRIVATE KEY-----\n\(body)"),
+            Secret(reason: .privateKey, name: "encrypted key", text: "-----BEGIN ENCRYPTED PRIVATE KEY-----"),
+            Secret(reason: .privateKey, name: "PGP key", text: "-----BEGIN PGP PRIVATE KEY BLOCK-----"),
+            Secret(reason: .privateKey, name: "PuTTY key", text: "PuTTY-User-Key-File-3: ssh-ed25519"),
+
+            token("GitHub", github), token("GitHub fine-grained", made("github_pat_", 82, of: Letters.all + "_")), token("GitLab", made("glpat-", 20, of: word)),
+            token("Anthropic", made("sk-ant-api03-", 93, of: word)), token("OpenAI", made("sk-proj-", 80, of: word)), token("OpenAI, old", made("sk-", 48)),
+            token("Google", made("AIza", 35, of: word)), token("Google client", made("GOCSPX-", 28, of: word)),
+            token("Amazon", "AKIA" + made("", 15, of: Letters.upper + "234567") + "7"), token("Slack", "xoxb-" + made("", 11, of: Letters.digits) + made("-", 24)),
+            token("Slack address", "https://hooks.slack.com/services/" + made("T", 9) + "/" + made("B", 9) + "/" + made("", 24)),
+            token("Stripe", made("sk_live_", 24)), token("npm", made("npm_", 36)), token("Hugging Face", made("hf_", 34, of: Letters.lower)),
+            token("Notion", made("ntn_", 46)), token("Linear", made("lin_api_", 40)), token("Figma", made("figd_", 40, of: word)),
+            token("SendGrid", made("SG.", 22) + made(".", 43)), token("DigitalOcean", made("dop_v1_", 64, of: Letters.hex)),
+            token("Telegram", made("", 10, of: "123456789") + made(":AA", 33, of: word)), token("Mercado Pago", made("APP_USR-", 60, of: Letters.hex + "-")),
+            token("web token", webToken), token("age", made("AGE-SECRET-KEY-1", 58, of: "QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L")),
+            token("token in quotes", "\"\(github)\","), token("token in an address", "https://example.com/login?t=\(webToken)"),
+            token(".env file", "NODE_ENV=production\nPORT=3000\nSTRIPE_KEY=\(made("sk_test_", 24))\nDEBUG=1"),
+            token(".env with a key of nobody", "NAME=app\nAPI_KEY=\(made("", 32, of: Letters.hex + "xyz"))\n"),
+            token("curl", "curl https://api.example.com/v1/me \\\n  -H \"Authorization: Bearer \(made("", 40))\""),
+            token("AWS file", "[default]\naws_secret_access_key = \(made("w", 39, of: Letters.all + "/+"))"),
+            token("JSON", "{\"client_id\": \"app\", \"client_secret\": \"\(made("", 32))\"}"),
+            token("Twilio", made("SK", 32, of: Letters.hex)),
+
+            Secret(reason: .cardNumber, name: "Visa", text: "4111 1111 1111 1111"), Secret(reason: .cardNumber, name: "Mastercard", text: "5555555555554444"),
+            Secret(reason: .cardNumber, name: "Amex", text: "3782 822463 10005"), Secret(reason: .cardNumber, name: "Discover", text: "6011-1111-1111-1117"),
+            Secret(reason: .cardNumber, name: "JCB", text: "3530111333300000"), Secret(reason: .cardNumber, name: "Diners", text: "3056 930902 5904"),
+            Secret(reason: .cardNumber, name: "card in a message", text: "O número é 4111 1111 1111 1111, validade 12/30."),
+
+            password("suggested by macOS", "huvzep-9tyrXi-dazbuf"), password("suggested by Chrome", "aB3dE5fG7hJ9kLm"),
+            password("Bitwarden", "x7KpQ2mVb9LtRw"), password("with signs", "T9!vKx2mPq#Zr4Wn"), password("short with signs", "k#9Lm2!xQ7"),
+            password("with every sign", "g}7Kq/2Zv;H9&xB3t~Lp"), password("base64", made("", 43, of: Letters.all + "+/") + "="),
+            password("with line ends", "\n x7KpQ2mVb9LtRw \n"), password("Tr0ub4dor", "Tr0ub4dor&3"), password("word and year", "Casa@2024"),
+            password("season", "Summer2026!"), password("letters as signs", "P@ssw0rd123"), password("Portuguese", "S3nh@Forte1"),
+            password("said in a message", "a senha é flamengo1981"), password("wifi", "Rede: Casa 2\nSenha do wifi: abacate77"),
+            password("English message", "The wifi password is tangerine42, enjoy!"), password("Brazilian note", "Netflix\nlogin: ana\nsenha: Gato#Azul"),
+            password("login in .env", "DB_USER=app\nDB_PASSWORD=hunter2hunter2\n"), password("only digits, said so", "Senha: 48291037"),
+            password("database", "postgres://app:s3gr3d0x@db.example.com:5432/app"), password("curl login", "curl -u ana:abacate77 https://api.example.com"),
+        ]
+    }()
+
+    @Test(arguments: secrets) func refuses(_ secret: Secret) {
+        #expect(SecretShape.reason(for: secret.text) == secret.reason)
+    }
+
+    /// Chance makes a few that read like a word. What password managers copy was refused before it came to this.
+    @Test(arguments: [
+        (length: 14, letters: Letters.all, least: 90), (15, Letters.all + "-_.:!", 87), (16, Letters.all + "!@#$%^&*", 95), (20, Letters.all, 93),
+        (20, Letters.all + "!@#$%^&*", 96), (32, Letters.all, 98),
+    ]) func refusesWhatAGeneratorMakes(length: Int, letters: String, least: Int) {
+        let refused = (0..<1_000).count { SecretShape.reason(for: made("", length, of: letters, seed: UInt64($0))) != nil }
+        #expect(refused >= least * 10)
+    }
+
+    @Test func aBigTextIsLookedAtWhole() {
+        let text = String(repeating: "Uma linha comum de um registro, com 12 números e /um/caminho.\n", count: 20_000)
+        #expect(SecretShape.reason(for: text) == nil)
+        #expect(SecretShape.reason(for: text + made("ghp_", 36)) == .token)
+    }
+}
