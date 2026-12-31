@@ -48,6 +48,12 @@ private struct NotesScreen: View {
         .padding(.bottom, NTheme.Space.m)
         .background { searchShortcut }
         .nToast($model.toast)
+        .nConfirm(
+            isPresented: $model.confirmsPicker,
+            title: L("Abrir a janela de arquivos?", "Open the file window?"),
+            message: L("Ela é do macOS e aparece se você estiver compartilhando a tela.", "It belongs to macOS and shows if you are sharing your screen."),
+            confirmTitle: L("Abrir", "Open")
+        ) { model.answerPicker(true) }
         .onChange(of: model.focusRequest) { _, request in move(to: request.target) }
     }
 

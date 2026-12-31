@@ -1,5 +1,6 @@
 import AppKit
 import ImageIO
+import NocthlyCore
 import SwiftUI
 
 /// An image from the web or a file, decoded at the size it is shown and kept in memory.
@@ -10,29 +11,33 @@ public struct AsyncRemoteImage<Placeholder: View>: View {
     }
 
     private enum Phase {
-        case loading, failed
+        case waiting, loading, failed
         case loaded(NSImage)
     }
 
     private let request: Request
     private let contentMode: ContentMode
+    private let needsClick: Bool
     private let placeholder: (Bool) -> Placeholder
     @State private var phase: Phase
+    @State private var clicked: URL?
 
     /// - Parameters:
     ///   - url: https or a file. Anything else shows the placeholder.
     ///   - maximumSide: longest side on screen, in points. Bigger images are reduced while decoding.
-    ///   - placeholder: receives true once loading has failed.
+    ///   - needsClick: shows the placeholder until it is clicked, for addresses that somebody else wrote.
+    ///   - placeholder: receives true while nothing is on its way: loading has failed or waits for a click.
     public init(
-        url: URL?, maximumSide: CGFloat = 320, contentMode: ContentMode = .fill,
+        url: URL?, maximumSide: CGFloat = 320, contentMode: ContentMode = .fill, needsClick: Bool = false,
         @ViewBuilder placeholder: @escaping (Bool) -> Placeholder
     ) {
         // Twice the points is enough for every Mac display.
         request = Request(url: url, pixels: Int(maximumSide * 2))
         self.contentMode = contentMode
+        self.needsClick = needsClick
         self.placeholder = placeholder
         let cached = url.flatMap { RemoteImages.shared.cached($0, pixels: Int(maximumSide * 2)) }
-        _phase = State(initialValue: cached.map(Phase.loaded) ?? .loading)
+        _phase = State(initialValue: cached.map(Phase.loaded) ?? (needsClick ? .waiting : .loading))
     }
 
     public var body: some View {
@@ -44,14 +49,21 @@ public struct AsyncRemoteImage<Placeholder: View>: View {
                     .interpolation(.high)
                     .aspectRatio(contentMode: contentMode)
                     .transition(.opacity)
+            case .waiting:
+                placeholder(true)
+                    .contentShape(Rectangle())
+                    .onTapGesture { clicked = request.url }
+                    .accessibilityAction(named: L("Carregar imagem", "Load image")) { clicked = request.url }
             case .loading:
                 placeholder(false)
             case .failed:
                 placeholder(true)
             }
         }
-        .task(id: request) { await load() }
+        .task(id: mayLoad ? request : nil) { await load() }
     }
+
+    private var mayLoad: Bool { !needsClick || clicked == request.url }
 
     private func load() async {
         guard let url = request.url else {
@@ -60,6 +72,10 @@ public struct AsyncRemoteImage<Placeholder: View>: View {
         }
         if let cached = RemoteImages.shared.cached(url, pixels: request.pixels) {
             phase = .loaded(cached)
+            return
+        }
+        guard mayLoad else {
+            phase = .waiting
             return
         }
         phase = .loading
@@ -75,8 +91,8 @@ public struct AsyncRemoteImage<Placeholder: View>: View {
 
 extension AsyncRemoteImage where Placeholder == RemoteImagePlaceholder {
     /// With a quiet grey placeholder.
-    public init(url: URL?, maximumSide: CGFloat = 320, contentMode: ContentMode = .fill) {
-        self.init(url: url, maximumSide: maximumSide, contentMode: contentMode) { RemoteImagePlaceholder(hasFailed: $0) }
+    public init(url: URL?, maximumSide: CGFloat = 320, contentMode: ContentMode = .fill, needsClick: Bool = false) {
+        self.init(url: url, maximumSide: maximumSide, contentMode: contentMode, needsClick: needsClick) { RemoteImagePlaceholder(hasFailed: $0) }
     }
 }
 

@@ -112,5 +112,24 @@ import Testing
         let inAddress = try ConnectionImport.parse(#"{"url": "https://a.test/mcp?api_key=1"}"#)
         #expect(inAddress.connections.count == 1 && inAddress.problems.count == 1)
         for problem in partial.problems { #expect(problem.contains(": ")) }
+        // Unlike a variable, an argument is not kept in the keychain.
+        let inArguments = try ConnectionImport.parse(#"{"command": "npx", "args": ["x", "--api-key", "abc"], "env": {"TOKEN": "a"}}"#)
+        #expect(inArguments.connections.count == 1 && inArguments.problems.count == 1)
+    }
+
+    @Test(arguments: [
+        ["--api-key=abc"], ["--token", "abc"], ["-e", "API_KEY=abc"], ["--header", "Authorization: Bearer abc"],
+        ["--header=X-Api-Key: abc"], ["https://a.test/mcp?apiKey=abc"], [#"{"password":"abc"}"#],
+    ])
+    func noticesKeysInArguments(_ arguments: [String]) {
+        #expect(ConnectionTransport.stdio(command: "x", arguments: arguments, environment: [:]).showsKey)
+    }
+
+    @Test(arguments: [
+        [], ["-y", "@acme/files", "~/Documents"], ["--api-key", "${API_KEY}"], ["--token=<your-token>"], ["--token", "--verbose"],
+        ["Authorization:${AUTH}"], ["--port", "8080:80"], ["--token"], ["https://a.test/mcp"],
+    ])
+    func otherArgumentsAreFine(_ arguments: [String]) {
+        #expect(!ConnectionTransport.stdio(command: "x", arguments: arguments, environment: ["KEY": "abc"]).showsKey)
     }
 }

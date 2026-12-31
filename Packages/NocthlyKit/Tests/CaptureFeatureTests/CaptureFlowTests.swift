@@ -182,6 +182,20 @@ import Testing
         #expect(!bench.stage.showsOverlays)
     }
 
+    @Test func panicWhileThePictureIsTakenDoesNotBringThePanelBackEither() async throws {
+        let bench = Bench()
+        bench.settings.settings.capture.opensEditor = false
+        bench.capture.state.withLock { $0.holdsStills = true }
+        bench.notch.send(.open(.home))
+        bench.flow.beginScreenshot()
+        try await bench.drawArea()
+        #expect(bench.flow.phase == .capturing)
+        bench.flow.cancel(restoresPanel: false)
+        bench.capture.state.withLock { $0.holdsStills = false }
+        #expect(await eventually { bench.flow.phase == .idle && bench.captures.captures(limit: 1).count == 1 })
+        #expect(!bench.notch.state.isExpanded)
+    }
+
     @Test func theShortcutTwiceCancelsAndTheOtherOneSwitches() async throws {
         let bench = Bench()
         bench.flow.beginScreenshot()

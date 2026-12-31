@@ -110,8 +110,7 @@ private struct ServerReader {
             let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme), url.host?.isEmpty == false
         else { throw problem("o endereço \"\(address)\" não é válido", "the address \"\(address)\" is not valid") }
 
-        let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        if query.contains(where: { $0.name.lowercased().contains(/key|token|secret|auth/) }) {
+        if ConnectionTransport.http(url: url).showsKey {
             note("a chave está no endereço, fora do Keychain. Se o serviço aceitar, use um cabeçalho",
                  "its key is in the address, outside the keychain. If the service allows it, use a header")
         }
@@ -150,7 +149,12 @@ private struct ServerReader {
         if server["cwd"] != nil {
             note("a pasta de trabalho (\"cwd\") foi ignorada", "its working folder (\"cwd\") was ignored")
         }
-        return .stdio(command: command, arguments: words, environment: environment)
+        let transport = ConnectionTransport.stdio(command: command, arguments: words, environment: environment)
+        if transport.showsKey {
+            note("a chave está nos argumentos do comando, fora do Keychain. Se o programa aceitar, use uma variável",
+                 "its key is in the command's arguments, outside the keychain. If the program allows it, use a variable")
+        }
+        return transport
     }
 
     private mutating func authentication(for url: URL) throws -> (ConnectionAuth, String?) {
@@ -191,11 +195,7 @@ private struct ServerReader {
         }
     }
 
-    /// `${API_KEY}`, `${input:key}`, `<your-token>` and `YOUR_API_KEY` stand for something else.
-    private func isPlaceholder(_ text: String) -> Bool {
-        text.contains("${") || (text.hasPrefix("<") && text.hasSuffix(">"))
-            || text.uppercased().hasPrefix("YOUR_") || text.uppercased().hasPrefix("YOUR-")
-    }
+    private func isPlaceholder(_ text: String) -> Bool { ConnectionTransport.isPlaceholder(text) }
 
     private mutating func note(_ portuguese: String, _ english: String) {
         problems.append(problem(portuguese, english).message)

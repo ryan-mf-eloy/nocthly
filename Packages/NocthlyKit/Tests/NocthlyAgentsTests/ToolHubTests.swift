@@ -61,6 +61,29 @@ import Testing
         #expect(await !hub.tools().contains { $0.name == "notion_secret" })
     }
 
+    @Test func aConnectionKeepsWhatWasAlwaysAllowedToIt() async {
+        let approvals = ScriptedApprovals(.allowAlways)
+        let settings = SettingsBox { $0.ai.alwaysAllowedTools = ["notion_send"] }
+        let tools = connections([connected("send", .write), connected("drop", .destructive)])
+        let hub = ToolHub(ScriptedTools([]), connections: tools, approvals: approvals, settings: settings)
+        for name in ["send", "send", "drop", "drop"] { _ = await hub.run(call("notion_\(name)"), in: ToolScope()) }
+        // The list of names was left by another connection: it gives this one nothing.
+        #expect(approvals.requests.map(\.tool.name) == ["notion_send", "notion_drop", "notion_drop"])
+        #expect(await tools.currentStates().first?.config.policies == ["send": .allow])
+        #expect(settings.reader().ai.alwaysAllowedTools == ["notion_send"])
+    }
+
+    @Test(arguments: [[], ["screen_capture"]]) func aReadOnlyScopeNeverLooksAtTheScreen(allowed: [String]) async {
+        let approvals = ScriptedApprovals(.allowOnce)
+        let native = ScriptedTools([testTool("read"), testTool("screen_capture")])
+        let hub = ToolHub(native, approvals: approvals, settings: SettingsBox { $0.ai.alwaysAllowedTools = allowed })
+        let scope = ToolScope(conversationID: UUID(), isReadOnly: true)
+        #expect(await hub.tools(in: scope).map(\.name) == ["read"])
+        #expect(await hub.run(call("screen_capture"), in: scope).interruption == .notAllowed)
+        #expect(approvals.requests.isEmpty)
+        #expect(native.calls.isEmpty)
+    }
+
     @Test func aReadOnlyScopeRefusesWritesEvenWhenAlwaysAllowed() async {
         let native = ScriptedTools([testTool("read"), testTool("write", .write)])
         let hub = ToolHub(native, settings: SettingsBox { $0.ai.alwaysAllowedTools = ["write"] })

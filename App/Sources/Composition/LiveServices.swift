@@ -16,8 +16,8 @@ final class LiveServices {
     /// For the results of conversations that are opened again.
     let widget: AgentRuntime.WidgetBuilder
     let capture: ScreenCaptureService
-    /// Something about the stored data the person should know.
-    let storageNotice: Peek?
+    /// What the person should know about the services themselves.
+    let notices: AsyncStream<Peek>
 
     private let database: NocthlyDatabase
     private let mirror: NotesMirror
@@ -40,7 +40,11 @@ final class LiveServices {
     ) throws {
         let folder = Self.folder
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+        let (notices, notify) = AsyncStream.makeStream(of: Peek.self)
         let (database, storageNotice) = try Self.openDatabase(in: folder)
+        if let storageNotice { notify.yield(storageNotice) }
+        // The tools of a connection used to be in this list, by name alone: another one could take the name.
+        settings.settings.ai.alwaysAllowedTools.removeAll { !NativeTools.names.contains($0) }
 
         let notes = NoteStore(database: database), conversations = ConversationStore(database: database)
         let meetingStore = MeetingStore(database: database)
@@ -69,9 +73,18 @@ final class LiveServices {
         // Models.
         let transport = URLSessionHTTPTransport()
         let programs = CLIRuntime(folder: folder.appending(path: "cli", directoryHint: .isDirectory))
-        let bridge = BridgeListener(socketURL: BridgeListener.defaultSocketURL(in: folder)) { connection in
-            Task { await Self.serve(hub, to: connection, version: version) }
-        }
+        let bridge = BridgeListener(
+            socketURL: BridgeListener.defaultSocketURL(in: folder),
+            onFailure: { error in
+                notify.yield(Peek(
+                    symbol: "wrench.and.screwdriver", title: L("Respondendo sem ferramentas", "Answering without tools"),
+                    message: L("Os apps de linha de comando não alcançam suas notas e conexões agora. \(error.localizedDescription)",
+                               "The command-line apps cannot reach your notes and connections now. \(error.localizedDescription)"),
+                    duration: 12
+                ))
+            },
+            handler: { connection in Task { await Self.serve(hub, to: connection, version: version) } }
+        )
         let provider: BridgeCommandProvider = { _ in
             guard let program = Bundle.main.url(forAuxiliaryExecutable: "nocthly-bridge") else {
                 throw CocoaError(.fileNoSuchFile)
@@ -94,13 +107,13 @@ final class LiveServices {
             return connections.widget(for: call, tool: tool, result: result)
         }
         let assistant = AgentRuntime(
-            conversations: conversations, router: router, tools: hub, settings: settings.reader, widget: widget
+            conversations: conversations, router: router, tools: hub, bridge: bridge, settings: settings.reader, widget: widget
         )
 
         // Answers for the meeting are turns like any other, but they are not part of the history.
         let aside = ConversationStore(database: try NocthlyDatabase.inMemory())
         let meetingAssistant = AgentRuntime(
-            conversations: aside, router: router, tools: hub, settings: settings.reader, widget: widget
+            conversations: aside, router: router, tools: hub, bridge: bridge, settings: settings.reader, widget: widget
         )
         let meetings = MeetingController(
             transcriber: MeetingTranscriber(), detector: MeetingDetector(), meetings: meetingStore, notes: notes,
@@ -121,7 +134,7 @@ final class LiveServices {
         )
         self.settings = settings
         self.widget = widget
-        self.storageNotice = storageNotice
+        self.notices = notices
         self.database = database
         self.mirror = mirror
         self.capture = capture
@@ -153,24 +166,18 @@ final class LiveServices {
         }
     }
 
-    /// The files of a damaged database, which the new one knows nothing about. They wait for whoever recovers it.
-    private nonisolated static func hasDamagedDatabase(in folder: URL) -> Bool {
-        let files = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
-        return files.contains { $0.hasPrefix("damaged-") }
-    }
-
     // MARK: Life cycle
 
     /// Everything here may take a while and none of it delays the notch.
     func start() {
-        // Without the bridge the command-line apps still answer, only without tools.
+        // It tries again before each answer that needs it, and only then is a failure worth telling.
         try? bridge.start()
         Task { [connections] in try? await connections.start() }
         Task { [mirror] in await mirror.start() }
         Task { [meetings] in await meetings.recover() }
-        Task(priority: .background) { [database, folder = Self.folder] in
+        Task(priority: .background) { [database] in
             try? await Task.sleep(for: .seconds(20))
-            if !Self.hasDamagedDatabase(in: folder) { _ = try? await database.removeOrphanedFiles() }
+            _ = try? await database.removeOrphanedFiles()
         }
         network.pathUpdateHandler = { [weak self] path in
             let isOnline = path.status == .satisfied
@@ -178,11 +185,11 @@ final class LiveServices {
         }
         network.start(queue: DispatchQueue(label: "app.nocthly.network"))
         settingsTask = Task { [mirror, meetings, updates = settings.updates()] in
-            var last: (folder: URL?, detects: Bool)?
+            var last: (folder: URL?, noticesCalls: Bool)?
             for await settings in updates {
                 if last?.folder != settings.notes.mirrorFolder || last == nil { await mirror.setFolder(settings.notes.mirrorFolder) }
-                if last?.detects != settings.meetings.detectsMeetings { await meetings.updateDetection() }
-                last = (settings.notes.mirrorFolder, settings.meetings.detectsMeetings)
+                if last?.noticesCalls != settings.noticesCalls { await meetings.updateDetection() }
+                last = (settings.notes.mirrorFolder, settings.noticesCalls)
             }
         }
     }

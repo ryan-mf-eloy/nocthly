@@ -6,6 +6,7 @@ import NocthlyNotch
 public final class ShellActions: SystemActions {
     /// Replaced by the app: a demo changes nothing on the Mac.
     public var onLaunchAtLogin: (Bool) throws -> Void = { _ in }
+    public var readLaunchAtLogin: () -> Bool? = { nil }
     public var onScreenshot: () -> Void = {}
     public var onRecording: () -> Void = {}
     /// From the run loop and never from a task: while the app saves, `terminate` spins the run loop, and what waits for
@@ -84,6 +85,8 @@ public final class ShellActions: SystemActions {
     public func beginScreenshot() { onScreenshot() }
     public func beginRecording() { onRecording() }
     public func setLaunchAtLogin(_ enabled: Bool) throws { try onLaunchAtLogin(enabled) }
+
+    public var launchesAtLogin: Bool? { readLaunchAtLogin() }
     public func runStealthProbe() async -> StealthStatus { await probe.run() }
     public var stealthStatus: StealthStatus { probe.status }
     public func quit() { onQuit() }

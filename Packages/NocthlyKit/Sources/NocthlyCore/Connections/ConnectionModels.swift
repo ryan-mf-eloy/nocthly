@@ -63,6 +63,27 @@ public struct ConnectionState: Hashable, Identifiable, Sendable {
     }
 }
 
+/// A tool of a connection that runs without asking, because the person chose so.
+public struct AllowedTool: Hashable, Identifiable, Sendable {
+    public var connection: ConnectionConfig
+    /// The server's name for it, the key in `ConnectionConfig.policies`.
+    public var toolName: String
+    public var title: String
+    public var id: String { "\(connection.id.uuidString)/\(toolName)" }
+}
+
+extension ConnectionState {
+    /// The tools the person chose to always allow, by name. A connection that is off still has them, without titles.
+    public var allowedTools: [AllowedTool] {
+        config.policies.filter { $0.value == .allow }.keys.sorted().compactMap { name in
+            let tool = tools.first { $0.origin == .connection(id: id, toolName: name) }
+            // Asks every time whatever was chosen.
+            guard tool?.access != .destructive else { return nil }
+            return AllowedTool(connection: config, toolName: name, title: tool?.title ?? name)
+        }
+    }
+}
+
 public protocol ConnectionsRepository: Sendable {
     func connections() async throws -> [ConnectionConfig]
     func save(_ connection: ConnectionConfig) async throws
@@ -94,6 +115,9 @@ public protocol ConnectionManaging: ToolProvider {
     /// one, an empty string deletes it.
     func save(_ config: ConnectionConfig, secret: String?) async throws
     func remove(id: UUID) async throws
+    /// Decides about one tool, by the server's name for it. "Always allow" is kept here, in the connection it was
+    /// given to, so that it ends with that connection.
+    func setPolicy(_ policy: ToolPolicy, for tool: String, of connectionID: UUID) async throws
     /// Connects, opening the browser to sign in when the server asks for it.
     func connect(id: UUID) async
     func disconnect(id: UUID) async

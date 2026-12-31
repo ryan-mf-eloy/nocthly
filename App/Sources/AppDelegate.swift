@@ -12,12 +12,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var tour: DemoTour?
     private var wakeObserver: (any NSObjectProtocol)?
     private var notesTask: Task<Void, Never>?
+    private var noticesTask: Task<Void, Never>?
     private let probe = PerformanceProbe()
     private var isTerminating = false
     private var didFinishTerminating = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         if !options.isDemo, let running = runningCopy { return handOver(to: running) }
+        // Holding a key repeats it. The list of accents is a window of the system, which captures show.
+        UserDefaults.standard.register(defaults: ["ApplePressAndHoldEnabled": false])
         do {
             try launch()
         } catch {
@@ -66,6 +69,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.live = live
             services = live.services
             foundation.actions.onLaunchAtLogin = LoginItem.setEnabled
+            foundation.actions.readLaunchAtLogin = { LoginItem.isEnabled }
         }
 
         let shell = Shell(foundation, services: services, widget: live?.widget)
@@ -76,7 +80,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         if let live {
             live.start()
-            if let notice = live.storageNotice { shell.notch.send(.show(notice)) }
+            noticesTask = Task { [notch = shell.notch, notices = live.notices] in
+                for await notice in notices { notch.send(.show(notice)) }
+            }
             wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
                 forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
             ) { [weak live] _ in

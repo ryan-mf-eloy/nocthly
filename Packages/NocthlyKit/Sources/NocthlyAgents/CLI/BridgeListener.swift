@@ -6,13 +6,22 @@ import Darwin
 import Glibc
 #endif
 
-public enum BridgeError: Error, Hashable, Sendable {
+public enum BridgeError: LocalizedError, Hashable, Sendable {
     case pathTooLong(String)
     /// Another running copy of the app is listening there.
     case alreadyRunning
     /// Something that is not a socket is in the way.
     case pathOccupied(String)
     case system(String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .pathTooLong(let path): L("O caminho \(path) é longo demais.", "The path \(path) is too long.")
+        case .alreadyRunning: L("Outra cópia do Nocthly está aberta.", "Another copy of Nocthly is open.")
+        case .pathOccupied(let path): L("Há outro arquivo no lugar de \(path).", "Another file is in the place of \(path).")
+        case .system(let message): message
+        }
+    }
 }
 
 /// One accepted connection from `nocthly-bridge`. Whoever receives it serves the tool protocol on the two
@@ -93,24 +102,34 @@ public final class BridgeListener: Sendable {
 
     public let socketURL: URL
     private let handler: @Sendable (BridgeConnection) -> Void
+    private let onFailure: @Sendable (any Error) -> Void
     private let allowedUser: uid_t
     private let handshakeTimeout: Duration
     private let state = MutexBox(State())
+    /// One attempt to start at a time. Holds the failure `onFailure` already heard about.
+    private let starting = MutexBox<String?>(nil)
 
-    /// - Parameter handler: called on the listener's own thread for each accepted connection. It must return
-    ///   quickly: start a task to serve the connection. Not a detached one, or `ToolHub` cannot tell which turn the
-    ///   calls belong to.
-    public convenience init(socketURL: URL, handler: @escaping @Sendable (BridgeConnection) -> Void) {
-        self.init(socketURL: socketURL, allowedUser: geteuid(), handshakeTimeout: .seconds(5), handler: handler)
+    /// - Parameters:
+    ///   - onFailure: hears why a turn that needed the bridge goes on without it, once for each reason.
+    ///   - handler: called on the listener's own thread for each accepted connection. It must return quickly: start a
+    ///     task to serve the connection. Not a detached one, or `ToolHub` cannot tell which turn the calls belong to.
+    public convenience init(
+        socketURL: URL, onFailure: @escaping @Sendable (any Error) -> Void = { _ in },
+        handler: @escaping @Sendable (BridgeConnection) -> Void
+    ) {
+        self.init(
+            socketURL: socketURL, allowedUser: geteuid(), handshakeTimeout: .seconds(5), onFailure: onFailure, handler: handler
+        )
     }
 
     init(
         socketURL: URL, allowedUser: uid_t, handshakeTimeout: Duration,
-        handler: @escaping @Sendable (BridgeConnection) -> Void
+        onFailure: @escaping @Sendable (any Error) -> Void = { _ in }, handler: @escaping @Sendable (BridgeConnection) -> Void
     ) {
         self.socketURL = socketURL
         self.allowedUser = allowedUser
         self.handshakeTimeout = handshakeTimeout
+        self.onFailure = onFailure
         self.handler = handler
     }
 
@@ -141,9 +160,9 @@ public final class BridgeListener: Sendable {
         return value
     }
 
-    /// Makes every unused token of a session worthless. Connections already open stay open.
-    public func revokeTokens(session: String) {
-        state.withLock { $0.tokens.removeAll { $0.session == session } }
+    /// Makes every unused token of a turn worthless. The connections it already opened stay, but no tool answers them.
+    func revokeTokens(turn: UUID) {
+        state.withLock { $0.tokens.removeAll { $0.turn == turn } }
     }
 
     /// The command to give a command-line backend: the `nocthly-bridge` program with a fresh token.
@@ -178,9 +197,31 @@ public final class BridgeListener: Sendable {
 
     // MARK: - Listening
 
+    /// Whether a command-line app can reach the tools now. Tries to start again when it could not before.
+    func isReady() -> Bool {
+        do {
+            try start()
+            return true
+        } catch {
+            let isNew = starting.withLock { known in
+                defer { known = error.localizedDescription }
+                return known != error.localizedDescription
+            }
+            if isNew { onFailure(error) }
+            return false
+        }
+    }
+
     /// Starts listening. Replaces a socket file left by a run that ended badly.
     public func start() throws {
-        guard state.withLock({ $0.listening == nil }) else { return }
+        try starting.withLock { known in
+            guard state.withLock({ $0.listening == nil }) else { return }
+            try open()
+            known = nil
+        }
+    }
+
+    private func open() throws {
         let path = socketURL.path
         guard path.utf8.count <= CLISystem.socketPathLimit else { throw BridgeError.pathTooLong(path) }
         do {

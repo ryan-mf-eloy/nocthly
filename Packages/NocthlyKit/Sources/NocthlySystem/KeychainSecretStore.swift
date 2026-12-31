@@ -14,7 +14,8 @@ public struct KeychainError: LocalizedError {
     }
 }
 
-/// Generic passwords in the login keychain, one item per key.
+/// Generic passwords in the login keychain, one item per key. Backups and Migration Assistant copy it to other Macs.
+/// The data protection keychain could prevent that, but it needs a provisioning profile, which these builds lack.
 public struct KeychainSecretStore: SecretStore {
     private let service: String
 
@@ -43,10 +44,7 @@ public struct KeychainSecretStore: SecretStore {
             guard status == errSecSuccess || status == errSecItemNotFound else { throw KeychainError(status: status) }
             return
         }
-        let attributes: [CFString: Any] = [
-            kSecValueData: Data(value.utf8),
-            kSecAttrAccessible: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
-        ]
+        let attributes: [CFString: Any] = [kSecValueData: Data(value.utf8)]
         let update = SecItemUpdate(query(key) as CFDictionary, attributes as CFDictionary)
         if update == errSecSuccess { return }
         guard update == errSecItemNotFound else { throw KeychainError(status: update) }

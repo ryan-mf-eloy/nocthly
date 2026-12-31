@@ -6,6 +6,7 @@
 - A Apple descreve `.none` como constante legada e diz para não contar com ela. Há relato de falha no 26.3.1.
 - `AVCaptureScreenInput` e `CGDisplayStream` (APIs antigas) ainda enxergam a janela.
 - Indicadores do sistema (pontos laranja e roxo) não podem ser escondidos.
+- Quem digita no painel pode abrir janelas do sistema que o app não controla e que aparecem nas capturas: a lista de candidatos dos métodos de entrada (japonês, chinês e outros), o aviso de troca do idioma do teclado, o painel de emoji e o ditado. Também o menu de contexto pedido por uma tecnologia assistiva. A lista de acentos ao segurar uma tecla fica desligada no app, a não ser que a pessoa a tenha ligado no sistema inteiro (`ApplePressAndHoldEnabled`).
 
 Logo, **o app nunca promete ocultação total**. Ele aplica o que existe, mede e mostra o resultado.
 

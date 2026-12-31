@@ -19,6 +19,21 @@ struct WindowTests {
         #expect(EditorPanel(frame: frame, hiddenFromCapture: true).sharingType == .none)
     }
 
+    /// After the window comes the app, which would answer with a menu of the system.
+    @Test func theKeyForContextMenusStopsAtTheWindow() throws {
+        final class Next: NSResponder {
+            var hasAnswered = false
+            override func contextMenuKeyDown(_ event: NSEvent) { hasAnswered = true }
+        }
+        let panel = NotchPanel(frame: frame, hiddenFromCapture: true), next = Next()
+        panel.nextResponder = next
+        panel.contextMenuKeyDown(try #require(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: .control, timestamp: 0, windowNumber: 0, context: nil,
+            characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36
+        )))
+        #expect(!next.hasAnswered)
+    }
+
     @Test func probePairIgnoresTheSetting() {
         let pair = StealthWindowFactory(hidesFromCapture: false).makeProbePair(control: frame, sentinel: frame)
         #expect(pair.control.sharingType == .readOnly)

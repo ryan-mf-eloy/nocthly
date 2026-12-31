@@ -13,6 +13,8 @@ public struct WidgetModel: Codable, Hashable, Sendable {
         /// "#RRGGBB"
         public var colorHex: String?
         public var url: URL?
+        /// Whether `imageURL` may only be loaded after a click.
+        public var imageNeedsClick: Bool { imageURL.map(WidgetModel.needsClick) ?? false }
 
         public init(
             id: String, title: String, subtitle: String? = nil, trailing: String? = nil, symbol: String? = nil,
@@ -44,6 +46,8 @@ public struct WidgetModel: Codable, Hashable, Sendable {
         public var url: URL
         public var caption: String?
         public var id: URL { url }
+        /// Whether `url` may only be loaded after a click.
+        public var needsClick: Bool { WidgetModel.needsClick(url) }
         public init(kind: Kind, url: URL, caption: String? = nil) {
             self.kind = kind
             self.url = url
@@ -77,5 +81,22 @@ public struct WidgetModel: Codable, Hashable, Sendable {
         self.serviceID = serviceID
         self.content = content
         self.openURL = openURL
+    }
+}
+
+extension WidgetModel {
+    /// Where the catalogue's services keep pictures, with everything below each one. Leave out domains on which
+    /// anybody can put a server, e.g. googleusercontent.com with the names of Google Cloud's machines.
+    private static let imageHosts = [
+        "githubusercontent.com", "granola.ai", "higgsfield.ai", "lh3.googleusercontent.com", "linear.app",
+        "notion.so", "notion.com", "slack.com", "slack-edge.com",
+    ]
+
+    /// The address comes with the result, so whoever wrote it, e.g. in a page or a message, would learn where the
+    /// person is and that it was just read. Computed, so it also holds for widgets saved with old conversations.
+    static func needsClick(_ url: URL) -> Bool {
+        guard ["https", "http"].contains(url.scheme?.lowercased()) else { return false }
+        guard let host = url.host()?.lowercased() else { return true }
+        return !imageHosts.contains { host == $0 || host.hasSuffix("." + $0) }
     }
 }

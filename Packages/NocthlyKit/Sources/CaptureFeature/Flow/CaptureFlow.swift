@@ -225,13 +225,14 @@ public final class CaptureFlow {
     /// Ends the selection or the countdown. A capture that is already being taken goes on.
     /// - Parameter restoresPanel: false for the panic shortcut, which hides everything.
     public func cancel(restoresPanel: Bool = true) {
+        if !restoresPanel { panel = nil }
         switch phase {
         case .idle, .capturing: return
         case .preparing, .choosing, .countdown: break
         }
         work?.cancel()
         finishSession()
-        if restoresPanel { restorePanel() } else { panel = nil }
+        restorePanel()
     }
 
     /// Does not cancel `work`, which may be the one calling and still have to save what it captured.

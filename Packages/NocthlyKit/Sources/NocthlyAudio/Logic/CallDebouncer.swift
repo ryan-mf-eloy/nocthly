@@ -45,6 +45,9 @@ struct CallDebouncer: Sendable {
         return changes
     }
 
+    /// Whether a call is running, or may be about to.
+    var isFollowing: Bool { current != nil || candidate != nil }
+
     /// Seconds until something could change without new information; `nil` when nothing is pending.
     func nextDeadline(after time: TimeInterval) -> TimeInterval? {
         var deadlines: [TimeInterval] = []

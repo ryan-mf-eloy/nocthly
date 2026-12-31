@@ -104,7 +104,7 @@ final class AlertCenter {
         self.call = call
         // The screen may be shared in a moment. The first run stays: it is the person's only way in.
         if isNew, settings.settings.privacy.collapsesWhenCallStarts, notch.state.route != .onboarding { notch.send(.close) }
-        MeetingPeeks.announce(call, in: notch)
+        MeetingPeeks.announce(settings.settings.meetings.detectsMeetings ? call : nil, in: notch)
     }
 
     private func perform(_ action: Peek.Action, on peek: Peek) {

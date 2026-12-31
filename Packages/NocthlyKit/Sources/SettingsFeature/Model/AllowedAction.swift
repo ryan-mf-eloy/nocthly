@@ -1,0 +1,38 @@
+import NocthlyCore
+
+/// A tool that runs without asking, because the person chose so.
+nonisolated struct AllowedAction: Identifiable, Equatable, Sendable {
+    var id: String
+    var title: String
+    /// Where the tool comes from, e.g. "Notion".
+    var source: String
+    var serviceID: String?
+    /// Whose policy it is; `nil` for Nocthly's own tools, which are in the settings.
+    var ofConnection: AllowedTool?
+
+    /// One of Nocthly's own. Only its name is stored.
+    init(native name: String) {
+        let (title, serviceID): (String, String?) = switch name {
+        case "notes_create": (L("Criar nota", "Create note"), "notes")
+        case "notes_update": (L("Editar nota", "Edit note"), "notes")
+        case "reminder_create": (L("Criar lembrete", "Create reminder"), "calendar")
+        case "screen_capture": (L("Ver a tela", "See the screen"), "captures")
+        default: (name.replacing("_", with: " "), nil)
+        }
+        self.init(id: name, title: title, source: "Nocthly", serviceID: serviceID)
+    }
+
+    init(_ tool: AllowedTool) {
+        self.init(
+            id: tool.id, title: tool.title, source: tool.connection.name, serviceID: tool.connection.catalogID, ofConnection: tool
+        )
+    }
+
+    private init(id: String, title: String, source: String, serviceID: String?, ofConnection: AllowedTool? = nil) {
+        self.id = id
+        self.title = title
+        self.source = source
+        self.serviceID = serviceID
+        self.ofConnection = ofConnection
+    }
+}

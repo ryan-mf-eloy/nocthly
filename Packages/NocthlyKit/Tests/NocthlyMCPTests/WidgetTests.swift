@@ -221,6 +221,21 @@ extension WidgetModel {
         #expect(widget(nil, structured: ["image_url": "http://a.test/v.png"])?.media.isEmpty != false)
         let picture = widget(nil, content: [.image(ImageAttachment(data: Data([1, 2]), mimeType: "image/png"))])
         #expect(picture?.media.first?.url.absoluteString == "data:image/png;base64,AQI=")
+        #expect(picture?.media.first?.needsClick == false)
+    }
+
+    /// Loading a picture tells its server where the person is and that the page or message was just read.
+    @Test(arguments: [
+        ("https://cdn.higgsfield.ai/a.png", false), ("https://AVATARS.githubusercontent.com/u/1", false),
+        ("https://lh3.googleusercontent.com/a", false), ("https://a.test/a.png", true), ("https://higgsfield.ai.a.test/a.png", true),
+        ("https://nothiggsfield.ai/a.png", true), ("https://1.2.0.192.bc.googleusercontent.com/a.png", true),
+        ("https://cdn.higgsfield.ai@a.test/a.png", true),
+    ])
+    func picturesFromElsewhereWaitForAClick(_ address: String, _ needsClick: Bool) {
+        let gallery = widget("notion", structured: ["images": [["url": .string(address), "type": "image"]]])
+        #expect(gallery?.media.map(\.needsClick) == [needsClick])
+        let list = widget("notion", structured: ["results": [["title": "A", "avatar_url": .string(address)], ["title": "B"]]])
+        #expect(list?.rows.map(\.imageNeedsClick) == [needsClick, false])
     }
 
     @Test func linksMakeAList() {

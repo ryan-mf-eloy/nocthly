@@ -107,6 +107,21 @@ import Testing
         #expect(notch.state.peeks.isEmpty)
     }
 
+    @Test(arguments: [true, false])
+    func aCallClosesThePanelWithOrWithoutTheOffer(_ detectsMeetings: Bool) async throws {
+        let settings = SettingsStore(fileURL: nil)
+        settings.settings.general.didOnboard = true
+        settings.settings.meetings.detectsMeetings = detectsMeetings
+        var services = services
+        services.meetingControl = DemoMeetingControl(live: nil, detected: DetectedMeeting(bundleID: "us.zoom.xos", appName: "Zoom"))
+        let shell = Shell(ShellFoundation(settings: settings), services: services), notch = shell.notch
+        notch.send(.open(.home))
+        shell.alerts.start()
+        defer { shell.alerts.stop() }
+        try await until { !notch.state.isExpanded }
+        #expect(notch.state.peeks.isEmpty == !detectsMeetings)
+    }
+
     @Test func anUnknownActionIsHarmless() {
         let shell = shell()
         shell.alerts.start()

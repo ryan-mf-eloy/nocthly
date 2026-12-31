@@ -2,7 +2,7 @@
 
 ## Fluxo
 
-1. **Detecção.** `MeetingDetector` observa quais processos usam o microfone e as asserções de energia dos navegadores. Ao começar uma chamada: aviso "Reunião no Zoom. Assistir?".
+1. **Detecção.** `MeetingDetector` dorme até um processo ou dispositivo começar ou parar de usar áudio, ou um app abrir. Só relê a cada 3 s, por causa das asserções de energia dos navegadores, enquanto há uma chamada ou um app com o microfone. Fica ligado com "perceber reuniões" ou com "fechar quando uma chamada começar". Ao começar uma chamada: aviso "Reunião no Zoom. Assistir?".
 2. **Consentimento.** Na primeira vez em cada reunião, a pessoa confirma que avisou os participantes. Há um texto pronto em pt e en para copiar. O app nunca começa sozinho.
 3. **Escuta.** Microfone é `me`; o áudio do app da reunião é `others`.
 4. **Ao vivo.** Transcrição, insights e avisos de chamado. Fechado, o notch mostra onda e tempo.

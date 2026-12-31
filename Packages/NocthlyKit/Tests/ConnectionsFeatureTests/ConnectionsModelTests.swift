@@ -261,14 +261,17 @@ import Testing
     @Test func removingTakesTheAlwaysWithIt() async {
         let connections = SampleConnections([SampleStates.files, SampleStates.notion])
         let model = model(connections)
-        model.settings.settings.ai.alwaysAllowedTools = ["files_write_file", "notion_notion-create-comment"]
+        for state in [SampleStates.files, SampleStates.notion] {
+            model.choose(.allow, for: state.tools.filter { $0.access == .write }.suffix(1), in: state.id)
+        }
+        #expect(model.allowedTools.map(\.connection?.id) == [SampleStates.files.id, SampleStates.notion.id])
         model.go(to: .detail(SampleStates.files.id))
         model.ask(.remove)
         model.confirm(SampleStates.files.id)
         await model.finishSaving()
         #expect(model.page == .list)
         #expect(connections.currentStates().map(\.id) == [SampleStates.notion.id])
-        #expect(model.settings.settings.ai.alwaysAllowedTools == ["notion_notion-create-comment"])
+        #expect(model.allowedTools.map(\.connection?.id) == [SampleStates.notion.id])
     }
 
     // MARK: Tools
@@ -283,13 +286,18 @@ import Testing
         #expect(connections.saved.first?.config.policies.count == 5)
     }
 
-    @Test func alwaysAllowedCanBeTakenBack() {
-        let model = model(SampleConnections([SampleStates.files]))
-        model.settings.settings.ai.alwaysAllowedTools = ["files_write_file", "gone_tool"]
-        #expect(model.allowedTools.map(\.connection?.id) == [SampleStates.files.id, nil])
-        model.stopAllowing("files_write_file")
-        #expect(model.settings.settings.ai.alwaysAllowedTools == ["gone_tool"])
+    @Test func alwaysAllowedCanBeTakenBack() async {
+        let connections = SampleConnections(SampleStates.allowing)
+        let model = model(connections)
+        model.settings.settings.ai.alwaysAllowedTools = ["notes_create"]
+        #expect(model.allowedTools.map(\.connection?.id) == [nil, SampleStates.notion.id, SampleStates.files.id])
+        for tool in model.allowedTools.dropFirst() { model.stopAllowing(tool.id) }
+        #expect(model.allowedTools.map(\.id) == ["notes_create"])
         #expect(model.toast != nil)
+        await model.finishSaving()
+        #expect(connections.saved.map(\.config.policies).allSatisfy { !$0.values.contains(.allow) })
+        model.stopAllowing("notes_create")
+        #expect(model.settings.settings.ai.alwaysAllowedTools.isEmpty)
     }
 }
 

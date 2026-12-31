@@ -88,7 +88,7 @@ enum WebAddress {
         return ["https", "http"].contains(scheme) && url.host?.isEmpty == false ? url : nil
     }
 
-    /// Loaded without a click, so it must be encrypted.
+    /// It may be loaded without a click, so it must be encrypted.
     static func media(_ value: JSONValue?) -> URL? {
         page(value).flatMap { $0.scheme?.lowercased() == "https" ? $0 : nil }
     }

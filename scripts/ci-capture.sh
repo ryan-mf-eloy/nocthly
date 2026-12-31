@@ -72,7 +72,20 @@ if kill -0 "$pid" 2>/dev/null; then fail "the app did not quit"; kill -9 "$pid";
 wait "$pid"; code=$?
 [ "$code" -eq 0 ] || fail "the app ended with $code"
 cat artifacts/logs/perf.json
-[ -s artifacts/logs/perf.json ] || fail "no measurements"
+# Generous limits, for a virtual Mac shared with other jobs: they catch a regression, not a slow minute.
+python3 - artifacts/logs/perf.json <<'PYTHON' || fail "the measurements are missing or far outside the limits"
+import json, statistics, sys
+
+report = json.load(open(sys.argv[1]))
+measured = [
+    ("median opening, ms", statistics.median(report["openingMilliseconds"]), 150),
+    ("idle CPU, %", report["idleCPUPercent"], 1),
+    ("idle memory, MB", report["idleMemoryMegabytes"], 150),
+]
+for name, value, limit in measured:
+    print(f"{name}: {value:.2f} (limit {limit}){'' if value <= limit else '  TOO HIGH'}")
+sys.exit(any(not value <= limit for _, value, limit in measured))
+PYTHON
 
 cat "$log" artifacts/logs/hidden.log artifacts/logs/real.log | grep -v '^tour' | sort | uniq -c | sort -rn | head -40
 ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i nocthly && { cp ~/Library/Logs/DiagnosticReports/*octhly* artifacts/logs/; fail "crash report"; }

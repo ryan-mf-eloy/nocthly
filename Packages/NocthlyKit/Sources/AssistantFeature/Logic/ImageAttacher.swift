@@ -15,7 +15,7 @@ final class ImageAttacher {
     private(set) var windows: [CapturableWindow] = []
     private(set) var isBusy = false
     var problem: Problem?
-    /// The system's file window shows in screen sharing, so it asks first during a meeting.
+    /// The system's file window shows in screen sharing, so it asks first during a call.
     var confirmsPicker = false
 
     @ObservationIgnored private let services: AppServices
@@ -30,10 +30,7 @@ final class ImageAttacher {
     }
 
     func chooseFile(for thread: AssistantThread) async {
-        for await meeting in services.meetingControl.live() {
-            if meeting != nil { confirmsPicker = true } else { await openPicker(for: thread) }
-            return
-        }
+        if await services.meetingControl.isInCall() { confirmsPicker = true } else { await openPicker(for: thread) }
     }
 
     func openPicker(for thread: AssistantThread) async {

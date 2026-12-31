@@ -20,6 +20,7 @@
 		82070ACC233B6E1B7B7C96B9 /* nocthly-bridge in Embed Dependencies */ = {isa = PBXBuildFile; fileRef = F3FE83E4F59A09E279388E8E /* nocthly-bridge */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		A2F5A08C66F3D1601810E4C8 /* NocthlyMCP in Frameworks */ = {isa = PBXBuildFile; productRef = FFEA42CFBBF459684E37301B /* NocthlyMCP */; };
 		AD63096CC4312A3127306ADC /* AppShortcuts.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = C1701853CE4EEFCFCD773B79 /* AppShortcuts.xcstrings */; };
+		B79F0D92B677F042F855F9DB /* THIRD_PARTY_NOTICES.txt in Resources */ = {isa = PBXBuildFile; fileRef = 6709E80EE5DAA384B9851764 /* THIRD_PARTY_NOTICES.txt */; };
 		B8DECEBA37B69282B3B90179 /* NocthlyDemo in Frameworks */ = {isa = PBXBuildFile; productRef = C0653EB1AE1EA6F6172E25BA /* NocthlyDemo */; };
 		CB3322DB4844F62A888CF1D5 /* LiveServices.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF40BFB51853D58ABB2D24E0 /* LiveServices.swift */; };
 		D558066C51DD4AC8BB56D302 /* Intents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44F7057C17273CAA47A9176E /* Intents.swift */; };
@@ -59,6 +60,7 @@
 		2FC7AF48CCB744CB079B0E7C /* LaunchOptions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchOptions.swift; sourceTree = "<group>"; };
 		44F7057C17273CAA47A9176E /* Intents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Intents.swift; sourceTree = "<group>"; };
 		51CC87FEB9444C36420476CF /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = AppIcon.icon; sourceTree = "<group>"; };
+		6709E80EE5DAA384B9851764 /* THIRD_PARTY_NOTICES.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = THIRD_PARTY_NOTICES.txt; sourceTree = "<group>"; };
 		75759BC795A3B511A0289341 /* Nocthly.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Nocthly.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		AE30D6FFEA698F692D28EAF9 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		C1701853CE4EEFCFCD773B79 /* AppShortcuts.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = AppShortcuts.xcstrings; sourceTree = "<group>"; };
@@ -169,6 +171,7 @@
 				C1701853CE4EEFCFCD773B79 /* AppShortcuts.xcstrings */,
 				FA7C33376D1C695C5A3534F8 /* InfoPlist.xcstrings */,
 				27E3C017206C241DC7DB1F16 /* Localizable.xcstrings */,
+				6709E80EE5DAA384B9851764 /* THIRD_PARTY_NOTICES.txt */,
 			);
 			path = Resources;
 			sourceTree = "<group>";
@@ -283,6 +286,7 @@
 				AD63096CC4312A3127306ADC /* AppShortcuts.xcstrings in Resources */,
 				11F0FDCDCA4744F6754743E3 /* InfoPlist.xcstrings in Resources */,
 				2E3F543812B9BF2239783FF8 /* Localizable.xcstrings in Resources */,
+				B79F0D92B677F042F855F9DB /* THIRD_PARTY_NOTICES.txt in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

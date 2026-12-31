@@ -40,15 +40,23 @@ final class AssistantTurn {
             for: context.purpose, override: conversation?.model, needsImages: !context.images.isEmpty
         )
         let scope = ToolScope(conversationID: conversationID, isReadOnly: context.purpose == .meetingAnswer)
+        // A model must not think it has tools it cannot reach.
+        let reachesTools = choice.backend.id != .appleOnDevice
+            && (!choice.backend.runsToolLoop || dependencies.bridge?.isReady() ?? true)
         // Fixed for the whole turn: changing the tools between steps would invalidate the provider's cache.
-        let tools = choice.backend.id == .appleOnDevice ? [] : await dependencies.tools.tools(in: scope)
+        let tools = reachesTools ? await dependencies.tools.tools(in: scope) : []
         let system = SystemPrompt.text(settings: dependencies.settings(), purpose: context.purpose, hasTools: !tools.isEmpty)
         // A backend's session only holds the messages it saw, so it is useless after another one answered.
         let lastBackend = messages.last { $0.role == .assistant }?.model?.backend
         let session = lastBackend == choice.backend.id ? conversation?.backendSessionID : nil
 
         servedTurn = choice.backend.runsToolLoop ? dependencies.tools.beginServing(scope) : nil
-        defer { if let servedTurn { dependencies.tools.endServing(servedTurn) } }
+        defer {
+            if let servedTurn {
+                dependencies.tools.endServing(servedTurn)
+                dependencies.bridge?.revokeTokens(turn: servedTurn)
+            }
+        }
 
         for step in 1...Self.stepLimit {
             let request = AgentRequest(

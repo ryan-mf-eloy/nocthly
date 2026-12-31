@@ -101,13 +101,13 @@ final class ScriptedApprovals: ApprovalRequesting {
 final class ScriptedTools: ConnectionManaging {
     typealias Handler = @Sendable (ToolCall) async throws -> ToolResult
     private let list: [ToolDescriptor]
-    private let configs: [ConnectionConfig]
+    private let configs: MutexBox<[ConnectionConfig]>
     private let handler: Handler
     private let called = MutexBox<[ToolCall]>([])
 
     init(_ list: [ToolDescriptor], configs: [ConnectionConfig] = [], handler: @escaping Handler = { .text("result of \($0.name)", callID: $0.id) }) {
         self.list = list
-        self.configs = configs
+        self.configs = MutexBox(configs)
         self.handler = handler
     }
 
@@ -118,10 +118,12 @@ final class ScriptedTools: ConnectionManaging {
         return try await handler(call)
     }
     func currentStates() async -> [ConnectionState] {
-        configs.map { ConnectionState(config: $0, status: .connected(toolCount: list.count), tools: list) }
+        configs.withLock { $0 }.map { ConnectionState(config: $0, status: .connected(toolCount: list.count), tools: list) }
     }
     func states() -> AsyncStream<[ConnectionState]> { AsyncStream { _ in } }
-    func save(_ config: ConnectionConfig, secret: String?) async throws {}
+    func save(_ config: ConnectionConfig, secret: String?) async throws {
+        configs.withLock { configs in configs = configs.map { $0.id == config.id ? config : $0 } }
+    }
     func remove(id: UUID) async throws {}
     func connect(id: UUID) async {}
     func disconnect(id: UUID) async {}

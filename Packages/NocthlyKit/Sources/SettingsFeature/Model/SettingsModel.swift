@@ -22,9 +22,10 @@ final class SettingsModel {
 
     var toast: NToastItem?
     private(set) var loginProblem: String?
+    private var isLoginItem: Bool?
     /// A folder is about to be chosen during a call, where the system's picker would be seen.
     var folderWaiting: FolderTarget?
-    private(set) var toolNames = ToolNames()
+    private var connections: [ConnectionState] = []
 
     init(services: AppServices, notch: NotchModel, settings: SettingsStore, hotkeys: HotkeyStore = .shared) {
         self.services = services
@@ -44,12 +45,16 @@ final class SettingsModel {
     // MARK: - General
 
     var launchesAtLogin: Bool {
-        get { settings.settings.general.launchAtLogin }
+        get { isLoginItem ?? settings.settings.general.launchAtLogin }
         set { setLaunchAtLogin(newValue) }
     }
 
+    /// Call it when the switch appears: the person can also change it in System Settings.
+    func readLaunchAtLogin() { isLoginItem = services.system.launchesAtLogin }
+
     /// The setting only changes when macOS agrees.
     func setLaunchAtLogin(_ enabled: Bool) {
+        defer { readLaunchAtLogin() }
         do {
             try services.system.setLaunchAtLogin(enabled)
             settings.settings.general.launchAtLogin = enabled
@@ -62,7 +67,7 @@ final class SettingsModel {
     // MARK: - Folders
 
     func chooseFolder(for target: FolderTarget) {
-        if calls.isInCall { folderWaiting = target } else { pickFolder(for: target) }
+        Task { if await services.meetingControl.isInCall() { folderWaiting = target } else { pickFolder(for: target) } }
     }
 
     var isFolderWaiting: Bool {
@@ -105,16 +110,42 @@ final class SettingsModel {
 
     // MARK: - Tools
 
-    func loadToolNames() async { toolNames = ToolNames(connections: await services.connections.currentStates()) }
+    /// What runs without asking: Nocthly's own tools, then the ones of each connection.
+    var allowedActions: [AllowedAction] {
+        settings.settings.ai.alwaysAllowedTools.map(AllowedAction.init(native:))
+            + connections.flatMap(\.allowedTools).map(AllowedAction.init)
+    }
 
-    func removeAlwaysAllowed(_ name: String) {
-        guard let index = settings.settings.ai.alwaysAllowedTools.firstIndex(of: name) else { return }
-        settings.settings.ai.alwaysAllowedTools.remove(at: index)
-        let title = toolNames[name].title
-        toast = NToastItem(L("“\(title)” volta a pedir aprovação", "“\(title)” asks for approval again")) { [settings] in
-            guard !settings.settings.ai.alwaysAllowedTools.contains(name) else { return }
-            let count = settings.settings.ai.alwaysAllowedTools.count
-            settings.settings.ai.alwaysAllowedTools.insert(name, at: min(index, count))
+    /// Runs while the list is visible.
+    func watchConnections() async {
+        for await states in services.connections.states() { connections = states }
+    }
+
+    func stopAllowing(_ action: AllowedAction) {
+        let message = L("“\(action.title)” volta a pedir aprovação", "“\(action.title)” asks for approval again")
+        if let tool = action.ofConnection {
+            Task {
+                guard await setPolicy(.ask, for: tool) else { return }
+                toast = NToastItem(message) { [weak self] in Task { await self?.setPolicy(.allow, for: tool) } }
+            }
+        } else if let index = settings.settings.ai.alwaysAllowedTools.firstIndex(of: action.id) {
+            settings.settings.ai.alwaysAllowedTools.remove(at: index)
+            toast = NToastItem(message) { [settings] in
+                guard !settings.settings.ai.alwaysAllowedTools.contains(action.id) else { return }
+                let count = settings.settings.ai.alwaysAllowedTools.count
+                settings.settings.ai.alwaysAllowedTools.insert(action.id, at: min(index, count))
+            }
+        }
+    }
+
+    @discardableResult
+    private func setPolicy(_ policy: ToolPolicy, for tool: AllowedTool) async -> Bool {
+        do {
+            try await services.connections.setPolicy(policy, for: tool.toolName, of: tool.connection.id)
+            return true
+        } catch {
+            toast = NToastItem(error.localizedDescription, symbol: "exclamationmark.triangle")
+            return false
         }
     }
 
@@ -122,18 +153,8 @@ final class SettingsModel {
 
     func erase(_ scope: DataScope) {
         Task {
-            let isDone = await erasure.erase(scope)
-            // Even when something else could not be erased.
-            if scope == .everything { await dropOrphanedApprovals() }
-            if isDone { toast = NToastItem(ErasureText.done(scope), symbol: "checkmark") }
+            if await erasure.erase(scope) { toast = NToastItem(ErasureText.done(scope), symbol: "checkmark") }
         }
-    }
-
-    /// "Always allow" goes away with the connection it was given to. Only the name of the tool is kept, so another
-    /// service connected later with the same name would act without asking.
-    private func dropOrphanedApprovals() async {
-        guard await services.connections.currentStates().isEmpty else { return }
-        settings.settings.ai.alwaysAllowedTools.removeAll { !ToolNames.isNative($0) }
     }
 }
 

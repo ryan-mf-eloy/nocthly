@@ -26,7 +26,7 @@ private func echo(_ connection: BridgeConnection) {
 }
 
 /// A plain client, to say things `nocthly-bridge` never would.
-private final class Client {
+final class BridgeClient {
     let descriptor: Int32
 
     init(_ path: String) throws {
@@ -137,16 +137,16 @@ struct CLIBridgeTests {
         #expect(token.count == 64)
         #expect(token != listener.issueToken(session: "chat"))
 
-        let first = try Client(socketURL.path)
+        let first = try BridgeClient(socketURL.path)
         first.send("\(token)\nping\n")
         #expect(first.receive() == "chat: ping\n")
-        let second = try Client(socketURL.path)
+        let second = try BridgeClient(socketURL.path)
         second.send("\(token)\nping\n")
         #expect(second.receive().isEmpty)
 
         let reusable = listener.issueToken(session: "again", uses: 2)
         for _ in 0..<2 {
-            let client = try Client(socketURL.path)
+            let client = try BridgeClient(socketURL.path)
             client.send("\(reusable)\nping\n")
             #expect(client.receive() == "again: ping\n")
         }
@@ -157,41 +157,44 @@ struct CLIBridgeTests {
         defer { finish(listener) }
         let token = listener.issueToken(session: "chat")
         let expired = listener.issueToken(session: "chat", lifetime: .zero)
-        let revoked = listener.issueToken(session: "over")
-        listener.revokeTokens(session: "over")
+        let turn = UUID()
+        let revoked = ToolHub.$servedTurn.withValue(turn) { listener.issueToken(session: "chat") }
+        listener.revokeTokens(turn: turn)
         let tooLong = String(repeating: "a", count: 300)
         for line in ["\n", "\(token.dropLast())\n", "\(token)x\n", "\(expired)\n", "\(revoked)\n", tooLong] {
-            let client = try Client(socketURL.path)
+            let client = try BridgeClient(socketURL.path)
             client.send(line)
             #expect(client.receive().isEmpty)
         }
         // Someone who never says anything is cut off.
-        #expect(try Client(socketURL.path).receive().isEmpty)
+        #expect(try BridgeClient(socketURL.path).receive().isEmpty)
     }
 
-    @Test func aConnectionBelongsToTheTurnThatAskedForItsToken() async throws {
-        let seen = MutexBox<[UUID?]>([])
+    @Test(.timeLimit(.minutes(2))) func aConnectionBelongsToTheTurnThatAskedForItsToken() async throws {
+        let (served, serve) = AsyncStream.makeStream(of: UUID?.self)
         let listener = try listener { connection in
             Task {
-                seen.withLock { $0.append(ToolHub.servedTurn) }
+                serve.yield(ToolHub.servedTurn)
                 connection.close()
             }
         }
         defer { finish(listener) }
         let turn = UUID()
         let tokens = [ToolHub.$servedTurn.withValue(turn) { listener.issueToken(session: "a") }, listener.issueToken(session: "b")]
-        for token in tokens {
-            let client = try Client(socketURL.path)
+        // Awaited, not read from the socket: a blocked thread could be the one the handler's task is waiting for.
+        var turns = served.makeAsyncIterator()
+        for (token, expected) in zip(tokens, [turn, nil]) {
+            let client = try BridgeClient(socketURL.path)
             client.send("\(token)\n")
-            #expect(client.receive().isEmpty)
+            #expect(try #require(await turns.next()) == expected)
+            withExtendedLifetime(client) {}
         }
-        #expect(seen.withLock { $0 } == [turn, nil])
     }
 
     @Test func otherUsersAreTurnedAway() throws {
         let listener = try listener(user: geteuid() + 1) { _ in Issue.record("nobody should get in") }
         defer { finish(listener) }
-        let client = try Client(socketURL.path)
+        let client = try BridgeClient(socketURL.path)
         client.send("\(listener.issueToken(session: "chat"))\nping\n")
         #expect(client.receive().isEmpty)
     }
@@ -220,7 +223,7 @@ struct CLIBridgeTests {
 
         let listener = try listener()
         defer { finish(listener) }
-        let client = try Client(socketURL.path)
+        let client = try BridgeClient(socketURL.path)
         client.send("\(listener.issueToken(session: "new"))\nping\n")
         #expect(client.receive() == "new: ping\n")
 

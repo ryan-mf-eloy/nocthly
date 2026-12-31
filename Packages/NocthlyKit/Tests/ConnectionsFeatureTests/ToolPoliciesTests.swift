@@ -36,32 +36,25 @@ import Testing
         let delete = try tool("delete_file")
         #expect(ToolPolicies.choices(for: .destructive) == [.ask, .block])
         var changed = config
-        var always = [delete.name]
-        ToolPolicies.choose(.allow, for: delete, in: &changed, alwaysAllowed: &always)
+        ToolPolicies.choose(.allow, for: delete, in: &changed)
         #expect(changed == config)
 
         changed.policies["delete_file"] = .allow
-        #expect(ToolPolicies.current(delete, in: changed, alwaysAllowed: always) == .ask)
+        #expect(ToolPolicies.current(delete, in: changed) == .ask)
         #expect(ToolPolicies.next(after: .ask, by: -1, for: .destructive) == .ask)
         #expect(ToolPolicies.next(after: .ask, by: 1, for: .destructive) == .block)
     }
 
     @Test func tellsWhatHappensToEachTool() throws {
         let write = try tool("write_file")
-        #expect(ToolPolicies.current(write, in: config, alwaysAllowed: []) == .ask)
-        #expect(ToolPolicies.current(write, in: config, alwaysAllowed: [write.name]) == .allow)
-        #expect(ToolPolicies.current(try tool("read_file"), in: config, alwaysAllowed: []) == .allow)
-        let move = try tool("move_file")
-        #expect(ToolPolicies.current(move, in: config, alwaysAllowed: [move.name]) == .block)
-    }
-
-    @Test func askingAgainTakesBackTheAlways() throws {
-        let write = try tool("write_file")
+        #expect(ToolPolicies.current(write, in: config) == .ask)
+        #expect(ToolPolicies.current(try tool("read_file"), in: config) == .allow)
+        #expect(ToolPolicies.current(try tool("move_file"), in: config) == .block)
         var changed = config
-        var always = ["other", write.name]
-        ToolPolicies.choose(.ask, for: write, in: &changed, alwaysAllowed: &always)
-        #expect(always == ["other"])
-        #expect(ToolPolicies.current(write, in: changed, alwaysAllowed: always) == .ask)
+        ToolPolicies.choose(.allow, for: write, in: &changed)
+        #expect(ToolPolicies.current(write, in: changed) == .allow)
+        ToolPolicies.choose(.ask, for: write, in: &changed)
+        #expect(ToolPolicies.current(write, in: changed) == .ask)
     }
 }
 

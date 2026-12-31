@@ -378,8 +378,6 @@ final class ConnectionsModel {
     func remove(_ id: UUID) {
         guard let state = state(id) else { return }
         states?.removeAll { $0.id == id }
-        let names = Set(state.tools.map(\.name))
-        settings.settings.ai.alwaysAllowedTools.removeAll { names.contains($0) }
         go(to: .list, back: true)
         let previous = saving
         saving = Task { [connections = services.connections] in
@@ -397,15 +395,13 @@ final class ConnectionsModel {
     // MARK: Tools
 
     func policy(_ tool: ToolDescriptor, in config: ConnectionConfig) -> ToolPolicy {
-        ToolPolicies.current(tool, in: config, alwaysAllowed: settings.settings.ai.alwaysAllowedTools)
+        ToolPolicies.current(tool, in: config)
     }
 
     func choose(_ policy: ToolPolicy, for tools: [ToolDescriptor], in id: UUID) {
-        var allowed = settings.settings.ai.alwaysAllowedTools
         change(id) { config in
-            for tool in tools { ToolPolicies.choose(policy, for: tool, in: &config, alwaysAllowed: &allowed) }
+            for tool in tools { ToolPolicies.choose(policy, for: tool, in: &config) }
         }
-        if allowed != settings.settings.ai.alwaysAllowedTools { settings.settings.ai.alwaysAllowedTools = allowed }
     }
 
     // MARK: Always allowed
@@ -413,29 +409,30 @@ final class ConnectionsModel {
     struct AllowedTool: Identifiable, Equatable {
         var id: String
         var title: String
-        /// The connection it belongs to; `nil` for Nocthly's own tools and for connections that are gone.
+        /// The connection it belongs to; `nil` for Nocthly's own tools.
         var connection: ConnectionConfig?
     }
 
     var allowedTools: [AllowedTool] {
-        settings.settings.ai.alwaysAllowedTools.map { name in
-            for state in states ?? [] {
-                if let tool = state.tools.first(where: { $0.name == name }) {
-                    return AllowedTool(id: name, title: tool.title, connection: state.config)
-                }
-            }
-            return AllowedTool(id: name, title: name)
-        }
+        settings.settings.ai.alwaysAllowedTools.map { AllowedTool(id: $0, title: $0) }
+            + (states ?? []).flatMap(\.allowedTools).map { AllowedTool(id: $0.id, title: $0.title, connection: $0.connection) }
     }
 
-    func stopAllowing(_ name: String) {
-        guard let index = settings.settings.ai.alwaysAllowedTools.firstIndex(of: name) else { return }
-        settings.settings.ai.alwaysAllowedTools.remove(at: index)
-        toast = NToastItem(L("Vai perguntar de novo", "It will ask again")) { [settings] in
-            var names = settings.settings.ai.alwaysAllowedTools
-            guard !names.contains(name) else { return }
-            names.insert(name, at: min(index, names.count))
-            settings.settings.ai.alwaysAllowedTools = names
+    func stopAllowing(_ id: String) {
+        let message = L("Vai perguntar de novo", "It will ask again")
+        if let tool = (states ?? []).flatMap(\.allowedTools).first(where: { $0.id == id }) {
+            change(tool.connection.id) { $0.policies[tool.toolName] = .ask }
+            toast = NToastItem(message) { [weak self] in
+                self?.change(tool.connection.id) { $0.policies[tool.toolName] = .allow }
+            }
+        } else if let index = settings.settings.ai.alwaysAllowedTools.firstIndex(of: id) {
+            settings.settings.ai.alwaysAllowedTools.remove(at: index)
+            toast = NToastItem(message) { [settings] in
+                var names = settings.settings.ai.alwaysAllowedTools
+                guard !names.contains(id) else { return }
+                names.insert(id, at: min(index, names.count))
+                settings.settings.ai.alwaysAllowedTools = names
+            }
         }
     }
 }

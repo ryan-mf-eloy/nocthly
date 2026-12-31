@@ -208,7 +208,7 @@ private struct ItemMark: View {
 
     var body: some View {
         if let url = row.imageURL {
-            AsyncRemoteImage(url: url, maximumSide: 28)
+            AsyncRemoteImage(url: url, maximumSide: 28, needsClick: row.imageNeedsClick)
                 .frame(width: 28, height: 28)
                 .clipShape(RoundedRectangle(cornerRadius: NTheme.Radius.small, style: .continuous))
                 .accessibilityHidden(true)
@@ -357,7 +357,7 @@ private struct ThreadMessage: View {
     @ViewBuilder
     private var avatar: some View {
         if let url = row.imageURL {
-            AsyncRemoteImage(url: url, maximumSide: 26) { _ in initials }
+            AsyncRemoteImage(url: url, maximumSide: 26, needsClick: row.imageNeedsClick) { _ in initials }
         } else {
             initials
         }
@@ -428,7 +428,7 @@ private struct MediaTile: View {
         switch item.kind {
         case .image:
             // Over a clear view, so a filled image cannot push the tile wider.
-            Color.clear.overlay { AsyncRemoteImage(url: item.url, maximumSide: height * 2) }
+            Color.clear.overlay { AsyncRemoteImage(url: item.url, maximumSide: height * 2, needsClick: item.needsClick) }
         case .video, .audio:
             NTheme.surfaceActive.overlay {
                 Image(systemName: item.kind == .video ? "play.fill" : "waveform")

@@ -273,11 +273,52 @@ import Testing
             settings: settings.reader, widget: { _, _, _ in nil }
         )
         _ = try await send(to: runtime, context: AssistantContext(purpose: .meetingAnswer))
-        #expect(tools.calls.map(\.name) == ["screen_capture"])
+        #expect(tools.calls.isEmpty)
         _ = try await send(to: runtime)
-        #expect(tools.calls.map(\.name) == ["screen_capture", "write", "screen_capture"])
+        #expect(tools.calls.map(\.name) == ["write", "screen_capture"])
         #expect(approvals.requests.count == 1)
         #expect(await hub.tools().count == 3)
+    }
+
+    @Test func aProgramThatCannotReachTheToolsDoesNotClaimThem() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "nocthly-\(UUID().uuidString.prefix(8))")
+        let socketURL = folder.appending(path: "bridge.sock")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try Data("notes".utf8).write(to: socketURL)
+
+        let failures = MutexBox<[BridgeError]>([]), tokens = MutexBox<[String]>([]), accepted = MutexBox(0)
+        let bridge = BridgeListener(
+            socketURL: socketURL, onFailure: { error in failures.withLock { $0 += [error as? BridgeError].compactMap(\.self) } },
+            handler: { connection in
+                accepted.withLock { $0 += 1 }
+                connection.close()
+            }
+        )
+        defer { bridge.stop() }
+        let issue: ScriptedBackend.Step = .run { tokens.withLock { $0.append(bridge.issueToken(session: "chat")) } }
+        let backend = ScriptedBackend(.codexCLI, runsToolLoop: true, [.done()], [.done()], [issue, .done()])
+        let settings = SettingsBox()
+        let runtime = AgentRuntime(
+            conversations: conversations, router: ModelRouter(backends: [backend], settings: settings.reader),
+            tools: ToolHub(ScriptedTools([testTool("read")])), bridge: bridge, settings: settings.reader, widget: { _, _, _ in nil }
+        )
+        _ = try await send(to: runtime)
+        _ = try await send(to: runtime)
+        #expect(backend.requests.map(\.tools.count) == [0, 0])
+        #expect(backend.requests.allSatisfy { !$0.system.contains("You have tools") })
+        #expect(failures.withLock { $0 } == [.pathOccupied(socketURL.path)])
+
+        // It tries again by itself.
+        try FileManager.default.removeItem(at: socketURL)
+        _ = try await send(to: runtime)
+        #expect(backend.requests.last?.tools.count == 1)
+        #expect(backend.requests.last?.system.contains("You have tools") == true)
+        // The program had a token it never used: it is worth nothing after the turn.
+        let client = try BridgeClient(socketURL.path)
+        client.send(try #require(tokens.withLock { $0.first }) + "\n")
+        #expect(client.receive().isEmpty)
+        #expect(accepted.withLock { $0 } == 0)
     }
 
     @Test func aChatCanWriteWhileAMeetingAnswerCannot() async throws {

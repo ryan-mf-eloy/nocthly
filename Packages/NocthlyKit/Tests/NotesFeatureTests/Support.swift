@@ -121,6 +121,28 @@ final class FakeEditor: NoteEditing {
     func focus() { focusCount += 1 }
 }
 
+/// Counts how many times the system's file window opened.
+@MainActor
+final class PickerSystem: SystemActions {
+    var image: URL?
+    private(set) var picks = 0
+    func pickImage() async -> URL? {
+        picks += 1
+        return image
+    }
+    func pickFolder(prompt: String) async -> URL? { nil }
+    func open(_ url: URL) {}
+    func copyToClipboard(_ text: String) {}
+    func copyImageToClipboard(_ png: Data) {}
+    func revealInFinder(_ url: URL) {}
+    func beginScreenshot() {}
+    func beginRecording() {}
+    func setLaunchAtLogin(_ enabled: Bool) throws {}
+    func runStealthProbe() async -> StealthStatus { .hidden }
+    var stealthStatus: StealthStatus { .hidden }
+    func quit() {}
+}
+
 let day: TimeInterval = 86_400
 let start = Date(timeIntervalSince1970: 1_800_000_000)
 
@@ -144,9 +166,12 @@ final class Screen {
     private(set) var model: NotesModel
     private var running: Task<Void, Never>?
 
-    init(_ notes: [Note] = [], route: UUID? = nil, text: any TextGenerating = FakeWriter()) {
+    init(
+        _ notes: [Note] = [], route: UUID? = nil, text: any TextGenerating = FakeWriter(), adjust: (inout AppServices) -> Void = { _ in }
+    ) {
         repository = RecordingNotes(notes)
         var services = AppServices.demo(isEmpty: true)
+        adjust(&services)
         services.notes = repository
         services.text = text
         self.services = services

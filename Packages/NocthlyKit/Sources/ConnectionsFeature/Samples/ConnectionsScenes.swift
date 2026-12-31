@@ -10,15 +10,11 @@ public enum ConnectionsScenes {
 
     private static var list: [SnapshotScene] {
         [
-            scene("list", SampleConnections(SampleStates.all)) { model in
-                model.settings.settings.ai.alwaysAllowedTools = ["notion_notion-create-comment", "files_write_file"]
-            },
+            scene("list", SampleConnections(SampleStates.allowing)),
             scene("empty", SampleConnections()),
             scene("loading", SampleConnections(isSilent: true)),
-            scene("allowed", SampleConnections(SampleStates.all)) { model in
-                model.settings.settings.ai.alwaysAllowedTools = [
-                    "notion_notion-create-comment", "files_write_file", "nocthly_create_note",
-                ]
+            scene("allowed", SampleConnections(SampleStates.allowing)) { model in
+                model.settings.settings.ai.alwaysAllowedTools = ["notes_create"]
                 model.go(to: .allowed)
             },
         ]
