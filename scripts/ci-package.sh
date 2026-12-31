@@ -22,13 +22,16 @@ watch() {
   ) &
   watchdog=$!
 }
-unwatch() { pkill -P "$watchdog" 2>/dev/null; kill "$watchdog" 2>/dev/null; }
+# Waiting for it here keeps bash from printing all of it, with its "stopped answering", when nothing did.
+unwatch() { pkill -P "$watchdog" 2>/dev/null; kill "$watchdog" 2>/dev/null; wait "$watchdog" 2>/dev/null; }
 watch 'swiftpm-testing-helper|swiftpm-xctest-helper|PackageTests' 600 "The tests"
 # All at once, thousands of tests wait for the same main thread, and the ones with a time limit fail for no fault of their own.
 export SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH=16
 swift test --package-path Packages/NocthlyKit --skip-build 2>&1 | tee artifacts/logs/tests.log | grep -vE '^◇|✔ Test [^r]' | tail -80
 tests=${PIPESTATUS[0]}
 unwatch
+# Thousands of lines ago, so the end above does not say which.
+if [ "$tests" -ne 0 ]; then echo "::group::Failed tests"; grep -a '✘' artifacts/logs/tests.log | head -100; echo "::endgroup::"; fi
 bin=$(swift build --package-path Packages/NocthlyKit --show-bin-path)
 mkdir -p build && swiftc -O scripts/ci-screen.swift -o build/ci-screen && build/ci-screen scale 2
 watch 'nocthly-snapshots' 900 "Drawing the screens"
