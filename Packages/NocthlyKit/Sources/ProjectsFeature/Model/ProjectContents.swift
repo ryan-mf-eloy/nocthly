@@ -57,6 +57,15 @@ nonisolated struct ProjectGlance: Equatable, Sendable {
     var words: String {
         kinds.map { $0.count(self[$0]) }.formatted(.list(type: .and).locale(AppLanguage.current.locale))
     }
+
+    /// What becomes of it when the project is deleted.
+    var farewell: String {
+        switch counts.values.reduce(0, +) {
+        case 0: L("Não há nada nele.", "There is nothing in it.")
+        case 1: L("Nada do que está nele é apagado: \(words) fica sem projeto.", "Nothing in it is deleted: \(words) stays, without a project.")
+        default: L("Nada do que está nele é apagado: \(words) ficam sem projeto.", "Nothing in it is deleted: \(words) stay, without a project.")
+        }
+    }
 }
 
 /// Things that happened around the same time.

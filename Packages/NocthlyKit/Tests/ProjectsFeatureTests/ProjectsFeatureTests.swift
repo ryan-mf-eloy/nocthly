@@ -256,4 +256,9 @@ struct ProjectDaysTests {
         #expect(words == L("1 reunião e 2 notas", "1 meeting and 2 notes"))
         #expect(ProjectGlance([]).words.isEmpty)
     }
+
+    @Test func deletingAProjectWithASingleThingReadsWell() {
+        let one = ProjectGlance([ProjectItem(id: .note(UUID()), title: "", date: now)])
+        #expect(one.farewell.hasSuffix(L("1 nota fica sem projeto.", "1 note stays, without a project.")))
+    }
 }

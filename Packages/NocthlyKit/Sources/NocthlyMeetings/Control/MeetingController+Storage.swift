@@ -64,7 +64,7 @@ extension MeetingController {
 
     func move(_ session: MeetingSession, to project: UUID?) {
         let id = session.id
-        enqueue(in: session) { [projects] in try await projects.assign(.meeting(id), to: project) }
+        enqueue(in: session, isMove: true) { [projects] in try await projects.assign(.meeting(id), to: project) }
     }
 
     func save(_ insight: MeetingInsight, of session: MeetingSession) {
@@ -78,7 +78,9 @@ extension MeetingController {
 
     /// Writes in order, in a task of its own: a database may refuse to write from a cancelled task, and stopping a
     /// meeting cancels almost everything.
-    private func enqueue(in session: MeetingSession, insight: UUID? = nil, _ write: @escaping @Sendable () async throws -> Void) {
+    private func enqueue(
+        in session: MeetingSession, insight: UUID? = nil, isMove: Bool = false, _ write: @escaping @Sendable () async throws -> Void
+    ) {
         session.pendingSaves += 1
         let previous = session.saving
         session.saving = Task {
@@ -90,6 +92,8 @@ extension MeetingController {
                 clearStorageProblem(session)
             } catch {
                 if let insight { session.unsavedInsights.insert(insight) }
+                // It is still in the project it was in: the screen and the answers go back there, and it can be moved again.
+                if isMove { session.hasUnreadEdits = true }
                 reportStorageProblem(in: session)
             }
             session.pendingSaves -= 1

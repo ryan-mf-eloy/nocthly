@@ -184,7 +184,8 @@ final class FakeMeetings: MeetingsRepository {
         items.withLock { $0[meetingID]?.shots.removeAll { $0.id == id } }
         broadcaster.send(())
     }
-    func move(_ id: UUID, to project: UUID?) {
+    func move(_ id: UUID, to project: UUID?) throws {
+        try check()
         items.withLock { $0[id]?.meeting.projectID = project }
         broadcaster.send(())
     }
@@ -206,7 +207,7 @@ struct FakeProjects: ProjectsRepository {
     func delete(id: UUID) async throws {}
     func items(in projectID: UUID, limit: Int) async throws -> [ProjectItem] { [] }
     func assign(_ item: ProjectItemID, to projectID: UUID?) async throws {
-        if case .meeting(let id) = item { meetings.move(id, to: projectID) }
+        if case .meeting(let id) = item { try meetings.move(id, to: projectID) }
     }
     func changes() -> AsyncStream<Void> { AsyncStream { _ in } }
 }

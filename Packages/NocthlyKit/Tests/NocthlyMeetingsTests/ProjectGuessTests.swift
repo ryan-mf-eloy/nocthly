@@ -11,7 +11,7 @@ struct ProjectGuessTests {
     }
 
     private func guess(_ title: String, event: String? = nil, with people: [String] = [], after past: [Meeting]) -> UUID? {
-        ProjectGuess.project(for: .init(title: title, eventID: event, attendees: people), past: past)
+        ProjectGuess(past: past).project(for: .init(title: title, eventID: event, attendees: people))
     }
 
     @Test func theSeriesOfTheCalendarComesFirst() {

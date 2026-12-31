@@ -32,7 +32,7 @@ struct ProjectPageView: View {
         }
         .nConfirm(
             isPresented: $model[shows: .deletion], title: L("Apagar \(model.project?.name ?? "")?", "Delete \(model.project?.name ?? "")?"),
-            message: whatStays, confirmTitle: L("Apagar projeto", "Delete project"), isDestructive: true
+            message: model.glance.farewell, confirmTitle: L("Apagar projeto", "Delete project"), isDestructive: true
         ) { attempt { try await model.delete() } }
     }
 
@@ -101,7 +101,6 @@ struct ProjectPageView: View {
         .padding(.horizontal, -NTheme.Space.m)
     }
 
-
     private func move(_ item: ProjectItem, to project: UUID?) {
         guard project != model.id else { return }
         attempt {
@@ -138,12 +137,6 @@ struct ProjectPageView: View {
         return model.isInUse
             ? L("As próximas reuniões, notas e conversas entram neste projeto.", "The next meetings, notes and conversations go into this project.")
             : L("Com o projeto em uso, as próximas reuniões, notas e conversas entram nele.", "While the project is in use, the next meetings, notes and conversations go into it.")
-    }
-
-    private var whatStays: String {
-        let words = model.glance.words
-        guard !words.isEmpty else { return L("Não há nada nele.", "There is nothing in it.") }
-        return L("Nada do que está nele é apagado: \(words) ficam sem projeto.", "Nothing in it is deleted: \(words) stay, without a project.")
     }
 
     private func attempt(_ action: @escaping @MainActor () async throws -> Void) {
