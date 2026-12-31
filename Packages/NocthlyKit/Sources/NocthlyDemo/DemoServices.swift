@@ -145,12 +145,13 @@ public final class DemoMeetings: MeetingsRepository {
     public func save(_ meeting: Meeting) {
         items.withLock { all in
             var meeting = meeting
-            if let known = all[meeting.id] { meeting.projectID = known.meeting.projectID }
+            if let known = all[meeting.id] { (meeting.projectID, meeting.event) = (known.meeting.projectID, known.meeting.event) }
             all[meeting.id, default: MeetingRecord(meeting: meeting)].meeting = meeting
         }
         broadcaster.send(())
     }
     func move(_ id: UUID, to projectID: UUID?) { items.withLock { $0[id]?.meeting.projectID = projectID }; broadcaster.send(()) }
+    public func link(_ id: UUID, to event: CalendarEvent?) { items.withLock { $0[id]?.meeting.link(to: event) }; broadcaster.send(()) }
     public func append(_ segments: [TranscriptSegment], to meetingID: UUID) {
         items.withLock { $0[meetingID]?.segments += segments }
         broadcaster.send(())
@@ -306,9 +307,15 @@ public final class DemoMeetingControl: MeetingControlling {
         liveBroadcaster.send(live)
         return DemoData.meetingID
     }
-    public func setProject(_ id: UUID?) {
+    public func setProject(_ id: UUID?) { change { $0.record.meeting.projectID = id } }
+    public func link(to event: CalendarEvent?) { change { $0.record.meeting.link(to: event) } }
+    public func setLanguage(_ locale: String) { change { $0.record.meeting.language = locale } }
+    private func change(_ body: (inout LiveMeeting) -> Void) {
         let live = current.withLock { live in
-            live?.record.meeting.projectID = id
+            if var changed = live {
+                body(&changed)
+                live = changed
+            }
             return live
         }
         liveBroadcaster.send(live)

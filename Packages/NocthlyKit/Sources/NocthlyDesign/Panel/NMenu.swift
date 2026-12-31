@@ -12,6 +12,8 @@ public struct NMenuItem {
     let service: String?
     /// Shows the sign of a project. The inner `nil` is the sign of everything.
     let project: Project??
+    /// Shows the sign of an event, in this colour. The inner `nil` is the sign of none.
+    let eventColor: String??
     let detail: String?
     let shortcut: String?
     let isSelected: Bool
@@ -47,21 +49,29 @@ public struct NMenuItem {
         NMenuItem(kind: .item, title: title ?? project?.name ?? "", project: .some(project), isSelected: isSelected, action: action)
     }
 
+    /// An event of the calendar, with its sign. `nil` stands for none, which `title` says.
+    public static func event(
+        _ event: LinkedEvent?, title: String, detail: String? = nil, isSelected: Bool = false, action: @escaping @MainActor () -> Void
+    ) -> NMenuItem {
+        NMenuItem(kind: .item, title: title, eventColor: .some(event?.colorHex), detail: detail, isSelected: isSelected, action: action)
+    }
+
     /// A small caption above a group of items.
     public static func header(_ title: String) -> NMenuItem {
         NMenuItem(kind: .header, title: title)
     }
 
     private init(
-        kind: Kind, title: String, symbol: String? = nil, service: String? = nil, project: Project?? = nil, detail: String? = nil, shortcut: String? = nil,
-        isSelected: Bool = false, isDestructive: Bool = false, isEnabled: Bool = true, startsWriting: Bool = false,
-        action: @escaping @MainActor () -> Void = {}
+        kind: Kind, title: String, symbol: String? = nil, service: String? = nil, project: Project?? = nil, eventColor: String?? = nil,
+        detail: String? = nil, shortcut: String? = nil, isSelected: Bool = false, isDestructive: Bool = false, isEnabled: Bool = true,
+        startsWriting: Bool = false, action: @escaping @MainActor () -> Void = {}
     ) {
         self.kind = kind
         self.title = title
         self.symbol = symbol
         self.service = service
         self.project = project
+        self.eventColor = eventColor
         self.detail = detail
         self.shortcut = shortcut
         self.isSelected = isSelected
@@ -412,6 +422,8 @@ private struct MenuLine: View {
                 ServiceIcon(id: service, name: service, size: 16).accessibilityHidden(true)
             } else if let project = item.project {
                 NProjectMark(project, size: 12).frame(width: 16)
+            } else if let color = item.eventColor {
+                NEventMark(color).frame(width: 16)
             } else if let symbol = item.symbol {
                 Image(systemName: symbol).font(NTheme.Fonts.symbol(13)).frame(width: 16)
                     .foregroundStyle(item.isDestructive ? NTheme.danger : isHighlighted ? NTheme.textPrimary : NTheme.textSecondary)

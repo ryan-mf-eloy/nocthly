@@ -79,9 +79,7 @@ nonisolated enum PersonalWords {
 
     /// The languages an answer can be fixed to.
     static func languages(current: String?) -> [(code: String?, name: String)] {
-        var codes = MeetingLanguages.identifiers
-        if let current, !codes.contains(current) { codes.append(current) }
-        return [(nil, L("O da pergunta", "Same as the question"))] + codes.map { ($0, MeetingLanguages.name(of: $0)) }
+        [(nil, L("O da pergunta", "Same as the question"))] + SpokenLanguages.identifiers(with: current).map { ($0, SpokenLanguages.name(of: $0)) }
     }
 
     // MARK: Memory

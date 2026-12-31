@@ -316,6 +316,9 @@ public struct NativeTools: NativeToolProvider {
     private func describe(_ record: MeetingRecord, segments: [TranscriptSegment]) -> String {
         var sections = ["# \(headline(record.meeting))"]
         if !record.meeting.attendees.isEmpty { sections.append("People: \(record.meeting.attendees.joined(separator: ", "))") }
+        if let event = record.meeting.event, !event.title.isEmpty {
+            sections.append("Calendar event: \(event.title), \(dates.text(event.start)) to \(dates.text(event.end))")
+        }
         if !record.meeting.summary.isEmpty { sections.append("## Summary\n\(record.meeting.summary)") }
         let insights = record.insights.map { insight in
             "- \(insight.kind.rawValue)\(insight.isDone ? " (done)" : ""): \(insight.text)\(insight.owner.map { " — \($0)" } ?? "")"
@@ -356,6 +359,10 @@ public struct NativeTools: NativeToolProvider {
             guard let places else { return true }
             return places[event.id].map { $0 != project } ?? false
         }
+        let assisted = Dictionary(
+            ((try? await meetings.meetings(in: project, limit: 200)) ?? []).compactMap { meeting in meeting.event.map { ($0.id, meeting.id) } },
+            uniquingKeysWith: { latest, _ in latest }
+        )
         let lines = events.map { event in
             var line = event.isAllDay ? "- \(dates.text(event.start, withTime: false)), all day: " : "- \(dates.text(event.start)) to \(dates.text(event.end)): "
             guard !isElsewhere(event) else { return line + "busy, with something outside this project" }
@@ -363,6 +370,7 @@ public struct NativeTools: NativeToolProvider {
             if !event.calendarName.isEmpty { line += " [\(event.calendarName)]" }
             if !event.attendees.isEmpty { line += "; with \(event.attendees.joined(separator: ", "))" }
             if let url = event.joinURL { line += "; \(url.absoluteString)" }
+            if let id = assisted[event.id] { line += "; transcript: meeting [\(id)]" }
             return line
         }
         return ToolResult(

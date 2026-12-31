@@ -3,7 +3,7 @@ import NocthlyDesign
 import NocthlyEditor
 import SwiftUI
 
-/// The open note: a page. It says something about itself only when it could not be saved, or came from a meeting.
+/// The open note: a page. It says something about itself only when it could not be saved, or belongs to a meeting.
 struct NoteDocumentView: View {
     let model: NotesModel
     let document: NoteDocument
@@ -21,6 +21,10 @@ struct NoteDocumentView: View {
             }
             if let meetingID = document.note.meetingID, let meetingTitle {
                 MeetingLink(title: meetingTitle) { model.openMeeting(meetingID) }.transition(.opacity)
+            } else if document.note.event != nil {
+                NoteEventChip(model: model, document: document)
+                    // Its sign lines up with the text.
+                    .padding(.leading, -6)
             }
             NoteTextView(model: model, document: document, fontSize: fontSize)
                 .overlay { AssistLayer(model: model, document: document) }
@@ -30,6 +34,7 @@ struct NoteDocumentView: View {
         .padding(.bottom, NTheme.Space.m)
         .nAnimation(.control, value: meetingTitle)
         .nAnimation(.control, value: document.failure)
+        .nAnimation(.control, value: document.note.event)
         .task { document.assist.resume() }
         .task(id: document.note.meetingID) { meetingTitle = await model.meetingTitle(for: document.note.meetingID) }
         .task(id: model.focusRequest) { await focusEditorIfAsked() }
@@ -75,6 +80,20 @@ private struct NoteTextView: View {
         model.hasList
             ? L("Comece a escrever", "Start writing")
             : L("A primeira linha vira o título", "The first line becomes the title")
+    }
+}
+
+/// The meeting of the calendar it was written in. A note with none only has the sign, among the buttons.
+struct NoteEventChip: View {
+    let model: NotesModel
+    let document: NoteDocument
+    var isCompact = false
+
+    var body: some View {
+        NEventChip(
+            document.note.event, beside: document.note.title, at: document.note.event?.start ?? document.note.createdAt, in: model.services,
+            isCompact: isCompact, maximum: 260
+        ) { model.link(to: $0) }
     }
 }
 

@@ -18,6 +18,7 @@ extension MeetingController {
         let preferences = settings()
         let engine = Self.engine(preferences.meetings.engine, after: session.engine)
         if session.engine == nil { session.engine = engine }
+        session.record.meeting.language = engine.asksLanguage ? session.language : nil
         // Beside the first words, which wait for no calendar.
         if !session.hasLookedForEvent {
             session.hasLookedForEvent = true
@@ -31,7 +32,7 @@ extension MeetingController {
         guard isCurrent(run, of: session) else { return }
 
         var request = TranscriptionRequest(
-            appBundleID: session.call?.bundleID, locale: preferences.spokenLanguage,
+            appBundleID: session.call?.bundleID, locale: session.language,
             vocabulary: Self.vocabulary(for: session), engine: engine
         )
         if preferences.meetings.keepsAudio {
@@ -230,11 +231,15 @@ extension MeetingController {
     private func attachEvent(to session: MeetingSession) async {
         let now = clock.now()
         let events = await events(around: now, within: .seconds(2))
-        guard session.isRunning, let event = EventMatcher.event(for: session.call, in: events, at: now) else { return }
-        session.record.meeting.title = event.title.isEmpty ? session.record.meeting.title : event.title
-        session.record.meeting.attendees = event.attendees
-        session.record.meeting.calendarEventID = event.id
+        guard session.isRunning, !session.isEventChosen, let event = EventMatcher.event(for: session.call, in: events, at: now) else { return }
+        attach(event, to: session)
+    }
+
+    /// The name and the people come from the event.
+    func attach(_ event: CalendarEvent?, to session: MeetingSession) {
+        session.record.meeting.link(to: event, replacing: [session.givenTitle])
         updatePeople(in: session)
+        link(session, to: event)
         save(session.record.meeting, of: session)
         publish(session)
     }
@@ -306,11 +311,20 @@ extension MeetingController {
         // What is saved after this began, or could not be saved, may not be in what is read.
         let shots = Set(session.record.shots.map(\.id)), insights = Set(session.record.insights.map(\.id)).subtracting(session.unsavedInsights)
         session.hasUnreadEdits = true
-        guard session.pendingSaves == 0, let stored = try? await meetings.record(id: session.id), session.pendingSaves == 0 else { return }
+        session.readings += 1
+        let (saves, reading) = (session.saves, session.readings)
+        guard session.pendingSaves == 0, let stored = try? await meetings.record(id: session.id), session.saves == saves, session.readings == reading
+        else { return }
         session.hasUnreadEdits = false
         var hasChanged = false, hasMoved = false
         if stored.meeting.title != session.record.meeting.title {
             session.record.meeting.title = stored.meeting.title
+            hasChanged = true
+        }
+        if stored.meeting.event != session.record.meeting.event {
+            session.record.meeting.event = stored.meeting.event
+            session.record.meeting.attendees = stored.meeting.attendees
+            updatePeople(in: session)
             hasChanged = true
         }
         if stored.meeting.projectID != session.record.meeting.projectID {

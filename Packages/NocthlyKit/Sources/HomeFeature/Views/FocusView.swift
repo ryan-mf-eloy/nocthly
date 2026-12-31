@@ -155,10 +155,13 @@ private struct EventFocus: View {
             }
         } control: {
             let link = event.joinURL.flatMap { LinkPolicy.allows($0) ? $0 : nil }
-            if link != nil || event.isInvitation {
-                VStack(alignment: .trailing, spacing: NTheme.Space.m) {
-                    if let link { join(link) }
-                    NReply(event, in: model.services)
+            HStack(alignment: .top, spacing: NTheme.Space.s) {
+                NEventTrail(event, in: model.services, notch: model.notch, calendar: time.calendar)
+                if link != nil || event.isInvitation {
+                    VStack(alignment: .trailing, spacing: NTheme.Space.m) {
+                        if let link { join(link) }
+                        NReply(event, in: model.services)
+                    }
                 }
             }
         }

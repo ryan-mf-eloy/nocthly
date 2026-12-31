@@ -9,7 +9,7 @@ nonisolated enum SettingsFold: Hashable, Sendable {
 /// Every setting that can be looked for: where it is, what it is called and what people may call it instead.
 nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
     // Geral
-    case mainShortcut, otherShortcuts, opensWithPull, language, openAtLogin, screen, opensWithKeyboard, outsideClick
+    case mainShortcut, otherShortcuts, opensWithPull, language, dictationLanguage, openAtLogin, screen, opensWithKeyboard, outsideClick
     // Aparência
     case background, translucency, motion
     // Inteligência
@@ -19,7 +19,7 @@ nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
     // Onde guardar
     case place, meetingImages, captureFiles, noteFiles
     // Reuniões
-    case meetingLanguage, transcription, calledByName, automaticImages, audio, noticesMeetings, insights, meetingNote, meetingDays
+    case transcription, calledByName, automaticImages, audio, noticesMeetings, insights, meetingNote, meetingDays
     // Capturas
     case imageFormat, opensEditor, copies, screenshotPointer, quality, systemSound, microphone, frameRate, recordingPointer, captureFolder
     // Notas
@@ -33,12 +33,12 @@ nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
 
     var section: SettingsSection {
         switch self {
-        case .mainShortcut, .otherShortcuts, .opensWithPull, .language, .openAtLogin, .screen, .opensWithKeyboard, .outsideClick: .general
+        case .mainShortcut, .otherShortcuts, .opensWithPull, .language, .dictationLanguage, .openAtLogin, .screen, .opensWithKeyboard, .outsideClick: .general
         case .background, .translucency, .motion: .appearance
         case .claude, .chatGPT, .gemini, .onThisMac, .assistantModel, .meetingModel, .otherModels: .ai
         case .name, .role, .tone, .answerLength, .answerLanguage, .instructions, .knowledge, .glossary, .memory: .assistant
         case .place, .meetingImages, .captureFiles, .noteFiles: .storage
-        case .meetingLanguage, .calledByName, .automaticImages, .audio, .noticesMeetings, .insights, .meetingNote, .meetingDays, .transcription: .meetings
+        case .calledByName, .automaticImages, .audio, .noticesMeetings, .insights, .meetingNote, .meetingDays, .transcription: .meetings
         case .imageFormat, .opensEditor, .copies, .screenshotPointer, .quality, .systemSound, .microphone, .frameRate, .recordingPointer,
              .captureFolder: .capture
         case .textSize, .notesFolder: .notes
@@ -97,6 +97,7 @@ nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
         case .otherShortcuts: Words("Outros atalhos", "Other shortcuts", "tecla teclado perguntar nota rápida capturar gravar esconder pânico copiados colar música tocando hotkey keyboard ask quick note capture record hide panic clipboard paste music playing")
         case .opensWithPull: Words("Abrir puxando o notch", "Open by pulling the notch", "dois dedos gesto trackpad arrastar deslizar rolar roda mouse baixo two fingers gesture drag swipe scroll wheel down")
         case .language: Words("Idioma", "Language", "língua português inglês tradução portuguese english translation locale")
+        case .dictationLanguage: Words("Idioma do ditado", "Dictation language", "língua falar voz microfone arquivo áudio transcrição falado speak spoken voice microphone file audio transcription")
         case .openAtLogin: Words("Abrir ao iniciar sessão", "Open at login", "login ligar iniciar automático startup launch boot start")
         case .screen: Words("Tela", "Screen", "monitor display ponteiro externo pointer external")
         case .opensWithKeyboard: Words("Abrir pronto para digitar", "Open ready to type", "teclado foco escrever cursor keyboard focus write")
@@ -124,7 +125,6 @@ nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
         case .meetingImages: Words("Arquivos das reuniões", "Meeting files", "imagens fotos slides telas transcrição images photos screenshots transcript")
         case .captureFiles: Words("Capturas e gravações", "Captures and recordings", "arquivos pasta files folder")
         case .noteFiles: Words("Notas em Markdown", "Notes as Markdown", "md arquivos exportar obsidian files export")
-        case .meetingLanguage: Words("Idioma falado", "Spoken language", "língua transcrição reunião ditado ditar falar transcription meeting dictation")
         case .calledByName: Words("Avisar quando chamarem você", "Tell me when my name comes up", "nome alerta resposta name alert answer")
         case .automaticImages: Words("Imagens automáticas", "Automatic images", "fotos captura tela compartilhada slides photos screenshots shared screen")
         case .audio: Words("Guardar o áudio", "Keep the audio", "som gravação voz sound recording voice")

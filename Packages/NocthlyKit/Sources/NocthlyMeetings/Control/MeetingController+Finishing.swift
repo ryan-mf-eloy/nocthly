@@ -156,7 +156,7 @@ extension MeetingController {
 
     private func rewriteSummary(of meetingID: UUID) async throws {
         let record = try await record(of: meetingID)
-        let language = SpokenLanguage.detect(in: record.segments.suffix(60).map(\.text), locale: settings().meetings.locale)
+        let language = SpokenLanguage.detect(in: record.segments.suffix(60).map(\.text), locale: record.meeting.language ?? settings().meetings.locale)
         let people = MeetingPeople(settings: settings(), attendees: record.meeting.attendees)
         let summary = try await MeetingSummarizer(text: text).summarize(record, people: people, language: language)
         try Task.checkCancellation()

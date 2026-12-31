@@ -6,12 +6,12 @@ Uma coluna de nomes à esquerda, sem ícones, e o conteúdo à direita, direto n
 
 | Seção | Conteúdo |
 |---|---|
-| Geral | Atalho principal com teclas grandes, os outros numa linha que abre, abrir puxando o notch, idioma, abrir no login, tela, abrir pronto para digitar, fechar ao clicar fora |
+| Geral | Atalho principal com teclas grandes, os outros numa linha que abre, abrir puxando o notch, idioma, idioma do ditado, abrir no login, tela, abrir pronto para digitar, fechar ao clicar fora |
 | Aparência | Fundo por miniaturas, transparência com o painel mudando na hora, animações |
 | Inteligência | Provedores juntos, com estado e uma ação; quem responde (modelo e esforço) no assistente e nas reuniões; o resto em linhas que abrem |
 | Assistente | Preferências, conhecimento, jargões e memória. Ver abaixo |
 | Onde guardar | Este Mac, iCloud Drive, Google Drive, Dropbox, OneDrive, Box ou outra pasta; o que vai para lá |
-| Reuniões | Idioma, quem transcreve, o que fazer quando te chamam, imagens automáticas, áudio, quanto avisar das chamadas e de quais apps não, depois de quanto tempo apagar |
+| Reuniões | Quem transcreve, o que fazer quando te chamam, imagens automáticas, áudio, quanto avisar das chamadas e de quais apps não, depois de quanto tempo apagar |
 | Capturas | Ver spec 09 |
 | Notas | Tamanho da letra, pasta própria (um cofre do Obsidian, por exemplo) |
 | Copiados | Ligar, pausar, por quanto tempo guardar, prévia dos links, deixar de fora o que parece segredo, apps que nunca entram (os de senhas já estão lá e não saem), apagar. Um prazo menor diz quantos itens vão embora e pergunta antes |

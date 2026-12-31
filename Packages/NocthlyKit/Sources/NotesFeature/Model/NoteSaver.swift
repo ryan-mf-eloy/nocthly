@@ -9,12 +9,13 @@ final class NoteSaver {
     enum Change: Equatable {
         case save(Note)
         case pin(UUID, Bool)
+        case link(UUID, LinkedEvent?)
         case delete(UUID)
 
         var noteID: UUID {
             switch self {
             case .save(let note): note.id
-            case .pin(let id, _), .delete(let id): id
+            case .pin(let id, _), .link(let id, _), .delete(let id): id
             }
         }
         var isSave: Bool { if case .save = self { true } else { false } }
@@ -33,7 +34,7 @@ final class NoteSaver {
     /// Grows with every change asked for and every change written. A list read from the repository while this number
     /// changed may be older than the screen.
     @ObservationIgnored private(set) var mark = 0
-    /// A pin or a deletion that failed. Failed text is in `failures` instead.
+    /// A pin, an event or a deletion that failed. Failed text is in `failures` instead.
     @ObservationIgnored var onFailure: ((Change, any Error) -> Void)?
     /// A note had changed somewhere else, and that version was kept as another note.
     @ObservationIgnored var onConflict: (() -> Void)?
@@ -63,6 +64,8 @@ final class NoteSaver {
     }
 
     func setPinned(_ isPinned: Bool, id: UUID) { add(.pin(id, isPinned)) }
+
+    func link(_ id: UUID, to event: LinkedEvent?) { add(.link(id, event)) }
 
     func delete(_ id: UUID) {
         queue.removeAll { $0.noteID == id }
@@ -115,7 +118,9 @@ final class NoteSaver {
               stored.body != expected, stored.body != note.body
         else { return }
         try await notes.save(
-            .conflictCopy(of: stored.body, updatedAt: stored.updatedAt, meetingID: stored.meetingID, projectID: stored.projectID)
+            .conflictCopy(
+                of: stored.body, updatedAt: stored.updatedAt, meetingID: stored.meetingID, projectID: stored.projectID, event: stored.event
+            )
         )
         known[note.id] = stored.body
         onConflict?()
@@ -131,6 +136,8 @@ final class NoteSaver {
             guard var note = try await notes.note(id: id), note.isPinned != isPinned else { return }
             note.isPinned = isPinned
             try await notes.save(note)
+        case .link(let id, let event):
+            try await notes.link(id, to: event)
         case .delete(let id):
             try await notes.delete(id: id)
         }

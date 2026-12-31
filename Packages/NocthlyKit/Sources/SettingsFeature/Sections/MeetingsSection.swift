@@ -11,13 +11,6 @@ struct MeetingsSection: View {
         @Bindable var settings = model.settings
         SettingsPage {
             SettingsLines {
-                SettingsRow(SettingID.meetingLanguage.title) {
-                    NPicker(
-                        MeetingLanguages.options(current: settings.settings.meetings.locale), selection: $settings.settings.meetings.locale,
-                        label: SettingID.meetingLanguage.title
-                    )
-                }
-                .setting(.meetingLanguage)
                 TranscriptionRow(model: model)
                 calls($settings.settings.meetings.answersWhenCalled).setting(.calledByName)
                 NToggle(
@@ -145,23 +138,5 @@ nonisolated extension AppSettings.Meetings {
             detectsMeetings = newValue != .never
             if newValue != .never { repeatsNotices = newValue == .always }
         }
-    }
-}
-
-/// The languages offered for transcription, in the interface language.
-nonisolated enum MeetingLanguages {
-    static let identifiers = [
-        "pt-BR", "pt-PT", "en-US", "en-GB", "es-ES", "es-MX", "fr-FR", "de-DE", "it-IT", "ja-JP", "ko-KR", "zh-CN",
-    ]
-
-    static func options(current: String?) -> [NOption<String?>] {
-        var all = identifiers
-        if let current, !all.contains(current) { all.append(current) }
-        return [NOption(nil, L("Do sistema", "System"))] + all.map { NOption($0, name(of: $0)) }
-    }
-
-    static func name(of identifier: String) -> String {
-        let name = AppLanguage.current.locale.localizedString(forIdentifier: identifier) ?? identifier
-        return name.prefix(1).uppercased() + name.dropFirst()
     }
 }

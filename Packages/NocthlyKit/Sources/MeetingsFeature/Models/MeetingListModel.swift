@@ -48,6 +48,9 @@ final class MeetingListModel {
 
     var projectID: UUID? { projects.current?.id }
 
+    /// Whether the signs of the calendar tell anything: without one, no meeting has an event.
+    private(set) var hasLinked = false
+
     var isEmpty: Bool { phase == .loaded && groups.isEmpty }
 
     // MARK: Following
@@ -175,6 +178,8 @@ final class MeetingListModel {
     private func arrange() {
         let groups = MeetingGroup.build(meetings.filter(isShown), clock: clock)
         if groups != self.groups { self.groups = groups }
+        let hasLinked = groups.contains { $0.meetings.contains { $0.event != nil } }
+        if hasLinked != self.hasLinked { self.hasLinked = hasLinked }
         keepSelection()
     }
 

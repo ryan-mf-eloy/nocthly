@@ -58,6 +58,11 @@ Faça uma chamada com outra pessoa, ou com você em outro aparelho, e **avise qu
 - [ ] Google Drive: a pasta foi criada dentro de "Meu Drive".
 - [ ] Encerre o app do drive ou saia da conta e tire uma captura: ela fica neste Mac, com aviso. Volte a entrar: as reuniões que faltavam aparecem.
 - [ ] Troque de pasta e aceite levar os arquivos: capturas e reuniões continuam abrindo no app, e o que era seu na pasta antiga ficou lá.
+- [ ] (aguardando teste no Mac) O consentimento abre com o idioma da última reunião. Troque: a próxima já vem com o novo.
+- [ ] (aguardando teste no Mac) No meio da reunião, clique nas duas letras ao lado da onda e troque o idioma, com alguém falando: nada se perde nem se repete, dos dois lados. Repita com um idioma ainda não baixado (a porcentagem aparece) e com a Deepgram ou a ElevenLabs, se tiver.
+- [ ] (aguardando teste no Mac) Uma chamada da agenda vem com o nome, as pessoas e a cor do evento. Uma ligação de outro app durante esse evento fica "Fora da agenda". Troque o evento antes, durante e depois: a escolha fica.
+- [ ] (aguardando teste no Mac) O cabeçalho da reunião ao vivo cabe com um título comprido, o evento, o projeto e o idioma. Na lista, as soltas se distinguem sem chamar atenção.
+- [ ] (aguardando teste no Mac) Na próxima reunião de uma série, o Início e a lista oferecem as anteriores.
 - [ ] Encerrar gera resumo, decisões e tarefas. Uma tarefa vira lembrete no app Lembretes.
 - [ ] Nuvem, se você tiver chave da Deepgram ou da ElevenLabs: Ajustes > Reuniões > Transcrição. A confirmação da reunião diz para onde o áudio vai. Desligue o Wi-Fi no meio: o Mac continua sozinho, avisa e não perde palavras.
 - [ ] Trocar de fone no meio da chamada não para a transcrição.
@@ -87,6 +92,7 @@ Faça uma chamada com outra pessoa, ou com você em outro aparelho, e **avise qu
 ## 5. Notas e capturas (9 min)
 
 - [ ] Digite, use `/`, `[[`, `⌘B`, cole uma imagem, marque uma tarefa. Acentos e o teclado de emoji funcionam.
+- [ ] (aguardando teste no Mac) Comece uma nota durante uma reunião da agenda: o evento aparece acima do texto. Tire-o: ele não volta.
 - [ ] Feche o painel no meio de uma frase e abra de novo: nada se perdeu.
 - [ ] Espelho em uma pasta do Obsidian: editar de um lado aparece do outro.
 - [ ] `⌃⌥4`: área, janela (espaço) e tela. Desenhe, desfoque, copie, salve.

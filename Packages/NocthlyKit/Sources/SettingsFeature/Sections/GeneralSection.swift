@@ -23,6 +23,14 @@ struct GeneralSection: View {
                     NPicker(languages, selection: $settings.settings.general.language, label: SettingID.language.title)
                 }
                 .setting(.language)
+                // A meeting has its own, chosen where it is.
+                SettingsRow(SettingID.dictationLanguage.title) {
+                    NPicker(
+                        Self.spoken(current: settings.settings.meetings.locale), selection: $settings.settings.meetings.locale,
+                        label: SettingID.dictationLanguage.title
+                    )
+                }
+                .setting(.dictationLanguage)
                 login
                 SettingsRow(SettingID.screen.title) {
                     NSegmented(
@@ -49,6 +57,10 @@ struct GeneralSection: View {
         [
             NOption(nil, L("Do sistema", "System")), NOption(.portuguese, "Português"), NOption(.english, "English"),
         ]
+    }
+
+    static func spoken(current: String?) -> [NOption<String?>] {
+        [NOption(nil, L("Do sistema", "System"))] + SpokenLanguages.identifiers(with: current).map { NOption($0, SpokenLanguages.name(of: $0)) }
     }
 
     // MARK: Shortcuts

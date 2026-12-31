@@ -51,6 +51,10 @@ final class RecordingControl: MeetingControlling {
     let places = MutexBox<[String: UUID]>([:])
     /// What is known of a call, when it is more than the call.
     let known = MutexBox<CallDetails?>(nil)
+    /// The event the app thinks the meeting is, and what the person said it is.
+    let suggested = MutexBox<CalendarEvent?>(nil)
+    let links = MutexBox<[CalendarEvent?]>([])
+    let languages = MutexBox<[String]>([])
     let current: MutexBox<LiveMeeting?>
     private let startedID: UUID
     private let answers: @Sendable (String) -> AsyncThrowingStream<String, any Error>
@@ -72,6 +76,9 @@ final class RecordingControl: MeetingControlling {
         guard let title = event?.title ?? meeting?.title else { return nil }
         return places.withLock { $0[title] }
     }
+    func suggestedEvent(for meeting: DetectedMeeting?) -> CalendarEvent? { suggested.withLock { $0 } }
+    func link(to event: CalendarEvent?) { links.withLock { $0.append(event) } }
+    func setLanguage(_ locale: String) { languages.withLock { $0.append(locale) } }
     func setProject(_ id: UUID?) { moves.withLock { $0.append(id) } }
     func start(_ meeting: DetectedMeeting?, event: CalendarEvent?, project: UUID?) async -> UUID {
         await whileStarting.withLock { $0 }?()

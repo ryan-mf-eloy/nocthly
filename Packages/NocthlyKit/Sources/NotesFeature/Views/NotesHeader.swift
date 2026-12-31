@@ -32,6 +32,9 @@ struct NotesToolbar: View {
             }
             if let document = model.document, !isSearching {
                 HStack(spacing: NTheme.Space.xs) {
+                    if document.note.event == nil, document.note.meetingID == nil, !document.isBlank {
+                        NoteEventChip(model: model, document: document, isCompact: true)
+                    }
                     // The header says which project is in use. This note is of another one.
                     if let project = model.desk.project(document.note.projectID), project.id != model.projectID {
                         NProjectChip(model.desk, selected: project.id, isCompact: true, alignment: .trailing) { model.move(document.id, to: $0) }

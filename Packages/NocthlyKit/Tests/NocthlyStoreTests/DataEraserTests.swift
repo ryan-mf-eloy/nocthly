@@ -14,7 +14,7 @@ struct DataEraserTests {
         let conversation = Conversation(title: "segredoconversa")
         try await ConversationStore(database: database).save(conversation)
         try await ConversationStore(database: database).save(.user("segredomensagem"), in: conversation.id)
-        let meeting = Meeting(title: "segredoreuniao", appName: "Zoom"), meetings = MeetingStore(database: database)
+        let meeting = Meeting(title: "segredoreuniao", appName: "Zoom", event: LinkedEvent(id: "segredoid", title: "segredoevento", start: .now, end: .now)), meetings = MeetingStore(database: database)
         try await meetings.save(meeting)
         try await meetings.append([TranscriptSegment(source: .me, text: "segredotranscrito", start: 0, end: 1)], to: meeting.id)
         try pngBytes.write(to: meetings.folder(for: meeting.id).appending(path: "1.png"))

@@ -28,6 +28,29 @@ O que falta conta a favor de ser a mesma: repetir o aviso incomoda mais do que p
 
 **Quanto avisar** (Ajustes, Reuniões): Sempre, Uma vez por reunião (de fábrica) ou Nunca. O sino cortado do aviso cala os avisos daquele app (`mutedApps`), com desfazer na hora, e os ajustes mostram a lista e devolvem cada um. Nada disso muda o fechar do painel quando uma chamada começa.
 
+## O evento da reunião
+
+Cada reunião, com a transcrição e a nota dela, fica com um evento da agenda ou solta. O app decide sozinho, e a pessoa muda quando quiser: antes, durante ou depois. **O que ela disse nunca é trocado pelo app**, nem por uma resposta da agenda que chegue depois.
+
+**A regra** (`EventMatcher`). Ficam de fora: dia inteiro, recusados, o que começa em mais de 15 min ou acabou há mais de 30, e o evento com link de outro serviço que não o da chamada, a não ser que o nome seja o mesmo. Os outros somam pontos:
+
+| Sinal | Pontos |
+|---|---|
+| O mesmo nome, ou quase (semelhança de 0,5) | 6 |
+| Link do serviço da chamada | 3 |
+| Link, sem dar para saber o serviço da chamada | 1 |
+| Outras pessoas. Não vale para uma chamada se o evento é em um lugar físico | 1 |
+| Acontecendo agora (desde 5 min antes) | 2 |
+| Começou ou começa a menos de 10 min | 1 |
+| Aceito | 1 |
+
+Fica com o de mais pontos, a partir de 3. Sem nome, link nem pessoas, não é reunião. Empate, ou menos que isso, deixa a reunião solta: consertar é um clique, e um palpite errado traria o nome e as pessoas de outra. Uma chamada do Zoom durante um evento do Meet é solta.
+
+- O nome e as pessoas vêm do evento. Um nome dado pela pessoa fica.
+- Guarda-se uma cópia do evento (nome, horário, agenda e cor), para a reunião dizer de onde veio mesmo que ele seja apagado.
+- **A marca** (`NEventMark`) é um entalhe pequeno na cor da agenda. Solta, só o contorno tracejado. Um clique abre os eventos daquele dia, os mais próximos primeiro, e "Fora da agenda". Sem agenda não há marca nenhuma.
+- **Do evento para a reunião** (`NEventTrail`). Onde o evento aparece em destaque, no Início e na lista, um botão abre a transcrição e as notas dele, e as quatro últimas da mesma série. Sem nada guardado, o botão não existe.
+
 ## Áudio
 
 - Outros: `CATapDescription` com os processos do app (principal e auxiliares), dispositivo agregado privado e IOProc fora da thread principal. Sem app definido, todo o sistema menos o Nocthly.
@@ -60,6 +83,18 @@ A palavra aparece enquanto é dita. Nada espera sem motivo:
 **Pronto antes de começar.** Com a tela de consentimento aberta, `warmUp` carrega o modelo (`prepareToAnalyze`), sem ouvir, baixar nem falar com ninguém. Ele fica na memória um pouco depois do fim (`lingering`), para a próxima reunião. No começo, nada espera na fila: o som gravado enquanto o motor carrega fica na `SpeechTape` e é transcrito depois. A agenda é consultada ao lado; só os motores que aceitam nomes esperam por ela, e no máximo 300 ms.
 
 `nocthly-hear` mede isso no Mac: uma voz do sistema fala, o motor ouve na velocidade real, e o programa diz o tempo até o primeiro texto, o atraso típico e o tempo até o final. O CI imprime os números e nunca falha por causa deles.
+
+### O idioma
+
+É da reunião, escolhido nela: no consentimento e, ao vivo, nas duas letras ao lado da onda. Começa com o último usado (`meetings.lastLocale`), e escolher outro passa a ser o último. Fica guardado na reunião, e o resumo é escrito nele. Sem nenhuma escolha ainda, vale o do ditado.
+
+| Motor | O que muda |
+|---|---|
+| `apple` | Um idioma. O modelo do novo é baixado se faltar, com a porcentagem no lugar |
+| `multilingual` | Nada a escolher: "Qualquer idioma" |
+| `deepgram`, `elevenLabs` | O idioma principal. A conexão é refeita |
+
+**Trocar no meio** (`TranscriptionSession.change`). O motor novo fica pronto enquanto o antigo ainda ouve. Só então os dois lados trocam, e o som que ninguém confirmou é lido de novo na `SpeechTape` pelo novo: nada do que foi dito se perde. O que já estava escrito não muda. Se o novo não puder, o antigo continua e um aviso diz isso por 10 s.
 
 ### Na nuvem
 
@@ -154,10 +189,10 @@ Vale para o evento em destaque no Início e na lista de reuniões, e vem de toda
 
 ## Telas
 
-- **Lista.** Um assunto em cima: a reunião em andamento, a chamada percebida, com a marca do serviço, ou o próximo evento, com a hora grande e quanto falta. "Entrar" abre o link com a logo do serviço. Os outros eventos do dia ficam pendurados em uma linha do tempo; clicar em um traz ele para cima. Depois do último evento de hoje, vale amanhã. Embaixo, as reuniões anteriores em uma linha cada: quando, título, pessoas e um número (tarefas abertas, senão decisões, senão duração). A busca olha títulos e transcrições e mostra o trecho. Sem acesso ao Calendário e sem outra conta, o pedido aparece no lugar do evento.
-- **Consentimento.** Uma tela: o som de quem é ouvido, com o estado real da permissão e o pedido do macOS no clique; para onde vão o áudio, o texto e as imagens, com o nome do serviço quando o áudio sai do Mac; a mensagem para o chat, que se copia com um clique, em pt ou en; e um botão só, "Avisei a todos, começar". O clique nele é a confirmação: não há tecla nem botão padrão que o acione. A escolha das imagens vale só para aquela reunião, e a mensagem muda com ela.
+- **Lista.** Um assunto em cima: a reunião em andamento, a chamada percebida, com a marca do serviço, ou o próximo evento, com a hora grande e quanto falta. "Entrar" abre o link com a logo do serviço. Os outros eventos do dia ficam pendurados em uma linha do tempo; clicar em um traz ele para cima. Depois do último evento de hoje, vale amanhã. Embaixo, as reuniões anteriores em uma linha cada: quando, a marca do evento (se alguma da lista tem), título, pessoas e um número (tarefas abertas, senão decisões, senão duração). A busca olha títulos e transcrições e mostra o trecho. Sem acesso ao Calendário e sem outra conta, o pedido aparece no lugar do evento.
+- **Consentimento.** Uma tela: o som de quem é ouvido, com o estado real da permissão e o pedido do macOS no clique; para onde vão o áudio, o texto e as imagens, com o nome do serviço quando o áudio sai do Mac; a mensagem para o chat, que se copia com um clique, em pt ou en; e um botão só, "Avisei a todos, começar". Abaixo do título, o idioma, o evento e o projeto, já escolhidos. O clique nele é a confirmação: não há tecla nem botão padrão que o acione. A escolha das imagens vale só para aquela reunião, e a mensagem muda com ela.
 - **Ao vivo.** À esquerda, a transcrição por pessoa, com o nome de quem usa o app aceso quando é dito. À direita, o que chegou por último: "Diga assim", grande, com as fontes, ou a resposta ao que a pessoa perguntou. Dispensar guarda no histórico, atrás do relógio. Abaixo, tarefas, decisões e perguntas, da mais nova para a mais antiga. Preparar, baixar, falhar e encerrar são estados desta tela.
 - **Imagens.** As três últimas em pilha, quantas são e o estado. Um clique abre a tira; outro, a imagem inteira. Apagar espera o tempo de desfazer. Desligar vale só para a reunião; ligar depois de ter avisado sem elas oferece um segundo aviso para o chat. "Guardar imagem agora" fica no "…".
-- **Anterior.** Resumo primeiro, tarefas e decisões ao lado. Transcrição e imagens trocam no mesmo lugar. O resumo se edita no lugar e se salva sozinho. Seções do resumo que repetem por inteiro as tarefas ou decisões ao lado não aparecem na leitura; continuam na cópia e na nota.
+- **Anterior.** Resumo primeiro, tarefas e decisões ao lado. O evento fica na linha da data. Transcrição e imagens trocam no mesmo lugar. O resumo se edita no lugar e se salva sozinho. Seções do resumo que repetem por inteiro as tarefas ou decisões ao lado não aparecem na leitura; continuam na cópia e na nota.
 - **Tirar da lista** apaga a tarefa ou a decisão, com desfazer. A reunião em curso não a encontra de novo.
 

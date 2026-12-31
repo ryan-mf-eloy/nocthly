@@ -19,8 +19,44 @@ struct MeetingStoreTests {
         TranscriptSegment(source: source, text: text, start: start, end: start + 2)
     }
 
+    private static func event(_ id: String, _ title: String, day: Double = 1, with people: [String] = []) -> CalendarEvent {
+        CalendarEvent(
+            id: id, title: title, start: .day(day), end: .day(day + 0.02), calendarName: "Trabalho", colorHex: "#33B679", attendees: people
+        )
+    }
+
+    @Test func aMeetingGoesWithAnotherEventOrWithNone() async throws {
+        let first = Self.event("e1", "Planejamento", with: ["Ana"]), second = Self.event("e2", "Orçamento", with: ["Theo"])
+        var copy = Meeting(title: "Planejamento", appName: "Zoom", attendees: ["Ana"], event: LinkedEvent(first))
+        try await store.save(copy)
+        try await store.link(copy.id, to: second)
+        var stored = try #require(try await store.record(id: copy.id)?.meeting)
+        #expect(stored.event == LinkedEvent(second) && stored.title == "Orçamento" && stored.attendees == ["Theo"])
+        // A copy from before does not undo it.
+        copy.summary = "Tudo certo"
+        try await store.save(copy)
+        stored = try #require(try await store.record(id: copy.id)?.meeting)
+        #expect(stored.event?.id == "e2" && stored.summary == "Tudo certo")
+
+        copy.title = "Meu nome"
+        try await store.save(copy)
+        try await store.link(copy.id, to: nil)
+        stored = try #require(try await store.record(id: copy.id)?.meeting)
+        #expect(stored.event == nil && stored.title == "Meu nome" && stored.attendees.isEmpty)
+    }
+
+    @Test func findsTheEarlierOnesOfASeries() async throws {
+        for (day, id) in [(1.0, "semanal@1"), (8, "semanal@8"), (9, "semanal2@9"), (10, "outra@10")] {
+            try await store.save(Meeting(title: id, appName: "", startedAt: .day(day), event: LinkedEvent(Self.event(id, id, day: day))))
+        }
+        try await store.save(Meeting(title: "solta", appName: ""))
+        #expect(try await store.meetings(inSeries: "semanal", limit: 5).map(\.title) == ["semanal@8", "semanal@1"])
+        #expect(try await store.meetings(inSeries: "semanal", limit: 1).map(\.title) == ["semanal@8"])
+        #expect(try await store.meetings(inSeries: "nada", limit: 5).isEmpty)
+    }
+
     @Test func savesTheWholeRecord() async throws {
-        var meeting = Meeting(title: "Revisão", appName: "Zoom", startedAt: .day(1), attendees: ["Ana", "Zé \"Z\""], calendarEventID: "e1")
+        var meeting = Meeting(title: "Revisão", appName: "Zoom", startedAt: .day(1), attendees: ["Ana", "Zé \"Z\""], event: LinkedEvent(Self.event("e1", "Revisão")), language: "pt-BR")
         try await store.save(meeting)
         let late = TranscriptSegment(source: .me, text: "segundo", start: 5, end: 6)
         let early = TranscriptSegment(source: .others, speaker: "Ana", text: "primeiro", start: 1, end: 4)

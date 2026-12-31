@@ -217,7 +217,7 @@ public struct NProjectChip: View {
             let project = desk.project(selected), name = project?.name ?? none
             NMenu(NProject.menu(desk, selected: selected, none: none, onSelect: onSelect), label: L("Projeto", "Project"), alignment: alignment) { isOpen in
                 if isCompact {
-                    SignLabel(project: project, isOpen: isOpen)
+                    SignLabel(isOpen: isOpen) { NProjectMark(project) }
                 } else {
                     SwitcherLabel(project: project, name: name, isOpen: isOpen, maximum: maximum)
                 }
@@ -244,18 +244,36 @@ extension View {
     }
 }
 
-/// As wide as the name, and it gives way where there is no room for all of it.
 struct SwitcherLabel: View {
-    @Environment(\.isHoveringTrigger) private var isHovered
     let project: Project?
     let name: String
     let isOpen: Bool
     var maximum: CGFloat = 190
 
-    var body: some View {
+    var body: some View { NChipLabel(name, isOpen: isOpen, maximum: maximum) { NProjectMark(project) } }
+}
+
+/// A sign and a name that open a menu. As wide as the name, and it gives way where there is no room for all of it.
+public struct NChipLabel<Mark: View>: View {
+    @Environment(\.isHoveringTrigger) private var isHovered
+    private let name: String
+    private let isOpen: Bool
+    private let maximum: CGFloat
+    private let mark: () -> Mark
+
+    /// For the trigger of an `NMenu`.
+    /// - Parameter maximum: the width past which a long name is cut.
+    public init(_ name: String, isOpen: Bool, maximum: CGFloat = 190, @ViewBuilder mark: @escaping () -> Mark) {
+        self.name = name
+        self.isOpen = isOpen
+        self.maximum = maximum
+        self.mark = mark
+    }
+
+    public var body: some View {
         FitWidth(minimum: 44, maximum: maximum) {
             HStack(spacing: 5) {
-                NProjectMark(project)
+                mark()
                 Text(name).nText(.body, isOpen || isHovered ? NTheme.textPrimary : NTheme.textSecondary).lineLimit(1)
                     .contentTransition(.opacity)
                 Chevron(isOpen: isOpen)
@@ -268,14 +286,14 @@ struct SwitcherLabel: View {
     }
 }
 
-/// The size of the icon buttons beside it.
-private struct SignLabel: View {
+/// Only a sign, of the size of the icon buttons beside it.
+struct SignLabel<Mark: View>: View {
     @Environment(\.isHoveringTrigger) private var isHovered
-    let project: Project?
     let isOpen: Bool
+    @ViewBuilder let mark: () -> Mark
 
     var body: some View {
-        NProjectMark(project)
+        mark()
             .frame(width: NTheme.minimumTarget, height: NTheme.minimumTarget)
             .background(NTheme.textPrimary.opacity(isOpen ? 0.14 : isHovered ? 0.08 : 0), in: Circle())
     }

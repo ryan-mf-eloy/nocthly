@@ -9,6 +9,8 @@ public enum HomeScenes {
         [
             // At rest, with the keyboard in another app: no caret, and the keys that bring it.
             scene("home-next-event", HomeSamples.services(events: [HomeSamples.nextCall], captures: HomeSamples.captures)),
+            // The same meeting last week was transcribed.
+            scene("home-event-series", HomeSamples.services(events: [HomeSamples.nextCall], met: HomeSamples.lastWeek)),
             scene("home-later-event", HomeSamples.services(events: [HomeSamples.laterCall])),
             // Somebody asks whether the person goes: three notches to answer, the one that was given, and one that did not get there.
             scene("home-invitation", HomeSamples.services(events: [HomeSamples.invitation(.pending)])),
@@ -83,9 +85,10 @@ public enum HomeScenes {
 private enum HomeSamples {
     static func services(
         live: LiveMeeting? = nil, events: [CalendarEvent] = DemoData.events, captures: [CaptureItem] = [], recordingSince: Date? = nil,
-        playing: NowPlaying? = nil
+        playing: NowPlaying? = nil, met: Meeting? = nil
     ) -> AppServices {
         var services = AppServices.demo()
+        if let met { services.meetings = DemoMeetings([MeetingRecord(meeting: met)]) }
         services.media = DemoMedia(playing)
         services.meetingControl = DemoMeetingControl(live: live)
         services.calendar = DemoCalendar(events)
@@ -100,6 +103,15 @@ private enum HomeSamples {
         var services = services()
         services.dictation = dictation
         return services
+    }
+
+    static var lastWeek: Meeting {
+        var event = nextCall
+        event.start -= 604_800
+        event.end -= 604_800
+        var known = LinkedEvent(event)
+        known.id = "\(event.id)@1"
+        return Meeting(title: event.title, appName: "Google Meet", startedAt: event.start, endedAt: event.end, attendees: event.attendees, event: known)
     }
 
     static let newProjectID = UUID()

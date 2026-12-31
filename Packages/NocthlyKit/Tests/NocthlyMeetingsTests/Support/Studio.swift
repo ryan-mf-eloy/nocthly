@@ -132,7 +132,7 @@ final class Studio: Sendable {
 
 extension MeetingController {
     var warning: MeetingProblem? {
-        current.flatMap { $0.storageProblem ?? $0.transcriberProblem ?? $0.modelProblem ?? $0.screenProblem }
+        current.flatMap { $0.storageProblem ?? $0.languageProblem ?? $0.transcriberProblem ?? $0.modelProblem ?? $0.screenProblem }
     }
     var failure: MeetingProblem? {
         switch current?.phase {

@@ -4,7 +4,7 @@ import GRDB
 /// Released migrations never change. Add a new one instead.
 enum Schema {
     /// The last migration that the code depends on. Those after it only clean up.
-    static let required = "5"
+    static let required = "6"
 
     static var migrator: DatabaseMigrator {
         var migrator = DatabaseMigrator()
@@ -18,6 +18,7 @@ enum Schema {
             // Nobody knows it of the conversations from before.
             try db.execute(sql: "ALTER TABLE conversation ADD COLUMN hasNotes INTEGER NOT NULL DEFAULT 1")
         }
+        migrator.registerMigration("6") { try $0.execute(sql: version6) }
         // Until here, what was deleted stayed in the search tables. Once: from here on each deletion does it.
         migrator.registerMigration("3") { db in
             for index in ["note_search", "segment_search"] { try NocthlyDatabase.forgetWords(in: index, db) }
@@ -340,5 +341,13 @@ enum Schema {
         CREATE TRIGGER passage_deleted AFTER DELETE ON passage BEGIN
             INSERT INTO passage_search(passage_search, rowid, text, subject) VALUES ('delete', old.pk, old.text, old.subject);
         END;
+        """
+
+    // `event` is a `LinkedEvent`. Its id is also in a column, to find what belongs to an event and to its series.
+    private static let version6 = """
+        ALTER TABLE meeting ADD COLUMN event TEXT;
+        ALTER TABLE meeting ADD COLUMN language TEXT;
+        ALTER TABLE note ADD COLUMN event TEXT;
+        CREATE INDEX meeting_event ON meeting(calendarEventID) WHERE calendarEventID IS NOT NULL;
         """
 }

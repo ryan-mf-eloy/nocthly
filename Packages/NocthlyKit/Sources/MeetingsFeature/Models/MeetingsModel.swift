@@ -205,6 +205,15 @@ final class MeetingsModel {
         services.handoff.ask(AssistantDraft(text: exchange.question, context: context), in: notch)
     }
 
+    // MARK: Language
+
+    /// The meeting going on changes to it, and the next one begins with it.
+    func speak(_ locale: String) {
+        settings.settings.meetings.lastLocale = locale
+        guard let live, live.isRunning else { return }
+        Task { await services.meetingControl.setLanguage(locale) }
+    }
+
     // MARK: Starting
 
     /// Shows the consent step. It asks again every time.

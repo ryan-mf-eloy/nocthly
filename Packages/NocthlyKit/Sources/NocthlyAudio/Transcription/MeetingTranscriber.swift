@@ -7,6 +7,7 @@ public final class MeetingTranscriber: TranscriptionFinishing {
         var id: UUID
         var session: TranscriptionSession
         var task: Task<Void, Never>
+        var engine: TranscriptionEngineID
     }
 
     /// An engine that is ready before the meeting it is for.
@@ -46,7 +47,7 @@ public final class MeetingTranscriber: TranscriptionFinishing {
             let engine = isReady ? ready?.engine : nil
             let session = TranscriptionSession(
                 engine: engine ?? makeEngine(request.engine, locale: request.locale),
-                rescue: request.engine.sendsAudio ? .init(engine: AppleTranscriber(locale: request.locale), from: request.engine) : nil,
+                rescue: Self.rescue(request.engine, locale: request.locale),
                 vocabulary: request.vocabulary, capture: MeetingCapture(app: request.appBundleID, permission: systemAudio),
                 audioFolder: request.audioFolder
             ) { continuation.yield($0) }
@@ -62,9 +63,20 @@ public final class MeetingTranscriber: TranscriptionFinishing {
                 }
                 current.withLock { if $0?.id == id { $0 = nil } }
             }
-            current.withLock { $0 = Run(id: id, session: session, task: task) }
+            current.withLock { $0 = Run(id: id, session: session, task: task, engine: request.engine) }
             continuation.onTermination = { _ in task.cancel() }
         }
+    }
+
+    public func setLanguage(_ locale: String, progress: @escaping @Sendable (Double?) -> Void) async throws {
+        guard let run = current.withLock({ $0 }), run.engine.asksLanguage else { return }
+        try await run.session.change(
+            to: makeEngine(run.engine, locale: locale), rescue: Self.rescue(run.engine, locale: locale), progress: progress
+        )
+    }
+
+    private static func rescue(_ id: TranscriptionEngineID, locale: String) -> TranscriptionSession.Rescue? {
+        id.sendsAudio ? .init(engine: AppleTranscriber(locale: locale), from: id) : nil
     }
 
     public func finish() async {

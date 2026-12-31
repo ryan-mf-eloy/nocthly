@@ -7,7 +7,7 @@ struct ProjectGuessTests {
     let aurora = UUID(), launch = UUID()
 
     private func past(_ title: String, _ project: UUID?, event: String? = nil, with people: [String] = []) -> Meeting {
-        Meeting(title: title, appName: "Zoom", attendees: people, calendarEventID: event, projectID: project)
+        Meeting(title: title, appName: "Zoom", attendees: people, event: event.map { LinkedEvent(id: $0, start: .now, end: .now) }, projectID: project)
     }
 
     private func guess(_ title: String, event: String? = nil, with people: [String] = [], after past: [Meeting]) -> UUID? {

@@ -78,7 +78,10 @@ public struct AppSettings: Codable, Hashable, Sendable {
         @Defaulted<FalseDefault> public var repeatsNotices: Bool
         /// Bundle identifiers of apps whose calls are not announced.
         @Defaulted<EmptyDefault<[String]>> public var mutedApps: [String]
+        /// What the person speaks to the fields and in files, and in the first meeting. See `spokenLanguage`.
         @Defaulted<NilDefault<String>> public var locale: String?
+        /// The one of the last meeting, where it is chosen. See `meetingLanguage`.
+        @Defaulted<NilDefault<String>> public var lastLocale: String?
         @Defaulted<FirstCaseDefault<TranscriptionEngineID>> public var engine: TranscriptionEngineID
         @Defaulted<TrueDefault> public var answersWhenCalled: Bool
         @Defaulted<TrueDefault> public var liveInsights: Bool

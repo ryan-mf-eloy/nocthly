@@ -118,8 +118,8 @@ public enum DemoData {
     public static var meeting: Meeting {
         Meeting(
             id: meetingID, title: L("Revisão de lançamento", "Launch review"), appName: "Zoom",
-            startedAt: now.addingTimeInterval(-1458), attendees: ["Marina Alves", "Theo Brandt", "Priya Nair"], calendarEventID: "e1",
-            projectID: launchProjectID
+            startedAt: now.addingTimeInterval(-1458), attendees: ["Marina Alves", "Theo Brandt", "Priya Nair"],
+            event: events.first { $0.id == "e1" }.map(LinkedEvent.init), language: L("pt-BR", "en-US"), projectID: launchProjectID
         )
     }
 
@@ -128,6 +128,10 @@ public enum DemoData {
             id: id(20), title: L("Planejamento do trimestre", "Quarter planning"), appName: "Google Meet",
             startedAt: now.addingTimeInterval(-90_000), endedAt: now.addingTimeInterval(-86_900),
             attendees: ["Marina Alves", "Priya Nair"],
+            event: LinkedEvent(
+                id: "p1", title: L("Planejamento do trimestre", "Quarter planning"), start: now.addingTimeInterval(-90_000),
+                end: now.addingTimeInterval(-86_400), calendarName: L("Trabalho", "Work"), colorHex: "#7C7CFF"
+            ),
             summary: L(
                 """
                 ## Resumo

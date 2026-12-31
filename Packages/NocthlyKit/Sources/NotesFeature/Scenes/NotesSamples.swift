@@ -13,7 +13,7 @@ enum NotesSamples {
         // The demo's meeting note gives way to a longer one about the same subject.
         DemoData.notes.filter { $0.id != UUID(uuidString: "00000000-0000-4000-8000-000000000007") } + [
             note(meetingNoteID, meetingBody, age: 5_200, meeting: DemoData.pastMeeting.id, in: DemoData.launchProjectID),
-            note(draftID, draftBody, age: 8_900, in: DemoData.launchProjectID),
+            note(draftID, draftBody, age: 8_900, in: DemoData.launchProjectID, event: DemoData.events.first),
             note(tableID, tableBody, age: 96_000),
             note(nil, L(
                 "# Ideias para o blog\nPor que escolhemos o notch e não a barra de menus.",
@@ -42,10 +42,11 @@ enum NotesSamples {
         ]
     }
 
-    private static func note(_ id: UUID?, _ body: String, age: TimeInterval, meeting: UUID? = nil, in project: UUID? = nil) -> Note {
+    private static func note(_ id: UUID?, _ body: String, age: TimeInterval, meeting: UUID? = nil, in project: UUID? = nil, event: CalendarEvent? = nil) -> Note {
         let date = DemoData.now.addingTimeInterval(-age)
         return Note(
-            id: id ?? UUID(), body: body, createdAt: date.addingTimeInterval(-3_600), updatedAt: date, meetingID: meeting, projectID: project
+            id: id ?? UUID(), body: body, createdAt: date.addingTimeInterval(-3_600), updatedAt: date, meetingID: meeting, projectID: project,
+            event: event.map(LinkedEvent.init)
         )
     }
 

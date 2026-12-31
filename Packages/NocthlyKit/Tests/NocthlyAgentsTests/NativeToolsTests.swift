@@ -207,6 +207,15 @@ private final class Capture: CaptureService {
         #expect(try await run("meeting_current", in: tools).text.contains("Salários"))
     }
 
+    @Test func aMeetingAndItsEventLeadToEachOther() async throws {
+        let event = CalendarEvent(id: "e", title: "Weekly", start: Self.noon, end: Self.noon.addingTimeInterval(1800))
+        let record = MeetingRecord(meeting: Meeting(title: "Semanal", appName: "Zoom", startedAt: Self.noon, event: LinkedEvent(event)))
+        let tools = tools(meetings: [record], calendar: Calendar([event]))
+        #expect(try await run("calendar_events", in: tools).text.contains("Weekly; transcript: meeting [\(record.meeting.id)]"))
+        #expect(try await run("meetings_search", ["id": .string(record.meeting.id.uuidString)], in: tools).text
+            .contains("Calendar event: Weekly, Wed 2026-12-30 12:00 to Wed 2026-12-30 12:30"))
+    }
+
     @Test func readsTheCalendarInThePersonsTimeZone() async throws {
         let midnight = Self.noon.addingTimeInterval(-12 * 3600)
         let event = CalendarEvent(id: "e", title: "Dentista", start: Self.noon, end: Self.noon.addingTimeInterval(1800), calendarName: "Pessoal", attendees: ["Léo"])

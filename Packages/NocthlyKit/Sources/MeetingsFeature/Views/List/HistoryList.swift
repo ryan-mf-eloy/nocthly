@@ -51,7 +51,10 @@ private struct HistoryRow: View {
         NRow(
             MeetingText.title(of: meeting), isSelected: list.selection == meeting.id, showsDivider: showsDivider, action: { model.open(meeting.id) }
         ) {
-            WhenLabel(meeting: meeting, clock: model.clock)
+            HStack(spacing: NTheme.Space.s) {
+                WhenLabel(meeting: meeting, clock: model.clock)
+                if list.hasLinked { EventSign(meeting: meeting, clock: model.clock) }
+            }
         } trailing: {
             HStack(spacing: NTheme.Space.m) {
                 let people = facts?.people ?? meeting.attendees
@@ -73,6 +76,21 @@ private struct HistoryRow: View {
     }
 
     private var moving: String { L("Mover para um projeto", "Move to a project") }
+}
+
+/// The colour of the calendar it was in, or only an outline.
+private struct EventSign: View {
+    let meeting: Meeting
+    let clock: MeetingsClock
+
+    var body: some View {
+        let words = meeting.event.map { event in
+            [
+                event.title == meeting.title ? "" : event.title, NEventText.hours(event.start, event.end, in: clock.calendar), event.calendarName,
+            ].filter { !$0.isEmpty }.joined(separator: " · ")
+        } ?? NEventText.none
+        NEventMark(meeting.event?.colorHex).nTooltip(words).accessibilityElement().accessibilityLabel(words)
+    }
 }
 
 private struct WhenLabel: View {

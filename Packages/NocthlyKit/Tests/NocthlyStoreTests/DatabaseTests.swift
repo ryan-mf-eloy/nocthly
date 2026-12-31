@@ -154,7 +154,7 @@ struct DatabaseTests {
             try queue.close()
         }
         let database = try NocthlyDatabase(folder: folder.url)
-        #expect(Set(try await database.read(Schema.migrator.appliedMigrations)) == ["1", "2", "3", "4", "5"])
+        #expect(Set(try await database.read(Schema.migrator.appliedMigrations)) == ["1", "2", "3", "4", "5", "6"])
         let connection = try #require(try await ConnectionStore(database: database).connections().first)
         #expect(connection.id == id && connection.account == nil && connection.toolKey == nil)
     }
@@ -229,6 +229,9 @@ struct DatabaseTests {
         #expect(try await conversations.messages(in: conversationID).map(\.parts) == [[.text("O que falta?")]])
         let record = try #require(try await meetings.record(id: meetingID))
         #expect(record.meeting.summary == "Tudo certo" && record.meeting.attendees == ["Marina"] && record.meeting.projectID == nil)
+        // Of the event only its id was kept: when it was is when the meeting was.
+        #expect(record.meeting.event?.id == "evento" && record.meeting.event?.start == record.meeting.startedAt && record.meeting.language == nil)
+        #expect(note.event == nil)
         #expect(record.segments.map(\.id) == [segmentID] && record.insights.map(\.text) == ["Gravar o vídeo"])
         #expect(try await meetings.search("orcamento", in: nil, limit: 5).map(\.segment.id) == [segmentID])
         #expect(try await meetings.digests(of: [meetingID])[meetingID]?.openTasks == 1)

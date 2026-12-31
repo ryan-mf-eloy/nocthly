@@ -22,6 +22,7 @@ final class MeetingSession {
 
     // Problems by origin, so that each one is cleared by the thing that fixes it.
     var transcriberProblem: MeetingProblem?
+    var languageProblem: MeetingProblem?
     var modelProblem: MeetingProblem?
     var storageProblem: MeetingProblem?
     var screenProblem: MeetingProblem?
@@ -40,6 +41,10 @@ final class MeetingSession {
     var corrector = GlossaryCorrector()
     /// The calendar event was given or already looked for.
     var hasLookedForEvent = false
+    /// The person said which event it is, or that it is none.
+    var isEventChosen = false
+    /// The name it began with, which is not one that the person gave.
+    var givenTitle = ""
 
     // Transcript
     var assembler: TranscriptAssembler
@@ -53,6 +58,9 @@ final class MeetingSession {
     var run = 0
     /// What the others were told turns the audio into text.
     var engine: TranscriptionEngineID?
+    /// What it is transcribed in, and what it is changing to.
+    var language = ""
+    var nextLanguage: LiveMeeting.NextLanguage?
     /// Settled paragraphs already in the repository.
     var storedCount = 0
     var unsavedInsights: Set<UUID> = []
@@ -85,6 +93,10 @@ final class MeetingSession {
     var saving: Task<Void, Never>?
     /// Changes on their way to the repository: until they land, what is stored there is old.
     var pendingSaves = 0
+    /// The last time the repository was read. One before it that ends later has something older.
+    var readings = 0
+    /// How many saves there were in all. One that began and ended during a reading leaves what was read out of date.
+    var saves = 0
     /// Something changed in the repository while a save was on its way, so it was not read yet.
     var hasUnreadEdits = false
     var mentionCheck: Task<Void, Never>?
@@ -130,8 +142,9 @@ final class MeetingSession {
         return LiveMeeting(
             record: record, status: status, volatile: isRunning ? assembler.volatile : [:],
             levels: isRunning ? levels : [:],
-            warning: (storageProblem ?? transcriberProblem ?? modelProblem ?? screenProblem)?.warning, unanswered: unanswered,
-            snapshots: isRunning ? snapshots : .off, continued: isRunning ? assembler.continued : [:], app: call?.bundleID
+            warning: (storageProblem ?? languageProblem ?? transcriberProblem ?? modelProblem ?? screenProblem)?.warning, unanswered: unanswered,
+            snapshots: isRunning ? snapshots : .off, continued: isRunning ? assembler.continued : [:], app: call?.bundleID,
+            nextLanguage: isRunning ? nextLanguage : nil
         )
     }
 
