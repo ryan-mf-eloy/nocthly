@@ -35,17 +35,20 @@ let usesScreen = ProcessInfo.processInfo.environment["NOCTHLY_SNAPSHOTS_ON_SCREE
 /// Pixels per point of what is drawn off screen, such as 2 for the pictures of the README. The virtual displays of the CI only have 1.
 let scale = ProcessInfo.processInfo.environment["NOCTHLY_SNAPSHOTS_SCALE"].flatMap(Double.init)
 
+/// How many scenes are open at once.
+let batch = 6
+
 /// Draws as if it were on a display of another density.
 final class ScaledWindow: NSWindow {
     override var backingScaleFactor: CGFloat { scale ?? super.backingScaleFactor }
 }
 
-func render(_ scene: SnapshotScene, to url: URL) async throws {
+/// Puts a scene in a window of its own, out of sight.
+func open(_ scene: SnapshotScene) -> NSWindow {
     let margin: CGFloat = 24
     let size = CGSize(width: scene.size.width + 2 * margin, height: scene.size.height + margin)
-    let screen = NSScreen.screens.first?.frame ?? .zero
-    let origin = usesScreen ? CGPoint(x: 0, y: screen.maxY - size.height) : CGPoint(x: -10_000, y: -10_000)
-    let window = ScaledWindow(contentRect: CGRect(origin: origin, size: size), styleMask: .borderless, backing: .buffered, defer: false)
+    let frame = CGRect(origin: CGPoint(x: -10_000, y: -10_000), size: size)
+    let window = ScaledWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
     window.level = .screenSaver
     let host = NSHostingView(rootView: scene.view
@@ -58,10 +61,19 @@ func render(_ scene: SnapshotScene, to url: URL) async throws {
     host.frame = CGRect(origin: .zero, size: size)
     window.contentView = host
     window.orderFrontRegardless()
-    defer { window.close() }
-    // Lets `.task` modifiers load their data and entrance animations settle.
-    try await Task.sleep(for: .milliseconds(700))
-    if usesScreen, await captureScreen(CGRect(origin: .zero, size: size), to: url) { return }
+    return window
+}
+
+func render(_ window: NSWindow, to url: URL) async throws {
+    guard let host = window.contentView else { throw CocoaError(.fileWriteUnknown) }
+    if usesScreen {
+        let screen = NSScreen.screens.first?.frame ?? .zero
+        window.setFrameOrigin(CGPoint(x: 0, y: screen.maxY - window.frame.height))
+        window.orderFrontRegardless()
+        // Time to be drawn there, blur included.
+        try await Task.sleep(for: .milliseconds(120))
+        if await captureScreen(CGRect(origin: .zero, size: window.frame.size), to: url) { return }
+    }
     host.layoutSubtreeIfNeeded()
     guard let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { throw CocoaError(.fileWriteUnknown) }
     host.cacheDisplay(in: host.bounds, to: bitmap)
@@ -91,13 +103,21 @@ Task { @MainActor in
         AppLanguage.current = language
         let folder = output.appending(path: language.rawValue)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        for scene in allScenes() where filter.map({ $0.split(separator: ",").contains { scene.name.contains($0) } }) ?? true {
-            do {
-                try await render(scene, to: folder.appending(path: "\(scene.name).png"))
-                print("rendered \(language.rawValue)/\(scene.name)")
-            } catch {
-                failures += 1
-                print("FAILED \(language.rawValue)/\(scene.name): \(error)")
+        let scenes = allScenes().filter { scene in filter.map { $0.split(separator: ",").contains { scene.name.contains($0) } } ?? true }
+        // A few settle at the same time, and then have their pictures taken one by one.
+        for start in stride(from: 0, to: scenes.count, by: batch) {
+            let group = scenes[start..<min(start + batch, scenes.count)].map { ($0.name, open($0)) }
+            // Lets `.task` modifiers load their data and entrance animations settle.
+            try? await Task.sleep(for: .milliseconds(900))
+            for (name, window) in group {
+                do {
+                    try await render(window, to: folder.appending(path: "\(name).png"))
+                    print("rendered \(language.rawValue)/\(name)")
+                } catch {
+                    failures += 1
+                    print("FAILED \(language.rawValue)/\(name): \(error)")
+                }
+                window.close()
             }
         }
     }

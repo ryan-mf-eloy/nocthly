@@ -52,6 +52,10 @@ grep -q '^tour home' artifacts/logs/hidden.log || fail "the panel did not open f
 difference=$(build/ci-screen compare "$screens/backdrop.png" "$screens/hidden.png")
 echo "pixels that differ with the hidden panel open: $difference"
 [ "$difference" -eq 0 ] || fail "the hidden panel shows in a screen capture"
+# Where the time goes from one screen to the next, for whoever looks into a late frame.
+sample "$pid" 8 1 -mayDie -file artifacts/logs/screens-sample.txt >/dev/null 2>&1 & sampler=$!
+for _ in $(seq 1 12); do kill -USR1 "$pid" 2>/dev/null; sleep 0.65; done
+wait "$sampler"
 kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
 
 # The motion, at the speed people see it. Fewer pixels, so the video keeps up on a machine without a real GPU.
