@@ -122,9 +122,18 @@ final class SettingsModel {
 
     func erase(_ scope: DataScope) {
         Task {
-            guard await erasure.erase(scope) else { return }
-            toast = NToastItem(ErasureText.done(scope), symbol: "checkmark")
+            let isDone = await erasure.erase(scope)
+            // Even when something else could not be erased.
+            if scope == .everything { await dropOrphanedApprovals() }
+            if isDone { toast = NToastItem(ErasureText.done(scope), symbol: "checkmark") }
         }
+    }
+
+    /// "Always allow" goes away with the connection it was given to. Only the name of the tool is kept, so another
+    /// service connected later with the same name would act without asking.
+    private func dropOrphanedApprovals() async {
+        guard await services.connections.currentStates().isEmpty else { return }
+        settings.settings.ai.alwaysAllowedTools.removeAll { !ToolNames.isNative($0) }
     }
 }
 

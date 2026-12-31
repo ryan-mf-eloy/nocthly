@@ -28,6 +28,7 @@ import Testing
         let hub = ToolHub(ScriptedTools([]), connections: notion, approvals: approvals)
         let result = await hub.run(call("notion_create", ["title": "x"]), in: ToolScope())
         #expect(result.isError)
+        #expect(result.interruption == .notAllowed)
         #expect(notion.calls.isEmpty)
         #expect(approvals.requests.map(\.destination) == ["Notion"])
         #expect(approvals.requests.first?.call.arguments == ["title": "x"])
@@ -54,7 +55,7 @@ import Testing
         let settings = SettingsBox { $0.ai.alwaysAllowedTools = ["notion_drop", "notion_secret"] }
         let hub = ToolHub(ScriptedTools([]), connections: tools, approvals: approvals, settings: settings)
         for name in ["get", "send", "drop"] { #expect(await !hub.run(call("notion_\(name)"), in: ToolScope()).isError) }
-        #expect(await hub.run(call("notion_secret"), in: ToolScope()).isError)
+        #expect(await hub.run(call("notion_secret"), in: ToolScope()).interruption == .notAllowed)
         #expect(approvals.requests.map(\.tool.name) == ["notion_get", "notion_drop"])
         #expect(tools.calls.map(\.name) == ["notion_get", "notion_send", "notion_drop"])
         #expect(await !hub.tools().contains { $0.name == "notion_secret" })

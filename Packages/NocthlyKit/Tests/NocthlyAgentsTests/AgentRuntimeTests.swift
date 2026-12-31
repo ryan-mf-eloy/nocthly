@@ -337,7 +337,7 @@ import Testing
         _ = await turn.result
         #expect(try await eventually { try await saved().count == 3 })
         #expect(tools.calls.isEmpty)
-        #expect(try await saved()[2].parts == [.toolResult(.text("Cancelled.", callID: "1", isError: true))])
+        #expect(try await saved()[2].parts == [.toolResult(.interrupted(.cancelled, "Cancelled.", callID: "1"))])
         #expect(backend.requests.count == 1)
     }
 

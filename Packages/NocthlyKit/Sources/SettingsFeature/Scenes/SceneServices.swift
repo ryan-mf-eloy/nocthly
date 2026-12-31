@@ -41,6 +41,13 @@ final class SceneSystem: SystemActions {
     func quit() {}
 }
 
+/// The Keychain is locked.
+struct SceneSecrets: SecretStore {
+    struct Locked: Error {}
+    func secret(for key: String) throws -> String? { throw Locked() }
+    func setSecret(_ value: String?, for key: String) throws { throw Locked() }
+}
+
 /// Never finishes checking, or refuses the key.
 struct SceneBackend: AgentBackend {
     enum Behaviour: Sendable { case checking, refusesKey }

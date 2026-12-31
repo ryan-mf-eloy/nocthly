@@ -141,6 +141,17 @@ struct ProvidersModelTests {
         #expect(settings.settings.ai.models.keys.sorted { $0.rawValue < $1.rawValue } == [.quick])
     }
 
+    @Test func saysWhenTheKeychainKeepsAKey() async {
+        let (model, settings) = make(BrokenSecrets())
+        settings.settings.ai.models = [.assistant: ModelRef(backend: .openAIAPI, model: "m1")]
+        await model.removeKey(of: .openAIAPI)
+        #expect(model.stuckKey == .openAIAPI)
+        // The key is still there, and so is the choice that uses it.
+        #expect(settings.settings.ai.models[.assistant]?.backend == .openAIAPI)
+        model.edit(.openAIAPI)
+        #expect(model.stuckKey == nil)
+    }
+
     @Test func choosingAProviderKeepsAModelAlreadyChosenInIt() async {
         let (model, settings) = make(InMemorySecretStore(["anthropicAPI": "right"]))
         await model.load()

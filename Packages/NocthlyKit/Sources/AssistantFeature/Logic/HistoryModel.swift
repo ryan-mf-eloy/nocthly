@@ -61,8 +61,10 @@ final class HistoryModel {
     }
 
     func follow() async {
+        // First, so a change made during the first reading is not missed.
+        let changes = repository.changes()
         await load()
-        for await _ in repository.changes() { await load() }
+        for await _ in changes { await load() }
     }
 
     func load() async {

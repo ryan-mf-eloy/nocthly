@@ -103,11 +103,13 @@ public final class ToolHub: ToolProvider {
         }
         switch verdict(on: tool, in: catalog, scope: scope) {
         case .refuse(let reason):
-            return .text(reason, callID: call.id, isError: true)
+            return .interrupted(.notAllowed, reason, callID: call.id)
         case .ask:
             guard await isApproved(tool, inner, in: catalog, scope: scope) else {
-                if Task.isCancelled { return .text("Cancelled.", callID: call.id, isError: true) }
-                return .text("The person did not allow this action. Do not try it again unless they ask.", callID: call.id, isError: true)
+                if Task.isCancelled { return .interrupted(.cancelled, "Cancelled.", callID: call.id) }
+                return .interrupted(
+                    .notAllowed, "The person did not allow this action. Do not try it again unless they ask.", callID: call.id
+                )
             }
         case .run:
             break
@@ -209,7 +211,7 @@ public final class ToolHub: ToolProvider {
             result.callID = call.id
             return limited(result)
         } catch is CancellationError {
-            return .text("Cancelled.", callID: call.id, isError: true)
+            return .interrupted(.cancelled, "Cancelled.", callID: call.id)
         } catch {
             return .text("The tool failed: \(error.localizedDescription)", callID: call.id, isError: true)
         }

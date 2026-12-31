@@ -153,6 +153,19 @@ struct ErasureTests {
         #expect(model.problem == nil)
     }
 
+    /// Another service with the same name must not inherit what was allowed to the one that is gone.
+    @Test func erasingEverythingTakesBackWhatWasAllowedToConnections() async {
+        let model = makeModel { $0.connections = DemoConnections([]) }
+        model.settings.settings.ai.alwaysAllowedTools = ["notes_create", "notion_create_page"]
+        model.erase(.conversations)
+        await settle { model.toast != nil }
+        #expect(model.settings.settings.ai.alwaysAllowedTools == ["notes_create", "notion_create_page"])
+        model.toast = nil
+        model.erase(.everything)
+        await settle { model.toast != nil }
+        #expect(model.settings.settings.ai.alwaysAllowedTools == ["notes_create"])
+    }
+
     @Test func explainsWhenNotEverythingWasErased() async {
         let model = ErasureModel(eraser: FakeEraser(count, fails: true))
         await model.load()

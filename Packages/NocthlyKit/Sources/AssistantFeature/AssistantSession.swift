@@ -33,7 +33,7 @@ public final class AssistantSession {
     @ObservationIgnored private let dependencies: AssistantThread.Dependencies
     /// Conversations opened lately, the latest last.
     @ObservationIgnored private var threads: [AssistantThread] = []
-    @ObservationIgnored private var listener: Task<Void, Never>?
+    @ObservationIgnored private var listeners: [Task<Void, Never>] = []
     @ObservationIgnored private var isOnScreen = false
     /// The peek that announced each finished answer.
     @ObservationIgnored private var announced: [UUID: UUID] = [:]
@@ -58,19 +58,21 @@ public final class AssistantSession {
         prepare(fresh)
     }
 
-    deinit { listener?.cancel() }
+    deinit { listeners.forEach { $0.cancel() } }
 
     // MARK: For the app
 
-    /// Starts listening for approvals. Calling it again does nothing.
+    /// Starts listening for approvals and for changes to the conversations. Calling it again does nothing.
     public func start() {
-        guard listener == nil else { return }
-        listener = Task { [weak self, approvals = services.approvals] in
-            for await requests in approvals.pending() {
-                guard let self else { return }
-                receive(requests)
-            }
-        }
+        guard listeners.isEmpty else { return }
+        listeners = [
+            Task { [weak self, requests = services.approvals.pending()] in
+                for await requests in requests { self?.receive(requests) }
+            },
+            Task { [weak self, changes = services.conversations.changes()] in
+                for await _ in changes { await self?.refreshThreads() }
+            },
+        ]
     }
 
     /// What to show beside the closed notch.
@@ -129,7 +131,7 @@ public final class AssistantSession {
             thread.stop()
             threads.removeAll { $0 === thread }
         }
-        unread.remove(conversation)
+        markSeen(conversation)
     }
 
     func isRunning(_ conversation: UUID) -> Bool { running.contains { $0.id == conversation } }
@@ -142,15 +144,31 @@ public final class AssistantSession {
 
     private func prepare(_ thread: AssistantThread) {
         thread.onStart = { [weak self] in self?.didStart($0) }
+        thread.onToolStart = { [weak self] in self?.matchApprovals() }
         thread.onEnd = { [weak self] in self?.didEnd($0) }
     }
 
     private func keep(_ thread: AssistantThread) {
         threads.append(thread)
         while threads.count > Self.keptThreads,
-              let index = threads.firstIndex(where: { !$0.isRunning && $0.draft.isEmpty && $0 !== thread }) {
+              let index = threads.firstIndex(where: {
+                  !$0.isRunning && $0.draft.isEmpty && !unread.contains($0.id) && $0 !== thread
+              }) {
             threads.remove(at: index)
         }
+    }
+
+    /// Titles change in the list, and conversations can be erased in the privacy settings.
+    private func refreshThreads() async {
+        for thread in threads {
+            await thread.refresh()
+            if thread.phase == .missing { markSeen(thread.id) }
+        }
+    }
+
+    private func markSeen(_ conversation: UUID) {
+        if unread.contains(conversation) { unread.remove(conversation) }
+        if let peek = announced.removeValue(forKey: conversation) { notch.send(.dismissPeek(id: peek)) }
     }
 
     private func didStart(_ thread: AssistantThread) {
@@ -179,9 +197,7 @@ public final class AssistantSession {
     func show(_ conversation: UUID?) {
         isOnScreen = true
         approvals.forEach { notch.send(.dismissPeek(id: $0.id)) }
-        guard let conversation else { return }
-        if unread.contains(conversation) { unread.remove(conversation) }
-        if let peek = announced.removeValue(forKey: conversation) { notch.send(.dismissPeek(id: peek)) }
+        if let conversation { markSeen(conversation) }
     }
 
     func hide() {
@@ -222,6 +238,11 @@ public final class AssistantSession {
 
     private func matchApprovals() {
         for thread in running { thread.setWaiting(Set(approvals.compactMap { thread.waitingTool(for: $0) })) }
+        // An approval can come before its tool. Once they meet, its notice leads to the conversation.
+        for request in approvals where thread(waitingFor: request) != nil {
+            let peek = peek(for: request)
+            if notch.state.peeks.contains(where: { $0.id == peek.id && $0.route != peek.route }) { notch.send(.show(peek)) }
+        }
     }
 
     // MARK: Peeks

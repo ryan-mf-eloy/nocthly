@@ -90,7 +90,7 @@ private struct ToolLine: View {
             Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)).foregroundStyle(NTheme.textTertiary)
         case .failed:
             label(NTheme.danger)
-        case .denied, .cancelled:
+        case .notAllowed, .cancelled:
             label(NTheme.textSecondary)
         }
     }
@@ -105,7 +105,7 @@ private struct ToolLine: View {
         case .waiting: L("Esperando você", "Waiting for you")
         case .done: L("Concluída", "Done")
         case .failed: L("Falhou", "Failed")
-        case .denied: L("Negada por você", "Denied by you")
+        case .notAllowed: L("Não permitida", "Not allowed")
         case .cancelled: L("Interrompida", "Stopped")
         }
     }
@@ -113,7 +113,7 @@ private struct ToolLine: View {
     private var details: some View {
         VStack(alignment: .leading, spacing: NTheme.Space.s) {
             FieldList(fields: ToolText.fields(of: tool.arguments, schema: tool.schema))
-            if let result = tool.result?.text, !result.isEmpty, tool.state != .denied, tool.state != .cancelled {
+            if let result = tool.result?.text, !result.isEmpty, tool.state != .notAllowed, tool.state != .cancelled {
                 Text(result.count > Self.longestResult ? result.prefix(Self.longestResult) + "…" : result[...])
                     .font(NTheme.Fonts.code)
                     .foregroundStyle(NTheme.textSecondary)

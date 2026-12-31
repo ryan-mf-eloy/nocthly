@@ -98,9 +98,11 @@ final class HomeModel {
         for await requests in services.approvals.pending() { approval = requests.first }
     }
 
+    /// Listens first, here and below, so a change made during the first reading is not missed.
     private func watchAgenda() async {
+        let changes = services.calendar.changes()
         await loadAgenda()
-        for await _ in services.calendar.changes() { await loadAgenda() }
+        for await _ in changes { await loadAgenda() }
     }
 
     func loadAgenda() async {
@@ -118,10 +120,10 @@ final class HomeModel {
     }
 
     private func watchRecents() async {
+        let sources = [services.notes.changes(), services.conversations.changes(), services.meetings.changes(), services.captures.changes()]
         await loadRecents()
-        let services = services
         await withDiscardingTaskGroup { group in
-            for changes in [services.notes.changes(), services.conversations.changes(), services.meetings.changes(), services.captures.changes()] {
+            for changes in sources {
                 group.addTask { for await _ in changes { await self.loadRecents() } }
             }
         }

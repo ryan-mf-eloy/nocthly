@@ -85,7 +85,7 @@ final class OnboardingModel {
     private func leave() {
         progress.save(nil)
         shared.providers.edit(nil)
-        // Without it, the only way in would be the pointer, and nobody chose that on purpose here.
+        // Without it, the only way in would be Finder or Spotlight, and nobody chose that on purpose here.
         if hotkeys[.toggle] == nil { hotkeys.reset(.toggle) }
         settings.settings.general.didOnboard = true
         shared.notch.send(.open(.home))

@@ -9,6 +9,7 @@ struct AskBar: View {
     @State private var height: CGFloat = AskBar.restingHeight
 
     private static let restingHeight: CGFloat = 40
+    private static let inset: CGFloat = 6
 
     var body: some View {
         Group {
@@ -20,7 +21,7 @@ struct AskBar: View {
 
     private var field: some View {
         HStack(alignment: .center, spacing: NTheme.Space.m) {
-            face
+            face.frame(height: Self.restingHeight - 2 * Self.inset)
             NTextArea(
                 placeholder, text: $model.question, lines: 1...4, isBordered: false, autofocus: true, isFocused: $isFocused,
                 onPasteImage: { model.ask(withImage: $0) }, onSubmit: { model.ask() }
@@ -32,9 +33,9 @@ struct AskBar: View {
         }
         .padding(.leading, 14)
         .padding(.trailing, 6)
-        .padding(.vertical, 6)
-        .frame(minHeight: Self.restingHeight)
-        // Grows over what is below instead of being squeezed into the row.
+        .padding(.vertical, Self.inset)
+        // Grows over what is below instead of being squeezed into the row. The face sets the smallest height: a
+        // frame with only a minimum would shrink to it here, however tall the text.
         .fixedSize(horizontal: false, vertical: true)
         .background(isGrown ? NTheme.surfaceRaised : NTheme.surface, in: shape)
         .overlay { shape.strokeBorder(isFocused ? NTheme.textTertiary : NTheme.line) }

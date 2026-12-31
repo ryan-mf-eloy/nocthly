@@ -23,6 +23,9 @@ nonisolated struct ToolNames: Sendable {
         }
     }
 
+    /// One of Nocthly's own tools, not a connection's.
+    static func isNative(_ name: String) -> Bool { native[name] != nil }
+
     subscript(name: String) -> Entry {
         if let entry = known[name] { return entry }
         // A connection that is off does not list its tools, but their names start with its own.

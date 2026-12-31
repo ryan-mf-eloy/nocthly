@@ -34,7 +34,11 @@ struct TranscriptView: View {
                 offset: geometry.contentOffset.y, content: geometry.contentSize.height, container: geometry.containerSize.height
             )
         } action: { _, new in
-            if follow.update(new) { position.scrollTo(edge: .bottom) }
+            switch follow.update(new) {
+            case .end: position.scrollTo(edge: .bottom)
+            case .offset(let offset): position.scrollTo(y: offset)
+            case nil: break
+            }
         }
         .onChange(of: thread.turns.last?.id) {
             follow.jump()
@@ -55,8 +59,11 @@ struct TranscriptView: View {
     }
 
     private var earlier: some View {
-        NButton(L("Mostrar anteriores", "Show earlier"), kind: .ghost, size: .small) { shownTurns += Self.pageSize }
-            .frame(maxWidth: .infinity)
+        NButton(L("Mostrar anteriores", "Show earlier"), kind: .ghost, size: .small) {
+            follow.reveal()
+            shownTurns += Self.pageSize
+        }
+        .frame(maxWidth: .infinity)
     }
 }
 

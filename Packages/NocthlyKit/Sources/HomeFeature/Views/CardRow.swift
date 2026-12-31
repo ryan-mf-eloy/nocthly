@@ -159,7 +159,7 @@ private struct RecordingCard: View {
 
     var body: some View {
         CardSurface(tint: NTheme.danger) {
-            NRow(L("Gravando a tela", "Recording the screen"), action: nil) {
+            NRow(L("Gravando", "Recording"), action: nil) {
                 Circle().fill(NTheme.danger).frame(width: 10, height: 10).frame(width: 28).accessibilityHidden(true)
             } trailing: {
                 HStack(spacing: NTheme.Space.m) {
@@ -167,7 +167,10 @@ private struct RecordingCard: View {
                     NButton(L("Parar", "Stop"), symbol: "stop.fill", size: .small, isLoading: model.isStoppingRecording) {
                         Task { do { try await model.stopRecording() } catch { onFailure(error) } }
                     }
+                    .accessibilityLabel(L("Parar a gravação da tela", "Stop recording the screen"))
                 }
+                // The time and the button are never the ones to give way.
+                .fixedSize()
             }
         }
     }

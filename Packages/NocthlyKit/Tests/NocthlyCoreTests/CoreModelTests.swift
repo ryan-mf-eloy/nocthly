@@ -108,6 +108,15 @@ struct SettingsTests {
 
 @Suite("Values")
 struct ValueTests {
+    /// Conversations saved before the field existed have to open.
+    @Test func toolResultsOpenWithAndWithoutAnInterruption() throws {
+        let old = try JSONDecoder().decode(ToolResult.self, from: Data(#"{"callID":"1","content":[],"isError":true}"#.utf8))
+        #expect(old == ToolResult(callID: "1", content: [], isError: true))
+        let new = ToolResult.interrupted(.notAllowed, "No", callID: "1")
+        #expect(new.isError)
+        #expect(try JSONDecoder().decode(ToolResult.self, from: JSONEncoder().encode(new)) == new)
+    }
+
     @Test func jsonKeepsNumbersAndNesting() throws {
         let value = try JSONValue(parsing: #"{"a":[1,2.5,true,null,"x"]}"#)
         #expect(value["a"]?[0] == .int(1))

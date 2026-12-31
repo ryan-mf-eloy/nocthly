@@ -70,6 +70,13 @@ public enum ToolContent: Codable, Hashable, Sendable {
 }
 
 public struct ToolResult: Codable, Hashable, Sendable {
+    /// Why a call did not run to its end, when the tool itself did not fail.
+    public enum Interruption: String, Codable, Sendable {
+        /// The person said no, did not answer in time or blocked the tool.
+        case notAllowed
+        case cancelled
+    }
+
     public var callID: String
     public var content: [ToolContent]
     /// Machine-readable result, when the tool has one. Widgets are built from it.
@@ -77,20 +84,28 @@ public struct ToolResult: Codable, Hashable, Sendable {
     public var isError: Bool
     /// Data the server meant for its view only. Never sent to a model.
     public var meta: JSONValue?
+    /// Set by the app, never by a server. Such a result is also an error, so the model reads why.
+    public var interruption: Interruption?
 
     public init(
         callID: String, content: [ToolContent], structured: JSONValue? = nil, isError: Bool = false,
-        meta: JSONValue? = nil
+        meta: JSONValue? = nil, interruption: Interruption? = nil
     ) {
         self.callID = callID
         self.content = content
         self.structured = structured
         self.isError = isError
         self.meta = meta
+        self.interruption = interruption
     }
 
     public static func text(_ text: String, callID: String, isError: Bool = false) -> ToolResult {
         ToolResult(callID: callID, content: [.text(text)], isError: isError)
+    }
+
+    /// - Parameter text: tells the model what happened.
+    public static func interrupted(_ reason: Interruption, _ text: String, callID: String) -> ToolResult {
+        ToolResult(callID: callID, content: [.text(text)], isError: true, interruption: reason)
     }
 
     public var text: String {

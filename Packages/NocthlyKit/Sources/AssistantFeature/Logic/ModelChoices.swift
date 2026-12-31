@@ -46,8 +46,8 @@ final class ModelChoices {
     }
 
     /// Asks every provider at once. The answer is kept for some minutes, since command-line agents take a moment.
-    func load(force: Bool = false) async {
-        if !force, let loadedAt, loadedAt.duration(to: .now) < .seconds(300), groups?.isEmpty == false { return }
+    func load() async {
+        guard await !isCurrent() else { return }
         let found = await withTaskGroup(of: Group?.self) { group in
             for backend in backends {
                 group.addTask {
@@ -66,5 +66,14 @@ final class ModelChoices {
         let order = backends.map(\.id)
         groups = found.sorted { (order.firstIndex(of: $0.backend) ?? 0) < (order.firstIndex(of: $1.backend) ?? 0) }
         loadedAt = .now
+    }
+
+    /// Looking for a key takes no time, so one added or removed in the settings counts at once.
+    private func isCurrent() async -> Bool {
+        guard let loadedAt, loadedAt.duration(to: .now) < .seconds(300), let groups, !groups.isEmpty else { return false }
+        for backend in backends where !backend.id.usesSubscription {
+            if await backend.availability().isReady != groups.contains(where: { $0.backend == backend.id }) { return false }
+        }
+        return true
     }
 }

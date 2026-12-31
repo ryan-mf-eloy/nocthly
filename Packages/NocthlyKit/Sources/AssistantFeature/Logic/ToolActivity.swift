@@ -14,7 +14,7 @@ nonisolated struct ToolActivity: Hashable, Identifiable, Sendable {
         case running
         /// The person has to allow it first.
         case waiting
-        case done, failed, denied, cancelled
+        case done, failed, notAllowed, cancelled
     }
 
     /// The id of the call.
@@ -41,10 +41,11 @@ nonisolated struct ToolActivity: Hashable, Identifiable, Sendable {
     }
 
     static func state(of result: ToolResult) -> State {
-        guard result.isError else { return .done }
-        // The tool hub's own words, which are written for the model and stay in English.
-        if result.text.hasPrefix("The person did not allow") { return .denied }
-        return result.text.hasPrefix("Cancelled") ? .cancelled : .failed
+        switch result.interruption {
+        case .notAllowed: .notAllowed
+        case .cancelled: .cancelled
+        case nil: result.isError ? .failed : .done
+        }
     }
 }
 

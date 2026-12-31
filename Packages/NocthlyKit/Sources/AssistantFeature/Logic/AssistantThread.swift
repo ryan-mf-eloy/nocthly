@@ -22,7 +22,9 @@ final class AssistantThread: Identifiable {
     let id: UUID
     private(set) var phase: Phase
     private(set) var title = ""
-    private(set) var turns: [Turn] = []
+    private(set) var turns: [Turn] = [] { didSet { if isEmpty != turns.isEmpty { isEmpty = turns.isEmpty } } }
+    /// Nothing was asked yet. Stored, so what only needs this is not drawn again with every word that arrives.
+    private(set) var isEmpty = true
     private(set) var isRunning = false
     private(set) var outcome: TurnOutcome?
     /// What it is doing now, for the closed notch. Stored, so it does not change with every word that arrives.
@@ -31,15 +33,20 @@ final class AssistantThread: Identifiable {
     var draft = ComposerDraft()
 
     @ObservationIgnored var onStart: (AssistantThread) -> Void = { _ in }
+    @ObservationIgnored var onToolStart: () -> Void = {}
     @ObservationIgnored var onEnd: (AssistantThread) -> Void = { _ in }
 
     @ObservationIgnored private let dependencies: Dependencies
     @ObservationIgnored private(set) var catalog = ToolCatalog()
+    /// The repository has it. A new conversation is only saved with its first question.
+    @ObservationIgnored private var isStored = false
     @ObservationIgnored private var messages: [ChatMessage] = []
     @ObservationIgnored private var tools: [String: ToolActivity] = [:]
     @ObservationIgnored private var waiting: Set<String> = []
     @ObservationIgnored private var run: (token: UUID, task: Task<Void, Never>)?
     @ObservationIgnored private var stoppedAt: ContinuousClock.Instant?
+    /// A question that was asked again and may still be stored with its old answer.
+    @ObservationIgnored private var replaced: ChatMessage?
     /// What went with the last question besides its text and pictures, to ask it again.
     @ObservationIgnored private var lastContext = AssistantContext()
     /// What was in the field before an edit started.
@@ -54,9 +61,9 @@ final class AssistantThread: Identifiable {
 
     // MARK: Stored conversation
 
-    /// Reads the conversation the first time it is shown, and its title every time.
+    /// Reads the conversation the first time it is shown.
     func load() async {
-        guard phase != .ready else { return await refreshTitle() }
+        guard phase != .ready else { return await refresh() }
         phase = .loading
         do {
             let stored = try await dependencies.conversations.messages(in: id)
@@ -69,6 +76,7 @@ final class AssistantThread: Identifiable {
                 phase = .missing
                 return
             }
+            isStored = true
             title = conversation.title
             messages = stored
             tools = past
@@ -80,15 +88,33 @@ final class AssistantThread: Identifiable {
         }
     }
 
-    /// Follows the title, which is written after the first answer and can be changed in the list.
-    func follow() async {
-        await load()
-        for await _ in dependencies.conversations.changes() { await refreshTitle() }
+    /// Takes the title, which is written after the first answer and can be changed in the list. When the
+    /// conversation was erased, such as in the privacy settings, nothing of it stays.
+    func refresh() async {
+        guard phase == .ready else { return }
+        let found: Conversation?
+        // What is shown stays when the repository cannot answer.
+        do { found = try await dependencies.conversations.conversation(id: id) } catch { return }
+        if let found {
+            isStored = true
+            if title != found.title { title = found.title }
+        } else if isStored {
+            clear()
+        }
     }
 
-    private func refreshTitle() async {
-        guard let conversation = try? await dependencies.conversations.conversation(id: id) else { return }
-        if title != conversation.title { title = conversation.title }
+    private func clear() {
+        stop()
+        endEditing()
+        isStored = false
+        phase = .missing
+        title = ""
+        messages = []
+        tools = [:]
+        turns = []
+        outcome = nil
+        replaced = nil
+        lastContext = AssistantContext()
     }
 
     private func refreshCatalog() async {
@@ -167,10 +193,15 @@ final class AssistantThread: Identifiable {
 
     private func replaceLastQuestion(with question: ComposerDraft) {
         guard let start = messages.lastIndex(where: { $0.role == .user }) else { return }
-        let old = messages[start]
+        // Stopped before it was forgotten, the older one still is what has to go.
+        let old = replaced ?? messages[start]
+        replaced = old
         messages.removeSubrange(start...)
         turns.removeLast()
-        self.start(question) { [weak self] in try await self?.forget(old) }
+        self.start(question) { [weak self] in
+            try await self?.forget(old)
+            self?.replaced = nil
+        }
     }
 
     /// Drops the stored question and its answer, so the model does not see them again.
@@ -251,6 +282,7 @@ final class AssistantThread: Identifiable {
             return
         }
         redrawLastTurn()
+        if case .toolStarted = update { onToolStart() }
     }
 
     /// Only the last turn changes, so the others keep their views.
