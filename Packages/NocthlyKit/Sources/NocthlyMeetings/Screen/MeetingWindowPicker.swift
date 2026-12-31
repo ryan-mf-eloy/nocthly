@@ -165,8 +165,23 @@ enum MeetingWindowPicker {
             "zoom share toolbar", "zoom share statusbar", "sharing control bar", "barra de controle de compartilhamento",
             "is sharing your screen", "is sharing a window", "esta compartilhando sua tela", "esta compartilhando uma janela",
             "esta compartilhando a sua tela", "esta compartiendo tu pantalla", "esta compartiendo una ventana",
-        ].contains { title.contains($0) }
+        ].contains { title.contains($0) } || browserBars.contains(where: title.contains)
     }
+
+    /// "meet.google.com is sharing your screen" in other languages, as Chromium writes it in the bar that every browser
+    /// made from it shows (chrome/app/resources/generated_resources_*.xtb).
+    private static let browserBars = [
+        "partage votre écran", "Votre écran est partagé par", "partage une fenêtre",
+        "hat deinen Bildschirm freigegeben", "teilt Bildschirm und Audio", "hat ein Fenster geteilt", "teilt ein Fenster",
+        "condividendo il tuo schermo", "condivide l'audio e il tuo schermo", "condividendo una finestra",
+        "deelt je scherm", "deelt een venster", "udostępnia Twój ekran", "udostępnia ekran", "udostępnia okno",
+        "delar din skärm", "delar skärmen och ljudet", "delar ett fönster",
+        "ekranınızı paylaşıyor", "ekranınızı ve sesinizi paylaşıyor", "bir pencereyi paylaşıyor", "bir pencere ve ses paylaşıyor",
+        "предоставлен доступ к вашему экрану", "предоставило доступ к экрану", "демонстрирует окно",
+        "が画面を共有しています", "が画面と音声を共有しています", "がウィンドウを共有しています", "がウィンドウと音声を共有しています",
+        "내 화면을 공유하는 중", "내 화면과 오디오를 공유하는 중", "창을 공유합니다", "창과 오디오를 공유하고",
+        "正在共享您的屏幕", "正在分享窗口", "正在共用你的畫面", "正在共用您的畫面", "正在分享視窗",
+    ].map(SpeechText.fold)
 
     /// Words that tell one meeting from another. "Zoom meeting" says nothing about "Zoom Workplace".
     private static func subject(_ title: String) -> ContentWords {

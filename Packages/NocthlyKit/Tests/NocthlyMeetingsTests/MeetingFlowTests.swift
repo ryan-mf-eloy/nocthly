@@ -888,3 +888,30 @@ struct MeetingQuestionTests {
         #expect(studio.notes.all.first?.body.contains("confirmou") == false)
     }
 }
+
+struct MovedQuestionTests {
+    /// What the first project reaches may not be in the answer about a meeting that is in another one by now.
+    @Test(.timeLimit(.minutes(1))) func aQuestionStartsOverWhenItsMeetingMoves() async throws {
+        let first = UUID(), second = UUID()
+        let meeting = Meeting(title: "Kickoff", appName: "Zoom", endedAt: Date(), projectID: first)
+        let record = MeetingRecord(meeting: meeting, segments: [TranscriptSegment(source: .others, text: "O preço ficou em 40.", start: 0, end: 2)])
+        let isAsked = AsyncStream.makeStream(of: Void.self)
+        let studio = Studio(records: [record], answerer: { request, partial in
+            guard request.projectID == first else { return MeetingAnswer(text: "Do segundo.", sources: []) }
+            partial("Do primeiro")
+            isAsked.continuation.yield()
+            // Only the move ends this one.
+            try await Task.sleep(for: .seconds(3600))
+            return MeetingAnswer(text: "Do primeiro.", sources: [])
+        })
+        let answer = Task {
+            var texts: [String] = []
+            for try await text in studio.control.ask("Quanto ficou?", about: meeting.id) { texts.append(text) }
+            return texts
+        }
+        for await _ in isAsked.stream { break }
+        try studio.meetings.move(meeting.id, to: second)
+        #expect(try await answer.value == ["Do primeiro", "", "Do segundo."])
+        #expect(studio.answers.withLock { $0.map(\.projectID) } == [first, second])
+    }
+}

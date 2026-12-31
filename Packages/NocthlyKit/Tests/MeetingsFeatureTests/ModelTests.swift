@@ -384,6 +384,41 @@ extension MeetingsFeatureSuite {
             #expect(model.settings.settings[keyPath: general] == "Lex")
         }
 
+        /// macOS asks for the microphone over the panel, and the person may close it meanwhile.
+        @Test func closingDuringTheQuestionOfTheMicrophoneWins() async {
+            let model = model()
+            model.receive(nil)
+            model.ask(MeetingStartRequest())
+            model.settle()
+            control.whileStarting.withLock { [notch] in $0 = { await MainActor.run { notch.send(.close) } } }
+            await model.confirmConsent()
+            #expect(!notch.state.isExpanded)
+            #expect(control.starts.withLock { $0.count } == 1)
+            // Nor when the meeting it started arrives.
+            model.receive(Sample.live(DemoData.record))
+            #expect(!notch.state.isExpanded)
+
+            // Opened again, by the person or because it was only folded away for the question, it is on the meeting.
+            notch.send(.open(.meetings(meeting: nil)))
+            let next = self.model()
+            next.receive(Sample.live(DemoData.record))
+            #expect(next.screen.id == "live-\(DemoData.meetingID)")
+        }
+
+        @Test func leavingTheAppFinishesTheDeletions() async throws {
+            let model = model(), first = records[0].meeting, second = records[1].meeting
+            model.receive(nil)
+            model.delete(first)
+            await desk.finishWork()
+            #expect(try await meetings.record(id: first.id) == nil)
+
+            // Undone is undone, and there is nothing else to finish.
+            model.delete(second)
+            model.notice?.undo?()
+            await desk.finishWork()
+            #expect(try await meetings.record(id: second.id) != nil)
+        }
+
         /// Pasting the notice in the call closes the panel, and with it the model.
         @Test func theConsentStepIsStillThereAfterPastingTheNotice() {
             let request = MeetingStartRequest(call: DetectedMeeting(bundleID: "us.zoom.xos", appName: "Zoom"))

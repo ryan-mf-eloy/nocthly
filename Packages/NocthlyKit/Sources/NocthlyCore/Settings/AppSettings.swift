@@ -58,6 +58,9 @@ public struct AppSettings: Codable, Hashable, Sendable {
         @Defaulted<TrueDefault> public var capturesSharedScreen: Bool
         @Defaulted<FalseDefault> public var keepsAudio: Bool
         @Defaulted<TrueDefault> public var createsNote: Bool
+        /// Days that a finished meeting stays in the app. 0 keeps them forever. The notes made from it and what is in the
+        /// person's folder stay.
+        @Defaulted<ZeroDefault> public var keepsDays: Int
         public init() {}
     }
 

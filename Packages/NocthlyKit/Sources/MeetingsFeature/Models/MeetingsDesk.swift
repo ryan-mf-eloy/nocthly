@@ -23,12 +23,32 @@ public final class MeetingsDesk {
     @ObservationIgnored private var asking: (request: MeetingStartRequest, choices: ConsentModel.Choices, since: Date)?
     @ObservationIgnored private var askModels: [UUID: AskModel] = [:]
     @ObservationIgnored private var askOrder: [UUID] = []
+    /// Makes final what the notice on screen can still undo.
+    @ObservationIgnored var settleNotice: (@MainActor () -> Void)?
+    /// Deletions on their way.
+    @ObservationIgnored private var work: [UUID: Task<Void, Never>] = [:]
 
     private static let rememberedMeetings = 8
     /// After this long the call is probably another one.
     private static let consentLasts: TimeInterval = 10 * 60
 
     init() {}
+
+    /// Before the app quits: what was deleted is gone, even if it could still be undone. The person saw it go.
+    public func finishWork() async {
+        settleNotice?()
+        settleNotice = nil
+        for task in work.values { await task.value }
+    }
+
+    /// Does what a notice was holding, in a task that quitting waits for.
+    func carryOut(_ body: @escaping @MainActor () async -> Void) {
+        let id = UUID()
+        work[id] = Task { [weak self] in
+            await body()
+            self?.work[id] = nil
+        }
+    }
 
     /// Opens the consent step for a call or an event. Nothing is heard until the person confirms there.
     public func assist(_ request: MeetingStartRequest, in notch: NotchModel) {

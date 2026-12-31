@@ -2,7 +2,7 @@ import Foundation
 import GRDB
 import NocthlyCore
 
-public struct NoteStore: NotesRepository {
+public struct NoteStore: MeetingNoteCreating {
     /// More results than anyone reads, and fewer than SQLite accepts as arguments.
     private static let maximumHits = 1_000
 
@@ -28,8 +28,18 @@ public struct NoteStore: NotesRepository {
         try await database.write([.notes]) { try note.save(to: $0) }
     }
 
+    public func create(_ note: Note) async throws {
+        try await database.write([.notes]) { db in
+            var note = note
+            let meeting = try Row.fetchOne(db, sql: "SELECT projectID FROM meeting WHERE id = ?", arguments: [note.meetingID])
+            if let meeting { note.projectID = meeting["projectID"] }
+            try note.save(to: db)
+        }
+    }
+
     public func delete(id: UUID) async throws {
         try await database.write([.notes]) { try $0.execute(sql: "DELETE FROM note WHERE id = ?", arguments: [id]) }
+        await database.forgetWords(in: "note_search")
     }
 
     /// Finds notes that have every word of `query`, ignoring accents and case. Words may be incomplete.

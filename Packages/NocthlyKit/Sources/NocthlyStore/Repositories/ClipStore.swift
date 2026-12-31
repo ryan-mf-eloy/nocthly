@@ -126,17 +126,10 @@ public struct ClipStore: ClipsRepository {
     public func delete(id: UUID) async throws {
         try await database.write([.clips]) { db in
             try db.execute(sql: "DELETE FROM clip WHERE id = ?", arguments: [id])
-            try Self.forgetWords(in: db)
+            try NocthlyDatabase.forgetWords(in: "clip_search", db)
         }
         await database.emptyLog()
         try FileManager.default.removeItemIfPresent(at: folder(of: id))
-    }
-
-    /// The index only marks what is gone, and keeps its words for as long as it likes. Made again it does not have them,
-    /// in some milliseconds for a full history. Its ways to forget without that are not to be trusted in SQLite 3.45:
-    /// "secure-delete" damages the index, and "optimize" stops forgetting after sixty times.
-    private static func forgetWords(in db: Database) throws {
-        try db.execute(sql: "INSERT INTO clip_search(clip_search) VALUES ('rebuild')")
     }
 
     static let old = """
@@ -174,7 +167,7 @@ public struct ClipStore: ClipsRepository {
             for clip in broken { try db.execute(sql: "DELETE FROM clip WHERE id = ?", arguments: [clip.id]) }
             SafeFile.removeIfEmpty(database.clipsFolder)
             // Those that were only too old wait for this.
-            try Self.forgetWords(in: db)
+            try NocthlyDatabase.forgetWords(in: "clip_search", db)
             return orphans.count + broken.count
         }
         await database.emptyLog()

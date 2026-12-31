@@ -22,13 +22,15 @@ final class ShotsModel {
     @ObservationIgnored private var previous = Place.folded
     @ObservationIgnored private let meetingID: UUID
     @ObservationIgnored private let services: AppServices
+    @ObservationIgnored private let desk: MeetingsDesk
     @ObservationIgnored private let notify: (Notice) -> Void
     /// Called when an image leaves or comes back, so the transcript follows.
     @ObservationIgnored var onChange: (() -> Void)?
 
-    init(meetingID: UUID, services: AppServices, notify: @escaping (Notice) -> Void) {
+    init(meetingID: UUID, services: AppServices, desk: MeetingsDesk, notify: @escaping (Notice) -> Void) {
         self.meetingID = meetingID
         self.services = services
+        self.desk = desk
         self.notify = notify
     }
 
@@ -100,7 +102,7 @@ final class ShotsModel {
 
     private func delete(_ id: UUID) {
         guard removed.contains(id) else { return }
-        Task {
+        desk.carryOut { [self] in
             do {
                 try await services.meetings.deleteShot(id: id, from: meetingID)
             } catch {

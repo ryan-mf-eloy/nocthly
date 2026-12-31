@@ -45,6 +45,7 @@ public struct ConversationStore: ConversationsRepository {
     /// Deletes the conversation and its messages.
     public func delete(id: UUID) async throws {
         try await database.write([.conversations]) { try $0.execute(sql: "DELETE FROM conversation WHERE id = ?", arguments: [id]) }
+        await database.emptyLog()
     }
 
     public func messages(in conversationID: UUID) async throws -> [ChatMessage] {

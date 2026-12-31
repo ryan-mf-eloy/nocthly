@@ -92,7 +92,7 @@ final class LiveMeetingModel {
         self.notify = notify
         insights = InsightsModel(meetingID: live.record.meeting.id, services: services, desk: desk, notify: notify)
         ask = desk.ask(about: live.record.meeting.id, control: services.meetingControl)
-        shots = ShotsModel(meetingID: live.record.meeting.id, services: services, notify: notify)
+        shots = ShotsModel(meetingID: live.record.meeting.id, services: services, desk: desk, notify: notify)
         receive(live)
         // What was there before did not arrive now: a question asked after it is still the latest.
         calledAt = insights.calls.first.map { live.record.meeting.startedAt.addingTimeInterval($0.time) } ?? .distantPast

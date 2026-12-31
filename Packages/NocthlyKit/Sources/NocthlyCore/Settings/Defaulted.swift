@@ -33,6 +33,7 @@ public enum TrueDefault: DefaultProvider { public static var defaultValue: Bool 
 public enum FalseDefault: DefaultProvider { public static var defaultValue: Bool { false } }
 public enum HalfDefault: DefaultProvider { public static var defaultValue: Double { 0.5 } }
 public enum FifteenDefault: DefaultProvider { public static var defaultValue: Double { 15 } }
+public enum ZeroDefault: DefaultProvider { public static var defaultValue: Int { 0 } }
 public enum ThirtyDefault: DefaultProvider { public static var defaultValue: Int { 30 } }
 public enum SixtyDefault: DefaultProvider { public static var defaultValue: Int { 60 } }
 

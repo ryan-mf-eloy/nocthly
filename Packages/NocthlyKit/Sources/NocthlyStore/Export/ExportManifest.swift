@@ -45,6 +45,10 @@ struct ExportManifest: Codable, Hashable, Sendable {
     var meetings: [String: Entry] = [:]
     /// By the folder of all meetings and then the id of the project.
     var projects: [String: [String: ProjectFolder]] = [:]
+    /// Meetings that had ended by then were there before the app began to write: only the person sends those to a folder.
+    var since: Date?
+
+    init() {}
 
     mutating func put(_ library: MeetingLibrary) {
         meetings.merge(library.meetings) { $1 }
@@ -69,6 +73,7 @@ struct ExportManifest: Codable, Hashable, Sendable {
         meetings = try values.decode([String: Entry].self, forKey: .meetings)
         // It was written before there were projects, or by a version without them.
         projects = try values.decodeIfPresent([String: [String: ProjectFolder]].self, forKey: .projects) ?? [:]
+        since = try values.decodeIfPresent(Date.self, forKey: .since)
     }
 
     /// Empty when there is none or it cannot be read: folders are recognised by what is inside.

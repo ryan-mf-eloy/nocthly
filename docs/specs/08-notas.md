@@ -33,6 +33,10 @@ O rosto, na tira da seleção ou no cabeçalho (⌘J), abre um campo e os pedido
 - Se uma reescrita perdeu mais da metade do texto, a tira avisa.
 - Em nota vazia não há o que comparar: o texto entra e é salvo.
 
+## Guardar
+
+No banco (`note`), com busca própria. Apagar uma nota refaz o índice, para que as palavras dela não fiquem no arquivo (spec 07). A nota de uma reunião nasce no projeto em que a reunião está naquele momento, na mesma transação.
+
 ## Espelho em pasta
 
 Opcional. Cada nota vira `<título>.md` com `nocthly_id` no cabeçalho YAML. Mudança externa mais nova que a nota atualiza o app; se os dois lados mudaram, o app guarda a versão externa como nota nova com "(conflito)". O app nunca apaga arquivo que não criou.
