@@ -34,6 +34,7 @@ struct TranscriptView: View {
             .padding(.horizontal, NTheme.Space.inset)
             .padding(.vertical, NTheme.Space.m)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .nAnimation(.route, value: thread.widgets?.layout)
         }
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .onScrollGeometryChange(for: ScrollFollow.Position.self) { geometry in

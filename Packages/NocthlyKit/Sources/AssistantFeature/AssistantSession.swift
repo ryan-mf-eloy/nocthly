@@ -73,8 +73,10 @@ public final class AssistantSession {
             Task { [weak self, changes = services.conversations.changes()] in
                 for await _ in changes { await self?.refreshThreads() }
             },
-            Task { [live = dependencies.live, states = services.connections.states()] in
-                for await states in states { live.take(states) }
+            Task { [weak self, live = dependencies.live, states = services.connections.states()] in
+                for await states in states where live.take(states) {
+                    for thread in self?.threads ?? [] { await thread.redrawWidgets() }
+                }
             },
         ]
     }
@@ -278,7 +280,8 @@ public final class AssistantSession {
         let service = (thread ?? fresh).catalog.service(of: request).iconID ?? (request.tool.origin == .native ? nil : request.destination)
         return Peek(
             id: request.id, symbol: "hand.raised", service: service,
-            title: thread?.widgetAction(waitingFor: request).map { $0.sentence + "?" } ?? ApprovalText.question(for: request), message: ToolText.mainValue(of: request.call.arguments) ?? "",
+            title: thread?.widgetAction(waitingFor: request).map { $0.sentence + "?" } ?? ApprovalText.question(for: request),
+            message: ToolText.mainValue(of: request.call.arguments) ?? "",
             actions: [
                 Peek.Action(id: PeekAction.review, title: L("Ver", "Review"), isPrimary: true),
                 Peek.Action(id: PeekAction.deny, title: L("Agora não", "Not now")),

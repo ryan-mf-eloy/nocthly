@@ -71,6 +71,18 @@ public final class WidgetDesk {
     /// Something was opened, or is on its way.
     public var isBusy: Bool { !drafts.isEmpty }
 
+    /// What takes room on the widgets. Whatever is around them moves along when it changes.
+    public struct Layout: Equatable {
+        fileprivate var unfolded: Set<Place>
+        fileprivate var open: [Place: String]
+        fileprivate var stages: [Place: WidgetActionDraft.Stage]
+        fileprivate var deeds: Int
+    }
+
+    public var layout: Layout {
+        Layout(unfolded: unfolded, open: drafts.mapValues(\.action.id), stages: drafts.mapValues(\.stage), deeds: deeds.count)
+    }
+
     /// The one on its way with exactly this call.
     public func draft(sending arguments: JSONValue, to tool: String, of connectionID: UUID) -> WidgetActionDraft? {
         drafts.values.first {

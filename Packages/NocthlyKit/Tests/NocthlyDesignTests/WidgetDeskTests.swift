@@ -171,6 +171,21 @@ struct WidgetDeskTests {
         #expect(desk.actions([action(.approve, on: "acme/app#43")]).count == 1)
     }
 
+    @Test func whatTakesRoomIsKnownToWhatIsAround() {
+        let desk = desk(ScriptedActing()), before = desk.layout
+        desk.toggle(place())
+        let unfolded = desk.layout
+        #expect(unfolded != before)
+        desk.open(comment, at: place(), title: "T", serviceID: "github")
+        let open = desk.layout
+        #expect(open != unfolded)
+        // Writing is not a reason to move anything.
+        desk.drafts[place()]?.text = "Good"
+        #expect(desk.layout == open)
+        desk.leave(place())
+        #expect(desk.layout == unfolded)
+    }
+
     @Test func onlyWhatTheConnectionStillDoesIsOffered() {
         let desk = desk(ScriptedActing())
         desk.allows = { $0.kind != .merge }

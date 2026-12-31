@@ -20,25 +20,30 @@ struct ActionPanel: View {
 
     var body: some View {
         if let desk, let thing {
-            let place = source.place(of: thing), actions = desk.actions(actions), deed = desk.lastDeed(at: place)
-            if let draft = desk.drafts[place] {
-                ConfirmView(draft: draft, url: url, onOpen: onOpen, onConfirm: { desk.confirm(place) }, onLeave: { desk.leave(place) })
-                    .id(Self.id(of: draft, at: place))
-                    .task {
-                        // Once it has its height.
-                        await Task.yield()
-                        reveal(Self.id(of: draft, at: place))
+            let place = source.place(of: thing), actions = desk.actions(actions), deed = desk.lastDeed(at: place), draft = desk.drafts[place]
+            if draft != nil || !actions.isEmpty || deed != nil {
+                VStack(alignment: .leading, spacing: 0) {
+                    if let draft {
+                        ConfirmView(draft: draft, url: url, onOpen: onOpen, onConfirm: { desk.confirm(place) }, onLeave: { desk.leave(place) })
+                            .id(Self.id(of: draft, at: place))
+                            .task {
+                                // Once it has its height.
+                                await Task.yield()
+                                reveal(Self.id(of: draft, at: place))
+                            }
+                            .transition(.opacity.combined(with: .offset(y: 4)))
+                    } else {
+                        ActionBar(actions: actions, deed: deed, url: leadsOut ? url : nil, onOpen: onOpen) {
+                            desk.open($0, at: place, title: title, serviceID: source.serviceID)
+                        }
+                        .transition(.opacity)
                     }
-                    .transition(.opacity.combined(with: .offset(y: 4)))
-            } else if !actions.isEmpty || deed != nil {
-                ActionBar(actions: actions, deed: deed, url: leadsOut ? url : nil, onOpen: onOpen) {
-                    desk.open($0, at: place, title: title, serviceID: source.serviceID)
                 }
-                    .transition(.opacity)
-                    .onChange(of: deed?.id) {
-                        guard let deed else { return }
-                        AccessibilityNotification.Announcement(WidgetActionText.result(deed, serviceID: source.serviceID)).post()
-                    }
+                .nAnimation(.route, value: draft?.action.id)
+                .onChange(of: deed?.id) {
+                    guard let deed else { return }
+                    AccessibilityNotification.Announcement(WidgetActionText.result(deed, serviceID: source.serviceID)).post()
+                }
             }
         }
     }

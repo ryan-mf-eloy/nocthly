@@ -58,7 +58,10 @@ struct WidgetActionTests {
         services.connections = connections
         services.widgetActions = AskingActing(services.approvals, kept: [old])
         self.services = services
-        session = AssistantSession(services: services, notch: notch, settings: SettingsStore(fileURL: nil), now: { Date() })
+        session = AssistantSession(services: services, notch: notch, settings: SettingsStore(fileURL: nil), widget: { [connections] _, tool, _ in
+            guard let tool, let live = connections.currentStates().first(where: { !$0.usableTools.isEmpty }) else { return nil }
+            return WidgetModel(title: tool.title, serviceName: "GitHub", account: live.config.account, content: .document(markdown: ""))
+        }, now: { Date() })
         notch.send(.open(.assistant(conversation: nil)))
         session.start()
         session.show(nil)
@@ -95,6 +98,33 @@ struct WidgetActionTests {
         connections.save(connection(), secret: nil)
         // It is back without its tools.
         #expect(!desk.allows(rerun))
+    }
+
+    @Test func aResultIsDrawnWhenItsConnectionComesBack() async throws {
+        connections.disconnect(id: github)
+        let id = UUID(), call = ToolCall(id: "call", name: rerunTool.name, arguments: [:])
+        repository.save(Conversation(id: id, title: "Chart"))
+        repository.save(.user("How is it?"), in: id)
+        repository.save(ChatMessage(role: .assistant, parts: [.toolCall(call)]), in: id)
+        repository.save(ChatMessage(role: .tool, parts: [.toolResult(.text("7", callID: call.id))]), in: id)
+        repository.save(.user("And now?"), in: id)
+        let thread = session.thread(for: id)
+        await thread.load()
+        #expect(thread.turns.first?.tools.first?.state == .done)
+        #expect(thread.turns.first?.tools.first?.widget == nil)
+
+        connections.connect(id: github)
+        await wait { thread.turns.first?.tools.first?.widget?.title == "Run CI" }
+        #expect(thread.turns.count == 2)
+        // The card tells whose account it is, so it follows a new sign-in.
+        var other = connection()
+        other.account = "rui"
+        connections.save(other, secret: nil)
+        await wait { thread.turns.first?.tools.first?.widget?.account == "rui" }
+        // Going away takes nothing from the screen.
+        connections.disconnect(id: github)
+        await wait { thread.widgets?.allows(rerun) == false }
+        #expect(thread.turns.first?.tools.first?.widget?.title == "Run CI")
     }
 
     @Test func theProjectOfTheConversationLimitsIt() async throws {

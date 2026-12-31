@@ -189,6 +189,27 @@ final class AssistantThread: Identifiable {
         catalog = ToolCatalog(states: await dependencies.connections.currentStates())
     }
 
+    /// The connections have other tools now. A result can only be drawn with the tool it came from, and what can be done with
+    /// it depends on the others.
+    func redrawWidgets() async {
+        guard phase == .ready, !tools.isEmpty, let build = dependencies.widget else { return }
+        await refreshCatalog()
+        for (id, tool) in tools {
+            guard !tool.isActive, let result = tool.result else { continue }
+            let call = ToolCall(id: id, name: tool.name, arguments: tool.arguments)
+            // One that is gone takes nothing from the screen.
+            guard let widget = await build(call, catalog.tool(named: tool.name), result), tools[id]?.result == result,
+                  var drawn = catalog.activity(for: call)
+            else { continue }
+            drawn.finish(with: result, widget: widget)
+            tools[id] = drawn
+        }
+        for turn in Turn.turns(messages, tools: tools).dropLast() {
+            if let index = turns.firstIndex(where: { $0.id == turn.id }), turns[index] != turn { turns[index] = turn }
+        }
+        redrawLastTurn()
+    }
+
     private func activities(in messages: [ChatMessage]) async -> [String: ToolActivity] {
         var found: [String: ToolActivity] = [:]
         for call in messages.flatMap(\.toolCalls) {
