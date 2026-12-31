@@ -70,6 +70,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             services = live.services
             foundation.actions.onLaunchAtLogin = LoginItem.setEnabled
             foundation.actions.readLaunchAtLogin = { LoginItem.isEnabled }
+            foundation.actions.onReopen = AppRelauncher.schedule
         }
 
         let shell = Shell(foundation, services: services, widget: live?.widget)

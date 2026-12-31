@@ -22,9 +22,11 @@ public final class Shell {
     private let stage: ShellCaptureStage
     private let assistant: AssistantSession
     private let captures: CaptureFlow
+    private let guide: PermissionGuide
     let activities: ActivityCenter
     let alerts: AlertCenter
     private var panicTask: Task<Void, Never>?
+    private var guideTasks: [Task<Void, Never>] = []
     private var quitsAnyway = false
 
     /// - Parameter widget: draws a tool result of a stored conversation, the same function the live ones use.
@@ -37,6 +39,9 @@ public final class Shell {
         stage = ShellCaptureStage(factory: foundation.factory) { [weak foundation] in foundation?.currentScreen() }
         assistant = AssistantSession(services: services, notch: notch, settings: settings, widget: widget)
         captures = CaptureFlow(services: services, settings: settings, notch: notch, stage: stage)
+        guide = PermissionGuide(
+            notch: notch, center: services.permissionCenter, settings: settings, factory: foundation.factory
+        ) { [weak foundation] in foundation?.currentScreen() }
         activities = ActivityCenter(services: services, notch: notch, assistant: assistant, captures: captures)
         alerts = AlertCenter(
             services: services, notch: notch, settings: settings, assistant: assistant, captures: captures,
@@ -82,13 +87,30 @@ public final class Shell {
         hotkeys.on(.quickNote) { [weak self] in self?.newNote() }
         hotkeys.on(.screenshot) { [foundation] in foundation.actions.beginScreenshot() }
         hotkeys.on(.record) { [foundation] in foundation.actions.beginRecording() }
-        if settings.settings.general.didOnboard { notch.greet() } else { notch.send(.open(.onboarding)) }
-        checkHiding()
+        startGuide()
+        if !settings.settings.general.didOnboard {
+            notch.send(.open(.onboarding))
+        } else if let route = guide.takeReturn() {
+            notch.send(.open(route))
+        } else {
+            notch.greet()
+        }
+    }
+
+    private func startGuide() {
+        let center = services.permissionCenter
+        guideTasks = [
+            follow({ GuideStage(center) }) { [guide] in guide.update($0) },
+            // At launch, and again as soon as the screen can be seen.
+            follow({ center.phase(of: .screenRecording).isGranted }) { [weak self] _ in self?.checkHiding() },
+        ]
     }
 
     public func stop() {
         hotkeys.stop()
         panicTask?.cancel()
+        for task in guideTasks { task.cancel() }
+        guide.vanish()
         alerts.stop()
         activities.stop()
         captures.stop()
@@ -153,6 +175,7 @@ public final class Shell {
     /// Everything goes at once, the windows of a capture included.
     private func panic() {
         controller.panic()
+        guide.vanish()
         captures.cancel(restoresPanel: false)
         stage.setHidden(true)
         foundation.actions.closePicker()

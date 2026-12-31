@@ -19,7 +19,7 @@ final class StreamRecording: RecordingEngine, @unchecked Sendable {
     private let haste: Promise<Void>
 
     init(_ target: CaptureTarget, settings: AppSettings.Capture, files: CaptureFiles, haste: Promise<Void>) async throws {
-        if settings.recordsMicrophone, await !AVCaptureDevice.requestAccess(for: .audio) {
+        if settings.recordsMicrophone, await !AVAudioApplication.requestRecordPermission() {
             throw CaptureError.microphonePermissionDenied
         }
         let now = Date()

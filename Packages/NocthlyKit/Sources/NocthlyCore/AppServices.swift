@@ -13,7 +13,8 @@ public struct AppServices: Sendable {
     public var meetingControl: any MeetingControlling
     public var capture: any CaptureService
     public var calendar: any CalendarService
-    public var permissions: any PermissionsService
+    /// Asks for permissions, one at a time, and knows how each request is going.
+    public var permissionCenter: PermissionCenter
     public var secrets: any SecretStore
     public var approvals: any ApprovalQueueing
     public var system: any SystemActions
@@ -42,7 +43,7 @@ public struct AppServices: Sendable {
         self.meetingControl = meetingControl
         self.capture = capture
         self.calendar = calendar
-        self.permissions = permissions
+        permissionCenter = PermissionCenter(permissions)
         self.secrets = secrets
         self.approvals = approvals
         self.system = system
@@ -51,6 +52,12 @@ public struct AppServices: Sendable {
         self.eraser = eraser
         self.updates = updates
         self.handoff = handoff
+    }
+
+    /// The permissions for whoever only wants to read or ask one. Requests go through `permissionCenter` too.
+    public var permissions: any PermissionsService {
+        get { GuidedPermissions(center: permissionCenter) }
+        set { permissionCenter = PermissionCenter(newValue) }
     }
 }
 
@@ -88,10 +95,13 @@ public protocol SystemActions: Sendable {
     func runStealthProbe() async -> StealthStatus
     var stealthStatus: StealthStatus { get }
     func quit()
+    /// Quits and comes back, e.g. for a permission that macOS only gives to a new copy.
+    func reopen()
 }
 
 extension SystemActions {
     public var launchesAtLogin: Bool? { nil }
+    public func reopen() { quit() }
 }
 
 /// Default queue used by the app.

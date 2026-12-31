@@ -10,6 +10,8 @@ enum CaptureEvent: Hashable, Sendable {
     case microphoneStopped
     /// The meeting app has no audio process to listen to.
     case waitingForApp
+    /// macOS asked for the permission and nobody answered.
+    case notAllowed
     /// Only zeros for a while, although the app plays something.
     case onlySilence
     case systemAudioStopped
@@ -17,7 +19,7 @@ enum CaptureEvent: Hashable, Sendable {
     /// `nil` when there is nothing to tell the person.
     var warning: MeetingWarning? {
         guard let message else { return nil }
-        return MeetingWarning(message, permission: self == .onlySilence ? .systemAudio : nil)
+        return MeetingWarning(message, permission: self == .onlySilence || self == .notAllowed ? .systemAudio : nil)
     }
 
     private var message: String? {
@@ -32,9 +34,12 @@ enum CaptureEvent: Hashable, Sendable {
         case .waitingForApp:
             L("O app da reunião ainda não tocou áudio. Os outros aparecem assim que ele tocar.",
               "The meeting app has not played any audio yet. The others appear as soon as it does.")
+        case .notAllowed:
+            L("Só a sua voz é transcrita. Falta permitir o áudio dos outros.",
+              "Only your voice is transcribed. The others' audio is not allowed yet.")
         case .onlySilence:
-            L("Só chega silêncio do app da reunião. Se alguém está falando, falta autorizar o áudio do sistema.",
-              "Only silence comes from the meeting app. If someone is speaking, system audio still needs your permission.")
+            L("Só chega silêncio do app da reunião. Se alguém está falando, falta permitir o áudio do sistema.",
+              "Only silence comes from the meeting app. If someone is speaking, system audio is not allowed yet.")
         case .systemAudioStopped:
             L("O áudio dos outros participantes parou de chegar. A sua voz continua sendo transcrita.",
               "The other participants' audio stopped arriving. Your voice is still transcribed.")

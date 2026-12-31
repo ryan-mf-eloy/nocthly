@@ -4,7 +4,8 @@ import Foundation
 
 /// Listens to what other apps play, through a process tap inside a private aggregate device.
 ///
-/// Runs on a queue of its own because creating the first tap waits for the person to answer the permission dialog.
+/// The permission is asked for before, by `SystemAudioPermission`: an open question would block this one. It runs on a
+/// queue of its own anyway, because Core Audio may take its time.
 actor SystemAudioTap {
     private struct Device {
         var plan: TapPlanner.Plan
@@ -28,6 +29,7 @@ actor SystemAudioTap {
     private static let patience: TimeInterval = 15
 
     private let ring: SampleRing
+    private let permission: SystemAudioPermission
     private let report: @Sendable (CaptureEvent) -> Void
     private let signals = CaptureSignals()
     private let queue = DispatchSerialQueue(label: "app.nocthly.audio.tap", qos: .userInitiated)
@@ -40,9 +42,12 @@ actor SystemAudioTap {
     nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
 
     /// - Parameter app: bundle id of the app to hear; `nil` hears everything but this process.
-    init(app: String?, ring: SampleRing, report: @escaping @Sendable (CaptureEvent) -> Void) {
+    init(
+        app: String?, ring: SampleRing, permission: SystemAudioPermission, report: @escaping @Sendable (CaptureEvent) -> Void
+    ) {
         planner = TapPlanner(app: app, ownPID: ProcessInfo.processInfo.processIdentifier)
         self.ring = ring
+        self.permission = permission
         self.report = report
     }
 
@@ -56,13 +61,25 @@ actor SystemAudioTap {
         ]
         defer { withExtendedLifetime(listeners) {} }
         let ticker = Task { [signals] in await signals.tick() }
-        defer { ticker.cancel() }
+        // A tap made while the permission was off stays silent after it is turned on.
+        let wasGranted = MutexBox(false)
+        let grants = Task { [permission, signals] in
+            for await _ in permission.granted() {
+                wasGranted.withLock { $0 = true }
+                signals.send()
+            }
+        }
+        defer {
+            ticker.cancel()
+            grants.cancel()
+        }
 
         var silence = SilenceWatch()
         var stall = StallWatch()
         var failures = 0
         // `nil` once it was heard or the person was told.
         var waited: TimeInterval? = 0
+        var isProven = false
         var deliveries = ring.deliveries
         var last = SuspendingClock.now
         signals.send()
@@ -83,7 +100,16 @@ actor SystemAudioTap {
                 continue
             }
 
-            let isRouteCurrent = device?.isCurrent ?? false
+            if !isProven, ring.hasSound {
+                isProven = true
+                Task { [permission] in await permission.confirm() }
+            }
+
+            let isStale = wasGranted.withLock { flag in
+                defer { flag = false }
+                return flag && !isProven
+            }
+            let isRouteCurrent = !isStale && device?.isCurrent ?? false
             var mustSettle = !isRouteCurrent
             if let device, isRouteCurrent, !TapPlanner.needsRebuild(from: device.plan, to: plan) {
                 let isPlaying = planner.isPlaying(processes)

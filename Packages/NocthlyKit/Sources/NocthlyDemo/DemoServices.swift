@@ -346,9 +346,8 @@ public struct DemoPermissions: PermissionsService {
     public func status(of kind: PermissionKind) -> PermissionStatus {
         switch kind {
         case .microphone, .calendar: .granted
-        case .systemAudio: .unknown
         case .screenRecording: .denied
-        case .speechRecognition, .reminders: .notDetermined
+        case .systemAudio, .reminders: .notDetermined
         }
     }
     public func request(_ kind: PermissionKind) -> PermissionStatus { .granted }

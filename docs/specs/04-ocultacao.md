@@ -12,7 +12,7 @@ Logo, **o app nunca promete ocultação total**. Ele aplica o que existe, mede e
 
 ## Regras
 
-1. Toda janela nasce em `StealthWindowFactory`, com `sharingType` definido antes de aparecer. Um teste percorre o código e falha se outro arquivo criar `NSWindow` ou `NSPanel`.
+1. Toda janela nasce em `StealthWindowFactory`, inclusive o cartão que guia nos Ajustes do Sistema, com `sharingType` definido antes de aparecer. Um teste percorre o código e falha se outro arquivo criar `NSWindow` ou `NSPanel`.
 2. O valor nunca muda em uma janela viva. Trocar o ajuste recria as janelas.
 3. Menus, dicas, alertas e confirmações são desenhados dentro do painel. Não usar `NSMenu`, `.popover`, `.alert`, `.sheet`, `.help` ou `Menu`.
 4. Sem `UNUserNotification`: avisos são `Peek`.
@@ -29,7 +29,7 @@ Logo, **o app nunca promete ocultação total**. Ele aplica o que existe, mede e
 | Não garantido | Sentinela visível em algum método | "Este macOS mostra o Nocthly" |
 | Inconclusivo | Sem permissão ou controle ausente | "Não foi possível verificar" |
 
-Roda ao ligar a ocultação, no primeiro uso e quando a versão do macOS muda. Só roda com a permissão de Gravação de Tela já concedida. O resultado fica em Ajustes > Privacidade com a ressalva sobre APIs antigas.
+Roda ao ligar a ocultação, assim que a Gravação de Tela é permitida e quando a versão do macOS muda. Nunca pede a permissão: lê a de agora com `ScreenAccess`, porque a resposta oficial fica velha até reabrir o app. O resultado fica em Ajustes > Privacidade com a ressalva sobre APIs antigas.
 
 ## Proteções extras
 

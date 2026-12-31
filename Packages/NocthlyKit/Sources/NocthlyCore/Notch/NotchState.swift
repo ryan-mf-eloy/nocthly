@@ -61,12 +61,15 @@ public enum LiveActivity: Hashable, Sendable {
     case meeting(id: UUID, startedAt: Date)
     case recording(startedAt: Date)
     case agentWorking(conversation: UUID, label: String)
+    /// macOS is asking the person something, or they are in System Settings. The panel is out of the way until then.
+    case permission(PermissionKind)
     /// The face wakes up beside the notch and shows the shortcut, for a moment. See `NotchModel.greet()`.
     case greeting
 
     /// The most important one is shown when several run at once.
     public var priority: Int {
         switch self {
+        case .permission: 4
         case .recording: 3
         case .meeting: 2
         case .agentWorking: 1
@@ -161,6 +164,8 @@ public struct NotchState: Hashable, Sendable {
         case activities([LiveActivity])
         /// Says where the app lives, or stops saying it.
         case greet(Bool)
+        /// Shows beside the closed notch which permission is being asked for. `nil` once it is settled.
+        case permission(PermissionKind?)
         /// Hides everything, live activities included, until the next explicit opening.
         case panic
     }
@@ -171,6 +176,7 @@ public struct NotchState: Hashable, Sendable {
     public private(set) var activities: [LiveActivity] = []
     public private(set) var isPanicked = false
     public private(set) var isGreeting = false
+    public private(set) var permission: PermissionKind?
     public private(set) var keyboard = NotchKeyboard.away
     /// The notice the pointer is over. Nothing takes its place, or a click would land on another one's button.
     public internal(set) var heldNotice: UUID?
@@ -186,6 +192,8 @@ public struct NotchState: Hashable, Sendable {
     public var phase: NotchPhase {
         if isPanicked { return .disguised }
         if isExpanded { return .expanded(route) }
+        // Notices wait: the question of macOS is on screen, and one thing at a time is enough.
+        if let permission { return .compact(.permission(permission)) }
         if let notice { return .peek(notice) }
         if let activity = activities.max(by: { $0.priority < $1.priority }) { return .compact(activity) }
         return isGreeting ? .compact(.greeting) : .disguised
@@ -194,7 +202,7 @@ public struct NotchState: Hashable, Sendable {
     /// The notice in front, below the closed notch or inside the open panel. One that leaves by itself goes before
     /// those that wait for an answer: behind them it would never be seen. The first run is not interrupted.
     public var notice: Peek? {
-        if isPanicked || (isExpanded && route == .onboarding) { return nil }
+        if isPanicked || (isExpanded && route == .onboarding) || (!isExpanded && permission != nil) { return nil }
         return peeks.first { $0.id == heldNotice } ?? peeks.first { $0.duration != nil } ?? peeks.first
     }
 
@@ -236,6 +244,8 @@ public struct NotchState: Hashable, Sendable {
             self.activities = activities
         case .greet(let isGreeting):
             self.isGreeting = isGreeting && !isPanicked
+        case .permission(let kind):
+            permission = kind
         case .panic:
             isPanicked = true
             isGreeting = false

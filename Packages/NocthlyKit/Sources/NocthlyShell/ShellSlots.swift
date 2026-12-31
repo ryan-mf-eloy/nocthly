@@ -58,6 +58,9 @@ private struct CompactLeading: View {
         case .meeting: MeetingCompactLeading(services: context.services)
         case .recording(let startedAt): RecordingCompactLeading(startedAt: startedAt)
         case .agentWorking: NocthlyFace(mood: .thinking).frame(width: 20, height: 20).accessibilityHidden(true)
+        case .permission(let kind):
+            Image(systemName: kind.symbol).font(NTheme.Fonts.symbol(13, weight: .medium)).foregroundStyle(NTheme.textPrimary)
+                .accessibilityLabel(kind.name)
         case .greeting: WakingFace()
         }
     }
@@ -74,6 +77,7 @@ private struct CompactTrailing: View {
         case .recording:
             RecordingCompactTrailing(isFinishing: context.captures.isFinishingRecording) { context.captures.stopRecording() }
         case .agentWorking: NSpinner().accessibilityLabel(L("O assistente está trabalhando", "The assistant is working"))
+        case .permission: NSpinner().accessibilityLabel(L("Esperando a sua resposta", "Waiting for your answer"))
         case .greeting:
             Text(HotkeyStore.shared.keys(for: .toggle).joined(separator: " "))
                 .nText(.captionStrong, NTheme.textSecondary)

@@ -17,7 +17,7 @@ struct PrivacySection: View {
                     isOn: $stealth.isHidden
                 )
                 .settingsLine()
-                StealthResult(stealth: model.stealth, permissions: model.permissions) { act(on: .screenRecording) }.settingsLine()
+                StealthResult(stealth: model.stealth, permissions: model.permissions) { Task { await model.permissions.ask(.screenRecording) } }.settingsLine()
                 NToggle(
                     L("Fechar quando uma chamada começar", "Close when a call starts"),
                     detail: L("O painel se recolhe sozinho", "The panel closes by itself"),
@@ -25,36 +25,30 @@ struct PrivacySection: View {
                 )
                 .settingsLine()
             }
-            PermissionsGroup(permissions: model.permissions, onAct: act)
+            PermissionLines(services: model.services)
             AllowedToolsGroup(model: model)
             ErasureGroup(model: model)
         }
-        .task {
-            await model.permissions.refresh()
-            await model.stealth.load(canCapture: model.permissions.canCaptureScreen)
+        .task { await model.permissions.refresh([.screenRecording]) }
+        // Also right after it is allowed, which is when the test can run for the first time.
+        .task(id: model.permissions.phase(of: .screenRecording)) {
+            await model.stealth.load(canCapture: model.permissions.phase(of: .screenRecording).isGranted)
         }
         .task { await model.watchConnections() }
         .task { await model.erasure.load() }
         .task { await model.calls.watch() }
-        .task(id: model.permissions.waiting) { await model.permissions.followSystemSettings() }
-    }
-
-    private func act(on kind: PermissionKind) {
-        Task { await model.whilePinned { await model.permissions.act(on: kind) } }
     }
 }
 
 /// What the self-test found, in the colour of the answer.
 struct StealthResult: View {
     let stealth: StealthModel
-    let permissions: PermissionsModel
-    /// Puts the button below the text, for the first run.
-    var isNarrow = false
+    let permissions: PermissionCenter
     let onAllow: @MainActor () -> Void
 
     private var isWaitingForPermission: Bool {
-        guard case .inconclusive = stealth.status, let status = permissions.statuses[.screenRecording] else { return false }
-        return status != .granted
+        guard case .inconclusive = stealth.status else { return false }
+        return permissions.isKnown(.screenRecording) && !permissions.phase(of: .screenRecording).isGranted
     }
 
     private var presentation: StealthPresentation { StealthPresentation(stealth.status) }
@@ -69,9 +63,8 @@ struct StealthResult: View {
                 }
                 .accessibilityElement(children: .combine)
                 Spacer(minLength: 0)
-                if !isNarrow { button.layoutPriority(1) }
+                button.layoutPriority(1)
             }
-            if isNarrow { button }
             if stealth.status != .off {
                 CaptionText(StealthPresentation.caveat)
             }
@@ -115,92 +108,11 @@ struct StealthResult: View {
         if stealth.isRunning || stealth.status == .off {
             EmptyView()
         } else if isWaitingForPermission {
-            NButton(
-                permissions.presentation(for: .screenRecording).actionTitle, size: .small,
-                isLoading: permissions.requesting == .screenRecording, action: onAllow
+            NPermissionButton(
+                phase: permissions.phase(of: .screenRecording), subject: L("Teste de ocultação", "Hiding test"), onAllow: onAllow
             )
         } else {
             NButton(L("Testar", "Test"), size: .small) { Task { await stealth.run() } }
-        }
-    }
-}
-
-private struct PermissionsGroup: View {
-    let permissions: PermissionsModel
-    let onAct: @MainActor (PermissionKind) -> Void
-
-    var body: some View {
-        SettingsGroup(
-            L("Permissões", "Permissions"),
-            footer: L("Todas são opcionais e podem ser retiradas nos Ajustes do Sistema.", "All are optional and can be taken back in System Settings.")
-        ) {
-            ForEach(PermissionsModel.order, id: \.self) { kind in
-                PermissionRow(kind: kind, permissions: permissions) { onAct(kind) }.settingsLine()
-            }
-        }
-    }
-}
-
-/// A permission, why it is asked for, and its button.
-struct PermissionRow: View {
-    let kind: PermissionKind
-    let permissions: PermissionsModel
-    /// Leaves out what cannot be decided now, for the first run.
-    var isCompact = false
-    let onAct: @MainActor () -> Void
-
-    var body: some View {
-        let state = permissions.presentation(for: kind)
-        HStack(spacing: NTheme.Space.m) {
-            Image(systemName: state.symbol)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(NTheme.textSecondary)
-                .frame(width: 22)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(state.title).font(NTheme.Fonts.body)
-                Text(state.reason).font(NTheme.Fonts.caption).foregroundStyle(NTheme.textSecondary)
-                if !state.isGranted, let note = note {
-                    Text(note).font(NTheme.Fonts.caption).foregroundStyle(isDenied ? NTheme.warning : NTheme.textSecondary)
-                }
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityElement(children: .combine)
-            .accessibilityValue(state.status)
-            Spacer(minLength: NTheme.Space.s)
-            trailing(state).layoutPriority(1)
-        }
-        .nAnimation(.control, value: state)
-    }
-
-    private var isDenied: Bool { permissions.statuses[kind] == .denied }
-
-    /// The state, when the button alone does not tell it.
-    private var note: String? {
-        switch permissions.statuses[kind] {
-        case .denied, .unknown: permissions.presentation(for: kind).status
-        case .granted, .notDetermined, nil: nil
-        }
-    }
-
-    @ViewBuilder
-    private func trailing(_ state: PermissionPresentation) -> some View {
-        if state.isGranted {
-            HStack(spacing: 5) {
-                Image(systemName: "checkmark.circle.fill")
-                Text(state.status)
-            }
-            .font(NTheme.Fonts.caption)
-            .foregroundStyle(NTheme.success)
-            .transition(.scale(scale: 0.8).combined(with: .opacity))
-            .accessibilityHidden(true)
-        } else if state.action != nil {
-            if !isCompact || state.action == .request || isDenied {
-                NButton(state.actionTitle, size: .small, isLoading: permissions.requesting == kind, action: onAct)
-                    .accessibilityLabel("\(state.actionTitle): \(state.title)")
-            }
-        } else {
-            NSpinner(size: 12, color: NTheme.textSecondary)
         }
     }
 }

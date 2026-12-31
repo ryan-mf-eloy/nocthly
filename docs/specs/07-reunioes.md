@@ -13,6 +13,8 @@
 - Outros: `CATapDescription` com os processos do app (principal e auxiliares), dispositivo agregado privado e IOProc fora da thread principal. Sem app definido, todo o sistema menos o Nocthly.
 - Eu: `AVAudioEngine`, sem processamento de voz (ele abaixa o som dos outros apps).
 - Ordem: abrir o microfone, esperar a rota estabilizar, criar o tap. Refazer o tap quando a saída, a taxa ou os processos mudarem.
+- **Permissão do áudio do sistema.** Só um tap que começa faz o macOS perguntar. Se ninguém responder em um minuto, o Core Audio para de funcionar no processo que começou o tap. Por isso quem pergunta é uma segunda cópia do executável (`--check-system-audio`), que não abre nada e sai com a resposta. O macOS a trata como o próprio app. A mesma cópia confere o estado depois.
+- Som de outro app chegando é a melhor prova de que a permissão existe. Se ela for dada no meio da reunião, o tap é refeito.
 - Silêncio total por 10 s com o app tocando áudio indica permissão negada: mostrar aviso com botão para os Ajustes.
 - O áudio é descartado, salvo se a pessoa ligar "guardar áudio".
 

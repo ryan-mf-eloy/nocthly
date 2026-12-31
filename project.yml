@@ -66,7 +66,6 @@ targets:
           NSAllowsLocalNetworking: true
         NSMicrophoneUsageDescription: O Nocthly transcreve a sua voz nas reuniões que você pedir para acompanhar.
         NSAudioCaptureUsageDescription: O Nocthly transcreve o áudio das reuniões que você pedir para acompanhar.
-        NSSpeechRecognitionUsageDescription: A transcrição acontece no seu Mac.
         NSCalendarsFullAccessUsageDescription: O Nocthly mostra seus próximos eventos e identifica a reunião em curso.
         NSRemindersFullAccessUsageDescription: O Nocthly cria lembretes a partir das tarefas que você escolher.
     settings:

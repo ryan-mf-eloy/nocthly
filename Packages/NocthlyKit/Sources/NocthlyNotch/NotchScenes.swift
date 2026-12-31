@@ -28,8 +28,8 @@ public enum NotchScenes {
             scene("notch-expanded-home", .expanded(.home), height: 340),
             scene("notch-expanded-meetings", .expanded(.meetings(meeting: nil)), height: 590),
             scene("notch-expanded-external", .expanded(.home), isPhysical: false, height: 340),
-            scene("notch-expanded-onboarding", .expanded(.onboarding), height: 540),
-        ]
+            scene("notch-expanded-onboarding", .expanded(.onboarding), height: 340),
+        ] + GuideScenes.all()
     }
 
     private static func scene(
@@ -78,7 +78,7 @@ public enum NotchScenes {
     }
 }
 
-private struct SampleDesktop: View {
+struct SampleDesktop: View {
     let menuBarHeight: CGFloat
     /// Drawn under the app, as the hardware would be, to show that nothing sticks out of it.
     let notch: CGSize?

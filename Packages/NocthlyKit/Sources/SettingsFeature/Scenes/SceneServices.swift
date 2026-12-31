@@ -8,7 +8,7 @@ struct ScenePermissions: PermissionsService {
     var statuses: [PermissionKind: PermissionStatus]
     var fallback: PermissionStatus = .notDetermined
 
-    func status(of kind: PermissionKind) -> PermissionStatus { kind == .systemAudio ? .unknown : statuses[kind] ?? fallback }
+    func status(of kind: PermissionKind) -> PermissionStatus { statuses[kind] ?? fallback }
     func request(_ kind: PermissionKind) -> PermissionStatus { status(of: kind) }
     func openSettings(for kind: PermissionKind) {}
 }

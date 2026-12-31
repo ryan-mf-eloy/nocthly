@@ -52,6 +52,7 @@ final class LiveServices {
         let attachments = NoteAttachments(database: database)
         let mirror = NotesMirror(database: database, folder: settings.settings.notes.mirrorFolder)
         let capture = ScreenCaptureService()
+        let systemAudio = SystemAudioPermission()
 
         // Tools. The meeting controller comes later, and the tools only ask for it when they run.
         let controller = MutexBox<MeetingController?>(nil)
@@ -116,7 +117,7 @@ final class LiveServices {
             conversations: aside, router: router, tools: hub, bridge: bridge, settings: settings.reader, widget: widget
         )
         let meetings = MeetingController(
-            transcriber: MeetingTranscriber(), detector: MeetingDetector(), meetings: meetingStore, notes: notes,
+            transcriber: MeetingTranscriber(systemAudio: systemAudio), detector: MeetingDetector(), meetings: meetingStore, notes: notes,
             text: text, capture: capture, screenTools: .system, calendar: calendar, settings: settings.reader
         ) { request, onPartial in
             try await MeetingAnswering.answer(request, with: meetingAssistant, in: aside, onPartial: onPartial)
@@ -126,7 +127,7 @@ final class LiveServices {
         services = AppServices(
             notes: notes, conversations: conversations, meetings: meetingStore, captures: CaptureStore(database: database),
             connections: connections, assistant: assistant, text: text, backends: backends, meetingControl: meetings,
-            capture: capture, calendar: calendar, permissions: SystemPermissions(), secrets: secrets, approvals: approvals,
+            capture: capture, calendar: calendar, permissions: SystemPermissions(systemAudio: systemAudio), secrets: secrets, approvals: approvals,
             system: system, noteImages: attachments, storage: SystemStorage(),
             eraser: DataEraser(database: database, mirror: mirror, connections: connections),
             updates: GitHubUpdates(repository: "ryan-mf-eloy/nocthly", currentVersion: version),

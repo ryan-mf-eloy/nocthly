@@ -4,10 +4,10 @@ import NocthlyDesign
 import NocthlyShortcuts
 import SwiftUI
 
-/// Every state of the settings and of the first run that is worth looking at.
+/// Every state of the settings that is worth looking at. The first run has its own, in `OnboardingScenes`.
 public enum SettingsScenes {
     public static func all() -> [SnapshotScene] {
-        general + appearance + ai + meetings + notes + privacy + about + firstRun
+        general + appearance + ai + meetings + notes + privacy + about + OnboardingScenes.all()
     }
 
     // MARK: - Building
@@ -33,24 +33,7 @@ public enum SettingsScenes {
         }
     }
 
-    private static func step(
-        _ name: String, _ step: OnboardingFlow.Step,
-        services change: (inout AppServices) -> Void = { _ in },
-        preferences: (inout AppSettings) -> Void = { _ in },
-        prepare: (OnboardingModel) -> Void = { _ in }
-    ) -> SnapshotScene {
-        let model = model(services: change, preferences: preferences)
-        model.notch.send(.open(.onboarding))
-        let onboarding = OnboardingModel(shared: model, progress: .none, step: step)
-        prepare(onboarding)
-        return SnapshotScene("onboarding-\(name)", size: NotchLayout.size(for: .onboarding)) {
-            SettingsRootView(model: model, onboarding: onboarding)
-                .environment(\.onboardingSkipsWaking, true)
-                .nocthlyEnvironment()
-        }
-    }
-
-    private static func model(
+    static func model(
         services change: (inout AppServices) -> Void, preferences: (inout AppSettings) -> Void
     ) -> SettingsModel {
         // Creating a store switches the interface to the language in it.
@@ -64,7 +47,7 @@ public enum SettingsScenes {
 
         var services = AppServices.demo()
         services.meetingControl = DemoMeetingControl(live: nil)
-        services.permissions = ScenePermissions(statuses: [.microphone: .granted, .calendar: .granted, .screenRecording: .granted])
+        services.permissions = ScenePermissions(statuses: [.microphone: .granted, .systemAudio: .granted, .calendar: .granted, .screenRecording: .granted])
         change(&services)
         return SettingsModel(services: services, notch: NotchModel(), settings: store, hotkeys: .inMemory())
     }
@@ -188,6 +171,9 @@ public enum SettingsScenes {
                 services.system = SceneSystem(.inconclusive(reason: ""))
                 services.permissions = ScenePermissions(statuses: [:])
             },
+            scene("privacy-permissions", .privacy, anchor: UnitPoint(x: 0.5, y: 0.55)) {
+                $0.permissions = ScenePermissions(statuses: [.microphone: .granted, .calendar: .denied, .screenRecording: .denied])
+            },
             scene("privacy-off", .privacy) {
                 $0.system = SceneSystem(.off)
             } preferences: {
@@ -218,57 +204,4 @@ public enum SettingsScenes {
     }
 
     private static func check(_ model: SettingsModel) { Task { await model.updates.check() } }
-
-    // MARK: - First run
-
-    private static var firstRun: [SnapshotScene] {
-        [
-            step("1-welcome", .welcome),
-            step("2-shortcut", .shortcut),
-            step("2-shortcut-recording", .shortcut) { _ in } prepare: { model in
-                model.recorderPreview = .recording(held: ["⌃", "⌥"])
-                model.recorder(.started)
-            },
-            step("2-shortcut-rejected", .shortcut) { _ in } prepare: { model in
-                model.recorderPreview = .rejected(.usedByNocthly(keys: "⌃⌥5", .record))
-                model.recorder(.started)
-                model.recorder(.rejected(.usedByNocthly(keys: "⌃⌥5", .record)))
-            },
-            step("2-shortcut-works", .shortcut) { _ in } prepare: { $0.pressed() },
-            step("3-ai", .ai),
-            step("3-ai-searching", .ai) { services in
-                services.backends = BackendID.allCases.map { SceneBackend(id: $0, behaviour: .checking) }
-            },
-            step("3-ai-nothing", .ai) { services in
-                services.backends = [
-                    DemoBackend(id: .anthropicAPI, state: .needsKey), DemoBackend(id: .openAIAPI, state: .needsKey),
-                    DemoBackend(id: .claudeCLI, state: .needsLogin(command: "claude auth login")),
-                ]
-            },
-            step("3-ai-key", .ai) { services in
-                services.backends = [DemoBackend(id: .anthropicAPI, state: .needsKey), DemoBackend(id: .openAIAPI, state: .needsKey)]
-            } prepare: {
-                $0.shared.providers.edit(.anthropicAPI)
-            },
-            step("4-name", .name),
-            step("4-name-filled", .name, preferences: named),
-            step("5-permissions", .permissions) { $0.permissions = ScenePermissions(statuses: [:]) },
-            step("5-permissions-mixed", .permissions) { services in
-                services.permissions = ScenePermissions(statuses: [.microphone: .granted, .speechRecognition: .denied])
-            },
-            step("6-hiding", .stealth),
-            step("6-hiding-testing", .stealth) { services in
-                let system = SceneSystem(.inconclusive(reason: ""))
-                system.isProbing = true
-                services.system = system
-            },
-            step("6-hiding-visible", .stealth) { $0.system = SceneSystem(.notGuaranteed) },
-            step("6-hiding-no-permission", .stealth) { services in
-                services.system = SceneSystem(.inconclusive(reason: ""))
-                services.permissions = ScenePermissions(statuses: [:])
-            },
-            step("7-done", .done),
-            step("skip", .ai) { _ in } prepare: { $0.isAskingToSkip = true },
-        ]
-    }
 }

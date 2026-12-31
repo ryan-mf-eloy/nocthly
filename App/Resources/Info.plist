@@ -41,7 +41,5 @@
 	<string>O Nocthly transcreve a sua voz nas reuniões que você pedir para acompanhar.</string>
 	<key>NSRemindersFullAccessUsageDescription</key>
 	<string>O Nocthly cria lembretes a partir das tarefas que você escolher.</string>
-	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>A transcrição acontece no seu Mac.</string>
 </dict>
 </plist>

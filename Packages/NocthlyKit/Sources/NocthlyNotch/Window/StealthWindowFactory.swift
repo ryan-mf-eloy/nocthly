@@ -160,6 +160,21 @@ public final class EditorPanel: StealthPanel {
     }
 }
 
+/// Stands beside a window of another app and never takes the keyboard. Clicks where nothing is drawn go through it.
+public final class GuidePanel: StealthPanel {
+    init(frame: CGRect, hiddenFromCapture: Bool) {
+        super.init(frame: frame, styleMask: .borderless, hiddenFromCapture: hiddenFromCapture)
+        level = .floating
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        isOpaque = false
+        backgroundColor = .clear
+        // The content draws its own, which goes with it while it grows.
+        hasShadow = false
+        isMovable = false
+        acceptsMouseMovedEvents = true
+    }
+}
+
 /// Takes the keyboard away from another panel and leaves with it, so it goes back to the app in front. AppKit has no
 /// call for that, and hiding the panel that has it would make it blink.
 final class KeyboardReturnPanel: StealthPanel {
@@ -351,6 +366,11 @@ public final class StealthWindowFactory {
         window.panel.title = title
         window.panel.minSize = CGSize(width: min(minSize.width, area.width), height: min(minSize.height, area.height))
         return window
+    }
+
+    /// The card that helps with a switch in System Settings.
+    public func makeGuide(frame: CGRect) -> StealthWindow {
+        register(StealthWindow(frame: frame, factory: self) { GuidePanel(frame: $0, hiddenFromCapture: $1) })
     }
 
     /// Windows of the self-test: a control anyone can capture, and a sentinel hidden like the rest of the
