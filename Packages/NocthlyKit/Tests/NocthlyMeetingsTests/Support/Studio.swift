@@ -125,7 +125,8 @@ final class Studio: Sendable {
     func say(_ source: AudioSource, _ text: String, at time: TimeInterval, for length: TimeInterval = 3) async {
         transcriber.say(source, text, at: time, for: length)
         let text = SpeechText.tidy(text)
-        await eventuallyLive("\"\(text)\"") { $0.record.segments.contains { $0.text.contains(text) } }
+        // Said now, not the same words said before.
+        await eventuallyLive("\"\(text)\"") { $0.record.segments.contains { $0.end > time && $0.text.contains(text) } }
     }
 }
 
