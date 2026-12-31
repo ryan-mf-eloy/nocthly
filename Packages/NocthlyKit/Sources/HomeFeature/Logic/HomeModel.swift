@@ -46,7 +46,7 @@ final class HomeModel {
         self.settings = settings
         self.fixedNow = fixedNow
         desk = services.projectDesk
-        self.dictation = dictation ?? FieldDictation(services)
+        self.dictation = dictation ?? FieldDictation(services, settings: settings)
     }
 
     /// `nil` shows everything.

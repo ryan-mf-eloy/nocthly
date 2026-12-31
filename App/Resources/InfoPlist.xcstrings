@@ -8,13 +8,13 @@
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O Nocthly guarda reuniões e capturas na pasta que você escolheu neste drive."
+            "value": "O Nocthly guarda reuniões e capturas na pasta que você escolheu neste drive e lê os arquivos que você der a ele."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nocthly keeps meetings and captures in the folder you chose in this drive."
+            "value": "Nocthly keeps meetings and captures in the folder you chose in this drive, and reads the files you give it."
           }
         }
       }
@@ -100,6 +100,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nocthly creates reminders from the tasks you pick."
+          }
+        }
+      }
+    },
+    "NSDesktopFolderUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Nocthly lê os arquivos e as pastas que você der ao assistente."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nocthly reads the files and folders you give to the assistant."
+          }
+        }
+      }
+    },
+    "NSDocumentsFolderUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Nocthly lê os arquivos e as pastas que você der ao assistente."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nocthly reads the files and folders you give to the assistant."
+          }
+        }
+      }
+    },
+    "NSDownloadsFolderUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Nocthly lê os arquivos e as pastas que você der ao assistente."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nocthly reads the files and folders you give to the assistant."
           }
         }
       }

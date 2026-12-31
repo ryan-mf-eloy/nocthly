@@ -15,7 +15,7 @@ public struct HomeRootView: View {
     /// - Parameter askShortcut: the keys that bring the caret here from any app, e.g. "⌃⌥P". Empty when there are none.
     public init(services: AppServices, notch: NotchModel, settings: SettingsStore, askShortcut: String = "") {
         self.init(
-            model: HomeModel(services: services, notch: notch, settings: settings, dictation: HomeVoice.shared(services)), askShortcut: askShortcut
+            model: HomeModel(services: services, notch: notch, settings: settings, dictation: HomeVoice.shared(services, settings: settings)), askShortcut: askShortcut
         )
     }
 

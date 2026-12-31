@@ -84,7 +84,10 @@ targets:
         NSAudioCaptureUsageDescription: O Nocthly transcreve o áudio das reuniões que você pedir para acompanhar.
         NSCalendarsFullAccessUsageDescription: O Nocthly mostra seus próximos eventos e identifica a reunião em curso.
         NSRemindersFullAccessUsageDescription: O Nocthly cria lembretes a partir das tarefas que você escolher.
-        NSFileProviderDomainUsageDescription: O Nocthly guarda reuniões e capturas na pasta que você escolheu neste drive.
+        NSFileProviderDomainUsageDescription: O Nocthly guarda reuniões e capturas na pasta que você escolheu neste drive e lê os arquivos que você der a ele.
+        NSDesktopFolderUsageDescription: O Nocthly lê os arquivos e as pastas que você der ao assistente.
+        NSDocumentsFolderUsageDescription: O Nocthly lê os arquivos e as pastas que você der ao assistente.
+        NSDownloadsFolderUsageDescription: O Nocthly lê os arquivos e as pastas que você der ao assistente.
         NSAppleEventsUsageDescription: O Nocthly mostra o que toca nos seus players, como Música, TV e Spotify, e obedece aos botões do player.
         # What this copy is called at Google and Microsoft. See docs/AGENDAS.md.
         NocthlyGoogleClientID: $(GOOGLE_CLIENT_ID)

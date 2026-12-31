@@ -53,6 +53,30 @@ private struct Refusing: PermissionsService {
         #expect(model.hiddenCalendars.isEmpty)
     }
 
+    @Test func theLineIsWhereTheAccountsAreOrWhereTheyCanBeAdded() async {
+        let empty = model(SampleCalendars(accounts: []))
+        await empty.services.calendarDesk?.reload()
+        empty.apply([SampleStates.notion])
+        #expect(empty.tab == .connected && !empty.showsCalendars)
+        empty.tab = .add
+        #expect(empty.showsCalendars)
+
+        let model = model()
+        await model.services.calendarDesk?.reload()
+        model.apply([SampleStates.notion])
+        #expect(model.tab == .connected && model.showsCalendars)
+        model.move(.down)
+        #expect(model.cursor == .calendars)
+        model.move(.down)
+        #expect(model.cursor == .service("notion"))
+        model.search = "outlook"
+        #expect(model.showsCalendars)
+        #expect(model.activate() && model.page == .calendars)
+        model.goBack()
+        model.search = "slack"
+        #expect(!model.showsCalendars)
+    }
+
     @Test func addingFromTheMacNeedsThePermissionFirst() async throws {
         let refused = model(permissions: Refusing())
         refused.addFromMac()

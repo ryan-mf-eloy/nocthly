@@ -13,7 +13,7 @@ struct DataFlow: View {
                 ("clock.arrow.circlepath", L("Conversas e copiados", "Chats and clipboard")),
                 ("key", L("Chaves", "Keys")),
             ])
-            list(L("Vai para a sua IA e as conexões", "Goes to your AI and connections"), leaving)
+            list(L("Sai deste Mac", "Leaves this Mac"), leaving)
         }
     }
 
@@ -23,11 +23,11 @@ struct DataFlow: View {
     private var leaving: [(symbol: String, words: String)] {
         let isWatching = model.settings.settings.meetings.capturesSharedScreen
         var items = [
-            ("text.bubble", L("Perguntas e o que a resposta usa", "Questions and what answers need")),
+            ("text.bubble", L("Perguntas e o que a resposta usa, para a sua IA", "Questions and what answers need, to your AI")),
             ("text.quote", isWatching
-                ? L("Texto e telas das reuniões", "Meeting text and screens")
-                : L("Texto das reuniões", "Meeting text")),
-            ("point.3.connected.trianglepath.dotted", L("Pedidos às ferramentas", "Requests to tools")),
+                ? L("Texto e telas das reuniões, para a sua IA", "Meeting text and screens, to your AI")
+                : L("Texto das reuniões, para a sua IA", "Meeting text, to your AI")),
+            ("point.3.connected.trianglepath.dotted", L("Pedidos às ferramentas, para as suas conexões", "Requests to tools, to your connections")),
         ]
         if let transcriber {
             items.append(("waveform", L("Áudio das reuniões, só para a \(transcriber)", "Meeting audio, only to \(transcriber)")))
@@ -36,6 +36,10 @@ struct DataFlow: View {
         if !drives.isEmpty {
             let names = drives.formatted(.list(type: .and).locale(AppLanguage.current.locale))
             items.append(("folder", L("Arquivos, só no \(names)", "Files, only to \(names)")))
+        }
+        let clipboard = model.settings.settings.clipboard
+        if clipboard.isEnabled, clipboard.previewsLinks {
+            items.append(("link", L("Uma visita ao site de cada link copiado que aparece na tela", "A visit to the site of each copied link that is on screen")))
         }
         return items
     }

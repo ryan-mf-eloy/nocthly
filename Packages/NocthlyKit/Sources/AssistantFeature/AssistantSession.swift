@@ -59,7 +59,7 @@ public final class AssistantSession {
         let models = ModelChoices(backends: services.backends, settings: settings)
         self.models = models
         attacher = Attacher(services: services) { models.support }
-        dictation = FieldDictation(services)
+        dictation = FieldDictation(services, settings: settings)
         fresh = AssistantThread(isNew: true, dependencies: dependencies)
         onNotice = { [weak notch] in notch?.send(.show($0)) }
         prepare(fresh)

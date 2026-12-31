@@ -269,6 +269,10 @@ final class ClipboardModel {
 
     /// Leaves the clip with the assistant and goes there. The question is left for the person to write.
     func ask(about clip: Clip) async {
+        // The files themselves, where the assistant can open them.
+        if clip.kind == .files, services.files != nil, services.attachments != nil {
+            return services.handoff.ask(AssistantDraft(files: clip.fileURLs), in: notch)
+        }
         let image = clip.kind == .image ? services.clips.imageURL(for: clip.id) : nil
         guard let context = await ClipQuestion.context(for: clip, imageURL: image) else {
             return fail(L("Esta imagem não abriu", "This image could not be opened"))

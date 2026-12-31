@@ -66,10 +66,9 @@ public final class FieldDictation {
     static let returnLimit = Duration.seconds(5)
 
     /// - Parameter keepsText: the text of the field goes away with its view, so what was said is kept here.
-    public convenience init(_ services: AppServices, keepsText: Bool = false) {
+    public convenience init(_ services: AppServices, settings: SettingsStore, keepsText: Bool = false) {
         self.init(service: services.dictation, permissions: services.permissionCenter, keepsText: keepsText) {
-            [glossary = services.glossary, desk = services.projectDesk] in
-            ((try? await glossary?.terms(in: desk.current?.id)) ?? []).map(\.term)
+            await services.vocabulary(settings.settings, in: services.projectDesk.current?.id)
         }
     }
 

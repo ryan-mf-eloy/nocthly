@@ -5,9 +5,9 @@ import NocthlyCore
 enum HomeVoice {
     private static var current: FieldDictation?
 
-    static func shared(_ services: AppServices) -> FieldDictation {
+    static func shared(_ services: AppServices, settings: SettingsStore) -> FieldDictation {
         if let current, current.belongs(to: services) { return current }
-        let voice = FieldDictation(services, keepsText: true)
+        let voice = FieldDictation(services, settings: settings, keepsText: true)
         current = voice
         return voice
     }

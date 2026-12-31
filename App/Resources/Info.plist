@@ -37,8 +37,14 @@
 	<string>O Nocthly transcreve o áudio das reuniões que você pedir para acompanhar.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>O Nocthly mostra seus próximos eventos e identifica a reunião em curso.</string>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>O Nocthly lê os arquivos e as pastas que você der ao assistente.</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>O Nocthly lê os arquivos e as pastas que você der ao assistente.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>O Nocthly lê os arquivos e as pastas que você der ao assistente.</string>
 	<key>NSFileProviderDomainUsageDescription</key>
-	<string>O Nocthly guarda reuniões e capturas na pasta que você escolheu neste drive.</string>
+	<string>O Nocthly guarda reuniões e capturas na pasta que você escolheu neste drive e lê os arquivos que você der a ele.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>MIT License</string>
 	<key>NSMicrophoneUsageDescription</key>
