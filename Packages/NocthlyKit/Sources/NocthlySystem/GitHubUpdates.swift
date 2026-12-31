@@ -27,8 +27,9 @@ public struct GitHubUpdates: UpdateChecking {
         guard let url = URL(string: "https://api.github.com/repos/\(repository)/releases/latest") else { throw Failure.unreadable }
         var request = URLRequest(url: url, timeoutInterval: 15)
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        // The default name would carry the app's and the system's versions.
-        request.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
+        request.setValue("2022-11-28", forHTTPHeaderField: "X-GitHub-Api-Version")
+        // GitHub asks for the name of the app. The default one would carry its version and the system's too.
+        request.setValue("Nocthly", forHTTPHeaderField: "User-Agent")
         let session = URLSession(configuration: .ephemeral)
         defer { session.finishTasksAndInvalidate() }
         let data: Data

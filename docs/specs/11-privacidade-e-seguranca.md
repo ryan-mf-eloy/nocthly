@@ -1,5 +1,7 @@
 # 11 · Privacidade e segurança
 
+A versão para quem usa o app: [PRIVACIDADE.md](../PRIVACIDADE.md) e [PRIVACY.md](../PRIVACY.md). Mude junto.
+
 ## O que sai do Mac
 
 | Dado | Para onde | Quando |
@@ -11,7 +13,7 @@
 | Chamadas de ferramentas | Servidor MCP | Quando o agente usa a ferramenta |
 | Pedido da capa da faixa | Servidor de imagens do Spotify (`i.scdn.co`) | Só no caminho alternativo do player, com o Spotify tocando. Ver spec 15 |
 
-Os outros pedidos não levam conteúdo da pessoa: a lista de modelos do provedor, os modelos de fala (da Apple ou, com o motor multilíngue, da Hugging Face), as imagens nos resultados de um serviço (ver "Superfícies") e a página de versões no GitHub, só no botão "Procurar atualização".
+Os outros pedidos não levam conteúdo da pessoa: a lista de modelos do provedor, os modelos de fala (da Apple ou, com o motor multilíngue, da Hugging Face), as imagens nos resultados de um serviço (ver "Superfícies") e a página de versões no GitHub, só no botão "Procurar atualização". Esse pedido diz o nome do app, como o GitHub exige, e não a versão dele nem a do sistema.
 
 Áudio nunca sai do Mac. O histórico do que foi copiado também não, e o que está tocando só no pedido da capa, acima. O assistente não tem ferramenta para nenhum dos dois: um item copiado só vai para a IA quando a pessoa pede naquele item. Não há telemetria, contas nem servidor do Nocthly.
 
@@ -41,6 +43,10 @@ As chaves ficam cifradas com a senha da conta, mas **não ficam presas a este Ma
 | O que está tocando | Um caminho que não é público e lê todos os players | Um programa separado, só com a função ligada (vem ligada, e se desliga em Ajustes), que não escreve nada; sem ele, Música e Spotify com a permissão de Automação. Nada é guardado, e o assistente não vê. Ver spec 15 |
 | Arquivos na pasta da pessoa | Texto de terceiros busca um endereço ao ser aberto | Imagens e HTML desse texto viram texto comum |
 
+## Runtime protegido
+
+Todo app que o CI e o `release.sh` geram tem o runtime protegido da Apple, com ou sem conta de desenvolvedor. As exceções são só três acessos: microfone, calendário e eventos da Apple, para o Música e o Spotify. Para os Lembretes a Apple não documenta nenhuma; o roteiro no Mac confere. A validação de bibliotecas fica ligada: o app não carrega código de outros. O framework do player é lido pelo `/usr/bin/perl`, que é da Apple. `scripts/sign-app.sh` recusa código novo que ninguém assina e qualquer biblioteca de fora.
+
 ## Permissões do macOS
 
 Microfone, áudio do sistema, gravação de tela, calendário, lembretes, o drive em que a pessoa escolheu guardar os arquivos, a leitura do que outros apps copiam (só com os copiados ligados, e se o macOS perguntar) e, só no caminho alternativo do player, Automação do Música ou do Spotify, cada uma pedida quando o recurso é usado. Nenhuma é obrigatória. O guia lê só a posição da janela dos Ajustes do Sistema, que é pública: não usa Acessibilidade, não clica por ninguém e some enquanto uma senha é pedida.
@@ -51,4 +57,4 @@ Confirmação por reunião, indicador visível para a pessoa, texto de aviso pro
 
 ## Apagar
 
-Ajustes > Privacidade apaga conversas, reuniões, notas, o que foi copiado ou tudo, com confirmação que diz quantos itens somem. Os projetos só saem em "tudo"; um só se apaga na página dele. Os arquivos de capturas e as pastas das reuniões que já estão na pasta da pessoa ficam, também ao apagar uma reunião só: são dela, e podem estar em um drive de outros. O app esquece o que escreveu ali. As cópias das notas saem junto, porque a pasta delas é um espelho.
+Ajustes > Privacidade apaga conversas, reuniões, notas, o que foi copiado ou tudo, com confirmação que diz quantos itens somem. Os projetos só saem em "tudo"; um só se apaga na página dele. "Tudo" não inclui os ajustes nem as chaves dos provedores, que saem em Inteligência. Os arquivos de capturas e as pastas das reuniões que já estão na pasta da pessoa ficam, também ao apagar uma reunião só: são dela, e podem estar em um drive de outros. O app esquece o que escreveu ali. As cópias das notas saem junto, porque a pasta delas é um espelho.

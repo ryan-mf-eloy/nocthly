@@ -1,60 +1,74 @@
 #!/bin/bash
-# Builds a universal Nocthly.app and packages it. Signs and notarizes when the secrets are present.
+# Builds Nocthly.app for Apple silicon and packages it in dist/. Signs and notarizes when the secrets are present; without
+# them the app is signed ad hoc, and everything else is the same.
+# usage: release.sh [version], or the one of project.yml
 set -euo pipefail
 cd "$(dirname "$0")/.."
-version=${1:?usage: release.sh <version>}
+version=${1:-$(sed -nE 's/.*MARKETING_VERSION: "([^"]+)".*/\1/p' project.yml)}
+[[ $version =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || { echo "'$version' is not a version macOS accepts: use 1.2 or 1.2.3"; exit 1; }
 app=build/Release/Build/Products/Release/Nocthly.app
-rm -rf dist && mkdir -p dist
+dmg=dist/Nocthly-$version.dmg
+rm -rf dist && mkdir -p dist artifacts/logs
+work=$(mktemp -d)
+keychain=$work/signing.keychain-db
+cleanup() { security delete-keychain "$keychain" 2>/dev/null || true; rm -rf "$work"; }
+trap cleanup EXIT
+
+# Before the build, which takes long: a certificate that does not work is known now.
+identity=-
+options=(--timestamp=none)
+is_developer_id=false
+if [ -n "${SIGNING_CERT_P12:-}" ]; then
+  password=$(uuidgen)
+  security create-keychain -p "$password" "$keychain"
+  security set-keychain-settings -lut 7200 "$keychain"
+  security unlock-keychain -p "$password" "$keychain"
+  (umask 077; base64 -d <<< "$SIGNING_CERT_P12" > "$work/cert.p12")
+  security import "$work/cert.p12" -k "$keychain" -P "${SIGNING_CERT_PASSWORD:-}" -T /usr/bin/codesign
+  rm "$work/cert.p12"
+  security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+  # shellcheck disable=SC2046
+  security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+  # A self-signed certificate is not a valid identity for macOS, but it signs.
+  found=$(security find-identity -p codesigning "$keychain" | grep -E '[0-9A-F]{40}' | head -1 || true)
+  identity=$(awk '{print $2}' <<< "$found")
+  [ -n "$identity" ] || { echo "SIGNING_CERT_P12 has no certificate with its key to sign code"; exit 1; }
+  if grep -q '"Developer ID Application' <<< "$found"; then is_developer_id=true; options=(--timestamp); fi
+fi
+if [ -n "${NOTARY_KEY_P8:-}" ] && ! $is_developer_id; then
+  echo "Apple only notarizes what is signed with a Developer ID Application certificate"; exit 1
+fi
 
 xcodebuild -project Nocthly.xcodeproj -scheme Nocthly -configuration Release \
   -derivedDataPath build/Release -destination 'generic/platform=macOS' \
-  -skipMacroValidation -skipPackagePluginValidation \
-  ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO \
-  MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="${GITHUB_RUN_NUMBER:-1}" build | grep -E 'error:|warning: .*Nocthly|BUILD'
+  -disableAutomaticPackageResolution -skipMacroValidation -skipPackagePluginValidation \
+  ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+  MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="${GITHUB_RUN_NUMBER:-1}" build > artifacts/logs/release.log 2>&1 \
+  || { grep -E 'error:|BUILD' artifacts/logs/release.log | sort -u | head -100; tail -5 artifacts/logs/release.log; exit 1; }
 
-identity=-
-if [ -n "${SIGNING_CERT_P12:-}" ]; then
-  keychain="$RUNNER_TEMP/signing.keychain-db"
-  password=$(uuidgen)
-  security create-keychain -p "$password" "$keychain"
-  security set-keychain-settings -lut 3600 "$keychain"
-  security unlock-keychain -p "$password" "$keychain"
-  base64 -d <<<"$SIGNING_CERT_P12" > "$RUNNER_TEMP/cert.p12"
-  security import "$RUNNER_TEMP/cert.p12" -k "$keychain" -P "${SIGNING_CERT_PASSWORD:-}" -T /usr/bin/codesign
-  rm "$RUNNER_TEMP/cert.p12"
-  security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
-  security list-keychains -d user -s "$keychain" login.keychain-db
-  identity=$(security find-identity -p codesigning "$keychain" | awk '/[0-9A-F]{40}/{print $2; exit}')
-fi
+scripts/sign-app.sh "$app" "$identity" "${options[@]}"
 
-# The hardened runtime only makes sense with a Developer ID: without a team, it would block our own frameworks.
-options=()
-timestamp=--timestamp=none
-if [ "$identity" != - ] && security find-identity -p codesigning -v | grep -q "Developer ID Application"; then
-  options=(--options runtime)
-  timestamp=--timestamp
-fi
-find "$app/Contents" \( -name '*.framework' -o -name '*.dylib' \) -prune -print0 | while IFS= read -r -d '' item; do
-  codesign --force --sign "$identity" ${options[@]+"${options[@]}"} "$timestamp" "$item"
+# https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution
+mkdir "$work/volume"
+ditto "$app" "$work/volume/Nocthly.app"
+ln -s /Applications "$work/volume/Applications"
+# On a busy machine the volume may still be in use when it ends.
+for attempt in 1 2 3; do
+  hdiutil create -volname Nocthly -srcfolder "$work/volume" -format UDZO -ov "$dmg" > /dev/null && break
+  [ "$attempt" -lt 3 ] || exit 1
+  sleep 5
 done
-[ -f "$app/Contents/MacOS/nocthly-bridge" ] && codesign --force --sign "$identity" ${options[@]+"${options[@]}"} "$timestamp" "$app/Contents/MacOS/nocthly-bridge"
-codesign --force --sign "$identity" ${options[@]+"${options[@]}"} "$timestamp" --entitlements App/Resources/Nocthly.entitlements "$app"
-codesign --verify --strict --verbose=2 "$app"
-scripts/ci-media.sh "$app"
+if $is_developer_id; then codesign --sign "$identity" --timestamp --identifier app.nocthly.Nocthly.dmg "$dmg"; fi
 
 if [ -n "${NOTARY_KEY_P8:-}" ]; then
-  printf '%s' "$NOTARY_KEY_P8" > "$RUNNER_TEMP/notary.p8"
-  ditto -c -k --keepParent "$app" "$RUNNER_TEMP/notarize.zip"
-  xcrun notarytool submit "$RUNNER_TEMP/notarize.zip" --wait \
-    --key "$RUNNER_TEMP/notary.p8" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER"
-  rm "$RUNNER_TEMP/notary.p8"
+  # Only the outermost file is sent. The app inside gets a ticket too, for the zip, which cannot carry one.
+  scripts/notarize.sh "$dmg"
+  xcrun stapler staple "$dmg"
   xcrun stapler staple "$app"
+  spctl --assess --type open --context context:primary-signature --verbose=2 "$dmg"
+  spctl --assess --type execute --verbose=2 "$app"
 fi
 
 ditto -c -k --keepParent "$app" "dist/Nocthly-$version.zip"
-staging=$(mktemp -d)
-cp -R "$app" "$staging/"
-ln -s /Applications "$staging/Applications"
-hdiutil create -volname Nocthly -srcfolder "$staging" -format UDZO -ov "dist/Nocthly-$version.dmg" > /dev/null
 (cd dist && shasum -a 256 -- * > SHA256SUMS.txt)
 ls -la dist

@@ -11,6 +11,7 @@ out=$root/App/Resources/THIRD_PARTY_NOTICES.txt
 [ $# -gt 0 ] || swift package --package-path "$kit" resolve
 work=$(mktemp -d); trap 'rm -rf "$work" "$work.txt"' EXIT
 for package in "$kit"/.build/checkouts/*/ "$@"; do
+  [ -d "$package" ] || continue
   package=${package%/}; ln -sfn "$(cd "$package" && pwd)" "$work/$(basename "$package")"
 done
 for name in $(sed -nE 's|.*url: "https://github.com/[^/]+/([^"]+)".*|\1|p' "$kit/Package.swift"); do

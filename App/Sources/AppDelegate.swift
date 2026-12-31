@@ -139,7 +139,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func measure(_ shell: Shell) {
         guard let screen = NSScreen.screens.first else { return }
         Task {
-            let report = await probe.run(notch: shell.notch, on: screen)
+            let report = options.measuresOnlyRest ? await probe.rest(notch: shell.notch) : await probe.run(notch: shell.notch, on: screen)
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.sortedKeys]
             if let line = try? encoder.encode(report) { FileHandle.standardOutput.write(line + Data("\n".utf8)) }

@@ -34,4 +34,4 @@ Estados: `a fazer` · `em curso` · `CI` (compila, testado e visto no CI) · `Ma
 | R26 | Projetos | `NocthlyStore`, `NocthlyAgents`, `ProjectsFeature` | Mac |
 | R27 | Tocando agora | `NocthlyMedia`, `PlayerFeature` | Mac |
 
-Nada está `pronto`: isso só acontece depois do roteiro em um Mac de verdade.
+Nada está `pronto`: isso só acontece depois do roteiro em um Mac de verdade. O pacote para baixar está na [spec 12](specs/12-qualidade-e-release.md): falta a conta de desenvolvedor da Apple para notarizar.

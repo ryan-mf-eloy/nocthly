@@ -53,7 +53,8 @@ difference=$(build/ci-screen compare "$screens/backdrop.png" "$screens/hidden.pn
 echo "pixels that differ with the hidden panel open: $difference"
 [ "$difference" -eq 0 ] || fail "the hidden panel shows in a screen capture"
 # Where the time goes from one screen to the next, for whoever looks into a late frame.
-sample "$pid" 8 1 -mayDie -file artifacts/logs/screens-sample.txt >/dev/null 2>&1 & sampler=$!
+# As root: the hardened runtime closes the app to other programs of the same person.
+sudo -n sample "$pid" 8 1 -mayDie -file artifacts/logs/screens-sample.txt >/dev/null 2>&1 & sampler=$!
 for _ in $(seq 1 12); do kill -USR1 "$pid" 2>/dev/null; sleep 0.65; done
 wait "$sampler"
 kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
@@ -91,6 +92,44 @@ for name, value, limit in measured:
 sys.exit(any(not value <= limit for _, value, limit in measured))
 PYTHON
 
-cat "$log" artifacts/logs/hidden.log artifacts/logs/real.log | grep -v '^tour' | sort | uniq -c | sort -rn | head -40
+# What it costs at rest with what is copied kept and with music playing. Only numbers for now: they fail nothing.
+settings=~/Library/Application\ Support/Nocthly/settings.json
+player_app=$PWD/build/MediaTestPlayer.app
+rest() { # rest <name> <keeps what is copied: true or false> <plays music: true or false>
+  mkdir -p "$(dirname "$settings")"
+  printf '{"general":{"didOnboard":true},"clipboard":{"isEnabled":%s}}' "$2" > "$settings"
+  if $3; then
+    [ -d "$player_app" ] || { echo "$1: no test player"; return; }
+    open -n -g "$player_app" || return
+  fi
+  NOCTHLY_PERF=rest "$bin" > "artifacts/logs/perf-$1.json" 2> "artifacts/logs/rest-$1.log" & pid=$!
+  # The player is read by a program of its own, whose cost is not in what the app measures.
+  sleep 6; helper=$(pgrep -P "$pid" -f mediaremote-adapter.pl | head -1)
+  before=$(ps -o time= -p "${helper:-0}" 2>/dev/null); sleep 25; after=$(ps -o time= -p "${helper:-0}" 2>/dev/null)
+  for _ in $(seq 1 30); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
+  kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
+  $3 && pkill -f "^$player_app/"
+  python3 - "$1" "artifacts/logs/perf-$1.json" "$before" "$after" <<'PYTHON' || true
+import json, sys
+
+def seconds(text):
+    total = 0.0
+    for part in text.strip().split(":"):
+        total = total * 60 + float(part)
+    return total
+
+name, path, before, after = sys.argv[1:]
+report = json.load(open(path))
+helper = f", its reader {(seconds(after) - seconds(before)) / 25 * 100:.2f}%" if before.strip() and after.strip() else ""
+print(f"::notice title=At rest, {name}::CPU {report['idleCPUPercent']:.2f}%{helper}, memory {report['idleMemoryMegabytes']:.0f} MB")
+PYTHON
+}
+# It writes over the settings, so never on the Mac of a person.
+if [ "${CI:-}" = true ]; then
+  rest nothing false false; rest clipboard true false; rest music false true; rest both true true
+  rm -f "$settings"
+fi
+
+cat "$log" artifacts/logs/hidden.log artifacts/logs/real.log artifacts/logs/rest-*.log | grep -v '^tour' | sort | uniq -c | sort -rn | head -40
 ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i nocthly && { cp ~/Library/Logs/DiagnosticReports/*octhly* artifacts/logs/; fail "crash report"; }
 exit "$((failures > 0))"

@@ -1,6 +1,6 @@
 # Teste no Mac
 
-O CI compila, testa e fotografa o app em um Mac virtual. Ele não tem notch, microfone, chamadas, suas contas nem tela de 120 Hz. Este roteiro cobre o que só um Mac de verdade mostra. Reserve cerca de 50 minutos.
+O CI compila, testa e fotografa o app em um Mac virtual. Ele não tem notch, microfone, chamadas, suas contas nem tela de 120 Hz. Este roteiro cobre o que só um Mac de verdade mostra. Reserve cerca de 55 minutos.
 
 Para cada item, anote **ok**, **falhou** (com o que apareceu) ou **não testei**. O que passar vira `pronto` no [ROADMAP](ROADMAP.md).
 
@@ -106,7 +106,14 @@ Faça uma chamada com outra pessoa, ou com você em outro aparelho, e **avise qu
 NOCTHLY_PERF=1 /Applications/Nocthly.app/Contents/MacOS/Nocthly
 ```
 
-Mostra o tempo de abertura, o maior intervalo entre quadros, a CPU e a memória, e fecha o app.
+Mostra o tempo de abertura, o maior intervalo entre quadros, a CPU e a memória, e fecha o app. Com `NOCTHLY_PERF=rest`, só o notch fechado, com o que estiver ligado nos Ajustes.
+
+## 10. Pacote e permissões (4 min)
+
+- [ ] Baixe o DMG (Actions > Release > artefato `dist`), arraste o app para Aplicativos e abra. Anote o que o macOS disse.
+- [ ] Com o app desse DMG: Microfone, Áudio do Sistema, Calendário, Lembretes e Gravação de Tela são pedidos e funcionam. O runtime protegido passou a valer sempre, e só um Mac de verdade mostra isso.
+- [ ] As perguntas do macOS vêm no idioma do Mac. Repita com o Mac em inglês, se puder.
+- [ ] No app Atalhos, as cinco ações do Nocthly aparecem e funcionam, também com o Nocthly fechado.
 
 ## O que mandar de volta
 

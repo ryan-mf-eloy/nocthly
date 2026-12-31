@@ -21,6 +21,13 @@ public final class PerformanceProbe: NSObject {
         public var idleSeconds = 0.0
     }
 
+    /// Only the time with the notch closed, with whatever is on: what is copied, what plays.
+    public func rest(notch: NotchModel, seconds: Double = 30) async -> Report {
+        var report = Report()
+        await rest(notch, for: seconds, into: &report)
+        return report
+    }
+
     private var link: CADisplayLink?
     private var stamps: [CFTimeInterval] = []
     private var waiting: CheckedContinuation<CFTimeInterval, Never>?
@@ -56,14 +63,18 @@ public final class PerformanceProbe: NSObject {
                 report.tabLongestFrameMilliseconds = max(report.tabLongestFrameMilliseconds, seen.longest)
             }
         }
+        await rest(notch, for: idleSeconds, into: &report)
+        return report
+    }
+
+    private func rest(_ notch: NotchModel, for seconds: Double, into report: inout Report) async {
         notch.send(.close)
         try? await Task.sleep(for: .seconds(3))
         let before = Self.processorSeconds()
-        try? await Task.sleep(for: .seconds(idleSeconds))
-        report.idleCPUPercent = (Self.processorSeconds() - before) / idleSeconds * 100
-        report.idleSeconds = idleSeconds
+        try? await Task.sleep(for: .seconds(seconds))
+        report.idleCPUPercent = (Self.processorSeconds() - before) / seconds * 100
+        report.idleSeconds = seconds
         report.idleMemoryMegabytes = Self.memoryBytes() / 1_048_576
-        return report
     }
 
     // MARK: Frames
