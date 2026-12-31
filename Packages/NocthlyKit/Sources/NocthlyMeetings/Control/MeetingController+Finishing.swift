@@ -265,7 +265,9 @@ extension MeetingController {
             let result = await withTaskCancellationHandler { await writing.result } onCancel: { writing.cancel() }
             watch.cancel()
             try Task.checkCancellation()
-            guard await hasMoved(meetingID, from: project) else { return try result.get() }
+            // Stopped by a move that was undone meanwhile, it has no answer either.
+            let isStale = await hasMoved(meetingID, from: project) || writing.isCancelled
+            guard isStale else { return try result.get() }
             onPartial("")
         }
     }

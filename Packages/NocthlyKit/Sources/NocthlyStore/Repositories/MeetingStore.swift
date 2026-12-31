@@ -150,8 +150,9 @@ public struct MeetingStore: MeetingsRepository {
     /// Deletes the finished meetings that ended before `date`, as if the person had deleted each one.
     /// - Returns: how many.
     @discardableResult
-    func removeExpired(endedBefore date: Date) async throws -> Int {
+    func removeExpired(endedBefore date: Date, besides kept: Set<UUID> = []) async throws -> Int {
         let old = try await database.read { try UUID.fetchAll($0, sql: "SELECT id FROM meeting WHERE endedAt < ?", arguments: [date.stored]) }
+            .filter { !kept.contains($0) }
         guard !old.isEmpty else { return 0 }
         for id in old { try FileManager.default.removeItemIfPresent(at: path(for: id)) }
         try await database.write([.meetings, .notes]) { db in

@@ -37,13 +37,19 @@ public struct DataExporter: DataExporting {
 
     public func export(to folder: URL) async throws -> URL {
         let name = "Nocthly " + String(now().formatted(.iso8601.year().month().day()).prefix(10))
+        // What a quit in the middle leaves must not pass for everything, or the person could erase the rest.
+        let unfinished = "\(name) (\(L("incompleto", "incomplete")))"
         let root = try await FolderAccess.run(in: folder) {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            return try Self.makeFolder(named: name, in: folder)
+            return try Self.makeFolder(named: unfinished, in: folder)
         }
         do {
             try await write(to: root)
-            return root
+            return try await FolderAccess.run(in: folder) {
+                let place = try Self.free(name, in: folder)
+                try FileManager.default.moveItem(at: root, to: place)
+                return place
+            }
         } catch {
             // It is new, so all that is in it is from here.
             _ = try? await FolderAccess.run(in: root) { try FileManager.default.removeItem(at: root) }
@@ -117,7 +123,15 @@ public struct DataExporter: DataExporting {
         for id in try await ids(of: "clip") {
             guard let clip = try await store.clip(id: id) else { continue }
             clips.append(clip)
-            // The text is in the list. Here goes what only a file can hold.
+            // The list has the text, but only the beginning of a very long one.
+            if clip.kind == .text, clip.text.utf8.count >= ClipStore.shortenedLength, let payload = try await store.payload(of: id) {
+                let parts = payload.items.compactMap { $0.representations.first { $0.type == "public.utf8-plain-text" }?.data }
+                let whole = Data(parts.joined(separator: Data("\n".utf8)))
+                if whole.count > clip.text.utf8.count {
+                    try await work(in: folder) { try whole.write(to: folder.appending(path: "\(id.uuidString).txt")) }
+                }
+            }
+            // Here goes what only a file can hold.
             guard clip.kind == .image, let image = store.imageURL(for: id) else { continue }
             try await work(in: folder) {
                 try FileManager.default.copyItem(at: image, to: folder.appending(path: "\(id.uuidString).\(Self.imageExtension(of: image))"))
@@ -147,9 +161,14 @@ public struct DataExporter: DataExporting {
         }
     }
 
-    private static func makeFolder(named name: String, in folder: URL) throws -> URL {
+    private static func free(_ name: String, in folder: URL) throws -> URL {
         guard let free = MirrorFileName.numbered(name).lazy.map({ folder.appending(path: $0, directoryHint: .isDirectory) }).first(where: { !SafeFile.exists($0) })
         else { throw CocoaError(.fileWriteUnknown) }
+        return free
+    }
+
+    private static func makeFolder(named name: String, in folder: URL) throws -> URL {
+        let free = try free(name, in: folder)
         try FileManager.default.createDirectory(at: free, withIntermediateDirectories: false)
         return free
     }

@@ -347,6 +347,8 @@ enum PasswordWord {
         // The folders everybody has. Below them there can be anything.
         if word.hasPrefix("/") || word.hasPrefix("$") && word.contains("/"), let top = word.split(separator: "/").first, top.count >= 3,
            WordShape(top).averageRun >= 3 { return true }
+        // "src/libFLAC/*" and all that is in it.
+        let word = word.hasSuffix("/*") ? String(word.dropLast(2)) : word
         let parts = word.utf8.split { "/\\-_.:,+=".utf8.contains($0) }
         guard parts.count > 1 else { return false }
         return parts.allSatisfy { part in
