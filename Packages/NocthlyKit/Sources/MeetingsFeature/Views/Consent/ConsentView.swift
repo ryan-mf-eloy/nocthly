@@ -25,7 +25,8 @@ struct ConsentView: View {
                         NoticeBubble(consent: consent)
                     }
                     .padding(.horizontal, NTheme.Space.inset)
-                    .padding(.vertical, NTheme.Space.s)
+                    .padding(.top, NTheme.Space.s)
+                    .padding(.bottom, NTheme.Space.l)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
                 }
                 // The words of the button are the confirmation, so nothing else presses it: no Return, no default.
@@ -189,7 +190,7 @@ private struct Paths: View {
                 .accessibilityHidden(true)
                 Text(text).nText(.body, NTheme.textPrimary.opacity(0.85)).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
                     .contentTransition(.opacity)
-                Spacer(minLength: 0)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.vertical, NTheme.Space.xs)
             .frame(minHeight: NTheme.Space.row)

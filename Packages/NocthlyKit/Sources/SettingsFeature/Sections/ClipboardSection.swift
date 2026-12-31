@@ -61,7 +61,7 @@ struct ClipboardSection: View {
             }
         case .paused(let date):
             SettingsRow(ClipboardWords.paused(until: date)) {
-                NButton(L("Voltar a guardar", "Start again"), size: .small) { options.resume() }
+                NButton(L("Voltar a guardar", "Resume"), size: .small) { options.resume() }
             }
         case .watching, .off, nil:
             SettingsRow(SettingID.clipboardPause.title) {
@@ -229,7 +229,9 @@ private struct AppChooser: View {
             }
         }
         .padding(NTheme.Space.s)
-        .frame(width: 252, height: 268)
+        // Less where there is no room for all of it: above a row, the search would end up behind the camera housing.
+        .frame(width: 252)
+        .frame(maxHeight: 268)
     }
 
     @ViewBuilder

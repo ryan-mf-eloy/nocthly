@@ -44,9 +44,9 @@ struct NoteRow: View {
 
     private var label: some View {
         VStack(alignment: .leading, spacing: 1) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: NTheme.Space.s) {
                 Text(lit(title, in: headline.title == nil ? NTheme.textSecondary : NTheme.textPrimary)).nText(.body).lineLimit(1)
-                Spacer(minLength: NTheme.Space.xs)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 if isHovered { Color.clear.frame(width: 2 * NTheme.minimumTarget - 6, height: 1) } else { details }
             }
             if let excerpt = item.excerpt, !excerpt.isEmpty {

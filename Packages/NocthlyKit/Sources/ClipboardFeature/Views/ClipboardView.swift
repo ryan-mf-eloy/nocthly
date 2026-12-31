@@ -141,7 +141,7 @@ struct ClipboardView: View {
             switch lineKind {
             case .refusal(let refusal):
                 RefusalLine(refusal: refusal) { openSettings() } onDone: { model.dismissRefusal() }
-            case .paused: ClipLine(symbol: "pause.circle", text: pausedText, actionTitle: L("Voltar a guardar", "Start again")) { model.resume() }
+            case .paused: ClipLine(symbol: "pause.circle", text: pausedText, actionTitle: L("Voltar a guardar", "Resume")) { model.resume() }
             case .blocked:
                 ClipLine(
                     symbol: "hand.raised", text: L("O macOS está bloqueando", "macOS is blocking this"), actionTitle: L("Abrir Ajustes do Sistema", "Open System Settings")

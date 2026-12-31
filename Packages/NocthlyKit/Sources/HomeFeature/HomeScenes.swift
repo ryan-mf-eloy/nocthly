@@ -117,7 +117,7 @@ private enum HomeSamples {
     }
 
     static var working: LiveActivity {
-        .agentWorking(conversation: DemoData.conversationID, label: L("Buscar no Notion", "Search Notion"))
+        .agentWorking(conversation: DemoData.conversationID, label: L("Buscando no Notion", "Searching Notion"))
     }
 
     static var nextCall: CalendarEvent {
