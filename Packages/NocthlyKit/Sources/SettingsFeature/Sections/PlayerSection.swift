@@ -23,7 +23,7 @@ struct PlayerSection: View {
                     .settingsLine()
                     .setting(.playerTracks)
                 NToggle(
-                    SettingID.playerOfficial.title, detail: L("Sem navegadores nem outros apps", "Without browsers and other apps"),
+                    SettingID.playerOfficial.title, detail: L("Sem navegadores nem outros apps", "No browsers or other apps"),
                     isOn: $settings.settings.player.usesOnlyOfficialWays
                 )
                 .disabled(!isOn)
