@@ -111,6 +111,30 @@ struct EditorEngineTests {
         #expect(bench.text == "um **dois**" && bench.view.selectedRange() == NSRange(location: 5, length: 4))
     }
 
+    @Test func whatIsTypedCanBeUndone() {
+        let bench = Bench("um")
+        bench.moveCaret(to: 2)
+        bench.type(" dois")
+        bench.engine.undo()
+        #expect(bench.text == "um" && bench.view.string == "um" && bench.view.selectedRange().location == 2)
+        bench.engine.redo()
+        #expect(bench.text == "um dois" && bench.view.selectedRange().location == 7)
+        bench.view.deleteBackward(nil)
+        bench.engine.undo()
+        #expect(bench.text == "um dois")
+    }
+
+    @Test func anAccentIsUndoneWithItsWord() {
+        let bench = Bench()
+        let none = NSRange(location: NSNotFound, length: 0)
+        bench.type("caf")
+        bench.view.setMarkedText("´", selectedRange: NSRange(location: 1, length: 0), replacementRange: none)
+        bench.view.insertText("é", replacementRange: none)
+        #expect(bench.text == "café")
+        bench.engine.undo()
+        #expect(bench.text.isEmpty)
+    }
+
     @Test func replacingEverythingIsOneStep() {
         let bench = Bench("um\ndois")
         bench.controller.replaceAll(with: "três")

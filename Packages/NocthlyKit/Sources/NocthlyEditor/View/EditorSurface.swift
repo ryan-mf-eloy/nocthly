@@ -40,4 +40,5 @@ enum EditorStaging {
     /// The caret goes after the first appearance of the text, as if it had just been typed.
     case typed(String)
     case finding(String, replacing: Bool)
+    case scrolledToEnd
 }

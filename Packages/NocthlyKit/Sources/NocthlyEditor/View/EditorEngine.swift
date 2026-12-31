@@ -16,7 +16,6 @@ final class EditorEngine: NSObject {
     private let content = NSTextContentStorage()
     private let layout = NSTextLayoutManager()
     private let container = NSTextContainer(size: CGSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
-    private let undoManager = UndoManager()
 
     /// The same text as the storage, read as Markdown.
     private(set) var document = MarkdownDocument("")
@@ -37,7 +36,12 @@ final class EditorEngine: NSObject {
     private var openDivider: Int?
     private var finder = TextFinder()
     private var tablePaddings: (block: ClosedRange<Int>, paddings: [Int: [TableLayout.Padding]])?
+    /// The text view's own undo does not bring back what the engine changes.
+    private var history = EditHistory()
     private var undoGrouping = UndoGrouping()
+    private var isRecording = true
+    /// An input method is replacing the text it wrote.
+    var isComposing = false
     /// Text changed since the last search, so what is highlighted on screen may be anywhere.
     private var isSearchStale = false
 
@@ -121,10 +125,12 @@ final class EditorEngine: NSObject {
         let lower = EditSession.map(selection.lowerBound, through: changes, staysBefore: true)
         let upper = EditSession.map(selection.upperBound, through: changes, staysBefore: true)
         closePopup()
+        isRecording = false
         replace(edit)
+        isRecording = true
         refreshStaleLines()
-        // Steps recorded for the old text would undo the wrong characters, and the next key cannot join one that is gone.
-        undoManager.removeAllActions()
+        // Steps recorded for the old text would undo the wrong characters.
+        history = EditHistory()
         undoGrouping.reset()
         let caret = NSRange(location: lower, length: max(upper - lower, 0))
         textView.setSelectedRange(isFirst ? NSRange(location: document.startingCaret, length: 0) : caret)
@@ -137,16 +143,19 @@ final class EditorEngine: NSObject {
     func apply(_ edit: TextEdit, reveals: Bool = true) {
         guard textView.isEditable else { return }
         guard edit.changesText else { return select(edit.selection, reveals: reveals) }
-        textView.breakUndoCoalescing()
-        keepSelection(textView.selectedRange(), forUndo: true, reveals: reveals)
-        guard textView.shouldChangeText(in: edit.range.nsRange, replacementString: edit.replacement.string) else { return }
+        history.close()
+        guard write(edit, reveals: reveals) else { return }
+        history.close(after: edit.selection, reveals: reveals)
+        undoGrouping.reset()
+        updatePopup()
+    }
+
+    private func write(_ edit: TextEdit, reveals: Bool) -> Bool {
+        guard textView.shouldChangeText(in: edit.range.nsRange, replacementString: edit.replacement.string) else { return false }
         replace(edit)
         textView.didChangeText()
         select(edit.selection, reveals: reveals)
-        keepSelection(edit.selection.nsRange, forUndo: false, reveals: reveals)
-        textView.breakUndoCoalescing()
-        undoGrouping.reset()
-        updatePopup()
+        return true
     }
 
     private func replace(_ edit: TextEdit) {
@@ -157,17 +166,6 @@ final class EditorEngine: NSObject {
     private func select(_ range: Range<Int>, reveals: Bool = true) {
         textView.setSelectedRange(range.nsRange)
         if reveals { textView.scrollRangeToVisible(range.nsRange) }
-    }
-
-    /// Undo puts the text back but not the selection. The step before the edit restores it on undo, and the one after
-    /// the edit on redo, since steps run backwards both ways.
-    private func keepSelection(_ range: NSRange, forUndo: Bool, reveals: Bool) {
-        undoManager.registerUndo(withTarget: self) { engine in
-            if engine.undoManager.isUndoing == forUndo {
-                engine.select(Range(range).clamped(to: 0..<engine.document.count), reveals: reveals)
-            }
-            engine.keepSelection(range, forUndo: forUndo, reveals: reveals)
-        }
     }
 
     private func applyTheme() {
@@ -273,8 +271,8 @@ final class EditorEngine: NSObject {
             let text = selection.isEmpty ? "" : document.units.string(selection)
             if controller.formats != formats { controller.formats = formats }
             if controller.selectedText != text { controller.selectedText = text }
-            if controller.canUndo != undoManager.canUndo { controller.canUndo = undoManager.canUndo }
-            if controller.canRedo != undoManager.canRedo { controller.canRedo = undoManager.canRedo }
+            if controller.canUndo != history.canUndo { controller.canUndo = history.canUndo }
+            if controller.canRedo != history.canRedo { controller.canRedo = history.canRedo }
         }
     }
 
@@ -298,6 +296,7 @@ extension EditorEngine: @MainActor NSTextStorageDelegate, @MainActor NSTextConte
         var new = [UInt16](repeating: 0, count: editedRange.length)
         textStorage.mutableString.getCharacters(&new, range: editedRange)
         let old = editedRange.location..<editedRange.location + editedRange.length - delta
+        if isRecording { history.record(old, old: Array(document.units[old]), new: new, selection: selection, isComposing: isComposing) }
         let countBefore = document.lines.count
         let lines = document.replace(old, with: new)
         tablePaddings = nil
@@ -361,7 +360,6 @@ extension EditorEngine: NSTextViewDelegate {
         publish()
     }
 
-    func undoManager(for view: NSTextView) -> UndoManager? { undoManager }
 }
 
 // MARK: - Keys
@@ -376,8 +374,13 @@ extension EditorEngine {
             didType(text, isComposed: false)
             return true
         }
-        if undoGrouping.startsNewStep(typing: text, at: ProcessInfo.processInfo.systemUptime) { textView.breakUndoCoalescing() }
+        if undoGrouping.startsNewStep(typing: text, at: ProcessInfo.processInfo.systemUptime) { history.close() }
         return false
+    }
+
+    /// An input method starts to write.
+    func willCompose() {
+        if undoGrouping.startsNewStep(typing: "", at: ProcessInfo.processInfo.systemUptime) { history.close() }
     }
 
     /// - Parameter isComposed: the character came out of an input method, as accent keys do with quotes.
@@ -481,18 +484,17 @@ extension EditorEngine: EditorCommandTarget {
         }
     }
 
-    func undo() {
-        finishComposing()
-        closePopup()
-        if undoManager.canUndo { undoManager.undo() }
-        undoGrouping.reset()
-        publish()
-    }
+    func undo() { travel { $0.undo() } }
+    func redo() { travel { $0.redo() } }
 
-    func redo() {
+    private func travel(_ step: (inout EditHistory) -> EditHistory.Move?) {
+        guard textView.isEditable else { return }
         finishComposing()
         closePopup()
-        if undoManager.canRedo { undoManager.redo() }
+        guard let move = step(&history) else { return }
+        isRecording = false
+        defer { isRecording = true }
+        _ = write(move.edit, reveals: move.reveals)
         undoGrouping.reset()
         publish()
     }
@@ -880,6 +882,9 @@ extension EditorEngine {
             model.findQuery = words
             model.isReplacing = isReplacing
             openFind()
+        case .scrolledToEnd:
+            textView.scrollRangeToVisible(NSRange(location: document.count, length: 0))
+            textView.scroll(NSPoint(x: 0, y: textView.frame.height))
         }
     }
 }
