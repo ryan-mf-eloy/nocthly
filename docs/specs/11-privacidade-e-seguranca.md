@@ -10,7 +10,7 @@
 | Reuniões, capturas e notas em arquivos | A nuvem do drive, pelo app dele | Só se a pessoa escolher uma pasta em um drive |
 | Chamadas de ferramentas | Servidor MCP | Quando o agente usa a ferramenta |
 
-Áudio nunca sai do Mac. Não há telemetria, contas nem servidor do Nocthly.
+Áudio nunca sai do Mac. O histórico do que foi copiado e o que está tocando também não: o assistente não tem ferramenta para nenhum dos dois, e um item copiado só vai para a IA quando a pessoa pede naquele item. Não há telemetria, contas nem servidor do Nocthly.
 
 ## Segredos
 
@@ -32,11 +32,15 @@ As chaves ficam cifradas com a senha da conta, mas **não ficam presas a este Ma
 | Campo que recebe uma chave | A chave parar onde não deve | A área de transferência só é lida no clique em "Colar", o campo nunca mostra o valor, e uma chave recusada não fica guardada |
 | Segunda cópia do executável | Um argumento do app fazer algo que não devia | `--check-system-audio` só cria um tap sem ler o som, responde pelo código de saída e termina antes de existir interface |
 | Imagens automáticas | Guardar rostos ou a tela da própria pessoa | Só o que outra pessoa compartilha; na dúvida, nada. Ver spec 07 |
+| Histórico do que foi copiado | Guardar uma senha | Desligado de fábrica. Marcas de segredo, apps de senhas, campo de senha com o teclado e formato de segredo barram antes de guardar; o que o app de origem apaga em até 90 s sai. Não é uma garantia, e a tela diz. Ver spec 13 |
+| Pasta `Clips` e banco | Leitura por outros usuários, restos depois de apagar | Pasta 0700, arquivos 0600, `secure_delete` |
+| Assistente em um projeto | Misturar o que é de um cliente com outro | O alcance é barrado no `ToolHub`, também para os programas de linha de comando. Ver spec 14 |
+| O que está tocando | Um caminho que não é público | Um programa separado, só com a função ligada, que lê e não escreve nada; sem ele, Música e Spotify com a permissão de Automação |
 | Arquivos na pasta da pessoa | Texto de terceiros busca um endereço ao ser aberto | Imagens e HTML desse texto viram texto comum |
 
 ## Permissões do macOS
 
-Microfone, áudio do sistema, gravação de tela, calendário e lembretes, cada uma pedida quando o recurso é usado. Nenhuma é obrigatória. O guia lê só a posição da janela dos Ajustes do Sistema, que é pública: não usa Acessibilidade, não clica por ninguém e some enquanto uma senha é pedida.
+Microfone, áudio do sistema, gravação de tela, calendário, lembretes e, só no caminho alternativo do player, Automação do Música ou do Spotify, cada uma pedida quando o recurso é usado. Nenhuma é obrigatória. O guia lê só a posição da janela dos Ajustes do Sistema, que é pública: não usa Acessibilidade, não clica por ninguém e some enquanto uma senha é pedida.
 
 ## Consentimento em reuniões
 
@@ -44,4 +48,4 @@ Confirmação por reunião, indicador visível para a pessoa, texto de aviso pro
 
 ## Apagar
 
-Ajustes > Privacidade apaga conversas, reuniões, notas ou tudo, com confirmação que diz quantos itens somem. Os arquivos de capturas e as pastas das reuniões que já estão na pasta da pessoa ficam, também ao apagar uma reunião só: são dela, e podem estar em um drive de outros. O app esquece o que escreveu ali. As cópias das notas saem junto, porque a pasta delas é um espelho.
+Ajustes > Privacidade apaga conversas, reuniões, notas, projetos, o que foi copiado ou tudo, com confirmação que diz quantos itens somem. Os arquivos de capturas e as pastas das reuniões que já estão na pasta da pessoa ficam, também ao apagar uma reunião só: são dela, e podem estar em um drive de outros. O app esquece o que escreveu ali. As cópias das notas saem junto, porque a pasta delas é um espelho.

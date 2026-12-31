@@ -231,3 +231,12 @@ struct PageWayTests {
         #expect(way.direction == -1)
     }
 }
+
+struct AvatarTests {
+    @Test(arguments: [
+        ("Marina Alves Costa", "MC"), ("Theo", "T"), ("ana@example.com", "A"), ("theo.brandao@example.com", "TB"), ("", "?"), ("@", "?"),
+    ])
+    func initialsAreOfTheNameAndNotOfTheAddress(_ name: String, _ initials: String) {
+        #expect(NAvatar.initials(of: name) == initials)
+    }
+}

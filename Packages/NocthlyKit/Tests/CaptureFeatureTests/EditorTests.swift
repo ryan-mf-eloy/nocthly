@@ -699,7 +699,7 @@ import Testing
         let changed = try #require(bench.notes.note(id: note.id))
         #expect(changed.body.hasPrefix("# Projeto\n\nTexto.\n\n!["))
         await bench.model.attach(toNote: nil)
-        #expect(bench.notes.notes().count == 2)
+        #expect(bench.notes.notes(in: nil).count == 2)
     }
 
     @Test func theTextIsCopiedAsSoonAsItIsRead() async throws {
