@@ -75,9 +75,15 @@ public final class ScreenCaptureService: CaptureService {
     /// - Returns: what to capture next, or `nil` if nothing was chosen.
     public func pickWithSystem() async throws -> CaptureTarget? {
         choice.withLock { $0 = nil }
-        let picked = try await SystemPicker.pick()
+        guard let picked = try await SystemPicker.pick() else { return nil }
         choice.withLock { $0 = picked }
-        return picked?.target
+        // The question about the microphone may come in between, and the person may leave it at that. The picker would stay
+        // active for good. A capture that took the choice keeps it on its own.
+        Task { [choice, weak picked] in
+            try? await Task.sleep(for: .seconds(120))
+            choice.withLock { if $0 === picked { $0 = nil } }
+        }
+        return picked.target
     }
 
     // MARK: Stills

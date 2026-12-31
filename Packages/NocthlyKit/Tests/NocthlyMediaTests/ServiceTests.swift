@@ -331,6 +331,8 @@ private let playingSpotify: [String: any Sendable] = [
         await eventually { bench.adapter?.isFollowed == true }
         bench.adapter?.say(song(measured: Date()))
         await eventually { await bench.shown != nil }
+        // What was asked at the start, before the adapter said anything, is over by then.
+        try? await Task.sleep(for: .milliseconds(100))
         bench.mac.state.withLock { $0.permission = .granted }
         for _ in 0..<5 {
             bench.mac.announce(.music, playingMusic)
@@ -537,6 +539,21 @@ private let playingSpotify: [String: any Sendable] = [
         routes.hear(players: report(song("Glass Rivers")), at: start + 140)
         routes.advance(to: start + 141)
         #expect(routes.playing?.title == "Glass Rivers")
+    }
+
+    /// While the adapter speaks, TV is only heard: it makes sound or not. The film it named is the one of when it was asked.
+    @Test mutating func aSoundThatStopsLateBringsNoOldName() {
+        let tv = "com.apple.TV"
+        routes.hear(players: report(song("The First Film", in: tv)), at: start)
+        routes.hear(adapter: song("The Second Film", in: tv), at: start + 100)
+        routes.hear(adapter: song("The Second Film", in: tv, isPlaying: false), at: start + 200)
+        routes.hear(players: report(song("The First Film", in: tv, isPlaying: false)), at: start + 203)
+        #expect(routes.deadline == nil)
+        routes.advance(to: start + 210)
+        #expect(routes.playing?.title == "The Second Film")
+        // Playing again, with an adapter that says nothing of it, is news.
+        routes.hear(players: report(song("The First Film", in: tv)), at: start + 300)
+        #expect(routes.deadline == start + 301)
     }
 
     @Test mutating func aPlayerThatIsGoneDoesNotPlay() {

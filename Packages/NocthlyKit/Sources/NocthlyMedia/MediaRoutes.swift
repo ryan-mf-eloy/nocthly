@@ -30,6 +30,8 @@ struct MediaRoutes: Sendable {
     private var players = PlayerReport()
     /// When they last said something else than before.
     private var playersSince = Date.distantPast
+    /// When they last named something else. A sound that begins or stops is no name: the one they gave before may be old.
+    private var namedSince = Date.distantPast
     /// The app of what they said before nothing.
     private var overIn: String?
 
@@ -58,6 +60,7 @@ struct MediaRoutes: Sendable {
         if let old = players.playing, news.playing == nil { overIn = old.appID }
         func words(_ report: PlayerReport) -> [String?] { [report.playing?.id, report.playing.map { "\($0.isPlaying)" }] }
         if words(news) != words(players) { playersSince = now }
+        if news.playing?.id != players.playing?.id { namedSince = now }
         players = news
         choose(at: now)
     }
@@ -93,7 +96,7 @@ struct MediaRoutes: Sendable {
         guard let adapter else { return mine.isPlaying || route == .players ? max(adapterAt, playersSince) : nil }
         guard isBehind else { return nil }
         let differs = adapter.appID == mine.appID
-            ? adapter.title != mine.title || adapter.isPlaying != mine.isPlaying
+            ? (adapter.title != mine.title && adapterAt < namedSince - limits.grace) || adapter.isPlaying != mine.isPlaying
             // Two apps at once is macOS's to choose. One that stands still is not what plays.
             : mine.isPlaying && !adapter.isPlaying
         return differs || route == .players ? playersSince : nil

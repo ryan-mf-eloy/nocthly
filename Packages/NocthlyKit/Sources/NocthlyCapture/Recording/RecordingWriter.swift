@@ -76,7 +76,7 @@ final class RecordingWriter: NSObject, SCStreamOutput, @unchecked Sendable {
     }
 
     func frame(_ sample: CMSampleBuffer) {
-        guard !isOver, writer.status == .writing else { return }
+        guard isWriting() else { return }
         let isFirst = lastFrame == nil, time = sample.presentationTimeStamp
         if isFirst { writer.startSession(atSourceTime: time) }
         // Also when there is no room for it now: it is what the screen shows from here on.
@@ -88,13 +88,13 @@ final class RecordingWriter: NSObject, SCStreamOutput, @unchecked Sendable {
 
     func sound(_ sample: CMSampleBuffer, _ type: SCStreamOutputType) {
         // The recording begins with the first frame.
-        guard !isOver, lastFrame != nil, writer.status == .writing, let input = sounds[type] else { return }
+        guard lastFrame != nil, isWriting(), let input = sounds[type] else { return }
         fill(until: sample.presentationTimeStamp)
         if input.isReadyForMoreMediaData { append(sample, to: input) }
     }
 
     private func fill(until now: CMTime) {
-        guard !isOver, writer.status == .writing, let lastFrame, picture.isReadyForMoreMediaData, let time = pace.repeats(at: now) else { return }
+        guard isWriting(), let lastFrame, picture.isReadyForMoreMediaData, let time = pace.repeats(at: now) else { return }
         repeatFrame(lastFrame, at: time)
     }
 
@@ -104,7 +104,18 @@ final class RecordingWriter: NSObject, SCStreamOutput, @unchecked Sendable {
     }
 
     private func append(_ sample: CMSampleBuffer, to input: AVAssetWriterInput) {
-        guard !input.append(sample), writer.status == .failed, failed.current == nil else { return }
+        if !input.append(sample) { _ = isWriting() }
+    }
+
+    /// Also tells of a failure. The file is written after `append` returned, so a full disk may show only at the next sample.
+    private func isWriting() -> Bool {
+        guard !isOver else { return false }
+        if writer.status == .failed { fail() }
+        return writer.status == .writing
+    }
+
+    private func fail() {
+        guard failed.current == nil else { return }
         let reason = (writer.error ?? CocoaError(.fileWriteUnknown)).localizedDescription
         failed.fulfill(reason)
         onFailure(reason)
@@ -119,12 +130,13 @@ final class RecordingWriter: NSObject, SCStreamOutput, @unchecked Sendable {
         let result = Promise<Bool>()
         queue.async { [self] in
             guard !isOver else { return result.fulfill(false) }
+            let canGoOn = isWriting()
             isOver = true
             guard let lastFrame else {
                 writer.cancelWriting()
                 return result.fulfill(false)
             }
-            guard writer.status == .writing else { return result.fulfill(true) }
+            guard canGoOn else { return result.fulfill(true) }
             if picture.isReadyForMoreMediaData, pace.takes(end) {
                 repeatFrame(lastFrame, at: end)
                 writer.endSession(atSourceTime: end)
