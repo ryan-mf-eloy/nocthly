@@ -67,9 +67,12 @@ enum AppTheme {
     private static let fontFaces = [("Geist", "Geist-Regular", 400), ("Geist", "Geist-Medium", 500), ("Geist", "Geist-SemiBold", 600), ("Geist Mono", "GeistMono-Regular", 400)]
         .map { "@font-face{font-family:'\($0)';font-weight:\($2);src:url(/nocthly/\($1).ttf)}" }.joined()
 
+    /// What is behind a page: the black of the panel.
+    static let ground = css(NTheme.Palette.panel)
+
     /// What a page looks like before its own styles, which always win over these.
     static let baseStyle = """
-        <style>\(fontFaces):where(html){color-scheme:dark;background:transparent;-webkit-text-size-adjust:none}\
+        <style>\(fontFaces):where(html){color-scheme:dark;background:\(ground);-webkit-text-size-adjust:none}\
         :where(body){margin:0;color:#fff;font:400 13px/1.5 \(sans)}\
         :where(a){color:\(css(NTheme.Palette.accentText))}</style>
         """

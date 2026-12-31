@@ -25,6 +25,9 @@ public struct NToastItem: Identifiable {
         self.duration = duration
         self.action = action
     }
+
+    /// Four seconds are not enough to hear the message, find its button and press it.
+    func time(withVoiceOver isVoiceOverOn: Bool) -> TimeInterval { isVoiceOverOn && action != nil ? max(duration, 30) : duration }
 }
 
 /// The toast itself. Usually shown with `nToast(_:)`.
@@ -36,6 +39,7 @@ public struct NToast: View {
 
     private let item: NToastItem
     private let onDismiss: @MainActor () -> Void
+    @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
     @State private var isHovered = false
     @State private var isLeaving = false
 
@@ -48,6 +52,7 @@ public struct NToast: View {
         HStack(spacing: NTheme.Space.s) {
             if let symbol = item.symbol {
                 Image(systemName: symbol).font(NTheme.Fonts.symbol(12)).foregroundStyle(NTheme.textSecondary)
+                    .accessibilityHidden(true)
             }
             Text(item.message).nText(.body, NTheme.textPrimary).lineLimit(2)
             if let action = item.action {
@@ -69,7 +74,7 @@ public struct NToast: View {
         .task(id: Countdown(id: item.id, isHovered: isHovered)) {
             guard !isHovered else { return }
             do {
-                try await Task.sleep(for: .seconds(item.duration))
+                try await Task.sleep(for: .seconds(item.time(withVoiceOver: isVoiceOverOn)))
                 withAnimation(NMotion.fade) { isLeaving = true }
                 try await Task.sleep(for: .seconds(NMotion.reducedDuration))
                 onDismiss()

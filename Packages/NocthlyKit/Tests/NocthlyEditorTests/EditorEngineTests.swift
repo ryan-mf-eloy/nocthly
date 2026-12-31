@@ -67,6 +67,25 @@ private final class Bench {
     }
 }
 
+/// The parts of a text that are styled again.
+@MainActor
+private final class Edits: NSObject {
+    var ranges: [NSRange] = []
+
+    init(of storage: NSTextStorage) {
+        super.init()
+        NotificationCenter.default.addObserver(self, selector: #selector(changed), name: NSTextStorage.didProcessEditingNotification, object: storage)
+    }
+
+    func touch(_ range: NSRange) -> Bool { ranges.contains { NSIntersectionRange($0, range).length > 0 } }
+
+    func stop() { NotificationCenter.default.removeObserver(self) }
+
+    @objc private func changed(_ notification: Notification) {
+        if let storage = notification.object as? NSTextStorage { ranges.append(storage.editedRange) }
+    }
+}
+
 @MainActor
 struct EditorEngineTests {
     @Test func staysInTextKit2() {
@@ -396,6 +415,50 @@ struct EditorEngineTests {
         for width in stride(from: 580, through: 300, by: -20) { bench.engine.scrollView.setFrameSize(NSSize(width: width, height: 400)) }
         for _ in 0..<5_000 where bench.view.frame.height < height * 1.5 { try await Task.sleep(for: .milliseconds(10)) }
         #expect(bench.view.frame.height >= height * 1.5)
+    }
+
+    /// Where TextKit had only guessed, the end of a long note was too far down or too high.
+    @Test func aVeryLongNoteEndsWhereItsTextDoes() async throws {
+        let part = String(repeating: "palavra ", count: 60) + "\n# Título\n\n---\n```\nlet a = 1\n```\n- [ ] tarefa\n"
+        let text = String(repeating: part, count: 45_000 / part.utf16.count + 1)
+        let whole = Bench(text)
+        let layout = try #require(whole.view.textLayoutManager)
+        layout.ensureLayout(for: layout.documentRange)
+        var end: CGFloat = 0
+        layout.enumerateTextLayoutFragments(from: layout.documentRange.endLocation, options: [.reverse, .ensuresLayout, .ensuresExtraLineFragment]) {
+            end = $0.layoutFragmentFrame.maxY
+            return false
+        }
+        let height = (end + whole.view.textContainerInset.height * 2).rounded(.up)
+
+        let bench = Bench(text)
+        for _ in 0..<5_000 where abs(bench.engine.scrollView.textHeight - height) > 1 { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(abs(bench.engine.scrollView.textHeight - height) <= 1)
+    }
+
+    /// While the list beside the note folds there is a new width in every frame.
+    @Test func aNewWidthOnlyStylesWhatDependsOnIt() throws {
+        let table = "| uma célula comprida | outra célula comprida |\n|---|---|\n| c | d |\n"
+        let bench = Bench("Oi!\n\n" + table + "\n![](a.png)\nfim!")
+        _ = bench.fragment(at: 0)
+        let content = try #require(bench.view.textLayoutManager?.textContentManager as? NSTextContentStorage)
+        let edits = Edits(of: try #require(content.textStorage))
+        defer { edits.stop() }
+        let text = bench.text as NSString
+
+        bench.engine.scrollView.setFrameSize(NSSize(width: 500, height: 400))
+        #expect(edits.touch(text.range(of: "![](a.png)")))
+        #expect(!edits.touch(text.range(of: "Oi")))
+        #expect(!edits.touch(text.range(of: "célula")))
+        #expect(!edits.touch(text.range(of: "fim")))
+
+        // Too narrow for its columns now, so it goes back to being as it was typed.
+        edits.ranges = []
+        bench.engine.scrollView.setFrameSize(NSSize(width: 200, height: 400))
+        #expect(edits.touch(text.range(of: "célula")))
+        #expect(edits.touch(text.range(of: "| c | d |")))
+        #expect(!edits.touch(text.range(of: "Oi")))
+        #expect(!edits.touch(text.range(of: "fim")))
     }
 
     private static func png(width: Int, height: Int) -> Data? {

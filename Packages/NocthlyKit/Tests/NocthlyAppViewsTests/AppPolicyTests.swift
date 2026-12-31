@@ -1,5 +1,6 @@
 import Foundation
 import NocthlyCore
+import NocthlyDesign
 import Testing
 
 @testable import NocthlyAppViews
@@ -118,6 +119,12 @@ struct AppLookTests {
         let asked = AppTheme.baseStyle.matches(of: /url\((\/nocthly\/[^)]+)\)/).map { String($0.1) }
         #expect(asked.count == 4 && Set(asked) == Set(AppTheme.fonts.keys))
         #expect(AppTheme.fonts.values.allSatisfy { $0.isFileURL && FileManager.default.fileExists(atPath: $0.path) })
+    }
+
+    /// The web view is not see-through, and what is behind a page must not be white in a black panel.
+    @Test func aPageStandsOnTheBlackOfThePanel() {
+        #expect(AppTheme.ground == AppTheme.css(NTheme.Palette.panel))
+        #expect(AppTheme.baseStyle.contains("background:\(AppTheme.ground)"))
     }
 
     @Test func scriptsTalkToTheHandlersThatExist() {

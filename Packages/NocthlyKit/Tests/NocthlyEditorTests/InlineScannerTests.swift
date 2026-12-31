@@ -150,7 +150,8 @@ struct TableLayoutTests {
     private func layout(_ text: String, gap: CGFloat = 0, limit: CGFloat = 1_000) -> (columns: TableLayout.Columns?, paddings: [[TableLayout.Padding]]) {
         let document = MarkdownDocument(text)
         let rows = 0...document.lines.count - 1
-        guard let columns = TableLayout.columns(of: rows, in: document, gap: gap, limit: limit, width: { CGFloat($0.count) }) else { return (nil, []) }
+        guard let columns = TableLayout.columns(of: rows, in: document, gap: gap, width: { CGFloat($0.count) }), columns.fits(in: limit)
+        else { return (nil, []) }
         return (columns, rows.map { TableLayout.paddings(ofLine: $0, in: document, columns: columns) { CGFloat($0.count) } })
     }
 

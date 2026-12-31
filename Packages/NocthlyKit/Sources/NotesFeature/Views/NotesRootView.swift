@@ -94,7 +94,7 @@ private struct NotesScreen: View {
 
 /// The names and the note, side by side while the list is there.
 private struct NotesWorkspace: View {
-    private static let listWidth: CGFloat = 240
+    private static let listWidth: CGFloat = 248
     /// Longer lines are hard to follow.
     private static let readingWidth: CGFloat = 620
 

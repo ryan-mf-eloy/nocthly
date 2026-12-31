@@ -448,24 +448,33 @@ enum AppScripts {
             if (bottom > 0) post({ content: Math.ceil(bottom) });
           };
 
-          // A page made for a white background, with dark text on nothing, gets one.
-          const lighten = () => {
-            const parts = color => (color.match(/[\d.]+/g) ?? []).map(Number);
-            const isClear = element => parts(getComputedStyle(element).backgroundColor)[3] === 0
-              && getComputedStyle(element).backgroundImage === "none";
+          // The web view is not see-through. A page that is stands on the black of the panel or, when it was made for a
+          // white background, with dark text on nothing, on white.
+          const parts = color => (color.match(/[\d.]+/g) ?? []).map(Number);
+          const isClear = element => parts(getComputedStyle(element).backgroundColor)[3] === 0
+            && getComputedStyle(element).backgroundImage === "none";
+          let isLight = false;
+
+          const stand = () => {
+            const root = document.documentElement;
+            if (!document.body || isLight) return;
+            root.style.removeProperty("background-color");
+            const isBlack = getComputedStyle(root).backgroundColor === "rgb(0, 0, 0)";
+            if (!isClear(document.body) || !(isBlack || isClear(root))) return;
             const [red = 255, green = 255, blue = 255] = parts(getComputedStyle(document.body).color);
-            if (!isClear(document.documentElement) || !isClear(document.body)) return;
-            if (0.299 * red + 0.587 * green + 0.114 * blue > 90) return;
-            document.documentElement.style.background = "#fff";
-            document.documentElement.style.colorScheme = "light";
+            isLight = document.readyState === "complete" && 0.299 * red + 0.587 * green + 0.114 * blue <= 90;
+            if (isLight) root.style.colorScheme = "light";
+            if (isLight || !isBlack) root.style.setProperty("background-color", isLight ? "#fff" : "#000");
           };
+          document.addEventListener("DOMContentLoaded", stand);
 
           window.addEventListener("load", () => {
             if (!document.body) return;
-            lighten();
+            stand();
             measure();
             let last = 0;
             new ResizeObserver(() => {
+              stand();
               const height = Math.round(document.body.getBoundingClientRect().height);
               if (height !== last) { last = height; measure(); }
             }).observe(document.body);

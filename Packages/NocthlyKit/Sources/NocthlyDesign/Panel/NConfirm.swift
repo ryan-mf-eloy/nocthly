@@ -1,3 +1,4 @@
+import Accessibility
 import NocthlyCore
 import SwiftUI
 
@@ -43,7 +44,7 @@ public struct NConfirm: View {
             .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: NTheme.Space.s) {
                 Spacer(minLength: 0)
-                NButton(cancelTitle ?? L("Cancelar", "Cancel"), action: onCancel)
+                NButton(cancelName, action: onCancel)
                     .focusRing(isFocused && choice == .cancel, in: Capsule())
                 NButton(confirmTitle, kind: isDestructive ? .danger : .primary, action: onConfirm)
                     .focusRing(isFocused && choice == .confirm, in: Capsule())
@@ -65,10 +66,17 @@ public struct NConfirm: View {
         }
         .onExitCommand { onCancel() }
         .task { isFocused = true }
+        // The focus stays on the whole question, so VoiceOver has to be told what is asked and what Return would do.
+        .onAppear { announce([title, message].compactMap(\.self).joined(separator: ". ")) }
+        .onChange(of: choice) { _, choice in announce(choice == .confirm ? confirmTitle : cancelName) }
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
         .accessibilityAction(.escape) { onCancel() }
     }
+
+    private var cancelName: String { cancelTitle ?? L("Cancelar", "Cancel") }
+
+    private func announce(_ text: String) { AccessibilityNotification.Announcement(text).post() }
 }
 
 extension View {

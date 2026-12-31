@@ -47,6 +47,19 @@ struct ShortcutRecorderTests {
         #expect(decide(.n, [.control, .option], owner: .toggle) == .reject(.usedByNocthly(keys: "⌃⌥N", .toggle)))
         #expect(decide(.n, [.control, .option], system: true) == .reject(.usedBySystem(keys: "⌃⌥N")))
         #expect(decide(.c, .command) == .reject(.usedByApps(keys: "⌘C")))
+        #expect(decide(.h, .command) == .reject(.usedByApps(keys: "⌘H")))
+        #expect(decide(.z, [.command, .shift]) == .reject(.usedByApps(keys: "⇧⌘Z")))
+        #expect(decide(.h, [.command, .option]) == .reject(.usedByApps(keys: "⌥⌘H")))
+        // macOS keeps these and its list does not have them.
+        #expect(decide(.q, [.command, .control]) == .reject(.usedBySystem(keys: "⌃⌘Q")))
+        for (key, modifiers) in [
+            (.tab, .command), (.tab, [.command, .shift]), (.escape, [.command, .option]), (.q, [.command, .shift]), (.space, [.command, .control]),
+        ] as [(KeyboardShortcuts.Key, NSEvent.ModifierFlags)] {
+            guard case .reject(.usedBySystem) = decide(key, modifiers) else {
+                Issue.record("\(key) \(modifiers)")
+                continue
+            }
+        }
         #expect(decide(.c, [.command, .option]) == .save(Shortcut(.c, modifiers: [.command, .option])))
     }
 

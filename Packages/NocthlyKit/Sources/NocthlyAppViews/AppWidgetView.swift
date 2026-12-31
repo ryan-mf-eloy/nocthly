@@ -23,6 +23,7 @@ struct AppWidgetView: View {
         .frame(maxWidth: .infinity, alignment: .top)
         .frame(height: height, alignment: .top)
         .clipped()
+        .background { if session.stage == .shown { ground } }
         .nAnimation(.route, value: height)
         .nAnimation(.control, value: session.stage)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { session.setWidth($0) }
@@ -43,6 +44,13 @@ struct AppWidgetView: View {
                 .allowsHitTesting(session.stage == .shown)
                 .accessibilityHidden(session.stage != .shown)
         }
+    }
+
+    /// The page is black, like the panel. With the see-through background it would be a box: its edges melt instead.
+    private var ground: some View {
+        NTheme.panel.padding(-NTheme.Space.s).blur(radius: NTheme.Space.s).transition(.opacity)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 
     private var height: CGFloat {

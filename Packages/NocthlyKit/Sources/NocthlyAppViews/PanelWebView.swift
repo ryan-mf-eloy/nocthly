@@ -15,15 +15,23 @@ final class PanelWebView: WKWebView, NSViewToolTipOwner, TakesKeyboard {
         allowsLinkPreview = false
         allowsMagnification = false
         allowsBackForwardNavigationGestures = false
-        underPageBackgroundColor = .clear
-        // There is no public way to let the panel show through a web view on the Mac. Checked first, so that a WebKit
-        // without it only costs a dark rectangle.
-        if responds(to: NSSelectorFromString("_setDrawsBackground:")) { setValue(false, forKey: "drawsBackground") }
+        // Of the public classes only the WebView of SwiftUI can be see-through, and that one also opens the windows this
+        // one must not. So the page stands on the black of the panel: see `AppTheme.ground`.
+        underPageBackgroundColor = Self.ground
         unregisterDraggedTypes()
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    private static let ground = NSColor(NTheme.panel)
+
+    /// WebKit fills the layer with a grey or a white of its own, which shows before the page is drawn and where it has
+    /// just grown.
+    override func updateLayer() {
+        super.updateLayer()
+        layer?.backgroundColor = Self.ground.cgColor
+    }
 
     override func mouseDown(with event: NSEvent) {
         // Control and click is the other way to ask for the context menu.
