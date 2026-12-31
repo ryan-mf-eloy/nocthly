@@ -13,8 +13,12 @@ final class AlertCenter {
     private let assistant: AssistantSession
     private let captures: CaptureFlow
     private let certificates: CertificateDesk
+    /// Another one in tests, where many run at once.
+    var desk = MeetingsDesk.shared
     private var tasks: [Task<Void, Never>] = []
     private var call: DetectedMeeting?
+    /// What the notice of the call offers to assist.
+    private var request: MeetingStartRequest?
     private var certificateNotice: UUID?
     private let quitNotice = UUID()
     /// The person's answers to `askToQuit`.
@@ -40,6 +44,7 @@ final class AlertCenter {
     func start() {
         guard tasks.isEmpty else { return }
         notch.onPeekAction = { [weak self] peek, action in self?.perform(action, on: peek) }
+        desk.onAnswer = { [notch] in MeetingPeeks.announce($0, in: notch) }
         tasks = [
             Task { [weak self, stream = services.meetingControl.detected()] in
                 for await call in stream { await self?.callChanged(to: call) }
@@ -58,6 +63,7 @@ final class AlertCenter {
         for task in tasks { task.cancel() }
         tasks = []
         notch.onPeekAction = nil
+        desk.onAnswer = { _ in }
     }
 
     /// Asks before quitting. Annotations that were not saved would be lost; everything else is saved on the way out.
@@ -104,7 +110,7 @@ final class AlertCenter {
         self.call = call
         // The screen may be shared in a moment. The first run stays: it is the person's only way in.
         if isNew, settings.settings.privacy.collapsesWhenCallStarts, notch.state.route != .onboarding { notch.send(.close) }
-        await MeetingPeeks.announce(settings.settings.meetings.detectsMeetings ? call : nil, services: services, in: notch)
+        request = await MeetingPeeks.announce(call, settings: settings.settings.meetings, services: services, in: notch)
     }
 
     private func perform(_ action: Peek.Action, on peek: Peek) {
@@ -115,6 +121,6 @@ final class AlertCenter {
         default: break
         }
         _ = assistant.perform(action, of: peek) || captures.perform(action, on: peek)
-            || MeetingPeeks.perform(action, on: peek, call: call, services: services, notch: notch)
+            || MeetingPeeks.perform(action, on: peek, request: request, settings: settings, services: services, notch: notch)
     }
 }

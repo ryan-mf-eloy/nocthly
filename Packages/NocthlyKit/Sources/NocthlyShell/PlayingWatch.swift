@@ -131,7 +131,7 @@ final class PlayingWatch {
         state.activities.contains { activity in
             switch activity {
             case .meeting, .recording: true
-            case .agentWorking, .playing, .permission, .greeting: false
+            case .agentWorking, .answering, .playing, .permission, .greeting: false
             }
         }
     }

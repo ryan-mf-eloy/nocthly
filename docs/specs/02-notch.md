@@ -18,7 +18,7 @@
 |---|---|
 | `disguised` | Exatamente o notch. Em telas sem notch, nada é desenhado |
 | `compact` | O notch alarga para os lados: ícone ou onda à esquerda, tempo à direita |
-| `peek` | Cartão curto com título, texto e até 3 ações. Com `Peek.picture`, a própria imagem e as ações como ícones |
+| `peek` | Cartão curto com a logo do serviço ou o ícone do app (`service`, `app`), título, texto e até 3 ações; uma ação com `symbol` aparece como ícone, no canto. Com `Peek.picture`, a própria imagem e as ações como ícones |
 | `expanded` | Painel da rota atual |
 
 As regras de transição são puras e vivem em `NotchState`. A camada de janela só envia eventos e anima até `phase`.
@@ -61,7 +61,7 @@ O conteúdo acompanha os dedos, o trackpad dá um toque quando já é o bastante
 
 ## Atividades
 
-Com o notch fechado, uma de cada vez, a mais importante: permissão, gravação, reunião, assistente, o que está tocando. Sem nenhuma, só o disfarce, que não gasta nada. Só a gravação e o que está tocando aceitam cliques com o notch fechado: um para, o outro abre o player.
+Com o notch fechado, uma de cada vez, a mais importante: permissão, gravação, reunião, assistente ou resposta sobre uma reunião, o que está tocando. Sem nenhuma, só o disfarce, que não gasta nada. Só a gravação e o que está tocando aceitam cliques com o notch fechado: um para, o outro abre o player.
 
 ## Atalhos globais
 

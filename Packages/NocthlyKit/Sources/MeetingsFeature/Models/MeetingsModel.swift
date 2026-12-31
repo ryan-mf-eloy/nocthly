@@ -121,6 +121,7 @@ final class MeetingsModel {
         }
         opensRunningMeeting = false
         forgetConsent()
+        if isOnScreen { desk.saw(meetingID, in: notch) }
         if let live, live.meetingID == meetingID {
             past = nil
             screen = .live(live)
@@ -147,11 +148,8 @@ final class MeetingsModel {
         onLeave?()
     }
 
-    /// The panel closed: nobody can undo or read any more.
-    func leave() {
-        settleToast()
-        desk.stopAnswers()
-    }
+    /// The panel closed: nobody can undo any more. Answers go on, and a notice tells when they are ready.
+    func leave() { settleToast() }
 
     // MARK: Going around
 
@@ -267,6 +265,7 @@ final class MeetingsModel {
     func delete(_ meeting: Meeting) {
         let id = meeting.id
         hidden.insert(id)
+        desk.stopAnswer(about: id)
         show(.undoable(L("Reunião apagada", "Meeting deleted"), symbol: "trash", undo: { [weak self] in self?.hidden.remove(id) }) { [self] in
             commitDeletion(of: id)
         })

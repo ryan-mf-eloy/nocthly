@@ -8,6 +8,7 @@ import Observation
 import SwiftUI
 import Testing
 @testable import CaptureFeature
+@testable import MeetingsFeature
 @testable import NocthlyDesign
 @testable import NocthlyShell
 
@@ -192,11 +193,13 @@ import Testing
         #expect(notch.state.peeks.isEmpty)
     }
 
-    @Test(arguments: [true, false])
-    func aCallClosesThePanelWithOrWithoutTheOffer(_ detectsMeetings: Bool) async throws {
+    /// Told, never told, and an app that is not told about.
+    @Test(arguments: [(true, []), (false, []), (true, ["us.zoom.xos"])] as [(Bool, [String])])
+    func aCallClosesThePanelWithOrWithoutTheOffer(_ detectsMeetings: Bool, _ muted: [String]) async throws {
         let settings = SettingsStore(fileURL: nil)
         settings.settings.general.didOnboard = true
         settings.settings.meetings.detectsMeetings = detectsMeetings
+        settings.settings.meetings.mutedApps = muted
         var services = services
         services.meetingControl = DemoMeetingControl(live: nil, detected: DetectedMeeting(bundleID: "us.zoom.xos", appName: "Zoom"))
         let shell = Shell(ShellFoundation(settings: settings), services: services), notch = shell.notch
@@ -204,7 +207,48 @@ import Testing
         shell.alerts.start()
         defer { shell.alerts.stop() }
         try await until { !notch.state.isExpanded }
-        #expect(notch.state.peeks.isEmpty == !detectsMeetings)
+        if detectsMeetings, muted.isEmpty {
+            // The calendar is asked first.
+            try await until { !notch.state.peeks.isEmpty }
+        } else {
+            #expect(notch.state.peeks.isEmpty)
+        }
+    }
+
+    @Test func anAnswerAboutAMeetingGoesOnBesideTheNotch() async throws {
+        let shell = shell(), notch = shell.notch, desk = MeetingsDesk(), meeting = UUID()
+        let (answer, words) = AsyncThrowingStream<String, any Error>.makeStream()
+        shell.activities.desk = desk
+        shell.alerts.desk = desk
+        shell.activities.start()
+        shell.alerts.start()
+        defer {
+            shell.activities.stop()
+            shell.alerts.stop()
+        }
+        desk.ask(about: meeting, control: HeldControl(answer: answer)).ask("What is left?")
+        try await until { notch.state.activities.contains(.answering(meeting: meeting)) }
+        words.yield("The video.")
+        words.finish()
+        try await until { notch.state.peeks.contains { $0.message == "The video." } }
+        try await until { !notch.state.activities.contains(.answering(meeting: meeting)) }
+        let notice = try #require(notch.state.peeks.first { $0.message == "The video." })
+        notch.choose(try #require(notice.actions.first), on: notice)
+        #expect(notch.state.route == .meetings(meeting: meeting) && notch.state.isExpanded)
+    }
+
+    /// Answers when the test says.
+    private struct HeldControl: MeetingControlling {
+        let answer: AsyncThrowingStream<String, any Error>
+        func live() -> AsyncStream<LiveMeeting?> { AsyncStream { $0.finish() } }
+        func mentions() -> AsyncStream<MeetingMention> { AsyncStream { $0.finish() } }
+        func detected() -> AsyncStream<DetectedMeeting?> { AsyncStream { $0.finish() } }
+        func start(_ meeting: DetectedMeeting?, event: CalendarEvent?, project: UUID?) -> UUID { UUID() }
+        func stop() {}
+        func takeShot() {}
+        func setSnapshots(_ isOn: Bool) {}
+        func ask(_ question: String, about meetingID: UUID) -> AsyncThrowingStream<String, any Error> { answer }
+        func summarize(meetingID: UUID) {}
     }
 
     /// The overlay of the choice covers the panel, which would open unseen and take the keyboard.

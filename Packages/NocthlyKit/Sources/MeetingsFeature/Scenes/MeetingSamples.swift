@@ -158,6 +158,11 @@ nonisolated enum MeetingSamples {
         DetectedMeeting(bundleID: "us.zoom.xos", appName: "Zoom", title: L("Alinhamento de design", "Design sync"))
     }
 
+    /// In an app without a mark in the catalog.
+    static var appCall: DetectedMeeting {
+        DetectedMeeting(bundleID: "com.apple.FaceTime", appName: "FaceTime", title: L("Papo semanal", "Weekly chat"))
+    }
+
     private static func line(_ number: Int, _ source: AudioSource, _ speaker: String?, _ text: String, _ start: TimeInterval) -> TranscriptSegment {
         TranscriptSegment(id: id(number), source: source, speaker: speaker, text: text, start: start, end: start + 6)
     }

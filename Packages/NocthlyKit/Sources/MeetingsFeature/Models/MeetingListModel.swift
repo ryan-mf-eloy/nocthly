@@ -16,7 +16,7 @@ final class MeetingListModel {
     private(set) var facts: [UUID: MeetingDigest] = [:]
     private(set) var events: [CalendarEvent] = []
     private(set) var calendarAccess: PermissionStatus?
-    private(set) var detected: DetectedMeeting?
+    private(set) var detected: CallDetails?
     /// The event picked on the line of the day.
     private var picked: String?
     var query = ""
@@ -71,7 +71,11 @@ final class MeetingListModel {
     }
 
     func followCalls() async {
-        for await call in services.meetingControl.detected() where call != detected { detected = call }
+        for await call in services.meetingControl.detected() {
+            var details: CallDetails?
+            if let call { details = await services.meetingControl.details(of: call) }
+            if details != detected { detected = details }
+        }
     }
 
     func loadMeetings() async {

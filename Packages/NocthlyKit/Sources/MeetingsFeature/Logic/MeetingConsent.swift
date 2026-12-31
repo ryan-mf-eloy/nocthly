@@ -14,11 +14,15 @@ public nonisolated struct MeetingStartRequest: Hashable, Sendable {
         self.event = event
     }
 
+    public init(_ details: CallDetails) { self.init(call: details.call, event: details.event) }
+
+    /// `nil` when neither the calendar nor the call says it.
+    var name: String? {
+        [event?.title, call?.title].lazy.compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.first { !$0.isEmpty }
+    }
+
     var title: String {
-        for title in [event?.title, call?.title] {
-            let title = title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            if !title.isEmpty { return title }
-        }
+        if let name { return name }
         guard let app = call?.appName, !app.isEmpty else { return L("Nova reunião", "New meeting") }
         return L("Reunião no \(app)", "\(app) meeting")
     }
@@ -103,7 +107,7 @@ nonisolated struct MeetingDisclosure: Hashable, Sendable {
     init(settings: AppSettings, request: MeetingStartRequest) {
         let app = request.call?.appName ?? ""
         appName = app.isEmpty ? nil : app
-        isInBrowser = request.call.map(CallService.isInBrowser) ?? false
+        isInBrowser = request.call?.isInBrowser ?? false
         keepsAudio = settings.meetings.keepsAudio
         keepsImages = settings.meetings.capturesSharedScreen
         let backends = [ModelPurpose.summary, .quick, .meetingAnswer].compactMap { settings.model(for: $0)?.backend }

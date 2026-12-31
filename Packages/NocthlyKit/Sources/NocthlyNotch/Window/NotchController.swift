@@ -11,7 +11,7 @@ public final class NotchController: NSObject {
     public var activityTakesPointer: (LiveActivity) -> Bool = { activity in
         switch activity {
         case .recording, .playing: true
-        case .meeting, .agentWorking, .permission, .greeting: false
+        case .meeting, .agentWorking, .answering, .permission, .greeting: false
         }
     }
 

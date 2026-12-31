@@ -53,7 +53,9 @@ struct ConsentView: View {
     private var title: some View {
         HStack(spacing: NTheme.Space.m) {
             HStack(spacing: NTheme.Space.m) {
-                if let service = consent.service { ServiceIcon(id: service, name: consent.disclosure.appName ?? service, size: 22) }
+                if consent.service != nil || consent.app != nil {
+                    CallMark(service: consent.service, app: consent.app, name: consent.disclosure.appName ?? consent.service ?? "", size: 22)
+                }
                 Text(consent.form.request.title).nText(.display, NTheme.textPrimary).lineLimit(1).minimumScaleFactor(0.8)
             }
             .accessibilityElement(children: .combine)
