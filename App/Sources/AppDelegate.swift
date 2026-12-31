@@ -118,7 +118,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.sortedKeys]
             if let line = try? encoder.encode(report) { FileHandle.standardOutput.write(line + Data("\n".utf8)) }
-            NSApplication.shared.terminate(nil)
+            // Not from inside a task: quitting waits for other tasks of the main actor, which could not run.
+            RunLoop.main.perform { MainActor.assumeIsolated { NSApplication.shared.terminate(nil) } }
         }
     }
 }

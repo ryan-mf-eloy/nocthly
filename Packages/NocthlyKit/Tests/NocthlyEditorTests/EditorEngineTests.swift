@@ -109,6 +109,49 @@ struct EditorEngineTests {
         #expect(bench.text == "um **dois**" && bench.view.selectedRange() == NSRange(location: 5, length: 4))
     }
 
+    /// Temporary: finds out why undo does nothing after an edit rule.
+    @Test func undoProbe() {
+        func state(_ bench: Bench, _ name: String) {
+            let manager = bench.view.undoManager
+            print("undo \(name): view=\(bench.view.string.debugDescription) text=\(bench.text.debugDescription) "
+                + "canUndo=\(manager?.canUndo ?? false) canRedo=\(manager?.canRedo ?? false) level=\(manager?.groupingLevel ?? -1) "
+                + "registers=\(manager?.isUndoRegistrationEnabled ?? false) selection=\(bench.view.selectedRange())")
+        }
+        let typed = Bench("um")
+        typed.moveCaret(to: 2)
+        typed.type("x")
+        state(typed, "typed")
+        typed.engine.undo()
+        state(typed, "typed, undone")
+
+        let ruled = Bench("um dois")
+        ruled.view.setSelectedRange(NSRange(location: 3, length: 4))
+        ruled.engine.perform(.bold)
+        state(ruled, "bold")
+        ruled.view.undoManager?.undo()
+        state(ruled, "bold, undone once")
+        if ruled.view.undoManager?.canUndo == true { ruled.view.undoManager?.undo() }
+        state(ruled, "bold, undone twice")
+
+        for (name, usesContent, breaks) in [("storage", false, false), ("content", true, false), ("content and break", true, true)] {
+            let bare = Bench("um dois")
+            guard let storage = bare.view.textStorage, let content = bare.view.textContentStorage else { continue }
+            if breaks { bare.view.breakUndoCoalescing() }
+            let range = NSRange(location: 3, length: 4)
+            print("undo \(name) may change: \(bare.view.shouldChangeText(in: range, replacementString: "tres"))")
+            if usesContent {
+                content.performEditingTransaction { storage.replaceCharacters(in: range, with: "tres") }
+            } else {
+                storage.replaceCharacters(in: range, with: "tres")
+            }
+            bare.view.didChangeText()
+            if breaks { bare.view.breakUndoCoalescing() }
+            state(bare, name)
+            if bare.view.undoManager?.canUndo == true { bare.view.undoManager?.undo() }
+            state(bare, "\(name), undone")
+        }
+    }
+
     @Test func replacingEverythingIsOneStep() {
         let bench = Bench("um\ndois")
         bench.controller.replaceAll(with: "três")

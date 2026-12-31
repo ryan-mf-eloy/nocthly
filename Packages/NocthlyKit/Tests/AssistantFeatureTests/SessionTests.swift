@@ -360,7 +360,7 @@ struct ModelChoicesTests {
         #expect(models.title == L("Automático", "Automatic"))
         models.selection = ModelRef(backend: .claudeCLI, model: "smart")
         #expect(settings.settings.ai.models[.assistant]?.backend == .claudeCLI)
-        #expect(models.title == "Claude Agent smart")
+        #expect(models.title == "Claude Agent · smart")
         models.selection = nil
         #expect(settings.settings.ai.models[.assistant] == nil)
     }
