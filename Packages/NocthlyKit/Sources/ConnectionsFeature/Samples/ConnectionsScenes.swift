@@ -35,7 +35,7 @@ public enum ConnectionsScenes {
 
     private static func connecting(_ moment: Int, _ status: ConnectionStatus?) -> SnapshotScene {
         scene(
-            "connecting-\(moment)", SampleConnections([SampleStates.granola], answer: status ?? .connecting), height: moment == 1 ? 322 : 366,
+            "connecting-\(moment)", SampleConnections([SampleStates.granola], answer: status ?? .connecting), height: moment == 1 ? 330 : 366,
             // The tick is only there for a moment, so it starts when the scene does.
             onAppear: { if status != nil { $0.open(SampleCatalog.entry("notion")) } },
             prepare: { $0.apply([SampleStates.granola]) }

@@ -132,7 +132,7 @@ nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
         case .player: Words("Mostrar o que está tocando", "Show what is playing", "player música vídeo podcast tocando capa desligar music video song cover turn off")
         case .playerWhenClosed: Words("Mostrar com o notch fechado", "Show with the notch closed", "capa barras música tocando cover bars music playing")
         case .playerTracks: Words("Avisar quando a faixa mudar", "Announce each new track", "música próxima aviso título song next notice title")
-        case .playerOfficial: Words("Só caminhos oficiais", "Only official ways", "privado adaptador navegador private adapter browser")
+        case .playerOfficial: Words("Só caminhos oficiais", "Official methods only", "privado adaptador navegador private adapter browser")
         case .playerSource: Words("De onde vem", "Where it comes from", "apps spotify música permissão automação music permission automation")
         case .hiding: Words("Ocultar o Nocthly", "Hide Nocthly", "invisível compartilhar tela captura testar invisible share screen capture test stealth")
         case .closesInCalls: Words("Fechar quando uma chamada começar", "Close when a call starts", "recolher reunião collapse meeting")
