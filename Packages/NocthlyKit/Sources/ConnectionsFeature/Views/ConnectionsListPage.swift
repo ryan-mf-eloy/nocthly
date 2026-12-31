@@ -14,6 +14,7 @@ struct ConnectionsListPage: View {
                 VStack(alignment: .leading, spacing: 0) {
                     PasteBox(model: model, logos: logos)
                     rows
+                    CalendarsRow(model: model)
                     if model.states != nil { CatalogGrid(model: model, logos: logos, cursor: cursor) }
                 }
                 .padding(.horizontal, NTheme.Space.inset)

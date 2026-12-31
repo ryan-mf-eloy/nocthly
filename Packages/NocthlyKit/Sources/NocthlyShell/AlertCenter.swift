@@ -39,6 +39,7 @@ final class AlertCenter {
 
     func start() {
         guard tasks.isEmpty else { return }
+        services.calendarDesk?.onArrival = { [weak self] in self?.arrived($0) }
         notch.onPeekAction = { [weak self] peek, action in self?.perform(action, on: peek) }
         tasks = [
             Task { [weak self, stream = services.meetingControl.detected()] in
@@ -58,6 +59,7 @@ final class AlertCenter {
         for task in tasks { task.cancel() }
         tasks = []
         notch.onPeekAction = nil
+        services.calendarDesk?.onArrival = { _ in }
     }
 
     /// Asks before quitting. Annotations that were not saved would be lost; everything else is saved on the way out.
@@ -82,6 +84,14 @@ final class AlertCenter {
                     Peek.Action(id: ActionID.stay, title: L("Cancelar", "Cancel")),
                 ],
             duration: nil
+        )))
+    }
+
+    /// The page of the calendars celebrates by itself. Anywhere else, whoever added the account hears it here.
+    private func arrived(_ account: CalendarAccount) {
+        guard notch.state.phase != .expanded(.connections) else { return }
+        notch.send(.show(Peek(
+            symbol: "calendar", service: account.serviceID, title: L("Agenda conectada", "Calendar connected"), message: account.name, route: .connections
         )))
     }
 

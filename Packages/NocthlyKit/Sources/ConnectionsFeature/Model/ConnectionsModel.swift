@@ -8,6 +8,8 @@ import Observation
 final class ConnectionsModel {
     enum Page: Hashable {
         case list
+        /// The accounts of the agenda.
+        case calendars
         case detail(UUID)
         /// The guide of a service that needs something from the person, or a change of what was given.
         case setup(service: String, connection: UUID?)
@@ -19,7 +21,7 @@ final class ConnectionsModel {
         var depth: Int {
             switch self {
             case .list: 0
-            case .detail, .setup(_, nil): 1
+            case .calendars, .detail, .setup(_, nil): 1
             case .setup, .server: 2
             case .review: 3
             }
@@ -65,6 +67,8 @@ final class ConnectionsModel {
     enum Question { case signOut, remove }
     private(set) var question = Question.remove
     var isAsking = false
+    /// The account of the agenda that the question is about.
+    var leavingAccount: CalendarAccount?
 
     /// Connections made now that never worked yet. Giving up on one leaves nothing behind.
     private(set) var fresh: Set<UUID> = []
@@ -87,6 +91,8 @@ final class ConnectionsModel {
         self.settings = settings
         self.clipboard = clipboard
         catalog = services.connections.catalog()
+        // An account is on its way, and the person comes to see how it goes.
+        if let desk = services.calendarDesk, desk.phase != .idle { page = .calendars }
     }
 
     // MARK: Following
@@ -159,7 +165,7 @@ final class ConnectionsModel {
     var back: String? {
         switch page {
         case .list: nil
-        case .detail: L("Conexões", "Connections")
+        case .calendars, .detail: L("Conexões", "Connections")
         case .setup(_, nil): setup?.canGoBack == true ? L("Voltar", "Back") : L("Conexões", "Connections")
         case .setup(_, let id?), .server(let id): state(id)?.config.name ?? L("Voltar", "Back")
         case .review: reviewOrigin == .list ? L("Conexões", "Connections") : L("Voltar", "Back")
@@ -182,7 +188,7 @@ final class ConnectionsModel {
             leaveSetup()
         case .setup(_, let id?), .server(let id):
             go(to: .detail(id))
-        case .detail:
+        case .calendars, .detail:
             go(to: .list)
         }
         return true
@@ -206,7 +212,7 @@ final class ConnectionsModel {
         renaming = nil
         switch page {
         case .list: forgetForms()
-        case .detail:
+        case .calendars, .detail:
             forgetForms()
             clearPaste()
         case .setup, .server, .review: break
