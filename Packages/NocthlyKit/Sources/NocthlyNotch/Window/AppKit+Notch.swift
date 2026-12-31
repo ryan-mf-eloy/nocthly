@@ -30,6 +30,30 @@ extension NSScreen {
     }
 }
 
+extension FingerMove {
+    init(_ event: NSEvent) {
+        self.init(
+            phase: event.fingerPhase, deltaX: event.scrollingDeltaX, deltaY: event.scrollingDeltaY,
+            isInverted: event.isDirectionInvertedFromDevice, isPrecise: event.hasPreciseScrollingDeltas, time: event.timestamp
+        )
+    }
+}
+
+extension NSEvent {
+    /// Of something that is scrolled.
+    var fingerPhase: FingerMove.Phase {
+        if momentumPhase != [] { return .inertia }
+        if phase == [] { return .wheel }
+        switch phase {
+        case .mayBegin: return .resting
+        case .began: return .began
+        case .ended: return .ended
+        case .cancelled: return .cancelled
+        default: return .moved
+        }
+    }
+}
+
 extension KeyModifiers {
     init(_ flags: NSEvent.ModifierFlags) {
         self = []

@@ -32,6 +32,23 @@ nonisolated struct NotchMetrics: Equatable, Sendable {
         }
     }
 
+    /// The closed notch with its bottom this far below its place: as it comes down it opens towards the panel.
+    func dropped(by distance: CGFloat) -> NotchMetrics {
+        guard distance > 0 else { return self }
+        let open = NotchLayout.radii(for: .expanded(.home))
+        // The corners are those of the panel early on, and the sides stay behind the bottom, which the fingers hold.
+        let turn = min(distance / 40, 1), way = min(distance / PanelSwipe.reach, 1)
+        return NotchMetrics(
+            width: width + (NotchLayout.panelWidth - width) * 0.6 * way, height: height + distance,
+            topRadius: topRadius + (open.top - topRadius) * turn, bottomRadius: bottomRadius + (open.bottom - bottomRadius) * turn
+        )
+    }
+
+    /// The closed notch a couple of points larger, as a sign that there is something to pull.
+    var swollen: NotchMetrics {
+        NotchMetrics(width: width + 10, height: height + 3, topRadius: topRadius, bottomRadius: bottomRadius + 1)
+    }
+
     /// Springs overshoot, and closing to nothing would otherwise ask for a negative size.
     var drawable: NotchMetrics {
         NotchMetrics(

@@ -9,7 +9,7 @@ nonisolated enum SettingsFold: Hashable, Sendable {
 /// Every setting that can be looked for: where it is, what it is called and what people may call it instead.
 nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
     // Geral
-    case mainShortcut, otherShortcuts, language, openAtLogin, screen, opensWithKeyboard, outsideClick
+    case mainShortcut, otherShortcuts, opensWithPull, language, openAtLogin, screen, opensWithKeyboard, outsideClick
     // Aparência
     case background, translucency, motion
     // Inteligência
@@ -31,7 +31,7 @@ nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
 
     var section: SettingsSection {
         switch self {
-        case .mainShortcut, .otherShortcuts, .language, .openAtLogin, .screen, .opensWithKeyboard, .outsideClick: .general
+        case .mainShortcut, .otherShortcuts, .opensWithPull, .language, .openAtLogin, .screen, .opensWithKeyboard, .outsideClick: .general
         case .background, .translucency, .motion: .appearance
         case .claude, .chatGPT, .gemini, .onThisMac, .assistantModel, .meetingModel, .otherModels, .instructions: .ai
         case .place, .meetingImages, .captureFiles, .noteFiles: .storage
@@ -81,6 +81,7 @@ nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
         switch self {
         case .mainShortcut: Words("Abrir ou fechar", "Open or close", "atalho principal tecla teclado chamar hotkey shortcut keyboard key main")
         case .otherShortcuts: Words("Outros atalhos", "Other shortcuts", "tecla teclado perguntar nota rápida capturar gravar esconder pânico copiados colar música tocando hotkey keyboard ask quick note capture record hide panic clipboard paste music playing")
+        case .opensWithPull: Words("Abrir puxando o notch", "Open by pulling the notch", "dois dedos gesto trackpad arrastar deslizar rolar roda mouse baixo two fingers gesture drag swipe scroll wheel down")
         case .language: Words("Idioma", "Language", "língua português inglês tradução portuguese english translation locale")
         case .openAtLogin: Words("Abrir ao iniciar sessão", "Open at login", "login ligar iniciar automático startup launch boot start")
         case .screen: Words("Tela", "Screen", "monitor display ponteiro externo pointer external")

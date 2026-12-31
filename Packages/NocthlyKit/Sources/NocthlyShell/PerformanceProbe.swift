@@ -19,7 +19,12 @@ public final class PerformanceProbe: NSObject {
         public var idleCPUPercent = 0.0
         public var idleMemoryMegabytes = 0.0
         public var idleSeconds = 0.0
+        /// How two fingers over the closed notch were noticed meanwhile. See `NotchController.pullWatch`.
+        public var pullWatch: [String] = []
     }
+
+    /// What `Shell` says about it, asked while the notch rests.
+    public var pullWatch: @MainActor () -> [String] = { [] }
 
     /// Only the time with the notch closed, with whatever is on: what is copied, what plays.
     public func rest(notch: NotchModel, seconds: Double = 30) async -> Report {
@@ -76,6 +81,7 @@ public final class PerformanceProbe: NSObject {
         try? await Task.sleep(for: .seconds(seconds))
         report.idleCPUPercent = (Self.processorSeconds() - before) / seconds * 100
         report.idleSeconds = seconds
+        report.pullWatch = pullWatch()
         report.idleMemoryMegabytes = Self.memoryBytes() / 1_048_576
     }
 
