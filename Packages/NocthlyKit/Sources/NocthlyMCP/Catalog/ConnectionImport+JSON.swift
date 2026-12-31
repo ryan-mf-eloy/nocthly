@@ -33,17 +33,20 @@ extension ConnectionImport {
 
         var connections: [NewConnection] = []
         var problems: [String] = []
+        var missing: [NewConnection.ID: [String]] = [:]
         for (name, server) in servers.sorted(by: { $0.key.localizedStandardCompare($1.key) == .orderedAscending }) {
             do {
                 var reader = ServerReader(name: name, server: server)
-                connections.append(try reader.connection())
+                let connection = try reader.connection()
+                connections.append(connection)
                 problems += reader.problems
+                if !reader.missing.isEmpty { missing[connection.id] = reader.missing.sorted() }
             } catch let problem as ServerReader.Problem {
                 problems.append(problem.message)
             }
         }
         guard !connections.isEmpty else { throw ConnectionImportError.nothingUsable(problems) }
-        return ConnectionImport(connections: connections, problems: problems)
+        return ConnectionImport(connections: connections, problems: problems, missing: missing)
     }
 
     private static func document(_ text: String) -> JSONValue? {
@@ -80,6 +83,8 @@ private struct ServerReader {
     let name: String
     let server: JSONValue
     var problems: [String] = []
+    /// Variables that are named but not filled in.
+    var missing: [String] = []
 
     init(name: String, server: JSONValue) {
         self.name = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -110,10 +115,6 @@ private struct ServerReader {
             let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme), url.host?.isEmpty == false
         else { throw problem("o endereço \"\(address)\" não é válido", "the address \"\(address)\" is not valid") }
 
-        if ConnectionTransport.http(url: url).showsKey {
-            note("a chave está no endereço, fora do Keychain. Se o serviço aceitar, use um cabeçalho",
-                 "its key is in the address, outside the keychain. If the service allows it, use a header")
-        }
         let (auth, secret) = try authentication(for: url)
         let entry = ConnectionCatalog.entry(for: url)
         return NewConnection(
@@ -140,8 +141,8 @@ private struct ServerReader {
         var environment: [String: String] = [:]
         for (key, value) in server["env"]?.objectValue ?? [:] {
             guard let text = plainText(value) else { continue }
-            if isPlaceholder(text) {
-                note("preencha a variável \(key)", "fill in the variable \(key)")
+            if text.isEmpty || isPlaceholder(text) {
+                missing.append(key)
             } else {
                 environment[key] = text
             }
@@ -149,12 +150,7 @@ private struct ServerReader {
         if server["cwd"] != nil {
             note("a pasta de trabalho (\"cwd\") foi ignorada", "its working folder (\"cwd\") was ignored")
         }
-        let transport = ConnectionTransport.stdio(command: command, arguments: words, environment: environment)
-        if transport.showsKey {
-            note("a chave está nos argumentos do comando, fora do Keychain. Se o programa aceitar, use uma variável",
-                 "its key is in the command's arguments, outside the keychain. If the program allows it, use a variable")
-        }
-        return transport
+        return ConnectionTransport.stdio(command: command, arguments: words, environment: environment)
     }
 
     private mutating func authentication(for url: URL) throws -> (ConnectionAuth, String?) {
@@ -181,7 +177,6 @@ private struct ServerReader {
             secret = value[space...].trimmingCharacters(in: .whitespaces)
         }
         if secret.isEmpty || isPlaceholder(secret) {
-            note("preencha o valor do cabeçalho \(header)", "fill in the value of the header \(header)")
             return (.header(name: header, prefix: prefix), nil)
         }
         return (.header(name: header, prefix: prefix), secret)

@@ -22,8 +22,40 @@ import Testing
             #expect(!entry.symbol.isEmpty)
             #expect(entry.inputs.isEmpty == (entry.signIn == .oneClick))
             #expect(entry.steps.isEmpty == (entry.signIn == .oneClick))
+            // Every page but the last sends the person somewhere, and in the last one the values are pasted.
+            #expect(entry.steps.dropLast().allSatisfy { $0.page != nil })
+            #expect(entry.steps.last?.page == nil)
             #expect(entry.summary.portuguese != entry.summary.english)
             #expect(ConnectionCatalog.isTrusted(.service(entry.id)))
+        }
+    }
+
+    @Test func opensThePagesWithEverythingFilledIn() throws {
+        let slack = try #require(ConnectionCatalog.slack.steps.first?.page?.url)
+        let items = try #require(URLComponents(url: slack, resolvingAgainstBaseURL: false)?.queryItems)
+        let text = try #require(items.first { $0.name == "manifest_json" }?.value)
+        let manifest = try JSONDecoder().decode(JSONValue.self, from: Data(text.utf8))
+        #expect(manifest["settings"]?["is_mcp_enabled"]?.boolValue == true)
+        #expect(manifest["oauth_config"]?["redirect_urls"]?.arrayValue?.compactMap(\.stringValue) == ["http://127.0.0.1"])
+        guard case .oauthClient(_, let scopes) = ConnectionCatalog.slack.auth else { return #expect(Bool(false)) }
+        #expect(manifest["oauth_config"]?["scopes"]?["user"]?.arrayValue?.compactMap(\.stringValue) == scopes)
+
+        for entry in ConnectionCatalog.entries {
+            for case let page? in entry.steps.map(\.page) { #expect(["https", "obsidian"].contains(page.url.scheme)) }
+        }
+    }
+
+    @Test(arguments: [
+        ("slack", ["7184920365.8102937465", "0a1b2c3d4e5f60718293a4b5c6d7e8f9"]),
+        ("gmail", ["482913-abc123.apps.googleusercontent.com", "GOCSPX-a1B2c3D4e5F6g7H8i9J0k1L2"]),
+        ("github", ["github_pat_11ABCDEFG0aBcDeFgHiJkL_mNoPq"]),
+        ("obsidian", [String(repeating: "0f", count: 32)]),
+    ])
+    func knowsTheShapeOfEachValue(_ id: String, _ values: [String]) throws {
+        let inputs = try #require(ConnectionCatalog.entry(id: id)).inputs
+        #expect(inputs.count == values.count)
+        for input in inputs {
+            #expect(values.filter { $0.wholeMatches(input.pattern) }.count == 1)
         }
     }
 
@@ -105,16 +137,17 @@ import Testing
             }}
             """#)
         #expect(partial.connections.map(\.config.name) == ["ok", "two"])
-        #expect(partial.problems.count == 6)
+        #expect(partial.problems.count == 4)
+        #expect(partial.missing == [partial.connections[0].id: ["KEY"]])
         #expect(partial.connections[0].config.transport == .stdio(command: "x", arguments: [], environment: [:]))
         #expect(partial.connections[1].config.auth == .header(name: "X-Api-Key", prefix: ""))
         #expect(partial.connections[1].secret == nil)
         let inAddress = try ConnectionImport.parse(#"{"url": "https://a.test/mcp?api_key=1"}"#)
-        #expect(inAddress.connections.count == 1 && inAddress.problems.count == 1)
+        #expect(inAddress.problems.isEmpty && inAddress.connections.map(\.config.transport.showsKey) == [true])
         for problem in partial.problems { #expect(problem.contains(": ")) }
         // Unlike a variable, an argument is not kept in the keychain.
         let inArguments = try ConnectionImport.parse(#"{"command": "npx", "args": ["x", "--api-key", "abc"], "env": {"TOKEN": "a"}}"#)
-        #expect(inArguments.connections.count == 1 && inArguments.problems.count == 1)
+        #expect(inArguments.problems.isEmpty && inArguments.connections.map(\.config.transport.showsKey) == [true])
     }
 
     @Test(arguments: [
@@ -131,5 +164,11 @@ import Testing
     ])
     func otherArgumentsAreFine(_ arguments: [String]) {
         #expect(!ConnectionTransport.stdio(command: "x", arguments: arguments, environment: ["KEY": "abc"]).showsKey)
+    }
+}
+
+extension String {
+    fileprivate func wholeMatches(_ pattern: String) -> Bool {
+        range(of: "^(\(pattern))$", options: .regularExpression) != nil
     }
 }

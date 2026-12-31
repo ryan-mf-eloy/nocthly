@@ -41,8 +41,19 @@ import Testing
 
         changed.policies["delete_file"] = .allow
         #expect(ToolPolicies.current(delete, in: changed) == .ask)
-        #expect(ToolPolicies.next(after: .ask, by: -1, for: .destructive) == .ask)
-        #expect(ToolPolicies.next(after: .ask, by: 1, for: .destructive) == .block)
+        #expect(ToolPolicies.next(after: .ask, by: -1, among: ToolPolicies.choices(for: .destructive)) == .ask)
+        #expect(ToolPolicies.next(after: .ask, by: 1, among: ToolPolicies.choices(for: .destructive)) == .block)
+        let group = ToolPolicies.Group(access: .write, tools: [delete])
+        #expect(ToolPolicies.choices(for: group) == [.ask, .block])
+    }
+
+    @Test func whatMostToolsDoIsTheRule() throws {
+        let writes = [try tool("write_file"), try tool("move_file")]
+        // One asks and the other is blocked.
+        #expect(ToolPolicies.shared(writes, in: config) == nil)
+        #expect(ToolPolicies.usual(writes, in: config) == .block)
+        #expect(ToolPolicies.usual(writes + [try tool("delete_file")], in: config) == .ask)
+        #expect(ToolPolicies.shared([], in: config) == nil)
     }
 
     @Test func tellsWhatHappensToEachTool() throws {

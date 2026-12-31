@@ -78,6 +78,8 @@ public protocol SystemActions: Sendable {
     /// Shows the system file picker. `nil` when cancelled.
     func pickFolder(prompt: String) async -> URL?
     func pickImage() async -> URL?
+    /// - Parameter kinds: file extensions, such as "json".
+    func pickFile(kinds: [String]) async -> URL?
     func revealInFinder(_ url: URL)
     /// Starts the interactive screenshot flow.
     func beginScreenshot()
@@ -92,6 +94,7 @@ public protocol SystemActions: Sendable {
 
 extension SystemActions {
     public var launchesAtLogin: Bool? { nil }
+    public func pickFile(kinds: [String]) async -> URL? { nil }
 }
 
 /// Default queue used by the app.

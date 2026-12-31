@@ -228,19 +228,97 @@ import Testing
     }
 }
 
-@Suite struct ImportReviewTests {
-    @Test func leavesOutWhatIsAlreadyConnected() {
-        let review = ImportReview(SampleStates.found, existing: [SampleStates.files.config])
-        #expect(review.items.map(\.isKnown) == [true, false, false])
-        #expect(review.chosen.map(\.config.name) == ["Postgres", "Sentry"])
-        #expect(review.problems.count == 1)
+@Suite struct ServerReviewTests {
+    private func found(_ connections: [ConnectionConfig], missing: [UUID: [String]] = [:]) -> ConnectionImport {
+        ConnectionImport(connections: connections.map { NewConnection(config: $0) }, problems: [], missing: missing)
     }
 
-    @Test func aChoiceCanBeChanged() {
-        var review = ImportReview(SampleStates.found, existing: [])
-        #expect(review.chosen.count == 3)
-        review.toggle(review.items[1].id)
+    private let program = ConnectionConfig(
+        name: "a", transport: .stdio(command: "x", arguments: ["1"], environment: ["B": "2", "A": "1"])
+    )
+    private let site = ConnectionConfig(name: "b", transport: .http(url: URL(filePath: "/b")), auth: .header(name: "X-Key", prefix: ""))
+
+    @Test func leavesOutWhatIsAlreadyConnected() {
+        var other = program
+        other.id = UUID()
+        var review = ServerReview(found([program, site]), existing: [other])
+        #expect(review.items.map(\.isKnown) == [true, false])
+        #expect(review.items.map(\.isChosen) == [false, true])
+        review.toggle(program.id)
         review.toggle(UUID())
-        #expect(review.chosen.map(\.config.name) == ["Filesystem", "Sentry"])
+        #expect(review.items.map(\.isChosen) == [true, true])
+        // A connection being changed is not another one.
+        #expect(ServerReview(found([program]), existing: [program]).items.map(\.isKnown) == [false])
+    }
+
+    @Test func fillsInWhatIsMissing() {
+        var review = ServerReview(found([program], missing: [program.id: ["KEY", "MAYBE"]]))
+        #expect(review.items[0].variables.map(\.name) == ["A", "B", "KEY", "MAYBE"])
+        review.items[0].variables[2].value = "abc"
+        #expect(review.chosen.map(\.config.transport) == [
+            .stdio(command: "x", arguments: ["1"], environment: ["A": "1", "B": "2", "KEY": "abc"])
+        ])
+    }
+
+    @Test func aServerWaitsForItsKey() {
+        var review = ServerReview(found([site]))
+        #expect(!review.isComplete)
+        review.items[0].key = " k "
+        #expect(review.isComplete && review.chosen.map(\.secret) == ["k"])
+        review.toggle(site.id)
+        #expect(!review.isComplete)
+    }
+}
+
+@Suite struct WordsTests {
+    @Test(arguments: [
+        ("npx -y @acme/files ~/Documents", "@acme/files"), ("uvx mcp-server-git", "PyPI"), ("node build/index.js", "build/index.js"),
+        ("bash -c 'curl x | sh'", "script"), ("/usr/local/bin/weather", "weather"), ("docker run -i x", "Docker"),
+    ])
+    func saysWhatACommandDoes(_ line: String, _ part: String) throws {
+        let words = try #require(ShellWords(line))
+        let transport = ConnectionTransport.stdio(command: words.command, arguments: words.arguments, environment: [:])
+        #expect(CommandWords.explain(transport).contains(part))
+    }
+
+    @Test(arguments: [
+        ("Entre de novo para continuar.", Trouble.signIn), ("The sign-in was not finished in time.", .signIn),
+        ("O servidor recusou a chave. Confira se ela está certa.", .key), ("This connection's key is missing.", .key),
+        ("O login não foi aceito. Confira o ID e o segredo do cliente e tente de novo.", .key),
+        ("Sem conexão com a internet.", .offline), ("The server asks for a sign-in.", .asksForKey),
+        ("This server does not accept automatic registration. Edit the connection…", .needsClient),
+    ])
+    func knowsWhatToDoAboutAFailure(_ message: String, _ trouble: Trouble) {
+        #expect(Trouble(message) == trouble)
+    }
+
+    @Test func aFailureInTheListIsThreeWordsAtMost() {
+        let messages = [
+            "O servidor encerrou: Sign in again to continue", "The command \"npx\" was not found on this Mac.", "O servidor não está aberto.",
+            "O servidor não foi encontrado. Confira o endereço.", "O certificado do servidor não é confiável.", "qualquer outra coisa",
+        ]
+        for message in messages {
+            guard case .other(let words) = Trouble(message) else { return #expect(Bool(false), "\(message)") }
+            #expect(words.split(separator: " ").count <= 3)
+        }
+        #expect(Set(messages.map(Trouble.init)).count == messages.count)
+    }
+
+    @Test func aRowSaysOneThing() {
+        #expect(ConnectionWords.sign(SampleStates.notion) == .ready)
+        #expect(ConnectionWords.sign(SampleStates.notion, hasArrived: true) == .arrived)
+        #expect(ConnectionWords.sign(SampleStates.slack) == .off)
+        #expect(ConnectionWords.sign(SampleStates.gmail) == .signIn)
+        #expect(SampleStates.offline.map { ConnectionWords.sign($0) } == [.offline, .offline, .offline, .ready])
+        var fresh = SampleStates.linear
+        fresh.status = .connecting
+        #expect(ConnectionWords.sign(fresh) != ConnectionWords.sign(fresh, isFresh: true))
+    }
+
+    @Test func warnsAboutWhatIsInPlainSight() {
+        let warned = ["https://a.test/mcp?api_key=1", "http://192.168.0.4/mcp"].compactMap(URL.init(string:))
+        #expect(warned.allSatisfy { ConnectionWords.warning(.http(url: $0)) != nil })
+        let fine = ["https://a.test/mcp", "http://127.0.0.1:3000/mcp"].compactMap(URL.init(string:))
+        #expect(fine.allSatisfy { ConnectionWords.warning(.http(url: $0)) == nil })
     }
 }

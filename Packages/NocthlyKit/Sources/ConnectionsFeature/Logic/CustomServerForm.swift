@@ -3,8 +3,8 @@ import NocthlyCore
 
 /// A server that is not in the catalogue: an address on the web, or a program on this Mac.
 nonisolated struct CustomServerForm: Equatable {
-    enum Kind: Hashable, CaseIterable, Sendable { case web, command }
-    enum SignIn: Hashable, CaseIterable, Sendable { case browser, key, open }
+    enum Kind: Hashable, Sendable { case web, command }
+    enum SignIn: Hashable, Sendable { case browser, key, open }
     enum Field: Hashable, Sendable { case address, client, header, key, command, variable(UUID) }
 
     struct Variable: Identifiable, Equatable {
@@ -26,6 +26,8 @@ nonisolated struct CustomServerForm: Equatable {
     /// The person's own OAuth app, for servers that do not register one by themselves.
     var clientID = ""
     var clientSecret = ""
+    /// The server said so: it does not register apps by itself.
+    var needsClient = false
     var command = ""
     var variables: [Variable] = []
     /// What to ask the person's own OAuth app for, which has no field here.

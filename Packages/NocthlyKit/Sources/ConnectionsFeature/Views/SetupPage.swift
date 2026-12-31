@@ -1,205 +1,233 @@
 import NocthlyCore
 import NocthlyDesign
 import SwiftUI
+import UniformTypeIdentifiers
 
-/// Connecting a service of the catalogue. With nothing to fill in it is only the wait for the browser.
+/// The guide of a service that needs something from the person: a page of the service to open, and then one field.
 struct SetupPage: View {
     let model: ConnectionsModel
     @Bindable var setup: SetupModel
 
     var body: some View {
-        Group {
-            if setup.form.entry.inputs.isEmpty {
-                OneClickSetup(model: model, setup: setup)
-            } else {
-                HStack(alignment: .top, spacing: NTheme.Space.xxxl) {
-                    SetupGuide(entry: setup.form.entry) { model.services.system.open(setup.form.entry.helpURL) }
-                    SetupFields(model: model, setup: setup).frame(width: 300)
-                }
+        VStack(spacing: NTheme.Space.l) {
+            ServiceIcon(id: setup.form.entry.id, name: setup.form.entry.name, size: 44)
                 .padding(.top, NTheme.Space.l)
+            NPages(page, depth: page.depth) { page in
+                switch page {
+                case .step(let step): SetupStepView(model: model, setup: setup, step: step)
+                case .attempt: AttemptView(setup: setup)
+                }
             }
+            // Tall enough for any of its pages, so the panel stays still from one to the next.
+            .frame(minHeight: 118, alignment: .top)
+            NStepDots(count: setup.steps.count, current: setup.step).opacity(setup.steps.count > 1 && setup.isNew ? 1 : 0)
         }
-        .nAnimation(.control, value: setup.phase)
+        .padding(.horizontal, NTheme.Space.inset)
+        .padding(.bottom, NTheme.Space.xl)
+        .frame(maxWidth: .infinity)
+        .fitsPanel(model.notch)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .overlay(alignment: .bottomTrailing) { shortcuts.padding(.trailing, NTheme.Space.inset - NTheme.Space.s).padding(.bottom, NTheme.Space.m) }
+        .nAnimation(.page, value: page)
+    }
+
+    private enum Page: Hashable {
+        case step(Int)
+        case attempt
+
+        var depth: Int { if case .step(let step) = self { step } else { 99 } }
+    }
+
+    private var page: Page { setup.isBusy ? .attempt : .step(setup.step) }
+
+    /// For who has been here before.
+    @ViewBuilder
+    private var shortcuts: some View {
+        if !setup.isAtTheEnd {
+            NButton(L("Já tenho", "I have it"), kind: .ghost) { setup.advance(toEnd: true) }.transition(.opacity)
+        }
     }
 }
 
-private struct OneClickSetup: View {
+// MARK: - A page
+
+private struct SetupStepView: View {
     let model: ConnectionsModel
+    @Bindable var setup: SetupModel
+    let step: Int
+
+    var body: some View {
+        VStack(spacing: NTheme.Space.l) {
+            Text(setup.steps[step].text.text)
+                .nText(.heading, NTheme.textPrimary)
+                .multilineTextAlignment(.center)
+                .lineSpacing(3)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 440)
+                .accessibilityAddTraits(.isHeader)
+            if !setup.steps[step].copies.isEmpty {
+                HStack(spacing: NTheme.Space.s) {
+                    ForEach(setup.steps[step].copies, id: \.self) { CopyChip(text: $0, system: model.services.system) }
+                }
+            }
+            if let page = setup.steps[step].page {
+                NButton(page.title.text, symbol: "arrow.up.right", kind: .primary, size: .large) {
+                    model.services.system.open(page.url)
+                    setup.advance()
+                }
+            }
+            if step == setup.steps.count - 1 { ValueField(model: model, setup: setup) }
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+/// Something to paste at the service. A click copies it, and says so.
+private struct CopyChip: View {
+    let text: String
+    let system: any SystemActions
+    @State private var isCopied = false
+
+    var body: some View {
+        NButton(text, symbol: isCopied ? "checkmark" : "doc.on.doc") {
+            system.copyToClipboard(text)
+            isCopied = true
+        }
+        .accessibilityLabel(isCopied ? L("\(text), copiado", "\(text), copied") : L("Copiar \(text)", "Copy \(text)"))
+        .task(id: isCopied) {
+            guard isCopied else { return }
+            try? await Task.sleep(for: .seconds(2))
+            isCopied = false
+        }
+    }
+}
+
+/// One field for everything the service gives, and what is already there.
+private struct ValueField: View {
+    let model: ConnectionsModel
+    @Bindable var setup: SetupModel
+    @State private var isFocused = false
+    @State private var isTargeted = false
+    @State private var confirmsPicker = false
+    @Environment(\.nHasKeyboard) private var hasKeyboard
+
+    var body: some View {
+        VStack(spacing: NTheme.Space.m) {
+            HStack(alignment: .center, spacing: NTheme.Space.s) {
+                NSecureField(
+                    placeholder, text: $setup.paste, size: .large, error: problem, autofocus: true, isFocused: $isFocused,
+                    onSubmit: accept
+                )
+                if setup.paste.isEmpty { PasteChip(model: model) }
+                if canContinue { NButton(L("Continuar", "Continue"), kind: .primary, action: accept).transition(.opacity) }
+            }
+            .frame(maxWidth: 440)
+            HStack(spacing: NTheme.Space.l) {
+                if setup.form.entry.inputs.count > 1 {
+                    ForEach(setup.form.entry.inputs) { ValueMark(setup: setup, input: $0) }
+                }
+                if takesFiles { NButton(L("Escolher o JSON", "Choose the JSON"), symbol: "doc", kind: .ghost, size: .small, action: chooseFile) }
+            }
+        }
+        .padding(NTheme.Space.s)
+        .background(NTheme.textPrimary.opacity(isTargeted ? 0.07 : 0), in: RoundedRectangle(cornerRadius: NTheme.Radius.card, style: .continuous))
+        .dropDestination(for: URL.self) { urls, _ in takesFiles && read(urls.first) } isTargeted: { isTargeted = $0 && takesFiles }
+        .onChange(of: isFocused && hasKeyboard) { _, isLit in if isLit { model.offerClipboard() } else { model.forgetOffer() } }
+        .nAnimation(.control, value: canContinue)
+        .nAnimation(.control, value: model.offer)
+        .nAnimation(.control, value: isTargeted)
+        .nConfirm(
+            isPresented: $confirmsPicker, title: L("Abrir a janela de arquivos?", "Open the file window?"),
+            message: L("Você está em uma chamada, e quem vê sua tela pode ver a janela.", "You are in a call, and whoever sees your screen may see the window."),
+            confirmTitle: L("Abrir", "Open"), onConfirm: openPicker
+        )
+    }
+
+    private var placeholder: String { L("Cole aqui", "Paste here") }
+
+    /// The attempt's failure, or why the last paste does not serve.
+    private var problem: String? {
+        if let hint = setup.hint { return hint }
+        if case .failed(let message) = setup.phase { return message }
+        return nil
+    }
+
+    /// Values of a known shape go on by themselves. This is for the others, and for trying again.
+    private var canContinue: Bool {
+        if case .failed = setup.phase, setup.paste.isEmpty { return true }
+        return !setup.paste.isEmpty
+    }
+
+    private func accept() {
+        setup.accept()
+        if setup.isBusy { model.notch.returnKeyboard() }
+    }
+
+    // MARK: The file
+
+    private var takesFiles: Bool { setup.form.entry.inputs.contains { $0.kind == .clientID && $0.pattern.contains("googleusercontent") } }
+
+    private func chooseFile() {
+        Task { if await model.services.meetingControl.isInCall() { confirmsPicker = true } else { openPicker() } }
+    }
+
+    private func openPicker() {
+        Task { _ = read(await model.services.system.pickFile(kinds: ["json"])) }
+    }
+
+    private func read(_ url: URL?) -> Bool {
+        guard let url, let text = PastedValues.file(at: url) else { return false }
+        setup.paste = text
+        return true
+    }
+}
+
+/// One of the values the field is waiting for, with a tick once it came.
+private struct ValueMark: View {
+    let setup: SetupModel
+    let input: CatalogEntry.Input
+
+    var body: some View {
+        let isHere = setup.has(input)
+        HStack(spacing: 6) {
+            ZStack {
+                if isHere { NCheckmark(size: 11) } else { Circle().stroke(NTheme.textTertiary, lineWidth: 1).frame(width: 9, height: 9) }
+            }
+            .frame(width: 12, height: 12)
+            Text(input.label.text).nText(.caption, isHere ? NTheme.textPrimary : NTheme.textSecondary)
+        }
+        .nAnimation(.control, value: isHere)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(input.label.text)
+        .accessibilityValue(isHere ? L("pronto", "done") : L("falta", "missing"))
+    }
+}
+
+// MARK: - The attempt
+
+private struct AttemptView: View {
     let setup: SetupModel
 
     var body: some View {
         VStack(spacing: NTheme.Space.l) {
-            ServiceIcon(id: setup.form.entry.id, name: setup.form.entry.name, size: 52)
-            VStack(spacing: 6) {
-                Text(title).font(NTheme.Fonts.title).foregroundStyle(NTheme.textPrimary).accessibilityAddTraits(.isHeader)
-                Text(message).font(NTheme.Fonts.body).foregroundStyle(NTheme.textSecondary)
-            }
-            .multilineTextAlignment(.center)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: 360)
-            buttons.padding(.top, NTheme.Space.xs)
-        }
-        .padding(.bottom, NTheme.Space.xxxl)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .takesKeys()
-        .onKeyPress(.return) {
-            guard !setup.isBusy else { return .ignored }
-            setup.submit()
-            return .handled
-        }
-    }
-
-    @ViewBuilder
-    private var buttons: some View {
-        if setup.isBusy {
-            VStack(spacing: NTheme.Space.l) {
-                NSpinner(size: 18)
-                NButton(L("Cancelar", "Cancel")) { model.cancelSetup() }
-            }
-        } else {
-            NButton(L("Tentar de novo", "Try again"), kind: .primary) { setup.submit() }
-        }
-    }
-
-    private var title: String {
-        switch setup.phase {
-        case .waiting: L("Continue no navegador", "Continue in the browser")
-        case .failed: L("Não deu para conectar", "Could not connect")
-        case .filling: L("O login foi cancelado", "The sign-in was cancelled")
-        case .connecting, .done: L("Conectando ao \(setup.form.entry.name)", "Connecting to \(setup.form.entry.name)")
-        }
-    }
-
-    private var message: String {
-        switch setup.phase {
-        case .waiting:
-            L("Entre na sua conta e autorize o Nocthly. Pode fechar o painel: a conexão termina sozinha.",
-              "Sign in and authorize Nocthly. You can close the panel: the connection finishes on its own.")
-        case .failed(let reason): reason
-        case .filling: L("Nada foi conectado.", "Nothing was connected.")
-        case .connecting, .done: L("O navegador vai abrir para você entrar.", "The browser will open for you to sign in.")
-        }
-    }
-}
-
-/// What the service brings and what to do there first.
-private struct SetupGuide: View {
-    let entry: CatalogEntry
-    let onHelp: @MainActor () -> Void
-
-    var body: some View {
-        NScroll {
-            VStack(alignment: .leading, spacing: NTheme.Space.xl) {
+            if setup.phase == .done {
+                NCheckmark(size: 30).transition(.opacity)
+                Text(L("Conectado", "Connected")).nText(.heading, NTheme.textPrimary).transition(.opacity)
+            } else {
                 HStack(spacing: NTheme.Space.m) {
-                    ServiceIcon(id: entry.id, name: entry.name, size: 40).accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(entry.name).font(NTheme.Fonts.title).foregroundStyle(NTheme.textPrimary)
-                            .accessibilityAddTraits(.isHeader)
-                        Text(entry.summary.text).font(NTheme.Fonts.caption).foregroundStyle(NTheme.textSecondary).lineLimit(2)
-                    }
+                    NSpinner(size: 15, color: NTheme.textSecondary)
+                    Text(words).nText(.heading, NTheme.textPrimary).contentTransition(.opacity)
                 }
-                VStack(alignment: .leading, spacing: NTheme.Space.l) {
-                    ForEach(Array(entry.steps.enumerated()), id: \.offset) { index, step in
-                        SetupStep(number: index + 1, text: step.text)
-                    }
-                }
-                NButton(L("Ver o guia do serviço", "See the service's guide"), symbol: "arrow.up.right", size: .small, action: onHelp)
+                NButton(L("Cancelar", "Cancel"), kind: .ghost) { setup.cancel() }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.bottom, NTheme.Space.xxl)
         }
-    }
-}
-
-private struct SetupStep: View {
-    let number: Int
-    let text: String
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: NTheme.Space.m) {
-            Text("\(number)")
-                .font(NTheme.Fonts.number(11, weight: .semibold))
-                .foregroundStyle(NTheme.textSecondary)
-                .frame(width: 20, height: 20)
-                .background(NTheme.surfaceActive, in: Circle())
-            Text(text)
-                .font(NTheme.Fonts.body)
-                .foregroundStyle(NTheme.textPrimary.opacity(0.85))
-                .lineSpacing(2)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .accessibilityElement(children: .combine)
-    }
-}
-
-private struct SetupFields: View {
-    let model: ConnectionsModel
-    @Bindable var setup: SetupModel
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: NTheme.Space.l) {
-            ForEach(Array(setup.form.entry.inputs.enumerated()), id: \.element.id) { index, input in
-                SetupField(setup: setup, input: input, isFirst: index == 0)
-            }
-            .disabled(setup.isBusy)
-            if case .failed(let reason) = setup.phase {
-                NBanner(L("Não deu para conectar", "Could not connect"), message: reason, kind: .danger)
-            }
-            if setup.isBusy { waiting } else { connect }
-        }
+        .frame(maxWidth: .infinity)
+        .nAnimation(.control, value: setup.phase)
+        .accessibilityElement(children: .contain)
     }
 
-    private var connect: some View {
-        VStack(alignment: .leading, spacing: NTheme.Space.m) {
-            NButton(
-                setup.isNew ? L("Conectar", "Connect") : L("Salvar e conectar", "Save and connect"), kind: .primary, fillsWidth: true
-            ) { setup.submit() }
-            Text(L("As chaves ficam no Keychain deste Mac.", "Keys stay in this Mac's Keychain."))
-                .font(NTheme.Fonts.caption)
-                .foregroundStyle(NTheme.textSecondary)
-                .frame(maxWidth: .infinity)
-        }
-    }
-
-    private var waiting: some View {
-        HStack(spacing: NTheme.Space.m) {
-            NSpinner()
-            Text(setup.phase == .waiting
-                ? L("Continue no navegador", "Continue in the browser") : L("Conectando…", "Connecting…"))
-                .font(NTheme.Fonts.label)
-                .foregroundStyle(NTheme.textPrimary)
-                .lineLimit(1)
-            Spacer(minLength: NTheme.Space.s)
-            NButton(L("Cancelar", "Cancel"), size: .small) { model.cancelSetup() }
-        }
-        .frame(minHeight: 32)
-    }
-}
-
-private struct SetupField: View {
-    @Bindable var setup: SetupModel
-    let input: CatalogEntry.Input
-    let isFirst: Bool
-
-    var body: some View {
-        if input.isSecret {
-            NSecureField(
-                placeholder, text: $setup.form[input.kind], label: label,
-                error: setup.problem(input), autofocus: isFirst, onSubmit: { setup.submit() }
-            )
-        } else {
-            NTextField(
-                placeholder, text: $setup.form[input.kind], label: label,
-                error: setup.problem(input), autofocus: isFirst, onSubmit: { setup.submit() }
-            )
-        }
-    }
-
-    private var label: String {
-        input.isRequired ? input.label.text : input.label.text + L(" (opcional)", " (optional)")
-    }
-
-    private var placeholder: String {
-        setup.form.isKept(input) ? L("Guardado. Deixe vazio para manter.", "Saved. Leave empty to keep it.") : input.placeholder
+    private var words: String {
+        if setup.phase == .waiting { return L("Continue no navegador", "Continue in the browser") }
+        return setup.form.entry.auth.opensBrowser ? L("Abrindo o navegador", "Opening the browser") : L("Conectando", "Connecting")
     }
 }

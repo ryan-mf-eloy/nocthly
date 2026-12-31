@@ -2,293 +2,135 @@ import NocthlyCore
 import NocthlyDesign
 import SwiftUI
 
-/// One connection: how it is, and what each of its tools may do.
+/// One connection: who it is, what the assistant may do with it, and things to try.
 struct ConnectionDetailPage: View {
     let model: ConnectionsModel
     let state: ConnectionState
-    @State private var search = ""
-    @State private var isSearching = false
+    let search: String
+    @State private var open: Set<ToolAccess> = []
     @State private var cursor: String?
 
-    private static let searchFrom = 9
+    /// - Parameters:
+    ///   - search: from the header, only there when a connection has many tools.
+    ///   - open: the groups whose tools are in sight.
+    init(model: ConnectionsModel, state: ConnectionState, search: String = "", open: Set<ToolAccess> = []) {
+        self.model = model
+        self.state = state
+        self.search = search
+        _open = State(initialValue: open)
+    }
 
     var body: some View {
         let groups = ToolPolicies.groups(state.tools, matching: search)
-        CursorScroll(cursor) {
-            LazyVStack(alignment: .leading, spacing: 2) {
-                ConnectionSummary(model: model, state: state).padding(.horizontal, .rowInset)
-                if !state.tools.isEmpty {
-                    toolsHeader.padding(.horizontal, .rowInset).padding(.top, NTheme.Space.xl).padding(.bottom, NTheme.Space.l)
-                    ForEach(groups) { group in rows(of: group) }
-                    if groups.isEmpty {
-                        Text(L("Nenhuma ferramenta com esse nome.", "No tool with that name."))
-                            .font(NTheme.Fonts.body).foregroundStyle(NTheme.textSecondary).padding(.horizontal, .rowInset)
-                    }
+        ScrollViewReader { proxy in
+            NScroll {
+                VStack(alignment: .leading, spacing: 0) {
+                    ConnectionHeading(model: model, state: state)
+                    Notice(model: model, state: state)
+                    if !state.tools.isEmpty { tools(groups).padding(.top, NTheme.Space.l) }
+                    if case .connected = state.status, search.isEmpty { Examples(model: model, state: state).padding(.top, NTheme.Space.xl) }
                 }
+                .padding(.horizontal, NTheme.Space.inset)
+                .padding(.top, NTheme.Space.s)
+                .padding(.bottom, NTheme.Space.xl)
+                .fitsPanel(model.notch)
             }
-            .padding(.top, NTheme.Space.s)
-            .padding(.bottom, NTheme.Space.xxl)
+            .onChange(of: cursor) { _, item in if let item { proxy.scrollTo(item, anchor: nil) } }
         }
-        .onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow]) { press in handle(press.key, groups) }
+        .nAnimation(.control, value: open)
+        .nAnimation(.control, value: state.status)
+        .takesKeys()
+        .onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow, .return]) { press in handle(press.key, groups) }
     }
 
-    /// Rows of the lazy stack itself, so the arrow keys can scroll to one that was not drawn yet.
     @ViewBuilder
-    private func rows(of group: ToolPolicies.Group) -> some View {
-        ToolGroupHeader(group: group) { model.choose($0, for: group.tools, in: state.id) }
-            .padding(.horizontal, .rowInset)
-            .padding(.bottom, NTheme.Space.xs)
-        ForEach(group.tools) { tool in
-            ToolRow(tool: tool, policy: model.policy(tool, in: state.config), isSelected: cursor == tool.name) {
-                model.choose($0, for: [tool], in: state.id)
-            }
-            .padding(.bottom, tool.id == group.tools.last?.id ? NTheme.Space.l : 0)
-            .id(tool.name)
-        }
-    }
-
-    private var toolsHeader: some View {
-        VStack(alignment: .leading, spacing: NTheme.Space.m) {
-            HStack(spacing: NTheme.Space.l) {
-                Text(ConnectionWords.tools(state.tools.count))
-                    .font(NTheme.Fonts.headline).foregroundStyle(NTheme.textPrimary).accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 0)
-                if state.tools.count >= Self.searchFrom {
-                    NSearchField(L("Buscar ferramenta", "Search tools"), text: $search, isFocused: $isSearching).frame(width: 220)
+    private func tools(_ groups: [ToolPolicies.Group]) -> some View {
+        VStack(spacing: 0) {
+            ForEach(groups) { group in
+                if group.access != groups.first?.access { NDivider() }
+                GroupRow(model: model, state: state, group: group, isOpen: isOpen(group), isSelected: cursor == group.access.rawValue, isFiltered: isSearching) {
+                    toggle(group.access)
+                }
+                .id(group.access.rawValue)
+                if isOpen(group) {
+                    ToolList(model: model, state: state, group: group, cursor: cursor)
+                        .transition(.opacity.combined(with: .offset(y: -6)))
                 }
             }
-            Text(ConnectionWords.explanation(isKnownService: model.service(of: state.config) != nil))
-                .font(NTheme.Fonts.caption)
-                .foregroundStyle(NTheme.textSecondary)
-                .lineSpacing(2)
-                .fixedSize(horizontal: false, vertical: true)
+        }
+        .opacity(state.config.isEnabled ? 1 : 0.5)
+        if groups.isEmpty {
+            Text(L("Nada com esse nome", "Nothing with that name")).nText(.body, NTheme.textSecondary)
+        } else if model.service(of: state.config) == nil {
+            // Nobody but the server itself says what a tool does.
+            Text(L("Quem diz o que cada ferramenta faz é o próprio servidor.", "What each tool does is only what the server itself says."))
+                .nText(.caption, NTheme.textSecondary).padding(.top, NTheme.Space.s)
         }
     }
 
-    /// Up and down go through the tools, left and right change what the tool may do.
+    private var isSearching: Bool { !search.isEmpty }
+    private func isOpen(_ group: ToolPolicies.Group) -> Bool { isSearching || open.contains(group.access) }
+    private func toggle(_ access: ToolAccess) { if open.remove(access) == nil { open.insert(access) } }
+
+    /// Up and down go through what is in sight, left and right change what it may do, and Return opens a group.
     private func handle(_ key: KeyEquivalent, _ groups: [ToolPolicies.Group]) -> KeyPress.Result {
-        let tools = groups.flatMap(\.tools)
-        guard !tools.isEmpty else { return .ignored }
-        switch key {
-        case .upArrow, .downArrow:
-            cursor = CursorMap([.init(items: tools.map(\.name))]).next(from: cursor, key == .upArrow ? .up : .down)
-        default:
-            // In the search field these move through the text.
-            guard !isSearching, let tool = tools.first(where: { $0.name == cursor }) else { return .ignored }
-            let policy = ToolPolicies.next(
-                after: model.policy(tool, in: state.config), by: key == .leftArrow ? -1 : 1, for: tool.access
+        let items = groups.flatMap { [$0.access.rawValue] + (isOpen($0) ? $0.tools.map(\.name) : []) }
+        guard !items.isEmpty else { return .ignored }
+        if key == .upArrow || key == .downArrow {
+            cursor = CursorMap([.init(items: items)]).next(from: cursor, key == .upArrow ? .up : .down)
+            return .handled
+        }
+        if let group = groups.first(where: { $0.access.rawValue == cursor }) {
+            if key == .return {
+                toggle(group.access)
+            } else if !isSearching {
+                let now = model[policy: group.access, in: state.id] ?? .ask
+                model[policy: group.access, in: state.id] = ToolPolicies.next(
+                    after: now, by: key == .leftArrow ? -1 : 1, among: ToolPolicies.choices(for: group)
+                )
+            }
+        } else if let tool = state.tools.first(where: { $0.name == cursor }), key != .return {
+            model[tool: tool.name, in: state.id] = ToolPolicies.next(
+                after: model[tool: tool.name, in: state.id], by: key == .leftArrow ? -1 : 1, among: ToolPolicies.choices(for: tool.access)
             )
-            model.choose(policy, for: [tool], in: state.id)
+        } else {
+            return .ignored
         }
         return .handled
     }
 }
 
-// MARK: - Summary
+// MARK: - Who
 
-private struct ConnectionSummary: View {
+private struct ConnectionHeading: View {
     @Bindable var model: ConnectionsModel
     let state: ConnectionState
 
     var body: some View {
-        VStack(alignment: .leading, spacing: NTheme.Space.m) {
-            NCard(tint: ServiceIcon.tint(id: service, name: state.config.name).opacity(0.7)) {
-                HStack(spacing: NTheme.Space.l) {
-                    ServiceIcon(id: service, name: state.config.name, size: 40).accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(state.config.name)
-                            .font(NTheme.Fonts.title).foregroundStyle(NTheme.textPrimary).lineLimit(1)
-                            .accessibilityAddTraits(.isHeader)
-                        HStack(spacing: 6) {
-                            StatusSign(state: state)
-                            Text(status).font(NTheme.Fonts.caption).foregroundStyle(NTheme.textSecondary).lineLimit(1)
-                                .contentTransition(.opacity)
-                        }
-                        Text(ConnectionWords.destination(state.config.transport))
-                            .font(NTheme.Fonts.caption).foregroundStyle(NTheme.textSecondary).lineLimit(1).truncationMode(.middle)
+        HStack(spacing: NTheme.Space.l) {
+            ConnectionLogo(model: model, config: state.config, size: 40).saturation(state.config.isEnabled ? 1 : 0)
+            if model.renaming == state.id {
+                RenameField(name: state.config.name) { model.finishRenaming(state.id, as: $0) }.transition(.opacity)
+            } else {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(state.config.name).nText(.heading, NTheme.textPrimary).lineLimit(1).accessibilityAddTraits(.isHeader)
+                    if let detail {
+                        Text(detail).nText(.caption, NTheme.textSecondary).lineLimit(1).truncationMode(.middle).nTooltip(detail)
                     }
-                    Spacer(minLength: NTheme.Space.s)
-                    NToggle(
-                        label: L("Usar \(state.config.name)", "Use \(state.config.name)"), isOn: $model[isEnabled: state.id]
-                    )
-                }
-            }
-            notice
-        }
-        .nAnimation(.control, value: state.status)
-    }
-
-    private var service: String? { model.service(of: state.config)?.id }
-
-    /// The error itself goes below, where it fits.
-    private var status: String {
-        if case .failed = state.status { return L("Com um problema", "Something is wrong") }
-        return ConnectionWords.status(state)
-    }
-
-    @ViewBuilder
-    private var notice: some View {
-        switch state.status {
-        case .failed(let message):
-            NBanner(
-                L("Não deu para conectar", "Could not connect"), message: message, kind: .danger,
-                actionTitle: L("Tentar de novo", "Try again")
-            ) { model.reconnect(state.id) }
-        case .authorizing:
-            NBanner(
-                L("Continue no navegador", "Continue in the browser"),
-                message: L("Entre na sua conta e autorize o Nocthly.", "Sign in and authorize Nocthly."),
-                actionTitle: L("Cancelar", "Cancel")
-            ) { model.stop(state.id) }
-        case .disconnected where state.config.isEnabled:
-            NBanner(L("Desconectada", "Disconnected"), actionTitle: L("Conectar", "Connect")) { model.reconnect(state.id) }
-        case .disconnected:
-            Text(L("Ligue para o assistente voltar a usar esta conexão.", "Turn it on for the assistant to use this connection again."))
-                .font(NTheme.Fonts.caption).foregroundStyle(NTheme.textSecondary)
-        case .connecting, .connected:
-            EmptyView()
-        }
-    }
-}
-
-// MARK: - Tools
-
-private struct ToolGroupHeader: View {
-    let group: ToolPolicies.Group
-    let onChoose: @MainActor (ToolPolicy) -> Void
-
-    var body: some View {
-        NSectionHeader(ConnectionWords.group(group.access) + " · \(group.tools.count)") {
-            if group.tools.count > 1 {
-                NMenu(
-                    icon: "ellipsis", label: L("Todas: \(ConnectionWords.group(group.access))", "All: \(ConnectionWords.group(group.access))"),
-                    items: items
-                )
-            }
-        }
-    }
-
-    /// Allowing every change at once is not offered: it is too easy to regret.
-    private var items: [NMenuItem] {
-        var items = [NMenuItem(L("Perguntar em todas", "Ask for all"), symbol: "hand.raised") { onChoose(.ask) }]
-        if group.access == .read {
-            items.append(NMenuItem(L("Permitir todas", "Allow all"), symbol: "checkmark") { onChoose(.allow) })
-        }
-        items.append(NMenuItem(L("Bloquear todas", "Block all"), symbol: "nosign") { onChoose(.block) })
-        return items
-    }
-}
-
-private struct ToolRow: View {
-    let tool: ToolDescriptor
-    let policy: ToolPolicy
-    let isSelected: Bool
-    let onChoose: @MainActor (ToolPolicy) -> Void
-
-    var body: some View {
-        NRow(revealed(tool.title), subtitle: summary, isSelected: isSelected, trailing: {
-            NMenu(items, label: L("O que \(tool.title) pode fazer", "What \(tool.title) may do"), alignment: .trailing) { isOpen in
-                HStack(spacing: 6) {
-                    Text(ConnectionWords.policy(policy)).lineLimit(1)
-                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 8, weight: .semibold)).opacity(0.7)
-                }
-                .font(NTheme.Fonts.caption)
-                .foregroundStyle(color)
-                .padding(.horizontal, 10)
-                .frame(minHeight: NTheme.minimumTarget)
-                .background(isOpen ? NTheme.surfaceActive : .clear, in: Capsule())
-            }
-            .accessibilityValue(ConnectionWords.policy(policy))
-        })
-        .opacity(policy == .block ? 0.6 : 1)
-    }
-
-    /// The first line of what the server says, which can be long.
-    private var summary: String {
-        revealed(String(tool.description.prefix(300).split(whereSeparator: \.isNewline).first ?? ""))
-    }
-
-    private var color: Color {
-        switch policy {
-        case .allow: NTheme.success
-        case .ask: NTheme.textPrimary.opacity(0.8)
-        case .block: NTheme.danger
-        }
-    }
-
-    private var items: [NMenuItem] {
-        ToolPolicies.choices(for: tool.access).map { choice in
-            NMenuItem(ConnectionWords.policy(choice), detail: detail(choice), isSelected: choice == policy) { onChoose(choice) }
-        }
-    }
-
-    private func detail(_ choice: ToolPolicy) -> String {
-        switch choice {
-        case .ask: L("Você aprova cada vez", "You approve each time")
-        case .allow: L("Roda sem perguntar", "Runs without asking")
-        case .block: L("O assistente não vê", "The assistant cannot see it")
-        }
-    }
-}
-
-// MARK: - Actions
-
-/// The rest of what can be done to a connection, with the questions that come before.
-struct ConnectionActions: View {
-    @Bindable var model: ConnectionsModel
-    let state: ConnectionState
-    @State private var isRenaming = false
-
-    var body: some View {
-        HStack(spacing: NTheme.Space.s) {
-            if isRenaming {
-                RenameField(name: state.config.name) { name in
-                    if let name { model.rename(state.id, to: name) }
-                    isRenaming = false
                 }
                 .transition(.opacity)
             }
-            NMenu(icon: "ellipsis", label: L("Mais ações", "More actions"), items: items, width: 220)
+            Spacer(minLength: NTheme.Space.m)
+            NToggle(label: L("Usar \(state.config.name)", "Use \(state.config.name)"), isOn: $model[isEnabled: state.id])
         }
-        .nAnimation(.control, value: isRenaming)
-        .nConfirm(
-            isPresented: $model.isAsking, title: words.title, message: words.message, confirmTitle: words.confirm,
-            isDestructive: true, onConfirm: { model.confirm(state.id) }
-        )
+        .frame(minHeight: 48)
+        .nAnimation(.control, value: model.renaming)
     }
 
-    private var items: [NMenuItem] {
-        var items = [NMenuItem(L("Renomear", "Rename"), symbol: "pencil") { isRenaming = true }]
-        if model.canEdit(state.config) {
-            items.append(NMenuItem(L("Editar conexão", "Edit connection"), symbol: "slider.horizontal.3") { model.edit(state) })
-        }
-        if let entry = model.service(of: state.config) {
-            items.append(NMenuItem(L("Adicionar outra conta", "Add another account"), symbol: "person.badge.plus") { model.open(entry) })
-        }
-        items.append(.separator)
-        if let title = ConnectionWords.signOut(state.config.auth) {
-            items.append(NMenuItem(title, symbol: "rectangle.portrait.and.arrow.right") { model.ask(.signOut) })
-        }
-        items.append(NMenuItem(L("Remover conexão", "Remove connection"), symbol: "trash", isDestructive: true) { model.ask(.remove) })
-        return items
-    }
-
-    private var words: (title: String, message: String, confirm: String) {
-        let name = state.config.name
-        return switch model.question {
-        case .remove: (
-            L("Remover \(name)?", "Remove \(name)?"),
-            L("O Nocthly esquece o login e as escolhas das ferramentas. Nada muda no serviço.",
-              "Nocthly forgets the sign-in and what you chose for each tool. Nothing changes in the service."),
-            L("Remover", "Remove")
-        )
-        case .signOut: (
-            L("Sair de \(name)?", "Sign out of \(name)?"),
-            L("A conexão fica desligada. Para voltar, ligue e entre de novo.",
-              "The connection stays off. To go back, turn it on and sign in again."),
-            ConnectionWords.signOut(state.config.auth) ?? L("Sair", "Sign out")
-        )
-        }
+    /// Only what the name does not tell: the service of a renamed connection, or where another server is.
+    private var detail: String? {
+        guard let service = model.service(of: state.config) else { return ConnectionWords.destination(state.config.transport) }
+        return state.config.name == service.name ? nil : service.name
     }
 }
 
@@ -302,13 +144,273 @@ private struct RenameField: View {
     }
 
     var body: some View {
-        NTextField(L("Nome", "Name"), text: $name, autofocus: true, onSubmit: { onDone(name) })
-            .frame(width: 170)
-            .onKeyPress(.escape) {
-                onDone(nil)
-                return .handled
+        HStack(spacing: NTheme.Space.xs) {
+            NTextField(L("Nome", "Name"), text: $name, size: .large, autofocus: true, onSubmit: { onDone(name) })
+                .frame(maxWidth: 280)
+                .accessibilityLabel(L("Novo nome da conexão", "New name of the connection"))
+            NIconButton("checkmark", label: L("Salvar nome", "Save name")) { onDone(name) }
+            NIconButton("xmark", label: L("Cancelar", "Cancel")) { onDone(nil) }
+        }
+    }
+}
+
+// MARK: - What is going on
+
+/// Anything but a healthy connection, with one way out.
+private struct Notice: View {
+    let model: ConnectionsModel
+    let state: ConnectionState
+
+    var body: some View {
+        switch state.status {
+        case .connected:
+            EmptyView()
+        case .disconnected:
+            // Off is off: the switch says it.
+            if state.config.isEnabled { line(L("Desconectada", "Disconnected"), "bolt.slash") { button(L("Conectar", "Connect")) } }
+        case .connecting:
+            working(L("Conectando", "Connecting"))
+        case .authorizing:
+            working(L("Continue no navegador", "Continue in the browser"))
+        case .failed(let message):
+            failed(message)
+        }
+    }
+
+    private func working(_ text: String) -> some View {
+        HStack(spacing: NTheme.Space.m) {
+            NSpinner(size: 14, color: NTheme.textSecondary)
+            Text(text).nText(.body, NTheme.textPrimary).nShimmer()
+            Spacer(minLength: NTheme.Space.s)
+            NButton(L("Cancelar", "Cancel")) { model.stop(state.id) }
+        }
+        .modifier(NoticeFrame())
+    }
+
+    @ViewBuilder
+    private func failed(_ message: String) -> some View {
+        switch Trouble(message) {
+        case .signIn:
+            line(message, "person.crop.circle.badge.exclamationmark") { button(L("Entrar de novo", "Sign in again")) }
+        case .key:
+            line(message, "key") {
+                NButton(L("Tentar de novo", "Try again"), kind: .ghost) { model.reconnect(state.id) }
+                NButton(ConnectionWords.change(state.config.auth), kind: .primary) { model.edit(state) }
             }
-            .onExitCommand { onDone(nil) }
-            .accessibilityLabel(L("Novo nome da conexão", "New name of the connection"))
+        case .asksForKey:
+            line(message, "key") { NButton(L("Usar uma chave", "Use a key"), kind: .primary) { model.edit(state, signIn: .key) } }
+        case .needsClient:
+            line(L("Este servidor pede um app seu para o login.", "This server asks for an app of yours to sign in."), "person.badge.key") {
+                NButton(L("Informar o app", "Enter the app"), kind: .primary) { model.edit(state, signIn: .browser) }
+            }
+        case .offline:
+            line(message, "wifi.slash") { button(L("Tentar de novo", "Try again")) }
+        case .other:
+            line(message, "exclamationmark.circle") { button(L("Tentar de novo", "Try again")) }
+        }
+    }
+
+    private func button(_ title: String) -> some View { NButton(title, kind: .primary) { model.reconnect(state.id) } }
+
+    private func line(_ text: String, _ symbol: String, @ViewBuilder actions: () -> some View) -> some View {
+        HStack(spacing: NTheme.Space.m) {
+            Image(systemName: symbol).font(NTheme.Fonts.symbol(15)).foregroundStyle(NTheme.warning).frame(width: 20).accessibilityHidden(true)
+            Text(text).nText(.body, NTheme.textPrimary).lineLimit(6).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+            Spacer(minLength: NTheme.Space.s)
+            actions()
+        }
+        .modifier(NoticeFrame())
+    }
+}
+
+private struct NoticeFrame: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .padding(.vertical, NTheme.Space.m)
+            .frame(minHeight: 52)
+            .overlay(alignment: .top) { NDivider() }
+            .padding(.top, NTheme.Space.m)
+            .transition(.opacity)
+    }
+}
+
+// MARK: - What it may do
+
+private struct GroupRow: View {
+    @Bindable var model: ConnectionsModel
+    let state: ConnectionState
+    let group: ToolPolicies.Group
+    let isOpen: Bool
+    let isSelected: Bool
+    let isFiltered: Bool
+    let onToggle: @MainActor () -> Void
+    @Environment(\.nocthlyReduceMotion) private var reduceMotion
+
+    var body: some View {
+        PlainRow(height: 44, isSelected: isSelected, action: onToggle) {
+            HStack(spacing: NTheme.Space.m) {
+                Image(systemName: ConnectionWords.symbol(group.access)).font(NTheme.Fonts.symbol(14)).foregroundStyle(NTheme.textSecondary)
+                    .frame(width: 20)
+                Text(ConnectionWords.group(group.access)).nText(.label, NTheme.textPrimary)
+                Text(group.tools.count, format: .number).nText(.caption, NTheme.textTertiary)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(ConnectionWords.group(group.access) + ", " + ConnectionWords.tools(group.tools.count))
+            .accessibilityHint(isOpen ? L("Esconde as ferramentas", "Hides the tools") : L("Mostra as ferramentas", "Shows the tools"))
+            .accessibilityAddTraits(.isButton)
+        } controls: { _ in
+            if !isFiltered { choice }
+            NIconButton("chevron.down", label: isOpen ? L("Esconder", "Hide") : L("Ver ferramentas", "Show tools"), action: onToggle)
+                .rotationEffect(.degrees(isOpen ? -180 : 0))
+                .padding(.trailing, -6)
+        }
+    }
+
+    @ViewBuilder
+    private var choice: some View {
+        if policy == nil { Text(L("Misto", "Mixed")).nText(.caption, NTheme.textSecondary).transition(.opacity) }
+        NSegmented(
+            ToolPolicies.choices(for: group).map { NOption(ToolPolicy?.some($0), ConnectionWords.policy($0)) },
+            selection: $model[policy: group.access, in: state.id],
+            label: ConnectionWords.group(group.access)
+        )
+    }
+
+    private var policy: ToolPolicy? { model[policy: group.access, in: state.id] }
+}
+
+/// The tools of a group. Only the ones that do not follow it say what they do.
+private struct ToolList: View {
+    let model: ConnectionsModel
+    let state: ConnectionState
+    let group: ToolPolicies.Group
+    let cursor: String?
+
+    var body: some View {
+        let usual = ToolPolicies.usual(group.tools, in: state.config)
+        LazyVStack(spacing: 0) {
+            ForEach(group.tools) { tool in
+                ToolRow(model: model, connection: state.id, tool: tool, usual: usual, isSelected: cursor == tool.name).id(tool.name)
+            }
+        }
+        .padding(.leading, 20 + NTheme.Space.m)
+        .padding(.bottom, NTheme.Space.s)
+    }
+}
+
+private struct ToolRow: View {
+    @Bindable var model: ConnectionsModel
+    let connection: UUID
+    let tool: ToolDescriptor
+    let usual: ToolPolicy
+    let isSelected: Bool
+    @State private var isHovered = false
+
+    var body: some View {
+        HStack(spacing: NTheme.Space.s) {
+            Text(revealed(tool.title)).nText(.body, NTheme.textSecondary).strikethrough(policy == .block, color: NTheme.textTertiary).lineLimit(1)
+                .nTooltip(summary)
+            Spacer(minLength: NTheme.Space.s)
+            if isHovered || isSelected {
+                NSegmented(
+                    ToolPolicies.choices(for: tool.access).map { NOption($0, ConnectionWords.policy($0)) },
+                    selection: $model[tool: tool.name, in: connection], label: tool.title
+                )
+                .transition(.opacity)
+            } else if policy != usual {
+                Text(ConnectionWords.policy(policy)).nText(.caption, NTheme.textPrimary).transition(.opacity)
+            }
+        }
+        .frame(minHeight: 32)
+        // Under the switches of the group, which have a button after them.
+        .padding(.trailing, NTheme.minimumTarget - 6 + NTheme.Space.s)
+        .contentShape(Rectangle())
+        .onHover { isHovered = $0 }
+        .nAnimation(.press, value: isHovered)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(tool.title)
+        .accessibilityValue(ConnectionWords.policy(policy))
+        .accessibilityHint(summary)
+        .accessibilityAdjustableAction { direction in
+            let step = direction == .increment ? 1 : -1
+            model[tool: tool.name, in: connection] = ToolPolicies.next(after: policy, by: step, among: ToolPolicies.choices(for: tool.access))
+        }
+    }
+
+    private var policy: ToolPolicy { model[tool: tool.name, in: connection] }
+
+    /// The first line of what the server says, which can be long.
+    private var summary: String { revealed(String(tool.description.prefix(200).split(whereSeparator: \.isNewline).first ?? "")) }
+}
+
+// MARK: - Things to try
+
+private struct Examples: View {
+    let model: ConnectionsModel
+    let state: ConnectionState
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: NTheme.Space.s) {
+            NSectionHeader(L("Experimente", "Try"))
+            HStack(spacing: NTheme.Space.s) {
+                ForEach(Array(model.examples(for: state).enumerated()), id: \.offset) { index, question in
+                    NButton(question) { model.tryOut(question) }.staggeredAppear(index: index)
+                }
+            }
+        }
+    }
+}
+
+// MARK: - The rest
+
+/// What is rarely done to a connection, with the questions that come before.
+struct ConnectionMenu: View {
+    @Bindable var model: ConnectionsModel
+    let state: ConnectionState
+
+    var body: some View {
+        NMenu(icon: "ellipsis", label: L("Mais ações", "More actions"), items: items)
+            .nConfirm(
+                isPresented: $model.isAsking, title: words.title, message: words.message, confirmTitle: words.confirm,
+                isDestructive: true, onConfirm: { model.confirm(state.id) }
+            )
+    }
+
+    private var items: [NMenuItem] {
+        var items = [NMenuItem(L("Renomear", "Rename"), symbol: "pencil") { model.startRenaming(state.id) }]
+        if state.config.isEnabled {
+            items.append(NMenuItem(L("Reconectar", "Reconnect"), symbol: "arrow.clockwise") { model.reconnect(state.id) })
+        }
+        if model.canEdit(state.config) {
+            let isService = model.service(of: state.config) != nil
+            items.append(NMenuItem(
+                isService ? ConnectionWords.change(state.config.auth) : L("Editar", "Edit"), symbol: isService ? "key" : "slider.horizontal.3"
+            ) { model.edit(state) })
+        }
+        if let entry = model.service(of: state.config) {
+            items.append(NMenuItem(L("Outra conta", "Another account"), symbol: "person.badge.plus") { model.open(entry) })
+        }
+        items.append(.separator)
+        if let title = ConnectionWords.signOut(state.config.auth) {
+            items.append(NMenuItem(title, symbol: "rectangle.portrait.and.arrow.right") { model.ask(.signOut) })
+        }
+        items.append(NMenuItem(L("Remover", "Remove"), symbol: "trash", isDestructive: true) { model.ask(.remove) })
+        return items
+    }
+
+    private var words: (title: String, message: String, confirm: String) {
+        let name = state.config.name
+        return switch model.question {
+        case .remove: (
+            L("Remover \(name)?", "Remove \(name)?"),
+            L("O Nocthly esquece o login e as suas escolhas.", "Nocthly forgets the sign-in and your choices."),
+            L("Remover", "Remove")
+        )
+        case .signOut: (
+            L("Sair de \(name)?", "Sign out of \(name)?"),
+            L("A conexão fica desligada até você entrar de novo.", "The connection stays off until you sign in again."),
+            ConnectionWords.signOut(state.config.auth) ?? L("Sair", "Sign out")
+        )
+        }
     }
 }
