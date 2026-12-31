@@ -46,6 +46,22 @@ private func track(
 
     @Test func aShortOneNeverMoreThanTheEyeSees() {
         #expect(PlayerBeat(track(duration: 12, elapsed: 0), pixels: 800)?.interval == 1 / PlayerBeat.most)
+        // Neither at any speed: a page can say it plays a hundred times as fast.
+        for rate in [1.5, 2, 3, 16, 100] {
+            let interval = PlayerBeat(track(duration: 12, elapsed: 0, rate: rate), pixels: 800)?.interval ?? 0
+            #expect(interval >= 1 / PlayerBeat.most, "\(rate)")
+        }
+    }
+
+    /// The app says that it is over a moment later, and until then the bar stays full.
+    @Test func thereIsSomethingToDrawAfterTheEnd() throws {
+        let playing = track()
+        let beat = try #require(PlayerBeat(playing, pixels: 800))
+        for late in [190.0, 200, 4_000] {
+            let dates = Array(beat.dates(from: playing.measuredAt.addingTimeInterval(late)))
+            #expect(dates.count == 1)
+            #expect(dates.first.map(playing.position) == 200)
+        }
     }
 
     @Test func nothingTicksWhileNothingMoves() {

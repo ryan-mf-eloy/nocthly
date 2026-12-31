@@ -12,6 +12,8 @@ final class PlayingWatch {
         var settling = Duration.milliseconds(600)
         /// What changed this soon after the panel was open was asked for there.
         var afterPanel: TimeInterval = 2
+        /// The first song to be heard of, when it is this far in, was playing before the app started.
+        var begun: TimeInterval = 5
     }
 
     private let services: AppServices
@@ -99,14 +101,16 @@ final class PlayingWatch {
     // MARK: The notice of a new track
 
     private func notice(_ playing: NowPlaying?) {
-        let isFirst = !hasAnswer
+        // The first answer may be that nothing plays, while macOS is still being asked.
+        let isFirst = seen == nil, isAtLaunch = !hasAnswer
         hasAnswer = true
         // The one that was paused at launch is known too, and plays on without a notice.
         guard let playing, playing.isPlaying || isFirst, playing.id != seen else { return }
         seen = playing.id
         announcing?.cancel()
+        let wasOn = isFirst && (isAtLaunch || !playing.isPlaying || playing.position(at: Date()) > timing.begun)
         // At launch it is no news, a video is already in front of the person, and what was asked for here is on screen.
-        guard !isFirst, playing.kind != .video, !notch.state.isExpanded, Date().timeIntervalSince(closedAt) > timing.afterPanel else { return }
+        guard !wasOn, playing.kind != .video, !notch.state.isExpanded, Date().timeIntervalSince(closedAt) > timing.afterPanel else { return }
         announcing = Task { [weak self, timing] in
             try? await Task.sleep(for: timing.settling)
             guard !Task.isCancelled, let self, mayAnnounce, await !services.meetingControl.isInCall() else { return }

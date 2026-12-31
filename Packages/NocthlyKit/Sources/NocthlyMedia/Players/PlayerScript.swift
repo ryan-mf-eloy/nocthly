@@ -116,13 +116,13 @@ enum PlayerScript {
     static func reading(_ text: String) -> Reading? {
         if text == "stopped" { return .stopped }
         let parts = text.split(separator: "\u{1F}", omittingEmptySubsequences: false).map {
-            $0 == "missing value" ? "" : $0.trimmingCharacters(in: .whitespacesAndNewlines)
+            $0 == "missing value" ? "" : Metadata.line(String($0))
         }
         guard parts.count == 10, ["playing", "paused"].contains(parts[0]) else { return nil }
         return .details(Details(
             isPlaying: parts[0] == "playing", position: (Double(parts[1]) ?? 0) / 1000, isShuffled: parts[2] == "1",
             repeatMode: NowPlaying.RepeatMode(rawValue: parts[3]) ?? .off, trackID: parts[4], title: parts[5], artist: parts[6],
-            album: parts[7], duration: Double(parts[8]).flatMap { $0 > 0 ? $0 / 1000 : nil }, cover: parts[9]
+            album: parts[7], duration: Metadata.length(Double(parts[8]).map { $0 / 1000 }), cover: parts[9]
         ))
     }
 

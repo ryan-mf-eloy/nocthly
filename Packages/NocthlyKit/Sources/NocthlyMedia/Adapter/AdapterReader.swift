@@ -18,8 +18,7 @@ struct AdapterReader: Sendable {
         else { return nil }
         let kind = MediaApps.kind(of: app, type: reading.text("mediaType"), shape: reading.shape, usual: usual[app])
         if reading.shape != nil { usual[app] = kind }
-        // A live stream has no end, or one that is days away.
-        let duration = reading.seconds("durationMicros", "duration").flatMap { $0 > 0 && $0 < 7 * 86_400 ? $0 : nil }
+        let duration = Metadata.length(reading.seconds("durationMicros", "duration"))
         let timeline = reading.timeline
         return NowPlaying(
             title: title, artist: reading.text("artist") ?? "", album: reading.text("album") ?? "",

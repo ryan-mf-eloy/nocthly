@@ -24,6 +24,8 @@ struct PlayerTransport: View {
             Spacer(minLength: 0)
             corner { if let mode = playing.repeatMode, model.accepts(.repeats) { repeats(mode) } }
         }
+        // The symbols of the corners, not the room around them, end where the timeline does.
+        .padding(.horizontal, -TransportSides.cornerMargin)
         .nAnimation(.control, value: sides)
     }
 
@@ -114,6 +116,8 @@ nonisolated struct TransportSides: Hashable, Sendable {
     static let button: CGFloat = 36
     /// At the ends of the row, for what stays on.
     static let corner: CGFloat = 30
+    /// Beside the symbol in it.
+    static let cornerMargin: CGFloat = 7
 
     var previous: Bool
     var next: Bool

@@ -39,8 +39,11 @@ import Testing
         var notice: Peek? { notch.state.peeks.first(where: \.isTrack) }
     }
 
-    private static func song(_ id: String, isPlaying: Bool = true, kind: NowPlaying.Kind = .music) -> NowPlaying {
-        NowPlaying(id: id, kind: kind, title: "Song \(id)", artist: "Someone", appID: "music", appName: "Music", duration: 200, isPlaying: isPlaying)
+    private static func song(_ id: String, isPlaying: Bool = true, kind: NowPlaying.Kind = .music, at elapsed: TimeInterval = 0) -> NowPlaying {
+        NowPlaying(
+            id: id, kind: kind, title: "Song \(id)", artist: "Someone", appID: "music", appName: "Music", duration: 200, elapsed: elapsed,
+            isPlaying: isPlaying
+        )
     }
 
     private func pause(_ milliseconds: Int = 70) async { try? await Task.sleep(for: .milliseconds(milliseconds)) }
@@ -135,6 +138,30 @@ import Testing
         try await until { setup.isShown }
         await pause()
         #expect(setup.notice == nil)
+    }
+
+    /// The service first says that nothing plays, and a moment later what macOS told it.
+    @Test func whatPlayedBeforeTheAppStartedIsNoNews() async throws {
+        let setup = Setup(nil)
+        defer { setup.stop() }
+        await pause(20)
+        setup.media.set(Self.song("1", at: 90))
+        try await until { setup.isShown }
+        await pause()
+        #expect(setup.notice == nil)
+        setup.media.set(Self.song("2"))
+        try await until { setup.notice != nil }
+    }
+
+    @Test func theFirstSongThatStartsLaterIsNews() async throws {
+        let setup = Setup(nil)
+        defer { setup.stop() }
+        await pause(20)
+        var song = Self.song("1")
+        // At its start however long a busy machine takes to get to it.
+        song.measuredAt = Date().addingTimeInterval(600)
+        setup.media.set(song)
+        try await until { setup.notice?.title == "Song 1" }
     }
 
     @Test func aVideoIsAlreadyInFrontOfThePerson() async throws {

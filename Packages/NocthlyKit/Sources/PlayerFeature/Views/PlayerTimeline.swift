@@ -12,8 +12,16 @@ struct PlayerTimeline: View {
     @State private var width: CGFloat = 0
     /// From the left of the bar.
     @State private var pointer: CGFloat?
-    /// A fraction of the whole, while it is dragged.
-    @State private var drag: Double?
+    @State private var hold: Hold?
+
+    /// The bar while it is dragged. It belongs to one track: another one may start under the finger.
+    private struct Hold {
+        var track: String
+        /// Where the finger went down, which tells one drag from the next.
+        var start: CGPoint
+        /// A fraction of the whole.
+        var place: Double
+    }
 
     private static let height: CGFloat = 16
 
@@ -21,8 +29,10 @@ struct PlayerTimeline: View {
         self.model = model
         self.playing = playing
         self.duration = duration
-        _drag = State(initialValue: model.fixedDrag)
+        _hold = State(initialValue: model.fixedDrag.map { Hold(track: playing.id, start: .zero, place: $0) })
     }
+
+    private var drag: Double? { hold.flatMap { $0.track == playing.id ? $0.place : nil } }
 
     var body: some View {
         TimelineView(Beats(beat: drag == nil && model.fixedNow == nil ? PlayerBeat(playing, pixels: width * displayScale) : nil)) { context in
@@ -74,10 +84,11 @@ struct PlayerTimeline: View {
         }
         .gesture(
             DragGesture(minimumDistance: 0)
-                .onChanged { drag = fraction(at: $0.location.x) }
+                .onChanged { hold = held(at: $0) }
                 .onEnded {
-                    model.seek(to: fraction(at: $0.location.x) * duration)
-                    drag = nil
+                    let last = held(at: $0)
+                    model.seek(to: last.place * duration, in: last.track)
+                    hold = nil
                 },
             isEnabled: canSeek
         )
@@ -85,7 +96,10 @@ struct PlayerTimeline: View {
         .animation(reduceMotion ? NMotion.fade : .spring(response: 0.26, dampingFraction: 0.68), value: drag == nil)
     }
 
-    private func fraction(at x: CGFloat) -> Double { width > 0 ? min(max(x / width, 0), 1) : 0 }
+    private func held(at drag: DragGesture.Value) -> Hold {
+        let track = hold.flatMap { $0.start == drag.startLocation ? $0.track : nil } ?? playing.id
+        return Hold(track: track, start: drag.startLocation, place: width > 0 ? min(max(drag.location.x / width, 0), 1) : 0)
+    }
 
     /// The time of the point below the pointer, just above it.
     @ViewBuilder private var bubble: some View {

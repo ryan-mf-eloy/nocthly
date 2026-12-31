@@ -33,9 +33,7 @@ struct PlayerAnnouncement: Hashable, Sendable {
 
     init?(_ player: ScriptablePlayer, _ info: [AnyHashable: Any]) {
         func number(_ key: String) -> Double? { (info[key] as? NSNumber)?.doubleValue }
-        func text(_ key: String) -> String {
-            String((info[key] as? String ?? "").prefix(500)).trimmingCharacters(in: .whitespacesAndNewlines)
-        }
+        func text(_ key: String) -> String { Metadata.line(info[key] as? String ?? "") }
         self.player = player
         switch info["Player State"] as? String {
         case "Playing": state = .playing
@@ -48,16 +46,14 @@ struct PlayerAnnouncement: Hashable, Sendable {
         album = text("Album")
         switch player {
         case .music:
-            duration = Self.length(number("Total Time").map { $0 / 1000 })
+            duration = Metadata.length(number("Total Time").map { $0 / 1000 })
         case .spotify:
             // Seconds in the old versions and thousandths in the new ones. No track has more than eight hours.
-            duration = Self.length(number("Duration").map { $0 >= 30_000 ? $0 / 1000 : $0 })
+            duration = Metadata.length(number("Duration").map { $0 >= 30_000 ? $0 / 1000 : $0 })
             trackID = info["Track ID"] as? String
             position = number("Playback Position").flatMap { $0 >= 0 && $0 <= duration ?? .infinity ? $0 : nil }
         }
     }
-
-    private static func length(_ seconds: Double?) -> TimeInterval? { seconds.flatMap { $0 > 0 && $0.isFinite ? $0 : nil } }
 }
 
 enum PlayerEvent: Sendable {

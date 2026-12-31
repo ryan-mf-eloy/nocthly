@@ -149,6 +149,19 @@ private func playing(_ lines: Data..., at now: Date = start) -> NowPlaying? {
         #expect(playing(line("{\"title\":\"A sound\",\"playing\":true,\(app)}")) == nil)
     }
 
+    @Test func aTitleIsOneLineOfASaneLength() {
+        func title(_ text: String) -> String? {
+            let payload = ["title": text, "bundleIdentifier": "com.apple.Music"]
+            return (try? JSONEncoder().encode(payload)).flatMap { playing(line(String(decoding: $0, as: UTF8.self)))?.title }
+        }
+        #expect(title("Night\nDrive\u{2028}now") == "Night Drive now")
+        // It would write the rest of the line backwards.
+        #expect(title("Night \u{202E}evirD\u{202C}\u{200B}") == "Night evirD")
+        #expect(title(String(repeating: "x", count: 90_000))?.count == 500)
+        #expect(title("\u{202E}\u{0}") == nil)
+        for whole in ["نمی‌خواهم", "👨‍👩‍👧", "🏴󠁧󠁢󠁳󠁣󠁴󠁿", "Beyoncé", "夜に駆ける"] { #expect(title(whole) == whole) }
+    }
+
     @Test func somethingWithoutATitleIsNothing() {
         #expect(playing(line(#"{"title":"  ","playing":true,"bundleIdentifier":"com.apple.Music"}"#)) == nil)
     }
@@ -202,6 +215,9 @@ private func playing(_ lines: Data..., at now: Date = start) -> NowPlaying? {
         #expect(AdapterCommand.arguments(for: .pause, accepted: [0, 1, 2]) == ["send", "1"])
         #expect(AdapterCommand.arguments(for: .play, accepted: [0, 1, 2]) == ["send", "0"])
         #expect(AdapterCommand.arguments(for: .pause, accepted: [2]) == ["send", "2"])
+        // Before the app said what it takes. A toggle that arrives late would start what the person paused.
+        #expect(AdapterCommand.arguments(for: .pause, accepted: nil) == ["send", "1"])
+        #expect(AdapterCommand.arguments(for: .play, accepted: nil) == ["send", "0"])
         #expect(AdapterCommand.arguments(for: .next, accepted: nil) == ["send", "4"])
         #expect(AdapterCommand.arguments(for: .previous, accepted: nil) == ["send", "5"])
         #expect(AdapterCommand.arguments(for: .seek(83.5), accepted: nil) == ["seek", "83500000"])
@@ -262,6 +278,23 @@ private func playing(_ lines: Data..., at now: Date = start) -> NowPlaying? {
         #expect(await source.perform(.seek(12), in: "com.apple.Music"))
         #expect(await !source.perform(.next, in: "com.apple.Music"))
         #expect(program.read("calls") == "seek 12000000\nsend 4\n")
+    }
+
+    /// Commands have no address: they go to the app that macOS picked, whatever the player was showing.
+    @Test func aCommandForAnotherAppIsNotSent() async throws {
+        let line = #"{"type":"data","diff":false,"payload":{"title":"A video","playing":true,"bundleIdentifier":"com.google.Chrome"}}"#
+        let program = try TestProgram("shift\nif [ \"$1\" = stream ]; then echo '\(line)'; exec sleep 600; fi\necho \"$@\" >> \"$(dirname \"$0\")/calls\"")
+        defer { program.remove() }
+        let source = source(program, limits), title = MutexBox<String?>(nil)
+        let following = Task { await source.follow { playing in title.withLock { $0 = playing?.title } } }
+        await eventually { title.withLock { $0 } == "A video" }
+        #expect(await !source.perform(.next, in: "com.apple.Music"))
+        #expect(await source.perform(.next, in: "com.google.Chrome"))
+        following.cancel()
+        await following.value
+        // Nothing is known any more, so what played last gets it.
+        #expect(await source.perform(.play, in: "com.apple.Music"))
+        #expect(program.read("calls") == "send 4\nsend 0\n")
     }
 }
 

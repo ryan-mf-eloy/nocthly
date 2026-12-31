@@ -89,8 +89,8 @@ public final class Shell {
         hotkeys.on(.panic) { [weak self] in self?.panic() }
         hotkeys.on(.ask) { [weak self] in self?.write() }
         hotkeys.on(.quickNote) { [weak self] in self?.newNote() }
-        hotkeys.on(.clipboard) { [notch] in notch.write(in: .clipboard) }
-        hotkeys.on(.player) { [notch] in notch.send(.open(.player)) }
+        hotkeys.on(.clipboard) { [weak self] in self?.searchClipboard() }
+        hotkeys.on(.player) { [weak self] in self?.showPlayer() }
         hotkeys.on(.screenshot) { [foundation] in foundation.actions.beginScreenshot() }
         hotkeys.on(.record) { [foundation] in foundation.actions.beginRecording() }
         startGuide()
@@ -154,6 +154,16 @@ public final class Shell {
         } else {
             notch.write(in: .home)
         }
+    }
+
+    private func searchClipboard() {
+        leaveSelection()
+        notch.write(in: .clipboard)
+    }
+
+    private func showPlayer() {
+        leaveSelection()
+        notch.send(.open(.player))
     }
 
     /// Opens the panel where the person left it, e.g. when they open the app again from the Finder.

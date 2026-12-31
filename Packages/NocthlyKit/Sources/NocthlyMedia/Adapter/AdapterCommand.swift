@@ -26,9 +26,10 @@ enum AdapterCommand {
 
     /// What to ask the script for. `nil` for what the caller has to turn into something else first.
     static func arguments(for command: MediaCommand, accepted: Set<Int>?) -> [String]? {
-        /// The exact one, since the person saw a state and wants the other. An app that only knows the toggle gets that.
+        /// The exact one, since the person saw a state and wants the other. Only an app that says it takes nothing but the
+        /// toggle gets that: when the state changed on the way, it would do the opposite.
         func send(_ number: Int) -> [String] {
-            ["send", String(accepted?.contains(number) == true ? number : Number.toggle)]
+            ["send", String(accepted.map { $0.contains(number) } ?? true ? number : Number.toggle)]
         }
         switch command {
         case .play: return send(Number.play)

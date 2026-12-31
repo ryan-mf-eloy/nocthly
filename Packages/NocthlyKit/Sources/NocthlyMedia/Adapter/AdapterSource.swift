@@ -39,7 +39,8 @@ struct AdapterSource: MediaSource {
     private let files: AdapterFiles
     private let limits: Limits
     private let reader: AdapterReader
-    private let accepted = MutexBox<Set<Int>?>(nil)
+    /// The app of the last reading, which is the one that gets the commands, and what it takes.
+    private let target = MutexBox<(app: String?, accepted: Set<Int>?)>((nil, nil))
 
     init(_ files: AdapterFiles, reader: AdapterReader, limits: Limits = Limits()) {
         self.files = files
@@ -79,9 +80,10 @@ struct AdapterSource: MediaSource {
         return await withTaskCancellationHandler {
             var feed = AdapterFeed(), reader = reader
             for await line in lines where feed.read(line, at: Date()) {
-                accepted.withLock { $0 = feed.reading?.accepted }
+                target.withLock { $0 = (feed.reading?.app, feed.reading?.accepted) }
                 await report(reader.playing(feed.reading))
             }
+            target.withLock { $0 = (nil, nil) }
             return await program.end()
         } onCancel: {
             program.stop()
@@ -89,7 +91,10 @@ struct AdapterSource: MediaSource {
     }
 
     func perform(_ command: MediaCommand, in app: String) async -> Bool {
-        guard let arguments = AdapterCommand.arguments(for: command, accepted: accepted.withLock { $0 }) else { return false }
+        let target = target.withLock { $0 }
+        // macOS has one app that gets commands, and it may have changed since the person saw the button.
+        guard target.app == nil || target.app == app else { return false }
+        guard let arguments = AdapterCommand.arguments(for: command, accepted: target.accepted) else { return false }
         let answer = await Program.run(files.perl, files.arguments(arguments), within: limits.command)
         return answer?.end == .code(0)
     }
