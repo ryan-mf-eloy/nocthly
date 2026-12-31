@@ -14,17 +14,18 @@ extension MeetingsFeatureSuite {
             #expect(rows.map(\.speaker) == [.named("Marina"), .named("Marina"), .me, .named("Theo"), .named("Theo")])
         }
 
-        @Test func minutesAreMarkedOnce() {
-            let rows = TranscriptRow.build(segments: [Sample.line("a", at: 50), Sample.line("b", at: 56), Sample.line("c", at: 61), Sample.line("d", at: 67)], shots: [])
-            #expect(rows.map(\.showsTime) == [true, false, true, false])
+        @Test func aLongTalkGetsANewMinute() {
+            let lines = stride(from: 0.0, through: 300, by: 10).map { Sample.line("\($0)", at: $0) }
+            let marks = TranscriptRow.build(segments: lines, shots: []).filter(\.startsTurn).map(\.time)
+            #expect(marks == [0, 160])
         }
 
-        @Test func imagesSitWhereTheyWereTaken() {
+        @Test func imagesSitWhereTheyWereShownAndInterruptNobody() {
             let shot = MeetingShot(fileName: "a.png", time: 7), last = MeetingShot(fileName: "b.png", time: 99)
             let rows = TranscriptRow.build(segments: [Sample.line("a", at: 0), Sample.line("b", at: 8)], shots: [last, shot])
             #expect(rows.map(\.time) == [0, 7, 8, 99])
             #expect(rows[1].content == .shot(shot))
-            #expect(rows[2].startsTurn)
+            #expect(rows.map(\.startsTurn) == [true, false, false, false])
         }
 
         @Test func aMinuteFindsItsRow() {
@@ -56,6 +57,51 @@ extension MeetingsFeatureSuite {
             #expect(LiveMeetingModel.drafts([.others: "e então"], after: last).map(\.startsTurn) == [false])
             #expect(LiveMeetingModel.drafts([.me: "sim"], after: last).map(\.startsTurn) == [true])
             #expect(LiveMeetingModel.drafts([.me: "  "], after: last).isEmpty)
+        }
+    }
+
+    @Suite struct CalledNameTests {
+        private func found(_ text: String, _ names: String...) -> [String] { CalledName.ranges(of: names, in: text).map { String(text[$0]) } }
+
+        @Test func onlyWholeWordsCount() {
+            #expect(found("Ana, a banana da ANA é sua?", "Ana") == ["Ana", "ANA"])
+            #expect(found("André, você viu?", "andre") == ["André"])
+            #expect(found("Nada aqui", "Ana").isEmpty)
+        }
+
+        @Test func overlappingNamesAreOne() { #expect(found("Oi, Ana Paula", "Ana Paula", "Ana") == ["Ana Paula"]) }
+
+        @Test func theFirstNameAndTheOthersFromTheSettings() {
+            var settings = AppSettings()
+            #expect(CalledName.names(in: settings).isEmpty)
+            settings.general.userName = "Alex Moura Lima"
+            settings.general.userAliases = ["Lex"]
+            #expect(CalledName.names(in: settings) == ["Alex", "Lex"])
+        }
+    }
+
+    @Suite struct SummaryReadingTests {
+        private let tasks = [MeetingInsight(kind: .actionItem, text: "Gravar o vídeo de demonstração", time: 0)]
+
+        @Test func theListTheColumnAlreadyHasIsNotRepeated() {
+            let summary = "## Resumo\nTudo certo.\n\n## Tarefas\n- Você: gravar o vídeo de demonstração\n\n## Perguntas em aberto\n- Quem fala?"
+            #expect(SummaryReading.text(summary, beside: tasks) == "Tudo certo.\n\n## Perguntas em aberto\n- Quem fala?")
+        }
+
+        @Test func whatOnlyTheSummaryKnowsStays() {
+            let summary = "## Action items\n- Record the demo video\n- Call the bank about the contract"
+            #expect(SummaryReading.text(summary, beside: tasks) == summary)
+            #expect(SummaryReading.text(summary, beside: []) == summary)
+        }
+
+        @Test func aSummaryWithoutHeadingsIsAsWritten() { #expect(SummaryReading.text("  Just text.\n", beside: tasks) == "Just text.") }
+    }
+
+    @Suite struct SpokenAnswerTests {
+        @Test func minutesAndMarkdownAreNotSaidOutLoud() {
+            let answer = SpokenAnswer("Ficou em **0,8%** [23:58, 24:10], abaixo da [meta](https://example.com) [23:58].")
+            #expect(answer.text == "Ficou em 0,8%, abaixo da meta.")
+            #expect(answer.minutes == [1438, 1450])
         }
     }
 
@@ -93,7 +139,13 @@ extension MeetingsFeatureSuite {
         @Test func insightsFollowTheOrderOfTheScreen() {
             let insights = record.insights
             #expect(InsightGroup.build(insights).map(\.kind) == [.actionItem, .decision, .mention])
-            #expect(InsightGroup.build(insights, leavingOut: insights[3].id).map(\.kind) == [.actionItem, .decision])
+        }
+
+        @Test func whatWasPutAsideIsLeftOut() {
+            var insights = record.insights
+            for index in insights.indices { insights[index].isDone = true }
+            // A task that is done is still a task, and an answered call was still a call.
+            #expect(InsightGroup.build(insights).map(\.kind) == [.actionItem, .mention])
         }
     }
 }

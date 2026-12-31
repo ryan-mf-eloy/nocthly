@@ -18,6 +18,8 @@ public final class MeetingsDesk {
     private(set) var request: MeetingStartRequest?
     private(set) var target: Target?
     private(set) var remindedInsights: Set<UUID> = []
+    /// Tasks put aside. They are stored as done; this keeps them out of sight until the app quits.
+    private(set) var dismissedInsights: Set<UUID> = []
     @ObservationIgnored private var asking: (request: MeetingStartRequest, since: Date)?
     @ObservationIgnored private var askModels: [UUID: AskModel] = [:]
     @ObservationIgnored private var askOrder: [UUID] = []
@@ -64,6 +66,8 @@ public final class MeetingsDesk {
     }
 
     func didRemind(_ insightID: UUID) { remindedInsights.insert(insightID) }
+    func dismiss(_ insightID: UUID) { dismissedInsights.insert(insightID) }
+    func bringBack(_ insightID: UUID) { dismissedInsights.remove(insightID) }
 
     func ask(about meetingID: UUID, control: any MeetingControlling) -> AskModel {
         askOrder.removeAll { $0 == meetingID }

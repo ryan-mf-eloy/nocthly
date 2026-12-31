@@ -2,26 +2,51 @@ import NocthlyCore
 import NocthlyDesign
 import SwiftUI
 
-/// A finished meeting: its text on the left, what came out of it on the right.
+/// A finished meeting: what it was about first, what came out of it beside, and everything that was said and shown one
+/// click away in the same place.
 struct PastMeetingView: View {
     let model: MeetingsModel
-    let past: PastMeetingModel
-    @State private var openShot: UUID?
+    @Bindable var past: PastMeetingModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: NTheme.Space.m) {
-            PastHeader(model: model, past: past)
-            content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        NScreen(model.notch, back: way) {
+            if canSearch {
+                NSearchField(
+                    L("Buscar na transcrição", "Search the transcript"), text: $past.query, collapses: true,
+                    onMove: { past.moveMatch(by: $0) }, onSubmit: { past.moveMatch(by: 1) }
+                )
+                .transition(.opacity)
+            }
+            if past.isEditing {
+                NButton(L("Concluir", "Done"), kind: .primary, size: .small) { Task { await past.finishEditing() } }.transition(.opacity)
+            } else if let meeting = past.meeting {
+                NMenu(icon: "ellipsis", label: L("Mais ações", "More actions"), items: items(for: meeting))
+            }
+        } content: {
+            ZStack {
+                if past.shots.current != nil {
+                    ShotViewer(shots: past.shots) { past.go(to: $0) }.transition(.floating)
+                } else {
+                    content.transition(.opacity)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .nAnimation(.route, value: past.shots.place)
         }
-        .overlay {
-            ShotViewer(
-                shots: past.record?.shots ?? [], folder: past.folder, selection: $openShot, system: model.services.system
-            ) { past.go(to: $0) }
-        }
-        .nAnimation(.control, value: openShot)
+        .nAnimation(.control, value: canSearch)
+        .fitsPanel(model.notch)
         .task { await past.follow() }
         .task { await past.followNotes() }
         .onDisappear { Task { await past.saveDraft() } }
+    }
+
+    private var canSearch: Bool { past.tab == .transcript && !past.rows.isEmpty && !past.isEditing && past.shots.current == nil }
+
+    /// Out of the image first, then out of the meeting.
+    private var way: NBack {
+        past.shots.current == nil
+            ? NBack(L("Reuniões", "Meetings")) { model.back() }
+            : NBack(L("Reunião", "Meeting")) { past.shots.stepBack() }
     }
 
     @ViewBuilder
@@ -30,67 +55,49 @@ struct PastMeetingView: View {
         case .loading: DelayedAppear { NSpinner(size: 20) }
         case .missing:
             NEmptyState(
-                L("Esta reunião não está mais aqui", "This meeting is not here any more"), message: L("Ela pode ter sido apagada.", "It may have been deleted."),
+                L("Esta reunião não está mais aqui", "This meeting is not here any more"),
                 actionTitle: L("Ver reuniões", "See meetings"), action: { model.back() }
             )
         case .failed(let message):
             NEmptyState(
-                L("Não foi possível abrir a reunião", "The meeting could not be opened"), message: message, symbol: "exclamationmark.triangle",
+                L("A reunião não abriu", "The meeting did not open"), message: message, symbol: "exclamationmark.triangle",
                 actionTitle: L("Tentar de novo", "Try again"), action: { Task { await past.load() } }
             )
-        case .loaded: columns
-        }
-    }
-
-    private var columns: some View {
-        HStack(alignment: .top, spacing: NTheme.Space.l) {
-            PastDocument(model: model, past: past) { openShot = $0.id }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            Rectangle().fill(NTheme.line).frame(width: 1)
-            PastSidebar(model: model, past: past).frame(width: 288)
-        }
-    }
-}
-
-private struct PastHeader: View {
-    let model: MeetingsModel
-    let past: PastMeetingModel
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            NPanelHeader(model.notch) {
-                BackButton { model.back() }
-                if let meeting = past.meeting {
-                    EditableTitle(title: MeetingText.title(of: meeting)) { title in Task { await past.rename(title) } }
+        case .loaded:
+            VStack(spacing: 0) {
+                PastTitle(model: model, past: past)
+                PastPage(model: model, past: past)
+                if !past.isEditing, !past.rows.isEmpty {
+                    AskLine(
+                        notch: model.notch, model: past.ask, showsHistory: showsHistory, hasHistory: !past.history.isEmpty,
+                        suggestion: L("O que ficou para mim?", "What do I need to do?")
+                    )
+                    .padding(.top, NTheme.Space.s)
+                    .transition(.opacity)
                 }
-            } trailing: {
-                if let meeting = past.meeting { actions(for: meeting) }
             }
-            if let meeting = past.meeting {
-                Text(MeetingText.details(of: meeting, clock: model.clock)).font(NTheme.Fonts.caption).foregroundStyle(NTheme.textSecondary)
-                    .lineLimit(1)
-                    .padding(.leading, NTheme.minimumTarget + NTheme.Space.s)
-            }
+            .nAnimation(.control, value: past.isEditing)
         }
     }
 
-    @ViewBuilder
-    private func actions(for meeting: Meeting) -> some View {
-        if let noteID = past.noteID {
-            NIconButton("note.text", label: L("Abrir a nota desta reunião", "Open this meeting's note")) {
-                model.notch.send(.open(.notes(note: noteID)))
-            }
-        }
-        if past.hasSummary {
-            NButton(L("Copiar resumo", "Copy summary"), symbol: "doc.on.doc", kind: .primary, size: .small) { past.copySummary() }
-        }
-        NMenu(icon: "ellipsis", label: L("Mais ações", "More actions"), items: items(for: meeting))
-    }
+    private var showsHistory: Binding<Bool> { $past.showsHistory }
 
     private func items(for meeting: Meeting) -> [NMenuItem] {
-        var items = [NMenuItem(L("Copiar tudo em Markdown", "Copy everything as Markdown"), symbol: "doc.plaintext") { past.copyDocument(clock: model.clock) }]
+        var items: [NMenuItem] = []
+        if past.hasSummary {
+            items.append(NMenuItem(L("Copiar resumo", "Copy summary"), symbol: "doc.on.doc") { past.copySummary() })
+        }
+        items.append(NMenuItem(L("Copiar tudo em Markdown", "Copy everything as Markdown"), symbol: "doc.plaintext") { past.copyDocument(clock: model.clock) })
+        if let noteID = past.noteID {
+            items.append(NMenuItem(L("Abrir a nota", "Open the note"), symbol: "note.text") { model.notch.send(.open(.notes(note: noteID))) })
+        }
+        items.append(.separator)
+        if past.hasSummary {
+            items.append(NMenuItem(L("Editar resumo", "Edit summary"), symbol: "pencil", isEnabled: !past.isSummarizing) { past.beginEditing() })
+        }
         if !past.rows.isEmpty {
             let title = past.hasSummary ? L("Refazer o resumo", "Rewrite the summary") : L("Escrever o resumo", "Write the summary")
-            items.append(NMenuItem(title, symbol: "sparkles", isEnabled: !past.isSummarizing && !past.isEditing) {
+            items.append(NMenuItem(title, symbol: "sparkles", isEnabled: !past.isSummarizing) {
                 past.tab = .summary
                 Task { await past.summarize() }
             })
@@ -101,43 +108,64 @@ private struct PastHeader: View {
     }
 }
 
-private struct PastSidebar: View {
+/// The name of the meeting, when and with whom, and the parts it has.
+private struct PastTitle: View {
     let model: MeetingsModel
+    @Bindable var past: PastMeetingModel
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: NTheme.Space.m) {
+            if let meeting = past.meeting {
+                VStack(alignment: .leading, spacing: 0) {
+                    EditableTitle(title: MeetingText.title(of: meeting)) { title in Task { await past.rename(title) } }
+                    HStack(spacing: NTheme.Space.s) {
+                        if let service = CallService.id(of: meeting) { ServiceIcon(id: service, name: meeting.appName, size: 12) }
+                        Text(MeetingText.moment(of: meeting, clock: model.clock)).nText(.caption, NTheme.textSecondary).lineLimit(1)
+                        if !past.people.isEmpty {
+                            NAvatarStack(past.people, side: 16, limit: 5).nTooltip(past.people.joined(separator: ", "))
+                        }
+                    }
+                    .frame(minHeight: 18)
+                }
+            }
+            Spacer(minLength: 0)
+            if !past.isEditing { parts.transition(.opacity) }
+        }
+        .padding(.horizontal, NTheme.Space.inset)
+        .padding(.top, NTheme.Space.s)
+        .padding(.bottom, NTheme.Space.s)
+        .nAnimation(.control, value: past.tab)
+    }
+
+    private var parts: some View {
+        HStack(spacing: NTheme.Space.xs) {
+            if past.tab == .transcript, !past.query.trimmingCharacters(in: .whitespaces).isEmpty { MatchSteps(past: past).transition(.opacity) }
+            NSegmented(tabs, selection: $past.tab, label: L("Parte da reunião", "Part of the meeting")).fixedSize()
+        }
+    }
+
+    private var tabs: [NOption<PastMeetingModel.Tab>] {
+        var tabs = [NOption(PastMeetingModel.Tab.summary, L("Resumo", "Summary")), NOption(.transcript, L("Transcrição", "Transcript"))]
+        if !past.shots.all.isEmpty { tabs.append(NOption(.images, L("Imagens", "Images"))) }
+        return tabs
+    }
+}
+
+/// Which of the matches is on screen, and the way to the others.
+private struct MatchSteps: View {
     let past: PastMeetingModel
 
     var body: some View {
-        VStack(spacing: NTheme.Space.m) {
-            SideScroll(newest: [past.ask.exchanges.last?.id]) {
-                if !past.ask.exchanges.isEmpty {
-                    ExchangeList(
-                        model: past.ask, duration: past.length, onMoment: { past.go(to: $0) }, onOpen: { model.services.system.open($0) },
-                        onCopy: copy, onContinue: { if let meeting = past.meeting { model.continueInAssistant($0, about: meeting) } }
-                    )
-                }
-                InsightList(
-                    model: past.insights, meetingTitle: past.meeting.map(MeetingText.title) ?? "", onMoment: { past.go(to: $0) }
-                )
-                if past.insights.all.isEmpty, past.ask.exchanges.isEmpty { hint }
-            }
-            AskBar(
-                model: past.ask, placeholder: L("Pergunte sobre a reunião", "Ask about the meeting"),
-                suggestion: L("O que ficou para mim?", "What do I need to do?")
-            )
-            .disabled(past.rows.isEmpty)
+        HStack(spacing: 0) {
+            Text(count).font(NTheme.Fonts.number(11, weight: .regular)).foregroundStyle(NTheme.textSecondary).fixedSize()
+                .padding(.trailing, NTheme.Space.xs)
+            NIconButton("chevron.up", label: L("Resultado anterior", "Previous match")) { past.moveMatch(by: -1) }.disabled(past.matches.isEmpty)
+            NIconButton("chevron.down", label: L("Próximo resultado", "Next match")) { past.moveMatch(by: 1) }.disabled(past.matches.isEmpty)
         }
     }
 
-    private var hint: some View {
-        VStack(alignment: .leading, spacing: NTheme.Space.xs) {
-            Text(L("Nenhum insight", "No insights")).font(NTheme.Fonts.headline).foregroundStyle(NTheme.textPrimary)
-            Text(L("Nenhuma decisão, tarefa ou pergunta foi anotada nesta reunião.", "No decision, action item or question was noted in this meeting."))
-                .font(NTheme.Fonts.body).foregroundStyle(NTheme.textSecondary).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    private func copy(_ text: String) {
-        model.services.system.copyToClipboard(text)
-        model.toast = .done(L("Resposta copiada", "Answer copied"))
+    private var count: String {
+        guard let current = past.currentMatch else { return L("nada", "none") }
+        return "\(current + 1)/\(past.matches.count)"
     }
 }

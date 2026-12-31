@@ -11,16 +11,23 @@ final class MeetingListModel {
     }
 
     private(set) var phase = Phase.loading
-    private(set) var days: [MeetingDay] = []
+    private(set) var groups: [MeetingGroup] = []
+    /// What the lines tell besides the title. Read as each one comes into view, because it takes the whole meeting.
+    private(set) var facts: [UUID: MeetingFacts] = [:]
     private(set) var events: [CalendarEvent] = []
     private(set) var calendarAccess: PermissionStatus?
     private(set) var detected: DetectedMeeting?
+    /// The event picked on the line of the day.
+    private var picked: String?
     var query = ""
     /// `nil` while nothing is being searched.
     private(set) var results: [MeetingSearchResult]?
     private(set) var selection: UUID?
 
     @ObservationIgnored private var meetings: [Meeting] = []
+    @ObservationIgnored private var outdated: Set<UUID> = []
+    /// Grows when the lines have to be read again.
+    private(set) var factsTurn = 0
     @ObservationIgnored private var hidden: Set<UUID> = []
     @ObservationIgnored private var liveID: UUID?
     @ObservationIgnored private let services: AppServices
@@ -35,11 +42,13 @@ final class MeetingListModel {
         self.clock = clock
     }
 
-    var isEmpty: Bool { phase == .loaded && days.isEmpty }
+    var isEmpty: Bool { phase == .loaded && groups.isEmpty }
 
     // MARK: Following
 
     func followMeetings() async {
+        // A task may have been ticked in the meeting the person comes back from.
+        if !facts.isEmpty { readAgain(facts.keys) }
         await loadMeetings()
         for await _ in services.meetings.changes() { await loadMeetings() }
     }
@@ -55,7 +64,10 @@ final class MeetingListModel {
 
     func loadMeetings() async {
         do {
+            let old = meetings
             meetings = try await services.meetings.meetings(limit: Self.limit)
+            let changed = Set(meetings).subtracting(old).map(\.id).filter { facts[$0] != nil }
+            if !changed.isEmpty { readAgain(changed) }
             phase = .loaded
             arrange()
         } catch {
@@ -63,22 +75,47 @@ final class MeetingListModel {
         }
     }
 
+    private func readAgain(_ ids: some Sequence<UUID>) {
+        outdated.formUnion(ids)
+        factsTurn += 1
+    }
+
+    func loadFacts(of id: UUID) async {
+        guard facts[id] == nil || outdated.contains(id) else { return }
+        outdated.remove(id)
+        guard let record = try? await services.meetings.record(id: id) else { return }
+        let new = MeetingFacts(record)
+        if facts[id] != new { facts[id] = new }
+    }
+
     func loadAgenda() async {
         calendarAccess = await services.permissions.status(of: .calendar)
         let interval = AgendaDay.interval(clock: clock)
-        // Without access the calendar is simply empty, and the column says why.
+        // Without access the calendar is simply empty, and the screen says why.
         let events = (try? await services.calendar.events(from: interval.start, to: interval.end)) ?? []
         if events != self.events { self.events = events }
     }
 
     func allowCalendar() async {
-        if calendarAccess == .denied {
-            await services.permissions.openSettings(for: .calendar)
-        } else {
-            _ = await services.permissions.request(.calendar)
-        }
+        await services.permissions.grant(.calendar)
         await loadAgenda()
     }
+
+    // MARK: The next event
+
+    /// What is left of today, or tomorrow.
+    var day: AgendaDay? { AgendaDay.next(events, clock: clock) }
+
+    /// The subject of the screen: what the person picked, or the next meeting.
+    func subject(of day: AgendaDay?) -> CalendarEvent? {
+        guard let day else { return nil }
+        return day.events.first { $0.id == picked } ?? day.subject(at: clock.now())
+    }
+
+    var hasPicked: Bool { picked.map { id in events.contains { $0.id == id } } ?? false }
+    var needsCalendar: Bool { calendarAccess.map { $0 != .granted } ?? false }
+
+    func pick(_ event: CalendarEvent) { picked = event.id }
 
     /// Leaves out what is being deleted and the meeting going on, which has a card of its own.
     func leaveOut(hidden: Set<UUID>, live: UUID?) {
@@ -92,8 +129,8 @@ final class MeetingListModel {
     private func isShown(_ meeting: Meeting) -> Bool { !hidden.contains(meeting.id) && meeting.id != liveID }
 
     private func arrange() {
-        let days = MeetingDay.group(meetings.filter(isShown), clock: clock)
-        if days != self.days { self.days = days }
+        let groups = MeetingGroup.build(meetings.filter(isShown), clock: clock)
+        if groups != self.groups { self.groups = groups }
         keepSelection()
     }
 
@@ -122,7 +159,7 @@ final class MeetingListModel {
 
     // MARK: Keyboard
 
-    private var visibleIDs: [UUID] { results?.map(\.id) ?? days.flatMap { $0.meetings.map(\.id) } }
+    private var visibleIDs: [UUID] { results?.map(\.id) ?? groups.flatMap { $0.meetings.map(\.id) } }
 
     func moveSelection(by step: Int) {
         let ids = visibleIDs

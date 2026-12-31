@@ -36,10 +36,8 @@ nonisolated struct TranscriptRow: Hashable, Identifiable, Sendable {
     var id: UUID
     var content: Content
     var time: TimeInterval
-    /// Somebody else starts talking here, so the name is shown.
+    /// Somebody else starts talking here, so the name and the minute are shown.
     var startsTurn: Bool
-    /// The minute changed since the last mark.
-    var showsTime: Bool
 
     var speaker: TranscriptSpeaker? {
         if case .speech(let segment) = content { TranscriptSpeaker(segment) } else { nil }
@@ -47,35 +45,36 @@ nonisolated struct TranscriptRow: Hashable, Identifiable, Sendable {
 
     /// A pause this long starts a new turn, even for the same person.
     static let longPause: TimeInterval = 45
+    /// Somebody who talks for longer than this gets a new minute.
+    static let longTurn: TimeInterval = 150
 
-    /// Puts speech and images in the order they happened.
+    /// Puts speech and images in the order they happened. An image belongs to whoever is speaking, so it does not
+    /// start a turn.
     static func build(segments: [TranscriptSegment], shots: [MeetingShot]) -> [TranscriptRow] {
         var rows: [TranscriptRow] = []
         rows.reserveCapacity(segments.count + shots.count)
         var speaker: TranscriptSpeaker?
+        var turnStart: TimeInterval = 0
         var lastEnd: TimeInterval = 0
-        var markedMinute: Int?
+        var shots = shots.sorted { $0.time < $1.time }[...]
 
-        func add(_ id: UUID, _ content: Content, at time: TimeInterval, startsTurn: Bool) {
-            let minute = Int(max(0, time)) / 60
-            let showsTime = startsTurn || minute != markedMinute
-            if showsTime { markedMinute = minute }
-            rows.append(TranscriptRow(id: id, content: content, time: time, startsTurn: startsTurn, showsTime: showsTime))
+        func addShots(until time: TimeInterval) {
+            while let shot = shots.first, shot.time <= time {
+                shots.removeFirst()
+                rows.append(TranscriptRow(id: shot.id, content: .shot(shot), time: shot.time, startsTurn: false))
+            }
         }
 
-        var shots = shots.sorted { $0.time < $1.time }[...]
         for segment in segments.sorted(by: { $0.start < $1.start }) {
-            while let shot = shots.first, shot.time <= segment.start {
-                shots.removeFirst()
-                add(shot.id, .shot(shot), at: shot.time, startsTurn: false)
-                speaker = nil
-            }
+            addShots(until: segment.start)
             let current = TranscriptSpeaker(segment)
-            add(segment.id, .speech(segment), at: segment.start, startsTurn: current != speaker || segment.start - lastEnd > longPause)
+            let startsTurn = current != speaker || segment.start - lastEnd > longPause || segment.start - turnStart > longTurn
+            if startsTurn { turnStart = segment.start }
+            rows.append(TranscriptRow(id: segment.id, content: .speech(segment), time: segment.start, startsTurn: startsTurn))
             speaker = current
             lastEnd = segment.end
         }
-        for shot in shots { add(shot.id, .shot(shot), at: shot.time, startsTurn: false) }
+        addShots(until: .infinity)
         return rows
     }
 

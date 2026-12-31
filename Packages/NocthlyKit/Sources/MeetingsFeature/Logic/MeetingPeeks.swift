@@ -20,7 +20,7 @@ public nonisolated enum MeetingPeeks {
     public static func detected(_ call: DetectedMeeting) -> Peek {
         let title = call.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return Peek(
-            id: detectedID, symbol: "video.fill",
+            id: detectedID, symbol: "video.fill", service: CallService.id(of: call),
             title: call.appName.isEmpty ? L("Reunião detectada", "Meeting detected") : L("Reunião no \(call.appName)", "\(call.appName) meeting"),
             message: title.isEmpty ? L("Quer que o Nocthly acompanhe?", "Should Nocthly assist?") : title,
             actions: [

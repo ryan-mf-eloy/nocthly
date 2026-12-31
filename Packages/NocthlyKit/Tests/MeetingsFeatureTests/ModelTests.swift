@@ -78,11 +78,50 @@ extension MeetingsFeatureSuite {
             live.record.insights[0].detail = "0.8%"
             model.receive(live)
             #expect(model.call?.answer == .suggestion("0.8%"))
-            await model.dismissCall()
-            #expect(model.call == nil)
+            await model.dismissFocus()
+            #expect(model.focus == nil)
             // The service has not heard of it yet; it must not come back.
             model.receive(live)
-            #expect(model.call == nil)
+            #expect(model.focus == nil)
+            #expect(model.history.map(\.answer) == ["0.8%"])
+        }
+
+        @Test func theRightSideIsAboutWhatCameLast() async {
+            var live = Sample.live(DemoData.record)
+            live.record.meeting.startedAt = Date(timeIntervalSinceNow: -100)
+            live.record.insights = [MeetingInsight(kind: .mention, text: "First?", detail: "Yes", time: 60)]
+            let model = model(live)
+            model.ask.ask("Anything else?")
+            let asked = model.ask.exchanges.first?.id
+            #expect(asked != nil && model.focus?.id == asked)
+            let second = MeetingInsight(kind: .mention, text: "Second?", time: 90)
+            live.record.insights.append(second)
+            model.receive(live)
+            #expect(model.focus?.id == second.id)
+            #expect(model.history.map(\.question) == ["Anything else?", "First?"])
+            // Putting the call away brings back the answer, and that one can be put away too.
+            await model.dismissFocus()
+            #expect(model.focus?.id == asked)
+            await model.dismissFocus()
+            #expect(model.history.count == 3)
+        }
+
+        @Test func findingsLeaveAndComeBack() async {
+            var live = Sample.live(DemoData.record)
+            live.record.insights = [
+                MeetingInsight(kind: .actionItem, text: "Task", time: 10), MeetingInsight(kind: .decision, text: "Decision", time: 20),
+                MeetingInsight(kind: .fact, text: "Fact", time: 30),
+            ]
+            var notices: [Notice] = []
+            let model = LiveMeetingModel(live, services: services, desk: MeetingsDesk()) { notices.append($0) }
+            #expect(model.found.map(\.text) == ["Decision", "Task"])
+            await model.insights.setDone(true, for: live.record.insights[0].id)
+            #expect(model.found.count == 2)
+            for insight in model.found { await model.insights.dismiss(insight) }
+            #expect(model.found.isEmpty)
+            // The decision comes back, and the task stays away.
+            notices.first?.undo?()
+            await eventually { model.found.map(\.text) == ["Decision"] }
         }
 
         /// Also when the answer failed while the panel was closed, and nobody saw the notice.
@@ -96,6 +135,66 @@ extension MeetingsFeatureSuite {
                 return
             }
             #expect(!reason.isEmpty)
+        }
+
+        @Test func imagesTurnedOnLaterRemindToTellTheOthers() async {
+            let control = RecordingControl()
+            var services = services
+            services.meetingControl = control
+            var live = Sample.live(DemoData.record)
+            live.snapshots = .taking
+            var notices = 0
+            let model = LiveMeetingModel(live, services: services, desk: MeetingsDesk()) { _ in notices += 1 }
+            await model.setSnapshots(false)
+            #expect(notices == 0)
+            live.snapshots = .off
+            model.receive(live)
+            await model.setSnapshots(true)
+            #expect(notices == 1)
+            #expect(control.snapshots.withLock { $0 } == [false, true])
+        }
+
+        @Test func aRemovedImageDoesNotComeBackWithTheStream() async {
+            let shots = [MeetingShot(fileName: "a.png", time: 5), MeetingShot(fileName: "b.png", time: 9)]
+            var live = Sample.live(DemoData.record)
+            live.record.shots = shots
+            let meetings = DemoMeetings([live.record])
+            var services = services
+            services.meetings = meetings
+            var notice: Notice?
+            let model = LiveMeetingModel(live, services: services, desk: MeetingsDesk()) { notice = $0 }
+            func shown() -> [UUID] { model.rows.filter { $0.speaker == nil }.map(\.id) }
+            #expect(shown() == shots.map(\.id))
+
+            model.shots.show(shots[1].id)
+            model.shots.remove(shots[1].id)
+            // The one beside it takes its place on screen.
+            #expect(model.shots.current == shots[0] && shown() == [shots[0].id])
+            live.record.shots.append(MeetingShot(fileName: "c.png", time: 12))
+            model.receive(live)
+            #expect(!shown().contains(shots[1].id) && shown().count == 2)
+            notice?.undo?()
+            #expect(shown().count == 3)
+            model.shots.remove(shots[1].id)
+            // The file stays until the chance to undo is gone.
+            #expect(meetings.record(id: model.meetingID)?.shots.count == 2)
+            notice?.onLeave?()
+            await eventually { meetings.record(id: model.meetingID)?.shots.map(\.id) == [shots[0].id] }
+        }
+
+        @Test func goingBackLeavesTheImageThenTheStrip() {
+            var live = Sample.live(DemoData.record)
+            live.record.shots = [MeetingShot(fileName: "a.png", time: 5), MeetingShot(fileName: "b.png", time: 9)]
+            let shots = model(live).shots
+            shots.unfold()
+            shots.show(live.record.shots[0].id)
+            shots.move(by: 1)
+            #expect(shots.current == live.record.shots[1])
+            shots.move(by: 1)
+            #expect(shots.position == 1)
+            #expect(shots.stepBack() && shots.place == .strip)
+            #expect(shots.stepBack() && shots.place == .folded)
+            #expect(!shots.stepBack())
         }
 
         @Test func theEndOnlyMovesWhenSomethingWasSaid() {
@@ -161,21 +260,28 @@ extension MeetingsFeatureSuite {
             #expect(model.currentMatch == nil && model.matches.isEmpty)
         }
 
-        @Test func editsAreSavedOrThrownAway() async {
-            let (model, meetings) = past(spoken)
+        @Test func editsSaveThemselvesAndCanBeTakenBack() async {
+            let record = spoken, meetings = DemoMeetings([record])
+            var services = AppServices.demo()
+            services.meetings = meetings
+            var notices: [Notice] = []
+            let model = PastMeetingModel(meetingID: record.meeting.id, services: services, desk: MeetingsDesk()) { notices.append($0) }
+            func stored() -> String? { meetings.record(id: record.meeting.id)?.meeting.summary }
             await model.load()
+
             model.beginEditing()
-            model.draft = "Better."
-            #expect(model.hasUnsavedEdits)
-            model.cancelEditing()
-            await model.saveDraft()
-            #expect(meetings.record(id: model.meetingID)?.meeting.summary == "Fine.")
+            await model.finishEditing()
+            #expect(!model.isEditing && notices.isEmpty)
+
             model.beginEditing()
-            #expect(model.draft == "Fine.")
-            model.draft = "Better."
+            model.draft = "Bet"
             await model.saveDraft()
-            #expect(!model.isEditing)
-            #expect(meetings.record(id: model.meetingID)?.meeting.summary == "Better.")
+            #expect(stored() == "Bet" && model.isEditing)
+            model.draft = "Better."
+            await model.finishEditing()
+            #expect(stored() == "Better." && !model.isEditing)
+            notices.first?.undo?()
+            await eventually { stored() == "Fine." }
         }
 
         @Test func aDeletedMeetingSaysSo() async {
@@ -213,7 +319,7 @@ extension MeetingsFeatureSuite {
             services.meetings = meetings
             services.meetingControl = control
             let clock = MeetingsClock.fixed(Sample.now.addingTimeInterval(wait))
-            return MeetingsModel(services: services, notch: notch, settings: SettingsStore(fileURL: nil), clock: clock, desk: desk)
+            return MeetingsModel(services: services, notch: notch, settings: SettingsStore(fileURL: nil), clock: clock, desk: desk) { "Alex Moura" }
         }
 
         @Test func openingGoesToTheRunningMeetingAndBackToTheList() {
@@ -242,10 +348,24 @@ extension MeetingsFeatureSuite {
             desk.assist(MeetingStartRequest(), in: notch)
             model.settle()
             #expect(model.screen.id == "consent")
-            await model.confirmConsent()
-            #expect(model.screen.id == "consent" && control.starts.withLock { $0 }.isEmpty)
+            #expect(control.starts.withLock { $0 }.isEmpty)
             model.cancelConsent()
-            #expect(model.screen.id == "list")
+            #expect(model.screen.id == "list" && control.starts.withLock { $0 }.isEmpty)
+        }
+
+        @Test func startingTakesTheNameOfTheMacWhenThereIsNone() async {
+            let model = model(), general = \AppSettings.general.userName
+            model.receive(nil)
+            model.ask(MeetingStartRequest())
+            #expect(model.settings.settings[keyPath: general].isEmpty)
+            await model.confirmConsent()
+            #expect(model.settings.settings[keyPath: general] == "Alex Moura")
+            model.settings.settings[keyPath: general] = "Lex"
+            model.back()
+            model.settle()
+            model.ask(MeetingStartRequest())
+            await model.confirmConsent()
+            #expect(model.settings.settings[keyPath: general] == "Lex")
         }
 
         /// Pasting the notice in the call closes the panel, and with it the model.
@@ -258,7 +378,6 @@ extension MeetingsFeatureSuite {
             }
             let first = screen(after: 0)
             first.ask(request)
-            if case .consent(let consent) = first.screen { consent.hasToldParticipants = true }
             first.leave()
 
             let second = screen(after: 60)
@@ -267,8 +386,7 @@ extension MeetingsFeatureSuite {
                 return
             }
             #expect(consent.form.request == request)
-            // Only what is confirmed on the screen counts.
-            #expect(!consent.canStart)
+            #expect(control.starts.withLock { $0 }.isEmpty)
             #expect(screen(after: 3600).screen.id == "list")
 
             second.cancelConsent()
@@ -291,10 +409,10 @@ extension MeetingsFeatureSuite {
             model.receive(nil)
             await model.list.loadMeetings()
             model.delete(records[0].meeting)
-            #expect(model.list.days.flatMap(\.meetings).map(\.title) == ["Two"])
-            model.undoDeletion()
+            #expect(model.list.groups.flatMap(\.meetings).map(\.title) == ["Two"])
+            model.notice?.undo?()
             model.toast = nil
-            #expect(model.list.days.flatMap(\.meetings).map(\.title) == ["One", "Two"])
+            #expect(model.list.groups.flatMap(\.meetings).map(\.title) == ["One", "Two"])
             #expect(meetings.record(id: records[0].meeting.id) != nil)
         }
 
@@ -321,6 +439,42 @@ extension MeetingsFeatureSuite {
             model.delete(records[0].meeting)
             model.settle()
             #expect(model.screen.id == "list")
+        }
+
+        @Test func deletingASecondOneSettlesTheFirst() async {
+            let model = model()
+            model.receive(nil)
+            await model.list.loadMeetings()
+            model.delete(records[0].meeting)
+            model.delete(records[1].meeting)
+            await eventually { meetings.record(id: records[0].meeting.id) == nil }
+            #expect(meetings.record(id: records[1].meeting.id) != nil)
+        }
+
+        @Test func goingInIsDeeperThanTheList() {
+            let model = model()
+            #expect(model.depth == 0)
+            model.receive(nil)
+            #expect(model.depth == 0)
+            model.ask(MeetingStartRequest())
+            #expect(model.depth == 1)
+            model.cancelConsent()
+            model.open(records[0].meeting.id)
+            model.settle()
+            #expect(model.depth == 1)
+        }
+
+        @Test func aPickedEventBecomesTheSubject() async {
+            var services = AppServices.demo()
+            var next = Sample.event("next", in: 10)
+            next.joinURL = URL(string: "https://zoom.us/j/1")
+            let events = [next, Sample.event("lunch", in: 90)]
+            services.calendar = DemoCalendar(events)
+            let list = MeetingListModel(services: services, clock: Sample.clock)
+            await list.loadAgenda()
+            #expect(list.subject(of: list.day)?.title == "next" && !list.hasPicked)
+            list.pick(events[1])
+            #expect(list.subject(of: list.day)?.title == "lunch" && list.hasPicked)
         }
 
         @Test func theKeyboardWalksTheList() async {

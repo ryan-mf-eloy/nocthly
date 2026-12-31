@@ -45,6 +45,7 @@ final class RecordingControl: MeetingControlling {
 
     let starts = MutexBox<[Start]>([])
     let stops = MutexBox(0)
+    let snapshots = MutexBox<[Bool]>([])
     let current: MutexBox<LiveMeeting?>
     private let startedID: UUID
     private let answers: @Sendable (String) -> AsyncThrowingStream<String, any Error>
@@ -67,8 +68,20 @@ final class RecordingControl: MeetingControlling {
     }
     func stop() { stops.withLock { $0 += 1 } }
     func takeShot() {}
+    func setSnapshots(_ isOn: Bool) { snapshots.withLock { $0.append(isOn) } }
     func ask(_ question: String, about meetingID: UUID) -> AsyncThrowingStream<String, any Error> { answers(question) }
     func summarize(meetingID: UUID) {}
+}
+
+/// Nothing was asked yet, and every question is written down.
+final class AskedPermissions: PermissionsService {
+    let requests = MutexBox<[PermissionKind]>([])
+    func status(of kind: PermissionKind) -> PermissionStatus { .notDetermined }
+    func request(_ kind: PermissionKind) -> PermissionStatus {
+        requests.withLock { $0.append(kind) }
+        return .granted
+    }
+    func openSettings(for kind: PermissionKind) {}
 }
 
 /// Waits for work that other tasks finish, without a fixed pause.

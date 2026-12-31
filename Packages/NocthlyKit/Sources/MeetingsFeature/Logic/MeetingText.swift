@@ -26,7 +26,7 @@ nonisolated enum MeetingText {
     }
 
     /// Somebody called the person and there is nothing to suggest.
-    static var noAnswer: String { L("Não consegui preparar uma sugestão a tempo.", "Could not prepare a suggestion in time.") }
+    static var noAnswer: String { L("Sem sugestão a tempo.", "No suggestion in time.") }
 
     // MARK: About a meeting
 
@@ -42,35 +42,9 @@ nonisolated enum MeetingText {
         meeting.endedAt.map { duration($0.timeIntervalSince(meeting.startedAt)) }
     }
 
-    static func appName(of meeting: Meeting) -> String {
-        meeting.appName.isEmpty ? L("Neste Mac", "On this Mac") : meeting.appName
-    }
-
     static func title(of meeting: Meeting) -> String {
         let title = meeting.title.trimmingCharacters(in: .whitespacesAndNewlines)
         return title.isEmpty ? L("Reunião sem título", "Untitled meeting") : title
-    }
-
-    /// The first sentence worth reading in a Markdown summary, as plain text in one line.
-    static func firstLine(ofSummary summary: String) -> String? {
-        for line in summary.split(whereSeparator: \.isNewline) {
-            var text = line.trimmingCharacters(in: .whitespaces)
-            if text.isEmpty || text.hasPrefix("#") || text.hasPrefix("```") || text.allSatisfy({ "-*_=".contains($0) }) { continue }
-            if let marker = text.prefixMatch(of: /(?:[-*+•>]|\d{1,2}[.)])\s+(?:\[[ xX]\]\s+)?/) { text.removeSubrange(marker.range) }
-            text = plain(text)
-            if !text.isEmpty { return text }
-        }
-        return nil
-    }
-
-    /// Drops the Markdown that sits inside a line.
-    static func plain(_ markdown: String) -> String {
-        markdown
-            .replacing(/!?\[([^\]]*)\]\([^)]*\)/) { $0.output.1 }
-            .replacing(/\*\*|__|`|~~/, with: "")
-            .replacing(/(^|[\s(])[*_](\S)/) { "\($0.output.1)\($0.output.2)" }
-            .replacing(/(\S)[*_]($|[\s).,;:!?])/) { "\($0.output.1)\($0.output.2)" }
-            .trimmingCharacters(in: .whitespaces)
     }
 
     // MARK: Clock
@@ -80,19 +54,58 @@ nonisolated enum MeetingText {
         date.formatted(style(clock, time: .shortened))
     }
 
-    /// "15:00 – 15:45" or "3:00 – 3:45 PM".
-    static func range(from start: Date, to end: Date, clock: MeetingsClock) -> String {
-        Date.IntervalFormatStyle(
-            date: .omitted, time: .shortened, locale: AppLanguage.current.locale, calendar: clock.calendar,
-            timeZone: clock.calendar.timeZone
-        ).format(start..<max(start, end))
+    /// "10:42" and "AM", or nothing where the day has 24 hours.
+    static func timeParts(_ date: Date, clock: MeetingsClock) -> (digits: String, period: String) {
+        let text = time(date, clock: clock)
+        let digits = text.prefix { $0.isNumber || $0 == ":" }
+        return (String(digits), text.dropFirst(digits.count).trimmingCharacters(in: .whitespaces))
+    }
+
+    /// "Ontem, 9:42 · 52 min".
+    static func moment(of meeting: Meeting, clock: MeetingsClock) -> String {
+        ["\(day(meeting.startedAt, clock: clock)), \(time(meeting.startedAt, clock: clock))", duration(of: meeting)]
+            .compactMap(\.self).joined(separator: " · ")
+    }
+
+    /// When a meeting was, as short as it can be told: "10:00", "ontem", "seg", "7 jan".
+    static func when(_ date: Date, clock: MeetingsClock) -> String {
+        let days = distance(to: date, clock: clock)
+        switch days {
+        case 0: return time(date, clock: clock)
+        case -1: return L("ontem", "yesterday")
+        case -6 ... -2: return date.formatted(style(clock).weekday(.abbreviated)).replacing(".", with: "")
+        default: return date.formatted(style(clock).day().month(.abbreviated)).replacing(".", with: "").replacing(" de ", with: " ")
+        }
+    }
+
+    /// "Janeiro", with the year when it is another one.
+    static func month(_ date: Date, clock: MeetingsClock) -> String {
+        let isSameYear = clock.calendar.isDate(date, equalTo: clock.now(), toGranularity: .year)
+        let base = style(clock).month(.wide)
+        let text = date.formatted(isSameYear ? base : base.year())
+        return text.prefix(1).uppercased() + text.dropFirst()
+    }
+
+    /// How long until something starts: "em 12 min", "em 2 h 15", "amanhã". `nil` once it is over.
+    static func wait(for event: CalendarEvent, clock: MeetingsClock) -> String? {
+        let now = clock.now()
+        guard event.end > now else { return nil }
+        if event.start <= now { return L("agora", "now") }
+        if distance(to: event.start, clock: clock) == 1 { return L("amanhã", "tomorrow") }
+        let minutes = max(1, Int((event.start.timeIntervalSince(now) / 60).rounded(.up)))
+        let length = duration(TimeInterval(minutes * 60))
+        return L("em \(length)", "in \(length)")
+    }
+
+    private static func distance(to date: Date, clock: MeetingsClock) -> Int {
+        let calendar = clock.calendar
+        return calendar.dateComponents([.day], from: calendar.startOfDay(for: clock.now()), to: calendar.startOfDay(for: date)).day ?? 0
     }
 
     /// "Hoje", "Ontem", "Quinta-feira, 14 de janeiro", with the year when it is another one.
     static func day(_ date: Date, clock: MeetingsClock) -> String {
         let now = clock.now(), calendar = clock.calendar
-        let distance = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: date)).day ?? 0
-        switch distance {
+        switch distance(to: date, clock: clock) {
         case 0: return L("Hoje", "Today")
         case -1: return L("Ontem", "Yesterday")
         case 1: return L("Amanhã", "Tomorrow")
@@ -112,8 +125,7 @@ nonisolated enum MeetingText {
 
     /// "Ontem, 10:42 · 52 min · Google Meet · Marina Alves, Priya Nair".
     static func details(of meeting: Meeting, clock: MeetingsClock) -> String {
-        var parts = ["\(day(meeting.startedAt, clock: clock)), \(time(meeting.startedAt, clock: clock))"]
-        if let duration = duration(of: meeting) { parts.append(duration) }
+        var parts = [moment(of: meeting, clock: clock)]
         if !meeting.appName.isEmpty { parts.append(meeting.appName) }
         if !meeting.attendees.isEmpty { parts.append(meeting.attendees.joined(separator: ", ")) }
         return parts.joined(separator: " · ")

@@ -1,6 +1,5 @@
 import Foundation
 import NocthlyCore
-import NocthlyDesign
 import Observation
 
 /// Loudness of both sources. Apart from the rest, because it changes many times per second.
@@ -39,39 +38,63 @@ final class LiveMeetingModel {
         var answer: Answer
     }
 
+    /// What the right side is about: whatever came last.
+    enum Focus: Hashable {
+        case call(Call)
+        case exchange(AskModel.Exchange)
+
+        var id: UUID {
+            switch self {
+            case .call(let call): call.insight.id
+            case .exchange(let exchange): exchange.id
+            }
+        }
+    }
+
     let meetingID: UUID
     private(set) var meeting: Meeting
     private(set) var status: LiveMeeting.Status
     private(set) var rows: [TranscriptRow] = []
     private(set) var drafts: [Draft] = []
-    private(set) var shots: [MeetingShot] = []
+    private(set) var snapshots: LiveMeeting.Snapshots
     private(set) var warning: MeetingWarning?
     /// Grows whenever something is added at the end of the transcript.
     private(set) var tail = 0
     private(set) var isTakingShot = false
     private(set) var isStopping = false
     private(set) var isResuming = false
-    private(set) var folder: URL?
     private(set) var destination: TranscriptDestination?
+    /// The answers that are not the current one, in place of it.
+    var showsHistory = false
     /// Calls that will not get an answer, by insight.
     private var unanswered: Set<UUID> = []
 
     let levels = LevelsModel()
     let insights: InsightsModel
     let ask: AskModel
+    let shots: ShotsModel
     @ObservationIgnored private var segments: [TranscriptSegment] = []
+    @ObservationIgnored private var storedShots: [MeetingShot] = []
+    /// When the last call to the person arrived here.
+    @ObservationIgnored private var calledAt = Date.distantPast
+    @ObservationIgnored private var lastCall: UUID?
     @ObservationIgnored private let services: AppServices
-    @ObservationIgnored private let notify: (NToastItem) -> Void
+    @ObservationIgnored private let notify: (Notice) -> Void
 
-    init(_ live: LiveMeeting, services: AppServices, desk: MeetingsDesk, notify: @escaping (NToastItem) -> Void) {
+    init(_ live: LiveMeeting, services: AppServices, desk: MeetingsDesk, notify: @escaping (Notice) -> Void) {
         meetingID = live.record.meeting.id
         meeting = live.record.meeting
         status = live.status
+        snapshots = live.snapshots
         self.services = services
         self.notify = notify
         insights = InsightsModel(meetingID: live.record.meeting.id, services: services, desk: desk, notify: notify)
         ask = desk.ask(about: live.record.meeting.id, control: services.meetingControl)
+        shots = ShotsModel(meetingID: live.record.meeting.id, services: services, notify: notify)
         receive(live)
+        // What was there before did not arrive now: a question asked after it is still the latest.
+        calledAt = insights.calls.first.map { live.record.meeting.startedAt.addingTimeInterval($0.time) } ?? .distantPast
+        shots.onChange = { [weak self] in self?.arrange() }
     }
 
     // MARK: Stream
@@ -82,26 +105,31 @@ final class LiveMeetingModel {
         if live.status != status { status = live.status }
         if live.warning != warning { warning = live.warning }
         if live.unanswered != unanswered { unanswered = live.unanswered }
+        if live.snapshots != snapshots { snapshots = live.snapshots }
         levels.receive(live.levels)
         insights.receive(live.record.insights)
+        if let latest = insights.calls.first?.id, latest != lastCall {
+            lastCall = latest
+            calledAt = Date()
+        }
 
         var grew = false
-        if live.record.segments != segments || live.record.shots != shots {
+        if live.record.segments != segments || live.record.shots != storedShots {
             segments = live.record.segments
-            if live.record.shots != shots {
-                shots = live.record.shots
-                if folder == nil { folder = try? services.meetings.folder(for: meetingID) }
-            }
-            rows = TranscriptRow.build(segments: segments, shots: shots)
+            storedShots = live.record.shots
+            shots.receive(storedShots)
+            arrange()
             grew = true
         }
-        let drafts = Self.drafts(live.volatile, after: rows.last)
+        let drafts = Self.drafts(live.volatile, after: rows.last { $0.speaker != nil })
         if drafts != self.drafts {
             self.drafts = drafts
             grew = true
         }
         if grew { tail += 1 }
     }
+
+    private func arrange() { rows = TranscriptRow.build(segments: segments, shots: shots.all) }
 
     nonisolated static func drafts(_ volatile: [AudioSource: String], after last: TranscriptRow?) -> [Draft] {
         var lastSource: AudioSource?
@@ -133,6 +161,19 @@ final class LiveMeetingModel {
         return Call(insight: insight, answer: isRunning ? .searching : .unavailable(L("A reunião acabou antes da resposta.", "The meeting ended before the answer.")))
     }
 
+    var focus: Focus? {
+        guard let exchange = ask.latest else { return call.map(Focus.call) }
+        guard let call, calledAt > exchange.askedAt else { return .exchange(exchange) }
+        return .call(call)
+    }
+
+    var history: [AnswerItem] {
+        AnswerItem.history(calls: insights.calls, exchanges: ask.exchanges, of: meeting, leavingOut: focus?.id)
+    }
+
+    /// Tasks, decisions and open questions as they are found, the latest first.
+    var found: [MeetingInsight] { insights.found([.actionItem, .decision, .question]).sorted { $0.time > $1.time } }
+
     // MARK: Actions
 
     func go(to time: TimeInterval) {
@@ -140,9 +181,10 @@ final class LiveMeetingModel {
         destination = TranscriptDestination(row.id, after: destination)
     }
 
-    func dismissCall() async {
-        guard let id = call?.insight.id else { return }
-        await insights.setDone(true, for: id)
+    /// Puts away what is on the right side and the calls before it. The history keeps them.
+    func dismissFocus() async {
+        if case .exchange = focus { ask.close() }
+        for call in insights.calls where !call.isDone { await insights.setDone(true, for: call.id) }
     }
 
     func rename(_ title: String) async {
@@ -170,11 +212,26 @@ final class LiveMeetingModel {
             if await permissions.status(of: .screenRecording) == .granted {
                 notify(.failure(error.localizedDescription))
             } else {
-                notify(.missing(L("Falta permitir a Gravação de Tela.", "Screen Recording is not allowed yet."), button: L("Permitir", "Allow")) {
-                    _ = await permissions.request(.screenRecording)
+                notify(.missing(L("Falta permitir a Gravação de Tela", "Screen Recording is not allowed yet"), button: L("Permitir", "Allow")) {
+                    await permissions.grant(.screenRecording)
                 })
             }
         }
+    }
+
+    /// The automatic images, for this meeting only. The others were not told about them when they were off.
+    func setSnapshots(_ isOn: Bool) async {
+        let wasOff = snapshots == .off
+        await services.meetingControl.setSnapshots(isOn)
+        guard isOn, wasOff else { return }
+        notify(.next(
+            L("Avise que agora ficam imagens", "Tell the others that images are kept now"), symbol: "bubble.left", button: L("Copiar aviso", "Copy notice")
+        ) { [services] in services.system.copyToClipboard(MeetingDisclosure.imagesNotice) })
+    }
+
+    func allowSnapshots() async {
+        await services.permissions.grant(.screenRecording)
+        await setSnapshots(true)
     }
 
     func stop() async {
@@ -210,14 +267,7 @@ final class LiveMeetingModel {
         }
     }
 
-    func openSettings(for permission: PermissionKind) async {
-        await services.permissions.openSettings(for: permission)
-    }
-
-    func copy(_ text: String) {
-        services.system.copyToClipboard(text)
-        notify(.done(L("Resposta copiada", "Answer copied")))
-    }
+    func copy(_ text: String) { services.system.copyToClipboard(text) }
 }
 
 /// Small changes to a stored meeting. The latest version is read first, because the service writes it too.
@@ -234,5 +284,12 @@ nonisolated struct MeetingEdits: Sendable {
         guard var meeting = try await meetings.record(id: id)?.meeting else { return }
         meeting.summary = summary
         try await meetings.save(meeting)
+    }
+}
+
+extension PermissionsService {
+    /// Asks where macOS still asks, and opens the right page of the System Settings where it does not any more.
+    func grant(_ kind: PermissionKind) async {
+        if await status(of: kind) == .denied { await openSettings(for: kind) } else { _ = await request(kind) }
     }
 }

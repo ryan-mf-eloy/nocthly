@@ -2,77 +2,99 @@ import NocthlyCore
 import NocthlyDesign
 import SwiftUI
 
+/// The names the transcript needs: how the person is called, to light it up, and whose avatar is whose.
+nonisolated struct TranscriptPeople: Hashable, Sendable {
+    var me: String
+    var names: [String]
+
+    init(_ settings: AppSettings) {
+        let name = settings.general.userName.trimmingCharacters(in: .whitespacesAndNewlines)
+        me = name.isEmpty ? TranscriptSpeaker.me.title : name
+        names = CalledName.names(in: settings)
+    }
+}
+
 /// One line of the transcript.
-struct TranscriptRowView: View, nonisolated Equatable {
+private struct TranscriptRowView: View, nonisolated Equatable {
     let row: TranscriptRow
     let query: String
-    let folder: URL?
+    let people: TranscriptPeople
+    let shots: ShotsModel
     /// Just arrived at from a citation, or the current search match.
     let isMarked: Bool
-    let onOpenShot: @MainActor (MeetingShot) -> Void
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.row == rhs.row && lhs.query == rhs.query && lhs.folder == rhs.folder && lhs.isMarked == rhs.isMarked
+        lhs.row == rhs.row && lhs.query == rhs.query && lhs.people == rhs.people && lhs.isMarked == rhs.isMarked
     }
 
     var body: some View {
         switch row.content {
         case .speech(let segment):
-            SpeechLine(
-                time: row.showsTime ? row.time : nil, speaker: row.startsTurn ? row.speaker : nil,
-                text: HighlightedText.make(segment.text, query: query), color: NTheme.textPrimary, isMarked: isMarked
-            )
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(TranscriptSpeaker(segment).title), \(MeetingText.stamp(segment.start)). \(segment.text)")
+            let speaker = TranscriptSpeaker(segment)
+            SpeechLine(speaker: row.startsTurn ? speaker : nil, time: row.time, people: people, isMarked: isMarked) { words(of: segment, by: speaker) }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(speaker.title), \(MeetingText.stamp(segment.start)). \(segment.text)")
         case .shot(let shot):
-            HStack(alignment: .top, spacing: NTheme.Space.m) {
-                TimeMark(time: row.showsTime ? row.time : nil)
-                ShotThumbnail(shot: shot, folder: folder) { onOpenShot(shot) }
-                Spacer(minLength: 0)
-            }
-            .padding(.vertical, NTheme.Space.s)
+            ShotThumbnail(shot: shot, shots: shots)
+                .padding(.leading, SpeechGrid.text)
+                .padding(.vertical, NTheme.Space.s)
+        }
+    }
+
+    @ViewBuilder
+    private func words(of segment: TranscriptSegment, by speaker: TranscriptSpeaker) -> some View {
+        if query.isEmpty {
+            // Whoever says their own name is not calling anybody.
+            CalledText(text: segment.text, ranges: speaker == .me ? [] : CalledName.ranges(of: people.names, in: segment.text))
+        } else {
+            Text(HighlightedText.make(segment.text, query: query))
         }
     }
 }
 
-struct SpeechLine: View {
-    let time: TimeInterval?
+private nonisolated enum SpeechGrid {
+    static let avatar: CGFloat = 22
+    static let gap: CGFloat = 10
+    static let text = avatar + gap
+}
+
+/// What somebody said. The one who starts to talk has a face, a name and the minute.
+private struct SpeechLine<Words: View>: View {
     let speaker: TranscriptSpeaker?
-    let text: AttributedString
-    let color: Color
+    let time: TimeInterval?
+    let people: TranscriptPeople
     var isMarked = false
+    var isDraft = false
+    @ViewBuilder let words: () -> Words
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: NTheme.Space.m) {
-            TimeMark(time: time)
-            VStack(alignment: .leading, spacing: 3) {
+        HStack(alignment: .top, spacing: SpeechGrid.gap) {
+            ZStack {
+                if let speaker { NAvatar(name: speaker == .me ? people.me : speaker.title, side: SpeechGrid.avatar, isMe: speaker == .me) }
+            }
+            .frame(width: SpeechGrid.avatar)
+            VStack(alignment: .leading, spacing: 2) {
                 if let speaker {
-                    Text(speaker.title).font(NTheme.Fonts.captionStrong).foregroundStyle(speaker.color).lineLimit(1)
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(speaker.title).nText(.label, NTheme.textPrimary).lineLimit(1)
+                        if let time { Text(MeetingText.stamp(time)).font(NTheme.Fonts.number(11, weight: .regular)).foregroundStyle(NTheme.textTertiary) }
+                    }
                 }
-                Text(text).font(NTheme.Fonts.body).foregroundStyle(color).lineSpacing(3)
+                words()
+                    .nText(.body, NTheme.textPrimary.opacity(isDraft ? 0.45 : 0.85))
+                    .lineSpacing(3)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .padding(.vertical, 3)
-        // Clear of the scroll bar.
-        .padding(.trailing, NTheme.Space.m)
-        .background(NTheme.textPrimary.opacity(isMarked ? 0.13 : 0), in: RoundedRectangle(cornerRadius: NTheme.Radius.small, style: .continuous))
-        .padding(.top, speaker == nil ? 0 : NTheme.Space.s)
+        .padding(.vertical, 2)
+        .background {
+            RoundedRectangle(cornerRadius: NTheme.Radius.control, style: .continuous)
+                .fill(NTheme.textPrimary.opacity(isMarked ? 0.1 : 0))
+                .padding(.horizontal, -NTheme.Space.s).padding(.vertical, -2)
+        }
+        .padding(.top, speaker == nil ? 0 : NTheme.Space.m)
         .animation(.easeOut(duration: 0.35), value: isMarked)
-    }
-}
-
-/// The minute, in a column of its own.
-private struct TimeMark: View {
-    let time: TimeInterval?
-
-    var body: some View {
-        Text(time.map(MeetingText.stamp) ?? "")
-            .font(NTheme.Fonts.number(10.5, weight: .regular))
-            .foregroundStyle(NTheme.textPrimary.opacity(0.46))
-            .frame(width: 44, alignment: .trailing)
-            .accessibilityHidden(true)
     }
 }
 
@@ -84,8 +106,8 @@ struct TranscriptList: View {
     var tail: Int?
     var query = ""
     var destination: TranscriptDestination?
-    let folder: URL?
-    let onOpenShot: @MainActor (MeetingShot) -> Void
+    let people: TranscriptPeople
+    let shots: ShotsModel
 
     @Environment(\.nocthlyReduceMotion) private var reduceMotion
     @State private var tracker = FollowTracker()
@@ -100,13 +122,16 @@ struct TranscriptList: View {
             NScroll {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(rows) { row in
-                        TranscriptRowView(row: row, query: query, folder: folder, isMarked: row.id == marked, onOpenShot: onOpenShot)
+                        TranscriptRowView(row: row, query: query, people: people, shots: shots, isMarked: row.id == marked)
                             .equatable()
                             .id(row.id)
                     }
-                    ForEach(drafts) { DraftLine(draft: $0) }
+                    ForEach(drafts) { DraftLine(draft: $0, people: people) }
                     Color.clear.frame(height: NTheme.Space.m).id(Self.end)
                 }
+                .padding(.leading, NTheme.Space.inset)
+                // Clear of the scroll bar.
+                .padding(.trailing, NTheme.Space.m)
             }
             .defaultScrollAnchor(tail == nil ? .top : .bottom, for: .initialOffset)
             .onScrollGeometryChange(for: FollowTracker.Extent.self) { geometry in
@@ -163,23 +188,32 @@ struct TranscriptList: View {
 /// Text that may still change.
 private struct DraftLine: View {
     let draft: LiveMeetingModel.Draft
+    let people: TranscriptPeople
 
     var body: some View {
-        SpeechLine(
-            time: nil, speaker: draft.startsTurn ? TranscriptSpeaker(source: draft.source, name: nil) : nil,
-            text: AttributedString(draft.text), color: NTheme.textPrimary.opacity(0.52)
-        )
-        .contentTransition(.opacity)
+        SpeechLine(speaker: draft.startsTurn ? TranscriptSpeaker(source: draft.source, name: nil) : nil, time: nil, people: people, isDraft: true) {
+            Text(draft.text).contentTransition(.opacity)
+        }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.updatesFrequently)
     }
 }
 
+/// Floats over the words, so it is opaque.
 private struct BackToNow: View {
     let action: @MainActor () -> Void
 
     var body: some View {
-        NButton(L("Voltar ao agora", "Back to now"), symbol: "arrow.down", kind: .primary, size: .small, action: action)
-            .padding(.bottom, NTheme.Space.s)
+        QuietButton(cornerRadius: NTheme.minimumTarget / 2, action: action) { isHovered in
+            HStack(spacing: 6) {
+                Image(systemName: "arrow.down").font(NTheme.Fonts.symbol(11, weight: .medium))
+                Text(L("Voltar ao agora", "Back to now")).nText(.label)
+            }
+            .foregroundStyle(isHovered ? NTheme.textPrimary : NTheme.textSecondary)
+            .padding(.horizontal, NTheme.Space.m)
+            .frame(height: NTheme.minimumTarget)
+            .floatingSurface(cornerRadius: NTheme.minimumTarget / 2)
+        }
+        .padding(.bottom, NTheme.Space.s)
     }
 }

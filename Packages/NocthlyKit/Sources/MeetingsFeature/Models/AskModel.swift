@@ -17,11 +17,14 @@ final class AskModel {
         var question: String
         var answer = ""
         var state = State.writing
+        var askedAt = Date()
     }
 
     let meetingID: UUID
     var draft = ""
     private(set) var exchanges: [Exchange] = []
+    /// The answer that was put away with its button. It stays in the history.
+    private(set) var closed: UUID?
     @ObservationIgnored private let control: any MeetingControlling
     @ObservationIgnored private var running: Task<Void, Never>?
 
@@ -34,6 +37,8 @@ final class AskModel {
     }
 
     var isWriting: Bool { exchanges.last?.state == .writing }
+    /// The one to show without looking for it.
+    var latest: Exchange? { exchanges.last.flatMap { $0.id == closed ? nil : $0 } }
     var canAsk: Bool { !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !isWriting }
 
     /// Asks what is in the field.
@@ -58,7 +63,9 @@ final class AskModel {
         var exchange = exchanges.remove(at: index)
         exchange.answer = ""
         exchange.state = .writing
+        exchange.askedAt = Date()
         exchanges.append(exchange)
+        closed = nil
         run(exchange)
     }
 
@@ -70,9 +77,9 @@ final class AskModel {
         if let id = exchanges.last?.id { update(id) { $0.state = .stopped } }
     }
 
-    func remove(_ id: UUID) {
-        if exchanges.last?.id == id { stop() }
-        exchanges.removeAll { $0.id == id }
+    func close() {
+        stop()
+        closed = exchanges.last?.id
     }
 
     private func run(_ exchange: Exchange) {

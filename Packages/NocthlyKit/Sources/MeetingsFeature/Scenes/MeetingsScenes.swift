@@ -6,18 +6,21 @@ import SwiftUI
 
 /// Every state of the meetings area at its real size, with a fixed clock.
 public enum MeetingsScenes {
-    public static func all() -> [SnapshotScene] { lists + consents + lives + pasts + compacts }
+    public static func all() -> [SnapshotScene] { lists + consents + lives + images + pasts + compacts }
 
     // MARK: List
 
     private static var lists: [SnapshotScene] {
         [
             scene("meetings-list", Stage()),
+            scene("meetings-list-later", Stage(events: Array(MeetingSamples.events.dropFirst()))),
+            scene("meetings-list-picked", Stage()) { model in if let event = MeetingSamples.events.last { model.list.pick(event) } },
             scene("meetings-list-detected", Stage(control: SampleMeetingControl(call: MeetingSamples.call))),
             scene("meetings-list-live", Stage(control: SampleMeetingControl(current: MeetingSamples.live()))),
+            scene("meetings-list-no-calendar", Stage(events: [], permissions: [.calendar: .notDetermined])),
             scene("meetings-search", Stage()) { $0.list.query = "beta" },
             scene("meetings-search-empty", Stage()) { $0.list.query = L("orçamento", "budget") },
-            scene("meetings-empty", Stage(records: [], hasAgenda: false)),
+            scene("meetings-empty", Stage(records: [], events: [], permissions: [.calendar: .notDetermined])),
             scene("meetings-error", Stage(isUnreadable: true)),
         ]
     }
@@ -25,58 +28,106 @@ public enum MeetingsScenes {
     // MARK: Consent
 
     private static var consents: [SnapshotScene] {
-        func ask(_ model: MeetingsModel, isTold: Bool) {
-            model.receive(nil)
-            model.ask(MeetingStartRequest(call: MeetingSamples.call))
-            if case .consent(let consent) = model.screen { consent.hasToldParticipants = isTold }
+        func consent(_ name: String, _ stage: Stage = Stage(), prepare: @escaping (ConsentModel) -> Void = { _ in }) -> SnapshotScene {
+            scene(name, stage) { model in
+                model.receive(nil)
+                model.ask(MeetingStartRequest(call: MeetingSamples.call))
+                if case .consent(let consent) = model.screen { prepare(consent) }
+            }
         }
         return [
-            scene("meetings-consent", Stage()) { ask($0, isTold: false) },
-            scene("meetings-consent-ready", Stage()) { ask($0, isTold: true) },
+            consent("meetings-consent"),
+            consent("meetings-consent-permissions", Stage(permissions: [.microphone: .denied, .systemAudio: .unknown])),
+            // Nothing leaves the Mac, and this time without images.
+            consent("meetings-consent-local", Stage(model: ModelRef(backend: .appleOnDevice, model: "apple"))) { $0.keepsImages = false },
         ]
     }
 
     // MARK: Live
 
-    private static var lives: [SnapshotScene] {
-        let id = DemoData.meetingID
-        let route = NotchRoute.meetings(meeting: id)
-        func live(_ name: String, _ meeting: LiveMeeting, userName: String = "Alex") -> SnapshotScene {
-            scene(name, Stage(control: SampleMeetingControl(current: meeting), route: route, userName: userName))
+    private static let liveID = DemoData.meetingID
+    private static let liveRoute = NotchRoute.meetings(meeting: DemoData.meetingID)
+
+    private static func live(
+        _ name: String, _ meeting: LiveMeeting, control: SampleMeetingControl = SampleMeetingControl(),
+        prepare: @escaping (MeetingsModel, LiveMeetingModel) -> Void = { _, _ in }
+    ) -> SnapshotScene {
+        var control = control
+        control.current = meeting
+        return scene(name, Stage(control: control, route: liveRoute)) { model in
+            model.receive(meeting)
+            if let live = model.live { prepare(model, live) }
         }
+    }
+
+    private static func isMention(_ insight: MeetingInsight) -> Bool { insight.kind == .mention }
+
+    private static var lives: [SnapshotScene] {
         func empty(_ status: LiveMeeting.Status) -> LiveMeeting {
             MeetingSamples.live(status: status) {
                 $0.record.segments = []
                 $0.record.insights = []
+                $0.record.shots = []
                 $0.volatile = [:]
             }
         }
+        let quiet = MeetingSamples.live { live in
+            live.record.insights = []
+            live.record.shots = []
+            live.record.segments.removeLast()
+            live.volatile = [:]
+            live.snapshots = .waiting
+        }
+        let uncalled = MeetingSamples.live { $0.record.insights.removeAll(where: isMention) }
         let answering = SampleMeetingControl(
-            current: MeetingSamples.live { $0.record.insights.removeAll { $0.kind == .mention } },
             answer: L("Vocês mantiveram o lançamento na quinta [20:36] e deixaram o painel para a próxima versão. Falta decidir quem", "You kept the launch on Thursday [20:36] and moved the dashboard to the next version. Still open: who"),
             finishesAnswer: false
         )
+        let waiting = SampleMeetingControl(finishesAnswer: false)
+        let question = L("O que perdi?", "What did I miss?")
         return [
             live("meetings-live", MeetingSamples.live()),
+            live("meetings-live-calm", quiet),
+            live("meetings-live-found", uncalled),
             live("meetings-live-called", MeetingSamples.live { live in
-                for index in live.record.insights.indices where live.record.insights[index].kind == .mention { live.record.insights[index].detail = nil }
+                for index in live.record.insights.indices where isMention(live.record.insights[index]) { live.record.insights[index].detail = nil }
             }),
-            scene("meetings-live-asking", Stage(control: answering, route: route)) {
-                $0.desk.ask(about: id, control: answering).ask(L("O que perdi?", "What did I miss?"))
-            },
-            live("meetings-live-downloading", empty(.preparing(progress: 0.42))),
-            live("meetings-live-starting", empty(.preparing(progress: nil))),
-            live("meetings-live-silent", empty(.listening)),
             live("meetings-live-unanswered", MeetingSamples.live { live in
-                for index in live.record.insights.indices where live.record.insights[index].kind == .mention {
+                for index in live.record.insights.indices where isMention(live.record.insights[index]) {
                     live.record.insights[index].detail = nil
                     live.unanswered.insert(live.record.insights[index].id)
                 }
             }),
+            live("meetings-live-asked", uncalled, control: waiting) { model, live in live.ask.ask(question) },
+            live("meetings-live-answering", uncalled, control: answering) { model, live in live.ask.ask(question) },
+            live("meetings-live-history", MeetingSamples.live()) { _, live in live.showsHistory = true },
+            live("meetings-live-starting", empty(.preparing(progress: nil))),
+            live("meetings-live-downloading", empty(.preparing(progress: 0.42))),
+            live("meetings-live-silent", empty(.listening)),
             live("meetings-live-warning", MeetingSamples.live { $0.warning = microphoneWarning }),
-            live("meetings-live-failed", MeetingSamples.live(status: .failed(message: L("O som do sistema parou de chegar.", "The system sound stopped coming in.")))),
+            live("meetings-live-failed", MeetingSamples.live(status: .failed(message: L("O som do sistema parou de chegar", "The system sound stopped coming in")))),
             live("meetings-live-finishing", MeetingSamples.live(status: .finishing) { $0.record.meeting.endedAt = DemoData.now }),
-            live("meetings-live-no-name", MeetingSamples.live(), userName: ""),
+        ]
+    }
+
+    // MARK: Images of a running meeting
+
+    private static var images: [SnapshotScene] {
+        func state(_ name: String, _ snapshots: LiveMeeting.Snapshots, keepsShots: Bool = false) -> SnapshotScene {
+            live(name, MeetingSamples.live { live in
+                live.snapshots = snapshots
+                live.record.insights.removeAll(where: isMention)
+                if !keepsShots { live.record.shots = [] }
+            })
+        }
+        return [
+            live("meetings-images-strip", MeetingSamples.live()) { _, live in live.shots.unfold() },
+            live("meetings-images-full", MeetingSamples.live()) { _, live in if let shot = live.shots.all.last { live.shots.show(shot.id) } },
+            // The transcript brought to the moment an image was shown.
+            live("meetings-images-inline", MeetingSamples.live()) { _, live in live.go(to: 1238) },
+            state("meetings-images-paused", .paused, keepsShots: true),
+            state("meetings-images-off", .off),
+            state("meetings-images-not-allowed", .notAllowed),
         ]
     }
 
@@ -85,29 +136,32 @@ public enum MeetingsScenes {
     private static var pasts: [SnapshotScene] {
         let id = MeetingSamples.pastID
         let route = NotchRoute.meetings(meeting: id)
-        func past(_ name: String, _ prepare: @escaping (PastMeetingModel) -> Void) -> SnapshotScene {
-            scene(name, Stage(route: route, hasShots: true)) { model in
+        func past(_ name: String, control: SampleMeetingControl = SampleMeetingControl(), _ prepare: @escaping (PastMeetingModel) -> Void = { _ in }) -> SnapshotScene {
+            scene(name, Stage(control: control, route: route, hasShots: true)) { model in
                 model.receive(nil)
                 if case .past(let past) = model.screen { prepare(past) }
             }
         }
-        let answered = SampleMeetingControl(answer: L("Gravar o vídeo de demonstração hoje à tarde [23:21].", "Record the demo video this afternoon [23:21]."))
-        return [
-            past("meetings-past") { _ in },
-            past("meetings-past-images") { $0.tab = .images },
-            past("meetings-past-editing") { past in
+        func loaded(_ name: String, _ prepare: @escaping (PastMeetingModel) -> Void) -> SnapshotScene {
+            past(name) { past in
                 Task {
                     await past.load()
-                    past.beginEditing()
+                    prepare(past)
                 }
-            },
-            scene("meetings-past-transcript", Stage(route: route, hasShots: true)) {
+            }
+        }
+        let answered = SampleMeetingControl(answer: L("Gravar o vídeo de demonstração hoje à tarde [23:21].", "Record the demo video this afternoon [23:21]."))
+        return [
+            past("meetings-past"),
+            loaded("meetings-past-transcript") { $0.tab = .transcript },
+            scene("meetings-past-found", Stage(route: route, hasShots: true)) {
                 $0.receive(nil)
                 $0.open(id, at: 1410, query: "beta")
             },
-            scene("meetings-past-answered", Stage(control: answered, route: route)) {
-                $0.desk.ask(about: id, control: answered).ask(L("O que ficou para mim?", "What do I need to do?"))
-            },
+            loaded("meetings-past-images") { $0.tab = .images },
+            loaded("meetings-past-image") { past in if let shot = past.shots.all.last { past.shots.show(shot.id) } },
+            loaded("meetings-past-editing") { $0.beginEditing() },
+            past("meetings-past-answered", control: answered) { $0.ask.ask(L("O que ficou para mim?", "What do I need to do?")) },
             scene("meetings-past-no-summary", Stage(route: .meetings(meeting: MeetingSamples.silentID))) { model in
                 model.receive(nil)
                 guard case .past(let past) = model.screen else { return }
@@ -144,7 +198,7 @@ public enum MeetingsScenes {
     }
 
     private static var microphoneWarning: MeetingWarning {
-        MeetingWarning(L("O microfone não está liberado. Só os outros estão sendo transcritos.", "The microphone is not allowed. Only the others are being transcribed."), permission: .microphone)
+        MeetingWarning(L("Sem o microfone, só os outros são transcritos", "Without the microphone, only the others are transcribed"), permission: .microphone)
     }
 
     // MARK: Building
@@ -153,23 +207,26 @@ public enum MeetingsScenes {
         var control = SampleMeetingControl()
         var route = NotchRoute.meetings(meeting: nil)
         var records = MeetingSamples.history
-        var hasAgenda = true
+        var events = MeetingSamples.events
+        var permissions: [PermissionKind: PermissionStatus] = [:]
         var hasShots = false
         var isUnreadable = false
-        var userName = "Alex"
+        var model = DemoModels.standard
     }
 
     private static func scene(_ name: String, _ stage: Stage, prepare: (MeetingsModel) -> Void = { _ in }) -> SnapshotScene {
-        var services = AppServices.demo(isEmpty: !stage.hasAgenda)
+        var services = AppServices.demo()
         services.meetingControl = stage.control
         services.meetings = stage.isUnreadable ? UnreadableMeetings() : repository(for: stage)
+        services.calendar = DemoCalendar(stage.events)
+        services.permissions = SamplePermissions(statuses: stage.permissions)
 
         let language = AppLanguage.current
         let settings = SettingsStore(fileURL: nil)
         // A new store goes back to the language of the system.
         settings.settings.general.language = language
-        settings.settings.general.userName = stage.userName
-        settings.settings.ai.models[.assistant] = ModelRef(backend: .anthropicAPI, model: "smart")
+        settings.settings.general.userName = "Alex"
+        settings.settings.ai.models[.assistant] = stage.model
 
         let notch = NotchModel()
         notch.send(.open(stage.route))
@@ -184,9 +241,8 @@ public enum MeetingsScenes {
 
     private static func repository(for stage: Stage) -> DemoMeetings {
         var records = stage.records
-        let repository = DemoMeetings(records)
-        guard stage.hasShots, let index = records.firstIndex(where: { $0.meeting.id == MeetingSamples.pastID }) else { return repository }
-        records[index].shots = MeetingSamples.shots(for: MeetingSamples.pastID, in: repository)
+        guard stage.hasShots, let index = records.firstIndex(where: { $0.meeting.id == MeetingSamples.pastID }) else { return DemoMeetings(records) }
+        records[index].shots = MeetingSamples.shots(for: MeetingSamples.pastID)
         return DemoMeetings(records)
     }
 }

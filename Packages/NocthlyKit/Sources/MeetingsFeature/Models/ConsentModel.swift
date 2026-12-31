@@ -5,28 +5,33 @@ import Observation
 /// The step before listening.
 @Observable
 final class ConsentModel {
-    private(set) var form: ConsentForm
-    let disclosure: MeetingDisclosure
+    let form: ConsentForm
+    let service: String?
+    private(set) var disclosure: MeetingDisclosure
     var noticeLanguage: AppLanguage
     private(set) var microphone: PermissionStatus?
     private(set) var systemAudio: PermissionStatus?
     private(set) var isStarting = false
     private(set) var problem: String?
     @ObservationIgnored private let services: AppServices
+    /// What the meeting begins with when nothing is said here.
+    @ObservationIgnored private let usuallyKeepsImages: Bool
 
     init(request: MeetingStartRequest, services: AppServices, settings: AppSettings) {
         form = ConsentForm(request: request)
+        service = CallService.id(of: request)
         disclosure = MeetingDisclosure(settings: settings, request: request)
+        usuallyKeepsImages = settings.meetings.capturesSharedScreen
         noticeLanguage = settings.meetings.locale.map { $0.lowercased().hasPrefix("pt") ? .portuguese : .english } ?? AppLanguage.current
         self.services = services
     }
 
-    var hasToldParticipants: Bool {
-        get { form.hasToldParticipants }
-        set { form.hasToldParticipants = newValue }
+    /// For this meeting only.
+    var keepsImages: Bool {
+        get { disclosure.keepsImages }
+        set { disclosure.keepsImages = newValue }
     }
 
-    var canStart: Bool { form.confirmation != nil && !isStarting }
     var notice: String { disclosure.notice(in: noticeLanguage) }
 
     func readPermissions() async {
@@ -34,14 +39,8 @@ final class ConsentModel {
         systemAudio = await services.permissions.status(of: .systemAudio)
     }
 
-    /// Asks for what is missing. macOS shows the system audio question by itself, the first time something is heard.
     func allow(_ kind: PermissionKind) async {
-        let status = kind == .microphone ? microphone : systemAudio
-        if kind == .microphone, status != .denied {
-            _ = await services.permissions.request(kind)
-        } else {
-            await services.permissions.openSettings(for: kind)
-        }
+        await services.permissions.grant(kind)
         await readPermissions()
     }
 
@@ -49,14 +48,22 @@ final class ConsentModel {
 
     func dismissProblem() { problem = nil }
 
-    /// - Returns: the meeting that began, or `nil` without a confirmation or when it could not start.
-    func start() async -> UUID? {
-        guard !isStarting, let told = form.confirmation else { return nil }
+    /// The person pressed "I told everyone, start".
+    /// - Returns: the meeting that began, or `nil` when it could not start.
+    func toldEveryone() async -> UUID? {
+        guard !isStarting else { return nil }
+        let told = form.toldEveryone()
         isStarting = true
         problem = nil
         defer { isStarting = false }
         do {
-            return try await MeetingStarter(control: services.meetingControl).start(told)
+            // Without it the person would be missing from the transcript.
+            if await services.permissions.status(of: .microphone) == .notDetermined {
+                _ = await services.permissions.request(.microphone)
+            }
+            let id = try await MeetingStarter(control: services.meetingControl).start(told)
+            if keepsImages != usuallyKeepsImages { await services.meetingControl.setSnapshots(keepsImages) }
+            return id
         } catch is CancellationError {
             return nil
         } catch {

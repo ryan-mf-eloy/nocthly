@@ -2,208 +2,242 @@ import NocthlyCore
 import NocthlyDesign
 import SwiftUI
 
-/// The step before listening. Nothing starts without the confirmation at the bottom.
+/// The step before listening: what is heard, where it goes, the notice for the others, and one button that says they
+/// were told.
 struct ConsentView: View {
     let model: MeetingsModel
-    let consent: ConsentModel
-    @FocusState private var isFocused: Bool
+    @Bindable var consent: ConsentModel
+    @State private var contentHeight: CGFloat = 0
+
+    private static let button: CGFloat = 34
 
     var body: some View {
-        VStack(alignment: .leading, spacing: NTheme.Space.l) {
-            NPanelHeader(model.notch) {
-                BackButton { model.cancelConsent() }
-                Text(L("Antes de começar", "Before starting")).font(NTheme.Fonts.title).foregroundStyle(NTheme.textPrimary)
-                    .accessibilityAddTraits(.isHeader)
-            }
-            if let problem = consent.problem {
-                NBanner(
-                    L("A reunião não começou", "The meeting did not start"), message: problem, kind: .danger,
-                    onClose: { consent.dismissProblem() }
-                )
-            }
-            HStack(alignment: .top, spacing: NTheme.Space.xxl) {
-                NScroll { ConsentExplanation(consent: consent) }.frame(maxWidth: .infinity)
+        NScreen(model.notch, back: NBack(L("Reuniões", "Meetings")) { model.cancelConsent() }) {
+            VStack(alignment: .leading, spacing: 0) {
                 NScroll {
-                    VStack(spacing: NTheme.Space.m) {
-                        NoticeCard(consent: consent) { model.toast = .done(L("Aviso copiado", "Notice copied")) }
-                        PermissionCard(consent: consent)
+                    VStack(alignment: .leading, spacing: NTheme.Space.l) {
+                        title
+                        if let problem = consent.problem {
+                            NBanner(problem, kind: .danger, onClose: { consent.dismissProblem() }).transition(.opacity)
+                        }
+                        Voices(consent: consent)
+                        Paths(consent: consent)
+                        NoticeBubble(consent: consent)
                     }
+                    .padding(.horizontal, NTheme.Space.inset)
+                    .padding(.vertical, NTheme.Space.s)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
                 }
-                .frame(width: 320)
+                // The words of the button are the confirmation, so nothing else presses it: no Return, no default.
+                NButton(L("Avisei a todos, começar", "I told everyone, start"), kind: .primary, size: .large, isLoading: consent.isStarting) {
+                    Task { await model.confirmConsent() }
+                }
+                .frame(height: Self.button)
+                .padding(.horizontal, NTheme.Space.inset)
+                .padding(.bottom, NTheme.Space.l)
             }
-            .frame(maxHeight: .infinity, alignment: .top)
-            ConsentFooter(consent: consent) { Task { await model.confirmConsent() } }
-        }
-        .focusable()
-        .focused($isFocused)
-        .focusEffectDisabled()
-        .onKeyPress(keys: [.escape, .return, .space], phases: .down) { press in
-            switch press.key {
-            case .escape: model.cancelConsent()
-            case .space: consent.hasToldParticipants.toggle()
-            default:
-                guard consent.canStart else { return .ignored }
-                Task { await model.confirmConsent() }
-            }
-            return .handled
-        }
-        .onExitCommand { model.cancelConsent() }
-        .task {
-            isFocused = true
-            // The answer may be given in System Settings, which does not tell anyone.
-            repeat {
-                await consent.readPermissions()
-                try? await Task.sleep(for: .seconds(2))
-            } while !Task.isCancelled && consent.microphone != .granted
         }
         .nAnimation(.control, value: consent.problem)
-    }
-}
-
-/// What is heard, what stays and what leaves.
-private struct ConsentExplanation: View {
-    let consent: ConsentModel
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: NTheme.Space.xl) {
-            Text(consent.form.request.title).font(NTheme.Fonts.display).foregroundStyle(NTheme.textPrimary).lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true)
-            point("ear", L("O que o Nocthly ouve", "What Nocthly hears"), consent.disclosure.listens).staggeredAppear(index: 0)
-            point("laptopcomputer", L("O que fica neste Mac", "What stays on this Mac"), consent.disclosure.stays).staggeredAppear(index: 1)
-            point("sparkles", L("O que vai para a IA", "What goes to the AI"), consent.disclosure.leaves).staggeredAppear(index: 2)
-        }
-        .padding(.bottom, NTheme.Space.s)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func point(_ symbol: String, _ title: String, _ text: String) -> some View {
-        HStack(alignment: .top, spacing: NTheme.Space.m) {
-            Image(systemName: symbol).font(.system(size: 14, weight: .medium)).foregroundStyle(NTheme.textPrimary)
-                .frame(width: 32, height: 32)
-                .background(NTheme.surface, in: Circle())
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(NTheme.Fonts.headline).foregroundStyle(NTheme.textPrimary)
-                Text(text).font(NTheme.Fonts.body).foregroundStyle(NTheme.textSecondary).lineSpacing(3)
+        .fitsPanel(model.notch, height: fittingHeight)
+        // The person may allow it in the System Settings and come back.
+        .task {
+            while !Task.isCancelled {
+                await consent.readPermissions()
+                if consent.microphone == .granted, consent.systemAudio == .granted { return }
+                try? await Task.sleep(for: .seconds(2))
             }
-            .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// Nothing of this may be below the edge, so the panel stretches when a message or a long name needs it.
+    private var fittingHeight: CGFloat? {
+        let height = contentHeight + model.notch.headerHeight + Self.button + NTheme.Space.l
+        return height > NotchLayout.size(for: .meetings(meeting: nil)).height ? height : nil
+    }
+
+    private var title: some View {
+        HStack(spacing: NTheme.Space.m) {
+            if let service = consent.service { ServiceIcon(id: service, name: consent.disclosure.appName ?? service, size: 22) }
+            Text(consent.form.request.title).nText(.display, NTheme.textPrimary).lineLimit(1).minimumScaleFactor(0.8)
         }
         .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
     }
 }
 
-/// The text for the chat of the call, in the language spoken there.
-private struct NoticeCard: View {
-    @Bindable var consent: ConsentModel
-    let onCopy: @MainActor () -> Void
-
-    var body: some View {
-        NCard(padding: NTheme.Space.m) {
-            VStack(alignment: .leading, spacing: NTheme.Space.m) {
-                HStack(spacing: NTheme.Space.s) {
-                    Text(L("Avise no chat", "Tell the chat")).font(NTheme.Fonts.headline).foregroundStyle(NTheme.textPrimary)
-                    Spacer(minLength: 0)
-                    NSegmented(
-                        [NOption(.portuguese, "Português"), NOption(.english, "English")], selection: $consent.noticeLanguage,
-                        label: L("Idioma do aviso", "Notice language")
-                    )
-                }
-                Text(consent.notice).font(NTheme.Fonts.body).foregroundStyle(NTheme.textSecondary).lineSpacing(3)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .contentTransition(.opacity)
-                NButton(L("Copiar aviso", "Copy notice"), symbol: "doc.on.doc", size: .small) {
-                    consent.copyNotice()
-                    onCopy()
-                }
-            }
-        }
-        .nAnimation(.control, value: consent.noticeLanguage)
-    }
-}
-
-private struct PermissionCard: View {
+/// Whose voice is heard, and whether macOS allows it yet.
+private struct Voices: View {
     let consent: ConsentModel
 
     var body: some View {
-        NCard(padding: NTheme.Space.m) {
-            VStack(spacing: NTheme.Space.s) {
-                row(.microphone, "mic", L("Microfone", "Microphone"), consent.microphone)
-                Rectangle().fill(NTheme.line).frame(height: 1)
-                row(.systemAudio, "speaker.wave.2", L("Áudio do sistema", "System audio"), consent.systemAudio)
+        HStack(spacing: NTheme.Space.xxl) {
+            Voice(symbol: "mic.fill", name: L("Você", "You"), sound: L("seu microfone", "your microphone"), status: consent.microphone) {
+                Task { await consent.allow(.microphone) }
+            }
+            Voice(symbol: "person.2.fill", name: L("Os outros", "The others"), sound: consent.disclosure.sound, status: consent.systemAudio) {
+                Task { await consent.allow(.systemAudio) }
             }
         }
     }
+}
 
-    private func row(_ kind: PermissionKind, _ symbol: String, _ title: String, _ status: PermissionStatus?) -> some View {
-        HStack(spacing: NTheme.Space.s) {
-            Image(systemName: symbol).font(.system(size: 13, weight: .medium)).foregroundStyle(NTheme.textSecondary).frame(width: 20)
+private struct Voice: View {
+    let symbol: String
+    let name: String
+    let sound: String
+    let status: PermissionStatus?
+    let onAllow: @MainActor () -> Void
+
+    var body: some View {
+        HStack(spacing: NTheme.Space.m) {
+            Image(systemName: symbol).font(NTheme.Fonts.symbol(13)).foregroundStyle(status == .granted ? NTheme.textPrimary : NTheme.textSecondary)
+                .frame(width: 20)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(NTheme.Fonts.label).foregroundStyle(NTheme.textPrimary)
-                if let detail = detail(kind, status) {
-                    Text(detail).font(NTheme.Fonts.caption).foregroundStyle(NTheme.textSecondary).fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 6) {
+                    Text(name).nText(.label, NTheme.textPrimary)
+                    if status == .granted { NStatusDot(label: L("Permitido", "Allowed")).transition(.scale.combined(with: .opacity)) }
                 }
+                Text(status == .denied ? L("sem permissão", "not allowed") : sound)
+                    .nText(.caption, status == .denied ? NTheme.warning : NTheme.textSecondary).lineLimit(1).contentTransition(.opacity)
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: 0)
-            trailing(kind, status)
+            if let status, status != .granted {
+                NButton(status == .denied ? L("Abrir Ajustes", "Open Settings") : L("Permitir", "Allow"), size: .small, action: onAllow)
+                    .transition(.opacity)
+                    .accessibilityLabel(L("Permitir: \(sound)", "Allow: \(sound)"))
+            }
         }
-        .frame(minHeight: 32)
+        .frame(maxWidth: .infinity, minHeight: NTheme.Space.row)
+        .nAnimation(.control, value: status)
+    }
+}
+
+/// Where the audio, the text and the images go, from one icon to the other.
+private struct Paths: View {
+    @Bindable var consent: ConsentModel
+
+    var body: some View {
+        let disclosure = consent.disclosure
+        VStack(alignment: .leading, spacing: 0) {
+            Path(text: disclosure.audio) {
+                PathSymbol("waveform")
+            } to: {
+                PathSymbol(disclosure.keepsAudio ? "internaldrive" : "laptopcomputer")
+            }
+            NDivider()
+            Path(text: disclosure.text) {
+                PathSymbol("text.alignleft")
+            } to: {
+                destination(disclosure.destination)
+            }
+            NDivider()
+            HStack(spacing: NTheme.Space.m) {
+                Path(text: L("O que os outros mostrarem na tela vira imagem", "What the others show on screen is kept as images")) {
+                    PathSymbol("rectangle.inset.filled.and.person.filled")
+                } to: {
+                    PathSymbol("photo.on.rectangle").opacity(consent.keepsImages ? 1 : 0.4)
+                }
+                .opacity(consent.keepsImages ? 1 : 0.55)
+                NToggle(label: L("Guardar imagens do que os outros mostrarem", "Keep images of what the others show"), isOn: $consent.keepsImages)
+            }
+        }
+        .nAnimation(.control, value: consent.keepsImages)
     }
 
     @ViewBuilder
-    private func trailing(_ kind: PermissionKind, _ status: PermissionStatus?) -> some View {
-        switch status {
-        case nil: EmptyView()
-        case .granted:
-            Image(systemName: "checkmark.circle.fill").foregroundStyle(NTheme.success).accessibilityLabel(L("Permitido", "Allowed"))
-        case .notDetermined where kind == .microphone:
-            NButton(L("Permitir", "Allow"), size: .small) { Task { await consent.allow(kind) } }
-        case .notDetermined, .denied, .unknown:
-            NButton(L("Abrir Ajustes", "Open Settings"), size: .small) { Task { await consent.allow(kind) } }
+    private func destination(_ destination: MeetingDisclosure.Destination) -> some View {
+        switch destination {
+        case .thisMac: PathSymbol("laptopcomputer")
+        case .providers(let providers):
+            if providers.isEmpty {
+                PathSymbol("sparkles")
+            } else {
+                HStack(spacing: 3) { ForEach(providers.prefix(2)) { ServiceIcon(id: $0.id, name: $0.name, size: providers.count > 1 ? 13 : 16) } }
+                    .frame(width: 28)
+            }
         }
     }
 
-    private func detail(_ kind: PermissionKind, _ status: PermissionStatus?) -> String? {
-        switch (kind, status) {
-        case (_, .granted), (_, nil): nil
-        case (.microphone, .denied): L("Negado. Só os outros seriam transcritos.", "Denied. Only the others would be transcribed.")
-        case (.microphone, _): L("Para transcrever o que você diz.", "To transcribe what you say.")
-        case (_, .denied): L("Negado. Só você seria transcrito.", "Denied. Only you would be transcribed.")
-        case (_, _): L("O macOS pergunta na primeira vez.", "macOS asks the first time.")
+    private struct PathSymbol: View {
+        let name: String
+        init(_ name: String) { self.name = name }
+        var body: some View {
+            Image(systemName: name).font(NTheme.Fonts.symbol(13)).foregroundStyle(NTheme.textPrimary).frame(width: 28)
+        }
+    }
+
+    private struct Path<From: View, To: View>: View {
+        let text: String
+        @ViewBuilder let from: () -> From
+        @ViewBuilder let to: () -> To
+
+        var body: some View {
+            HStack(spacing: NTheme.Space.m) {
+                HStack(spacing: 2) {
+                    from()
+                    Image(systemName: "arrow.right").font(NTheme.Fonts.symbol(9, weight: .medium)).foregroundStyle(NTheme.textTertiary)
+                    to()
+                }
+                .padding(.leading, -4)
+                .accessibilityHidden(true)
+                Text(text).nText(.body, NTheme.textPrimary.opacity(0.85)).lineSpacing(2).fixedSize(horizontal: false, vertical: true)
+                    .contentTransition(.opacity)
+                Spacer(minLength: 0)
+            }
+            .padding(.vertical, NTheme.Space.xs)
+            .frame(minHeight: NTheme.Space.row)
         }
     }
 }
 
-private struct ConsentFooter: View {
+/// What to paste in the chat of the call. The whole message is the button that copies it.
+private struct NoticeBubble: View {
     @Bindable var consent: ConsentModel
-    let onStart: @MainActor () -> Void
+    @State private var copies = 0
+    @State private var isCopied = false
 
     var body: some View {
-        HStack(spacing: NTheme.Space.l) {
-            QuietButton(cornerRadius: NTheme.Radius.control, action: { consent.hasToldParticipants.toggle() }) { isHovered in
-                HStack(spacing: NTheme.Space.m) {
-                    CheckBox(isOn: consent.hasToldParticipants)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(L("Avisei todos os participantes", "I told every participant"))
-                            .font(NTheme.Fonts.label).foregroundStyle(NTheme.textPrimary)
-                        Text(L("O Nocthly pergunta em toda reunião.", "Nocthly asks in every meeting."))
-                            .font(NTheme.Fonts.caption).foregroundStyle(NTheme.textSecondary)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, NTheme.Space.m)
-                .frame(maxWidth: .infinity, minHeight: 48)
-                .background(isHovered ? NTheme.surfaceActive : NTheme.surface, in: RoundedRectangle(cornerRadius: NTheme.Radius.control + 2, style: .continuous))
+        VStack(alignment: .leading, spacing: NTheme.Space.xs) {
+            NSectionHeader(L("Cole no chat da reunião", "Paste it in the meeting chat")) {
+                NButton(other == .portuguese ? "Português" : "English", kind: .ghost, size: .small) { consent.noticeLanguage = other }
+                    .accessibilityLabel(L("Trocar o idioma do aviso", "Change the language of the notice"))
             }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(L("Avisei todos os participantes", "I told every participant"))
-            .accessibilityValue(consent.hasToldParticipants ? L("Marcado", "Checked") : L("Desmarcado", "Not checked"))
-            .accessibilityAddTraits([.isButton, .isToggle])
-            .accessibilityAction { consent.hasToldParticipants.toggle() }
-            NButton(L("Começar", "Start"), symbol: "waveform", kind: .primary, size: .large, isLoading: consent.isStarting, action: onStart)
-                .disabled(!consent.canStart)
-                .accessibilityHint(consent.canStart ? "" : L("Confirme antes que avisou os participantes", "First confirm that you told the participants"))
+            QuietButton(cornerRadius: NTheme.Radius.card) {
+                consent.copyNotice()
+                copies += 1
+            } label: { isHovered in
+                HStack(alignment: .top, spacing: NTheme.Space.m) {
+                    Text(consent.notice).nText(.body, NTheme.textPrimary).lineSpacing(2.5).multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .contentTransition(.opacity)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    ZStack {
+                        if isCopied { NCheckmark(size: 13) } else { Image(systemName: "doc.on.doc").font(NTheme.Fonts.symbol(12)) }
+                    }
+                    .foregroundStyle(isHovered ? NTheme.textPrimary : NTheme.textSecondary)
+                    .frame(width: 16, height: 16)
+                }
+                .padding(.horizontal, NTheme.Space.m + 2)
+                .padding(.vertical, NTheme.Space.m - 2)
+                .background(isHovered ? NTheme.surfaceActive : NTheme.surface, in: bubble)
+            }
+            .copyFeedback(turn: copies, isCopied: $isCopied)
+            .accessibilityLabel(consent.notice)
+            .accessibilityHint(L("Copia o aviso", "Copies the notice"))
         }
+        .nAnimation(.control, value: consent.notice)
+        .nAnimation(.control, value: isCopied)
+    }
+
+    private var other: AppLanguage { consent.noticeLanguage == .portuguese ? .english : .portuguese }
+
+    /// The corner of a message the person sends.
+    private var bubble: UnevenRoundedRectangle {
+        let radius = NTheme.Radius.popover
+        return UnevenRoundedRectangle(
+            topLeadingRadius: radius, bottomLeadingRadius: radius, bottomTrailingRadius: NTheme.Space.xs, topTrailingRadius: radius, style: .continuous
+        )
     }
 }

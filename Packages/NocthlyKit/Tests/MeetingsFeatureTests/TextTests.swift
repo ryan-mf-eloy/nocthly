@@ -16,10 +16,24 @@ extension MeetingsFeatureSuite {
         @Test(arguments: [(10, "1 min"), (1680, "28 min"), (3570, "1 h"), (3900, "1 h 05"), (5400, "1 h 30")])
         func durationsAreRounded(interval: TimeInterval, text: String) { #expect(MeetingText.duration(interval) == text) }
 
-        @Test func summaryLineIsPlainText() {
-            #expect(MeetingText.firstLine(ofSummary: "## Resumo\n\n- [ ] **Marina** revisa a [página](https://example.com)\n") == "Marina revisa a página")
-            #expect(MeetingText.firstLine(ofSummary: "# Só título\n---\n") == nil)
-            #expect(MeetingText.firstLine(ofSummary: "Usar snake_case no nome") == "Usar snake_case no nome")
+        @Test func aLineSaysWhenInAWord() {
+            func when(_ days: Double) -> String { MeetingText.when(Sample.now.addingTimeInterval(days * 86_400), clock: Sample.clock) }
+            inLanguage(.portuguese) { #expect([when(0), when(-1), when(-4), when(-8)] == ["10:42", "ontem", "seg", "7 jan"]) }
+            inLanguage(.english) { #expect([when(-1), when(-4), when(-8)] == ["yesterday", "Mon", "Jan 7"]) }
+        }
+
+        @Test func theWaitIsCountedUntilItBegins() {
+            func wait(_ minutes: Double) -> String? { MeetingText.wait(for: Sample.event("", in: minutes), clock: Sample.clock) }
+            inLanguage(.portuguese) {
+                #expect([wait(11.4), wait(135), wait(0), wait(-10), wait(1440)] == ["em 12 min", "em 2 h 15", "agora", "agora", "amanhã"])
+                #expect(wait(-40) == nil)
+            }
+        }
+
+        @Test func theHourIsApartFromItsPeriod() {
+            let time = Sample.now.addingTimeInterval(5 * 3600)
+            #expect(inLanguage(.portuguese) { MeetingText.timeParts(time, clock: Sample.clock) } == ("15:42", ""))
+            #expect(inLanguage(.english) { MeetingText.timeParts(time, clock: Sample.clock) } == ("3:42", "PM"))
         }
 
         @Test func daysHaveNamesInBothLanguages() {
@@ -45,36 +59,107 @@ extension MeetingsFeatureSuite {
         @Test func emptyTitlesHaveAName() {
             inLanguage(.english) {
                 #expect(MeetingText.title(of: Sample.meeting("  ")) == "Untitled meeting")
-                #expect(MeetingText.appName(of: Sample.meeting(app: "")) == "On this Mac")
             }
         }
     }
 
     @Suite struct ListTests {
-        @Test func meetingsAreGroupedByDay() {
+        @Test func theLastWeekIsTogetherAndTheRestByMonth() {
             let meetings = [
-                Sample.meeting("a", ago: 3600), Sample.meeting("b", ago: 90_000), Sample.meeting("c", ago: 7200), Sample.meeting("d", ago: 400_000),
+                Sample.meeting("a", ago: 3600), Sample.meeting("b", ago: 90_000), Sample.meeting("c", ago: 6 * 86_400),
+                Sample.meeting("d", ago: 8 * 86_400), Sample.meeting("e", ago: 40 * 86_400),
             ]
-            let days = inLanguage(.english) { MeetingDay.group(meetings, clock: Sample.clock) }
-            #expect(days.map { $0.meetings.map(\.title) } == [["a", "c"], ["b"], ["d"]])
-            #expect(days.prefix(2).map(\.title) == ["Today", "Yesterday"])
+            let groups = inLanguage(.english) { MeetingGroup.build(meetings.shuffled(), clock: Sample.clock) }
+            #expect(groups.map { $0.meetings.map(\.title) } == [["a", "b", "c"], ["d"], ["e"]])
+            #expect(groups.map(\.title) == ["Earlier", "January", "December 2026"])
         }
 
-        @Test func agendaShowsWhatIsAhead() {
-            let events = [
-                Sample.event("over", in: -60), Sample.event("on", in: -10), Sample.event("later", in: 120),
-                Sample.event("holiday", in: -600, lasting: 1440, isAllDay: true), Sample.event("tomorrow", in: 1440), Sample.event("far", in: 2880),
-            ]
-            let days = inLanguage(.english) { AgendaDay.upcoming(events.reversed(), clock: Sample.clock) }
-            #expect(days.map(\.title) == ["Today", "Tomorrow"])
-            #expect(days.map { $0.events.map(\.title) } == [["on", "later"], ["tomorrow"]])
+        @Test func aLineTellsWhatIsLeftToDoFirst() {
+            var record = MeetingRecord(meeting: Sample.meeting(), segments: [Sample.line("", at: 0), Sample.line("", at: 9), Sample.line("", at: 20, by: "Theo")])
+            func telling() -> String { inLanguage(.english) { MeetingFacts.telling(MeetingFacts(record), of: record.meeting) } }
+            #expect(telling() == "30 min")
+            record.insights = [MeetingInsight(kind: .decision, text: "", time: 0), MeetingInsight(kind: .decision, text: "", time: 0)]
+            #expect(telling() == "2 decisions")
+            record.insights.append(MeetingInsight(kind: .actionItem, text: "", time: 0))
+            #expect(telling() == "1 task")
+            record.insights[2].isDone = true
+            #expect(telling() == "2 decisions")
+            // Nobody was invited, so the voices with a name are the people.
+            #expect(MeetingFacts(record).people == ["Marina", "Theo"])
+        }
+
+        private let events = [
+            Sample.event("over", in: -60), Sample.event("on", in: -10), Sample.event("later", in: 120),
+            Sample.event("holiday", in: -600, lasting: 1440, isAllDay: true), Sample.event("tomorrow", in: 1440), Sample.event("far", in: 2880),
+        ]
+
+        @Test func theDayIsTodayUntilNothingIsLeft() {
+            #expect(AgendaDay.next(events.reversed(), clock: Sample.clock)?.events.map(\.title) == ["on", "later"])
+            #expect(AgendaDay.next(events.filter { $0.start > Sample.now.addingTimeInterval(80_000) }, clock: Sample.clock)?.events.map(\.title) == ["tomorrow"])
+            #expect(AgendaDay.next([], clock: Sample.clock) == nil)
+        }
+
+        @Test func theSubjectIsTheNextThingToAttend() {
+            func meeting(_ title: String, in minutes: Double) -> CalendarEvent {
+                var event = Sample.event(title, in: minutes)
+                event.attendees = ["Theo"]
+                return event
+            }
+            func subject(_ events: CalendarEvent...) -> String? { AgendaDay(id: Sample.now, events: events).subject(at: Sample.now)?.title }
+            #expect(subject(Sample.event("lunch", in: 5), meeting("sales", in: 60)) == "sales")
+            #expect(subject(meeting("on", in: -20), meeting("next", in: 8)) == "next")
+            #expect(subject(meeting("on", in: -20), meeting("next", in: 80)) == "on")
+            #expect(subject(Sample.event("lunch", in: 5)) == nil)
         }
 
         @Test func eventsGetCloser() {
             #expect(EventMoment(Sample.event("", in: 40), at: Sample.now) == .later)
-            #expect(EventMoment(Sample.event("", in: 4.2), at: Sample.now) == .soon(minutes: 5))
+            #expect(EventMoment(Sample.event("", in: 4.2), at: Sample.now) == .soon)
             #expect(EventMoment(Sample.event("", in: 0), at: Sample.now) == .now)
             #expect(EventMoment(Sample.event("", in: -90), at: Sample.now) == .later)
+        }
+    }
+
+    @Suite struct DayLineTests {
+        private func line(_ events: [CalendarEvent], isToday: Bool = true) -> DayLine { DayLine(events: events, now: Sample.now, isToday: isToday, width: 600) }
+
+        @Test func eventsHangWhereTheyAre() {
+            let line = line([Sample.event("a", in: 0, lasting: 60), Sample.event("b", in: 150, lasting: 150)])
+            #expect(line.now == 0)
+            #expect(line.slots.map { $0.x.rounded() } == [0, 300])
+            #expect(line.slots.map { $0.width.rounded() } == [114, 294])
+        }
+
+        @Test func nowIsInsideWhatIsGoingOn() { #expect(line([Sample.event("a", in: -60, lasting: 120), Sample.event("b", in: 180, lasting: 60)]).now == 120) }
+
+        @Test func anotherDayHasNoNow() {
+            let line = line([Sample.event("a", in: 1440)], isToday: false)
+            #expect(line.now == nil && line.slots.map(\.x) == [0])
+        }
+
+        @Test(arguments: [3, 12, 40])
+        func theyNeverOverlapNorLeave(count: Int) {
+            let slots = line((0..<count).map { Sample.event("\($0)", in: Double($0 % 3) * 20, lasting: 400) }.sorted { $0.start < $1.start }).slots
+            #expect(slots.count == count)
+            for (left, right) in zip(slots, slots.dropFirst()) { #expect(left.x + left.width <= right.x + 0.01) }
+            #expect((slots.first?.x ?? -1) >= 0 && (slots.last.map { $0.x + $0.width } ?? 0) <= 600.01)
+        }
+    }
+
+    @Suite struct CallServiceTests {
+        @Test(arguments: [
+            ("https://us02web.zoom.us/j/1", "zoom"), ("https://meet.google.com/abc", "google-meet"), ("https://teams.live.com/x", "teams"),
+            ("https://app.slack.com/huddle/1", "slack"), ("https://notzoom.us.example.com/zoom.us", nil), ("https://fakezoom.us/j/1", nil), ("https://meet.jit.si/a", nil),
+        ] as [(String, String?)])
+        func theAddressTellsTheService(address: String, id: String?) throws {
+            #expect(CallService.id(url: try #require(URL(string: address))) == id)
+        }
+
+        @Test func soDoTheAppAndItsName() {
+            #expect(CallService.id(of: DetectedMeeting(bundleID: "us.zoom.xos", appName: "")) == "zoom")
+            #expect(CallService.id(of: DetectedMeeting(bundleID: "com.google.Chrome", appName: "Google Meet")) == "google-meet")
+            #expect(CallService.id(of: Sample.meeting(app: "Microsoft Teams")) == "teams")
+            #expect(CallService.id(of: Sample.meeting(app: "FaceTime")) == nil)
         }
     }
 

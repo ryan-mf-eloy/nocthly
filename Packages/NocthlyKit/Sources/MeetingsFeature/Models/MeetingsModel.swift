@@ -26,12 +26,21 @@ final class MeetingsModel {
     }
 
     private(set) var screen = Screen.waiting
+    /// How far in the screen is, so that going back moves back.
+    var depth: Int {
+        switch screen {
+        case .list: 0
+        case .consent, .live, .past: 1
+        // Whatever comes next takes its place without moving.
+        case .waiting: notch.state.route == .meetings(meeting: nil) ? 0 : 1
+        }
+    }
     private(set) var live: LiveMeetingModel?
     let list: MeetingListModel
 
-    /// Deleting waits for this to leave, so that its button can still undo.
+    /// What was deleted waits for this to leave, so that its button can still undo.
     var toast: NToastItem? {
-        didSet { if doomed != nil, toast?.id != doomed?.toastID { commitDeletion() } }
+        didSet { if let notice, toast?.id != notice.item.id { settleToast() } }
     }
 
     @ObservationIgnored let services: AppServices
@@ -44,12 +53,13 @@ final class MeetingsModel {
     @ObservationIgnored private var isReady = false
     /// Opening the area goes straight to the meeting going on; coming back from it shows the list.
     @ObservationIgnored private var opensRunningMeeting: Bool
-    @ObservationIgnored private var doomed: (meetingID: UUID, toastID: UUID)?
+    @ObservationIgnored private(set) var notice: Notice?
+    @ObservationIgnored private let accountName: @MainActor () -> String
     @ObservationIgnored private var hidden: Set<UUID> = [] { didSet { list.leaveOut(hidden: hidden, live: live?.meetingID) } }
 
     init(
         services: AppServices, notch: NotchModel, settings: SettingsStore, clock: MeetingsClock = MeetingsClock(),
-        desk: MeetingsDesk? = nil, opensRunningMeeting: Bool = true
+        desk: MeetingsDesk? = nil, opensRunningMeeting: Bool = true, accountName: @escaping @MainActor () -> String = { NSFullUserName() }
     ) {
         self.services = services
         self.notch = notch
@@ -57,6 +67,7 @@ final class MeetingsModel {
         self.clock = clock
         self.desk = desk ?? .shared
         self.opensRunningMeeting = opensRunningMeeting
+        self.accountName = accountName
         list = MeetingListModel(services: services, clock: clock)
     }
 
@@ -72,7 +83,7 @@ final class MeetingsModel {
                 live.receive(value)
                 guard !isReady else { return }
             } else {
-                live = LiveMeetingModel(value, services: services, desk: desk) { [weak self] in self?.toast = $0 }
+                live = LiveMeetingModel(value, services: services, desk: desk) { [weak self] in self?.show($0) }
             }
         } else if live != nil {
             live = nil
@@ -113,14 +124,26 @@ final class MeetingsModel {
             return
         }
         if past?.meetingID != meetingID {
-            past = PastMeetingModel(meetingID: meetingID, services: services, desk: desk) { [weak self] in self?.toast = $0 }
+            past = PastMeetingModel(meetingID: meetingID, services: services, desk: desk) { [weak self] in self?.show($0) }
         }
         if let past { screen = .past(past) }
     }
 
+    func show(_ notice: Notice) {
+        // This one first makes final what the previous one was holding.
+        toast = notice.item
+        self.notice = notice
+    }
+
+    private func settleToast() {
+        let onLeave = notice?.onLeave
+        notice = nil
+        onLeave?()
+    }
+
     /// The panel closed: nobody can undo or read any more.
     func leave() {
-        commitDeletion()
+        settleToast()
         desk.stopAnswers()
     }
 
@@ -175,10 +198,20 @@ final class MeetingsModel {
     }
 
     func confirmConsent() async {
-        guard let consent, let id = await consent.start() else { return }
+        guard let consent else { return }
+        fillName()
+        guard let id = await consent.toldEveryone() else { return }
         forgetConsent()
         open(id)
         settle()
+    }
+
+    /// Without a name nobody can tell when the person is called. The one of the Mac is a good start, and the settings
+    /// change it.
+    private func fillName() {
+        let name = accountName().trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, settings.settings.general.userName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        settings.settings.general.userName = name
     }
 
     func resume(_ live: LiveMeetingModel) async {
@@ -192,32 +225,23 @@ final class MeetingsModel {
 
     /// Hides the meeting at once and deletes it when the chance to undo is gone.
     func delete(_ meeting: Meeting) {
-        commitDeletion()
-        let item = NToastItem(L("“\(MeetingText.title(of: meeting))” foi apagada", "“\(MeetingText.title(of: meeting))” was deleted"), symbol: "trash", duration: 6) {
-            [weak self] in self?.undoDeletion()
-        }
-        doomed = (meeting.id, item.id)
-        hidden.insert(meeting.id)
-        toast = item
-        if case .meetings(meeting.id) = notch.state.route { back() }
+        let id = meeting.id
+        hidden.insert(id)
+        show(.undoable(L("Reunião apagada", "Meeting deleted"), symbol: "trash", undo: { [weak self] in self?.hidden.remove(id) }) { [self] in
+            commitDeletion(of: id)
+        })
+        if case .meetings(id) = notch.state.route { back() }
     }
 
-    func undoDeletion() {
-        guard let doomed else { return }
-        self.doomed = nil
-        hidden.remove(doomed.meetingID)
-    }
-
-    func commitDeletion() {
-        guard let id = doomed?.meetingID else { return }
-        doomed = nil
+    private func commitDeletion(of id: UUID) {
+        guard hidden.contains(id) else { return }
         Task {
             do {
                 try await services.meetings.delete(id: id)
                 desk.forget(id)
             } catch {
                 hidden.remove(id)
-                toast = .failure(error.localizedDescription)
+                show(.failure(error.localizedDescription))
             }
         }
     }
