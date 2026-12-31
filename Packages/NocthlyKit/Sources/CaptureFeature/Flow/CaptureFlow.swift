@@ -1,0 +1,517 @@
+import AppKit
+import Foundation
+import NocthlyCapture
+import NocthlyCore
+import Observation
+import SwiftUI
+
+/// Runs an interactive capture from start to end: permission, overlays, picture or video, file, history,
+/// clipboard, editor and notice.
+///
+/// The app shell creates one, calls `start()` at launch and keeps it for the whole session. Screens find it in the
+/// environment to follow the recording and to choose the mode; without it they use `SystemActions`.
+@Observable
+public final class CaptureFlow {
+    public nonisolated enum Phase: Hashable, Sendable {
+        case idle
+        /// Asking for permission and listing the windows.
+        case preparing
+        /// The overlays are on screen.
+        case choosing
+        case countdown
+        case capturing
+    }
+
+    /// What the flow cannot do by itself in a test.
+    struct Dependencies {
+        var pause: @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) }
+        var copyFile: ((URL) -> Void)?
+        var defaults: UserDefaults = .standard
+        var files: CaptureFiles?
+        var drafts = CaptureDrafts.shared
+    }
+
+    /// Where the panel was before it made room for the capture.
+    private struct PanelMemory {
+        var route: NotchRoute
+        var isPinned: Bool
+    }
+
+    public private(set) var phase: Phase = .idle
+    public private(set) var recording: RecordingState = .idle
+    /// A recording is being finished: joined, saved and added to the history.
+    public private(set) var isFinishingRecording = false
+    private(set) var picker: RegionPickerModel?
+    /// Open editor windows by capture.
+    private(set) var editors: [UUID: AnnotationEditorModel] = [:]
+
+    @ObservationIgnored private let services: AppServices
+    @ObservationIgnored private let settings: SettingsStore
+    @ObservationIgnored private let notch: NotchModel
+    @ObservationIgnored private let stage: any CaptureStage
+    @ObservationIgnored private let dependencies: Dependencies
+    @ObservationIgnored private let copier: CaptureCopier
+    @ObservationIgnored private var listeners: [Task<Void, Never>] = []
+    @ObservationIgnored private var screenObserver: (any NSObjectProtocol)?
+    /// Identifies the capture in course. Work that comes back after it changed has nothing to do any more.
+    @ObservationIgnored private var session: UUID?
+    @ObservationIgnored private var work: Task<Void, Never>?
+    @ObservationIgnored private var stopping: Task<Void, Never>?
+    @ObservationIgnored private var panel: PanelMemory?
+    @ObservationIgnored private var recordingStart: Date?
+    @ObservationIgnored private var lastTarget: CaptureTarget?
+    /// A recording that ends by itself can be reported twice: by the interruption and by the answer to a stop.
+    @ObservationIgnored private var finishedRecordings: Set<UUID> = []
+    /// The captures behind the latest notices.
+    @ObservationIgnored private var subjects: [(peek: UUID, item: CaptureItem)] = []
+
+    public convenience init(services: AppServices, settings: SettingsStore, notch: NotchModel, stage: any CaptureStage) {
+        self.init(services: services, settings: settings, notch: notch, stage: stage, dependencies: Dependencies())
+    }
+
+    init(services: AppServices, settings: SettingsStore, notch: NotchModel, stage: any CaptureStage, dependencies: Dependencies) {
+        self.services = services
+        self.settings = settings
+        self.notch = notch
+        self.stage = stage
+        self.dependencies = dependencies
+        var copier = CaptureCopier(system: services.system)
+        if let copyFile = dependencies.copyFile { copier.copyFile = copyFile }
+        self.copier = copier
+    }
+
+    // MARK: Life
+
+    /// Follows the recorder and the displays. Call it once at launch.
+    public func start() {
+        guard listeners.isEmpty else { return }
+        let states = services.capture.recordingState()
+        listeners.append(Task { [weak self] in
+            for await state in states { self?.recordingChanged(to: state) }
+        })
+        if let detailed {
+            let interruptions = detailed.recordingInterruptions()
+            listeners.append(Task { [weak self] in
+                for await interruption in interruptions { await self?.recordingInterrupted(interruption) }
+            })
+        }
+        screenObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.displaysChanged() }
+        }
+    }
+
+    public func stop() {
+        listeners.forEach { $0.cancel() }
+        listeners = []
+        if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
+        screenObserver = nil
+        cancel(restoresPanel: false)
+    }
+
+    /// Saves a recording in course. Await it before the app terminates, or the file is lost.
+    public func prepareToQuit() async {
+        cancel(restoresPanel: false)
+        stopRecording()
+        await stopping?.value
+    }
+
+    /// For `NotchModel.activities`: the shell merges it with the other activities.
+    public var activity: LiveActivity? {
+        switch recording {
+        case .idle: nil
+        case .recording(let start): .recording(startedAt: start)
+        case .finishing: recordingStart.map(LiveActivity.recording)
+        }
+    }
+
+    public var isRecording: Bool { recording != .idle }
+
+    /// Editor windows whose changes were not saved.
+    public var unsavedEditors: Int { editors.values.count(where: \.isDirty) }
+
+    // MARK: Starting
+
+    /// Opens the overlay for a screenshot. While it is already open for one, closes it.
+    public func beginScreenshot(_ mode: CaptureMode = .area) { begin(.screenshot, mode) }
+
+    /// Opens the overlay for a recording. Does nothing while another one runs.
+    public func beginRecording(_ mode: CaptureMode = .area) { begin(.recording, mode) }
+
+    /// For the shortcut and `SystemActions.beginRecording()`: stops the recording in course, or starts one.
+    public func toggleRecording(_ mode: CaptureMode = .area) {
+        if isRecording { stopRecording() } else { beginRecording(mode) }
+    }
+
+    private func begin(_ purpose: CapturePurpose, _ mode: CaptureMode) {
+        switch phase {
+        case .idle: break
+        case .choosing where picker?.purpose != purpose:
+            picker?.choose(purpose)
+            return
+        case .preparing, .choosing: return cancel()
+        case .countdown, .capturing: return
+        }
+        guard purpose == .screenshot || !isRecording else { return }
+        let session = UUID()
+        self.session = session
+        phase = .preparing
+        work = Task { [weak self] in await self?.prepare(purpose, mode, session: session) }
+    }
+
+    private func prepare(_ purpose: CapturePurpose, _ mode: CaptureMode, session: UUID) async {
+        let permission = await services.permissions.status(of: .screenRecording)
+        guard self.session == session else { return }
+        if permission == .denied || permission == .notDetermined { return explainScreenPermission() }
+        hidePanel()
+        var windows: [CapturableWindow] = []
+        do {
+            windows = try await services.capture.windows()
+        } catch CaptureError.screenPermissionDenied {
+            guard self.session == session else { return }
+            return explainScreenPermission()
+        } catch {
+            // An area or a whole display can still be captured without the list.
+        }
+        guard self.session == session else { return }
+        showPicker(purpose, mode, windows: windows)
+    }
+
+    private func explainScreenPermission() {
+        finishSession()
+        panel = nil
+        notch.send(.close)
+        notch.send(.show(CapturePeeks.screenPermission()))
+    }
+
+    private func showPicker(_ purpose: CapturePurpose, _ mode: CaptureMode, windows: [CapturableWindow]) {
+        let displays = stage.displays
+        guard !displays.isEmpty else {
+            finishSession()
+            restorePanel()
+            return notch.send(.show(CapturePeeks.notCaptured(CaptureError.displayUnavailable)))
+        }
+        let picker = RegionPickerModel(
+            displays: displays, windows: windows, mode: mode, purpose: purpose, pointer: stage.pointer,
+            canRecord: !isRecording, settings: settings, defaults: dependencies.defaults
+        )
+        picker.onConfirm = { [weak self] in self?.confirmed($0) }
+        picker.onCancel = { [weak self] in self?.cancel() }
+        self.picker = picker
+        phase = .choosing
+        let reducesMotion = settings.settings.appearance.reducesMotion
+        stage.showOverlays { display in
+            AnyView(RegionPickerView(model: picker, display: display).nocthlyEnvironment(reducesMotion: reducesMotion))
+        }
+        loadStills(for: picker)
+    }
+
+    /// The overlay is usable at once; the magnifier joins when the pictures arrive.
+    private func loadStills(for picker: RegionPickerModel) {
+        guard let detailed else { return }
+        for display in picker.displays {
+            Task { [weak picker] in
+                guard let still = try? await detailed.still(.display(id: display.id), showsCursor: false) else { return }
+                picker?.showStill(still, of: display.id)
+            }
+        }
+    }
+
+    /// Ends the selection or the countdown. A capture that is already being taken goes on.
+    /// - Parameter restoresPanel: false for the panic shortcut, which hides everything.
+    public func cancel(restoresPanel: Bool = true) {
+        switch phase {
+        case .idle, .capturing: return
+        case .preparing, .choosing, .countdown: break
+        }
+        work?.cancel()
+        finishSession()
+        if restoresPanel { restorePanel() } else { panel = nil }
+    }
+
+    /// Does not cancel `work`, which may be the one calling and still have to save what it captured.
+    private func finishSession() {
+        session = nil
+        work = nil
+        phase = .idle
+        if picker != nil { stage.hideOverlays() }
+        picker = nil
+    }
+
+    /// Overlays are cut for the displays that existed when they opened.
+    func displaysChanged() {
+        guard let picker, stage.displays != picker.displays else { return }
+        switch phase {
+        case .choosing:
+            finishSession()
+            begin(picker.purpose, picker.mode)
+        case .countdown: cancel()
+        case .idle, .preparing, .capturing: break
+        }
+    }
+
+    // MARK: Panel
+
+    private func hidePanel() {
+        guard notch.state.isExpanded else { return }
+        panel = PanelMemory(route: notch.state.route, isPinned: notch.isPinned)
+        notch.send(.close)
+    }
+
+    private func restorePanel() {
+        guard let panel else { return }
+        self.panel = nil
+        // The person may have opened it meanwhile, somewhere else.
+        guard !notch.state.isExpanded else { return }
+        notch.send(.open(panel.route))
+        notch.isPinned = panel.isPinned
+    }
+
+    // MARK: Taking
+
+    private func confirmed(_ target: CaptureTarget) {
+        guard phase == .choosing, let picker, let session else { return }
+        switch picker.purpose {
+        case .screenshot:
+            phase = .capturing
+            work = Task { [weak self] in await self?.takeScreenshot(of: target, picker: picker) }
+        case .recording:
+            phase = picker.countsDown ? .countdown : .capturing
+            work = Task { [weak self] in await self?.record(target, picker: picker, session: session) }
+        }
+    }
+
+    private func takeScreenshot(of target: CaptureTarget, picker: RegionPickerModel) async {
+        picker.flash(target)
+        let pause = dependencies.pause
+        async let flash: Void = pause(.milliseconds(200))
+        do {
+            let image = try await still(target)
+            await flash
+            finishSession()
+            await keep(image)
+        } catch {
+            await flash
+            finishSession()
+            if case CaptureError.screenPermissionDenied = error { return explainScreenPermission() }
+            restorePanel()
+            notch.send(.show(CapturePeeks.notCaptured(error)))
+        }
+    }
+
+    private func still(_ target: CaptureTarget) async throws -> CapturedImage {
+        let showsCursor = settings.settings.capture.showsCursorInScreenshots
+        if let detailed { return try await detailed.still(target, showsCursor: showsCursor) }
+        return try await CaptureStore.decode(services.capture.screenshot(target, showsCursor: showsCursor))
+    }
+
+    /// Saves first: whatever fails next, the picture is safe.
+    private func keep(_ image: CapturedImage) async {
+        let capture = settings.settings.capture
+        let saved: CaptureStore.Saved
+        do {
+            saved = try await CaptureStore.save(image, settings: capture, files: files)
+        } catch {
+            let png = try? await CaptureStore.png(image)
+            if let png { services.system.copyImageToClipboard(png) }
+            restorePanel()
+            return notch.send(.show(CapturePeeks.notSaved(error, isOnClipboard: png != nil)))
+        }
+        let item = saved.item
+        try? await services.captures.save(item)
+        if capture.opensEditor { openEditor(item, image: image) }
+
+        let png = try? await CaptureStore.png(image)
+        if let png {
+            if capture.copiesToClipboard { services.system.copyImageToClipboard(png) }
+            recognizeText(in: png, of: item)
+        }
+        if saved.isElsewhere {
+            show(CapturePeeks.savedElsewhere(item), about: item)
+        } else if capture.opensEditor {
+            panel = nil
+        } else if panel != nil {
+            restorePanel()
+        } else {
+            show(CapturePeeks.screenshot(item, isOnClipboard: capture.copiesToClipboard && png != nil), about: item)
+        }
+    }
+
+    /// Makes the capture findable by its words. Skipped when the file changed meanwhile: the text could be
+    /// something the person has just hidden with a blur.
+    private func recognizeText(in png: Data, of item: CaptureItem) {
+        let services = services
+        Task(priority: .utility) {
+            let stamp = await CaptureStore.stamp(of: item.fileURL)
+            guard let text = try? await services.capture.recognizeText(in: png), !text.isEmpty,
+                  var current = try? await services.captures.captures(limit: 100).first(where: { $0.id == item.id }),
+                  current.recognizedText.isEmpty, await CaptureStore.stamp(of: item.fileURL) == stamp
+            else { return }
+            current.recognizedText = text
+            try? await services.captures.save(current)
+        }
+    }
+
+    // MARK: Recording
+
+    private func record(_ target: CaptureTarget, picker: RegionPickerModel, session: UUID) async {
+        if picker.countsDown {
+            for second in stride(from: 3, through: 1, by: -1) {
+                picker.count(second, target: target)
+                await dependencies.pause(.seconds(1))
+                guard self.session == session else { return }
+            }
+            phase = .capturing
+        }
+        stage.hideOverlays()
+        self.picker = nil
+        // The panel stays closed: it would only be in the way of what is being shown.
+        panel = nil
+        await startRecording(target, settings: settings.settings.capture)
+        finishSession()
+    }
+
+    private func startRecording(_ target: CaptureTarget, settings capture: AppSettings.Capture) async {
+        lastTarget = target
+        do {
+            try await services.capture.startRecording(target, settings: capture)
+        } catch CaptureError.microphonePermissionDenied {
+            notch.send(.show(CapturePeeks.microphonePermission()))
+        } catch CaptureError.screenPermissionDenied {
+            notch.send(.show(CapturePeeks.screenPermission()))
+        } catch {
+            notch.send(.show(CapturePeeks.notRecorded(error)))
+        }
+    }
+
+    private func recordWithoutMicrophone() {
+        guard phase == .idle, !isRecording, let lastTarget else { return }
+        settings.settings.capture.recordsMicrophone = false
+        phase = .capturing
+        let capture = settings.settings.capture
+        work = Task { [weak self] in
+            await self?.startRecording(lastTarget, settings: capture)
+            self?.finishSession()
+        }
+    }
+
+    public func stopRecording() {
+        guard case .recording = recording, stopping == nil else { return }
+        isFinishingRecording = true
+        stopping = Task { [weak self] in
+            await self?.finishRecording()
+            self?.stopping = nil
+            self?.isFinishingRecording = false
+        }
+    }
+
+    private func finishRecording() async {
+        do {
+            let item = try await services.capture.stopRecording()
+            await add(item, notice: CapturePeeks.recording(item))
+        } catch CaptureError.notRecording {
+            // It ended by itself a moment before, and the interruption tells about it.
+        } catch {
+            notch.send(.show(CapturePeeks.recordingNotSaved(error)))
+        }
+    }
+
+    private func recordingInterrupted(_ interruption: RecordingInterruption) async {
+        guard let item = interruption.item else { return notch.send(.show(CapturePeeks.interrupted(interruption))) }
+        await add(item, notice: CapturePeeks.interrupted(interruption))
+    }
+
+    private func add(_ item: CaptureItem, notice: Peek) async {
+        guard finishedRecordings.insert(item.id).inserted else { return }
+        try? await services.captures.save(item)
+        // The history on screen shows the new video by itself.
+        if notch.state.isExpanded, notch.state.route.tab == .captures { return }
+        show(notice, about: item)
+    }
+
+    private func recordingChanged(to state: RecordingState) {
+        if case .recording(let start) = state { recordingStart = start }
+        recording = state
+    }
+
+    // MARK: Editor
+
+    /// Opens a capture in its own window, or brings that window to the front.
+    public func openEditor(for item: CaptureItem) { openEditor(item, image: nil) }
+
+    /// The capture is open in a window. A second editor would undo what this one does.
+    func isEditing(_ id: UUID) -> Bool { editors[id] != nil }
+
+    private func openEditor(_ item: CaptureItem, image: CapturedImage?) {
+        let model = editors[item.id] ?? AnnotationEditorModel(
+            item: item, image: image, services: services, settings: settings, notch: notch, drafts: dependencies.drafts
+        )
+        model.onClose = { [weak self] in self?.closeEditor(item.id) }
+        editors[item.id] = model
+        let points = CGSize(
+            width: CGFloat(item.pixelWidth) / (image?.scale ?? 2), height: CGFloat(item.pixelHeight) / (image?.scale ?? 2)
+        )
+        stage.openEditor(CaptureEditorWindow(
+            id: item.id,
+            title: CaptureText.moment(item.createdAt),
+            size: EditorMetrics.windowSize(forImage: points),
+            minSize: EditorMetrics.minimumWindow,
+            content: AnyView(
+                AnnotationEditorView(model: model, placement: .window)
+                    .nocthlyEnvironment(reducesMotion: settings.settings.appearance.reducesMotion)
+            )
+        ))
+    }
+
+    private func closeEditor(_ id: UUID) {
+        editors.removeValue(forKey: id)
+        stage.closeEditor(id)
+    }
+
+    /// The person closed the window without going through the editor. Unsaved changes wait in memory until the
+    /// capture is opened again.
+    public func editorWindowClosed(_ id: UUID) {
+        editors.removeValue(forKey: id)?.keepDraft()
+    }
+
+    // MARK: Notices
+
+    private func show(_ peek: Peek, about item: CaptureItem) {
+        subjects.append((peek.id, item))
+        if subjects.count > 8 { subjects.removeFirst() }
+        notch.send(.show(peek))
+    }
+
+    /// Handles the buttons of this flow's notices. Call it from `NotchModel.onPeekAction`.
+    /// - Returns: false when the notice belongs to someone else.
+    @discardableResult
+    public func perform(_ action: Peek.Action, on peek: Peek) -> Bool {
+        guard let id = CapturePeeks.ActionID(rawValue: action.id) else { return false }
+        let item = subjects.last { $0.peek == peek.id }?.item
+        switch id {
+        case .open:
+            guard let item else { break }
+            if item.kind == .screenshot { openEditor(for: item) } else { notch.send(.open(.captures(capture: item.id))) }
+        case .copy:
+            guard let item else { break }
+            Task { [notch, copier] in
+                do { try await copier.copy(item) } catch { notch.send(.show(CapturePeeks.notCopied(error))) }
+            }
+        case .reveal:
+            if let item { services.system.revealInFinder(item.fileURL) }
+        case .allowScreen:
+            Task { [services] in _ = await services.permissions.request(.screenRecording) }
+        case .allowMicrophone:
+            Task { [services] in _ = await services.permissions.request(.microphone) }
+        case .recordWithoutMicrophone: recordWithoutMicrophone()
+        case .dismiss: break
+        }
+        return true
+    }
+
+    // MARK: Capture service
+
+    private var detailed: (any DetailedCaptureService)? { services.capture as? any DetailedCaptureService }
+    private var files: CaptureFiles { dependencies.files ?? detailed?.files ?? CaptureFiles() }
+}
