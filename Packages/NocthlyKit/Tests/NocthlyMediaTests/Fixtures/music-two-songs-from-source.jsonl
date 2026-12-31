@@ -1,0 +1,12 @@
+{"type":"data","diff":false,"payload":{}}
+{"type":"data","diff":false,"payload":{"processIdentifier":59180,"bundleIdentifier":"com.apple.Music","playing":true,"title":"Night Drive","artist":"The Paper Moons","album":"City Lights","durationMicros":214000000,"elapsedTimeMicros":0,"timestampEpochMicros":1757541451000000,"playbackRate":1,"isMusicApp":true,"mediaType":"MRMediaRemoteMediaTypeMusic","repeatMode":1,"shuffleMode":1,"queueIndex":0,"totalQueueCount":12,"trackNumber":3,"contentItemIdentifier":"94888118377228920","uniqueIdentifier":94888118377228920}}
+{"type":"data","diff":true,"payload":{"supportedCommands":[{"id":0,"enabled":true},{"id":1,"enabled":true},{"id":2,"enabled":true},{"id":3,"enabled":true},{"id":4,"enabled":true},{"id":5,"enabled":true},{"id":24,"enabled":true},{"id":25,"enabled":true},{"id":26,"enabled":true}]}}
+{"type":"data","diff":true,"payload":{"artworkData":"iVBORw0KGgoAAAANSUhEUgAAAlgAAAJYCAIAAAA=","artworkMimeType":"image/png"}}
+{"type":"data","diff":true,"payload":{"playing":false}}
+{"type":"data","diff":true,"payload":{"elapsedTimeMicros":60000000,"timestampEpochMicros":1757541511000000,"playbackRate":0}}
+{"type":"data","diff":true,"payload":{"playing":true}}
+{"type":"data","diff":true,"payload":{"timestampEpochMicros":1757541541000000,"playbackRate":1}}
+{"type":"data","diff":false,"payload":{}}
+{"type":"data","diff":false,"payload":{"processIdentifier":59180,"bundleIdentifier":"com.apple.Music","playing":true,"title":"Glass Rivers","artist":"The Paper Moons","album":"City Lights","durationMicros":187500000,"elapsedTimeMicros":0,"timestampEpochMicros":1757541695000000,"playbackRate":1,"isMusicApp":true,"mediaType":"MRMediaRemoteMediaTypeMusic","repeatMode":1,"shuffleMode":1,"queueIndex":0,"totalQueueCount":12,"trackNumber":3,"contentItemIdentifier":"2","uniqueIdentifier":2,"supportedCommands":[{"id":0,"enabled":true},{"id":1,"enabled":true},{"id":2,"enabled":true},{"id":3,"enabled":true},{"id":4,"enabled":true},{"id":5,"enabled":true},{"id":24,"enabled":true},{"id":25,"enabled":true},{"id":26,"enabled":true}]}}
+{"type":"data","diff":true,"payload":{"artworkData":"iVBORw0KGgoAAAANSUhEUgAAAlgAAAJYCAIAAAA=","artworkMimeType":"image/png"}}
+{"type":"data","diff":true,"payload":{"artworkData":null,"artworkMimeType":null}}

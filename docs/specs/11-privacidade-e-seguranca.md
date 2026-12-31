@@ -1,0 +1,54 @@
+# 11 · Privacidade e segurança
+
+## O que sai do Mac
+
+| Dado | Para onde | Quando |
+|---|---|---|
+| Mensagens e contexto do assistente | Provedor escolhido | Ao enviar |
+| Trechos da transcrição | Provedor escolhido | Insights, chamados e resumo, se ligados |
+| Imagens | Provedor escolhido | Só se anexadas ou se a captura da reunião estiver ligada |
+| Reuniões, capturas e notas em arquivos | A nuvem do drive, pelo app dele | Só se a pessoa escolher uma pasta em um drive |
+| Chamadas de ferramentas | Servidor MCP | Quando o agente usa a ferramenta |
+| Pedido da capa da faixa | Servidor de imagens do Spotify (`i.scdn.co`) | Só no caminho alternativo do player, com o Spotify tocando. Ver spec 15 |
+
+Os outros pedidos não levam conteúdo da pessoa: a lista de modelos do provedor, os modelos de fala (da Apple ou, com o motor multilíngue, da Hugging Face), as imagens nos resultados de um serviço (ver "Superfícies") e a página de versões no GitHub, só no botão "Procurar atualização".
+
+Áudio nunca sai do Mac. O histórico do que foi copiado também não, e o que está tocando só no pedido da capa, acima. O assistente não tem ferramenta para nenhum dos dois: um item copiado só vai para a IA quando a pessoa pede naquele item. Não há telemetria, contas nem servidor do Nocthly.
+
+## Segredos
+
+Keychain de início de sessão da pessoa, item genérico com serviço `app.nocthly`. Nunca em ajustes, logs, linha de comando ou erros. Chaves não vão para o ambiente dos CLIs.
+
+As chaves ficam cifradas com a senha da conta, mas **não ficam presas a este Mac**: backups e o Assistente de Migração levam o arquivo do keychain junto. Prender ao Mac exige o keychain de proteção de dados, que o macOS só abre para apps com perfil de provisionamento da Apple, e o Nocthly é distribuído sem um.
+
+## Superfícies
+
+| Superfície | Risco | Defesa |
+|---|---|---|
+| Conteúdo de reunião, MCP e tela | Injeção de instruções | Marcação como não confiável e aprovação de ações |
+| Socket do bridge | Outro processo local usa as ferramentas | Permissão 0600, token de uso único, que acaba com a resposta, verificação do usuário do par |
+| Servidor MCP stdio | Executa código | Confirmação explícita do comando ao adicionar |
+| Imagens em resultados de ferramentas | Quem escreveu o endereço descobre o IP e a leitura | Só carregam sozinhas dos domínios dos serviços do catálogo; as outras, com um clique |
+| Views de MCP Apps | Exfiltração, navegação | CSP, sem persistência, links confirmados |
+| Retorno do OAuth | Interceptação | PKCE, `state`, só 127.0.0.1, porta aleatória |
+| Banco e capturas | Leitura por outros usuários | Pasta 0700, banco e log 0600 |
+| Campo que recebe uma chave | A chave parar onde não deve | A área de transferência só é lida no clique em "Colar", o campo nunca mostra o valor, e uma chave recusada não fica guardada |
+| Segunda cópia do executável | Um argumento do app fazer algo que não devia | `--check-system-audio` só cria um tap sem ler o som, responde pelo código de saída e termina antes de existir interface |
+| Imagens automáticas | Guardar rostos ou a tela da própria pessoa | Só o que outra pessoa compartilha; na dúvida, nada. Ver spec 07 |
+| Histórico do que foi copiado | Guardar uma senha | Desligado de fábrica. Marcas de segredo, apps de senhas, campo de senha com o teclado e formato de segredo barram antes de guardar; o que o app de origem apaga em até 90 s sai. Não é uma garantia, e a tela diz. Ver spec 13 |
+| Pasta `Clips` e banco | Leitura por outros usuários, restos depois de apagar | Pasta 0700, arquivos 0600, `secure_delete`; apagar um copiado refaz o índice de busca e esvazia o log |
+| Assistente em um projeto | Misturar o que é de um cliente com outro | O alcance é barrado no `ToolHub`, também para os programas de linha de comando. Ver spec 14 |
+| O que está tocando | Um caminho que não é público e lê todos os players | Um programa separado, só com a função ligada (vem ligada, e se desliga em Ajustes), que não escreve nada; sem ele, Música e Spotify com a permissão de Automação. Nada é guardado, e o assistente não vê. Ver spec 15 |
+| Arquivos na pasta da pessoa | Texto de terceiros busca um endereço ao ser aberto | Imagens e HTML desse texto viram texto comum |
+
+## Permissões do macOS
+
+Microfone, áudio do sistema, gravação de tela, calendário, lembretes, o drive em que a pessoa escolheu guardar os arquivos, a leitura do que outros apps copiam (só com os copiados ligados, e se o macOS perguntar) e, só no caminho alternativo do player, Automação do Música ou do Spotify, cada uma pedida quando o recurso é usado. Nenhuma é obrigatória. O guia lê só a posição da janela dos Ajustes do Sistema, que é pública: não usa Acessibilidade, não clica por ninguém e some enquanto uma senha é pedida.
+
+## Consentimento em reuniões
+
+Confirmação por reunião, indicador visível para a pessoa, texto de aviso pronto e áudio descartado por padrão. As leis variam por país e **a adequação à LGPD ainda precisa de revisão jurídica**.
+
+## Apagar
+
+Ajustes > Privacidade apaga conversas, reuniões, notas, o que foi copiado ou tudo, com confirmação que diz quantos itens somem. Os projetos só saem em "tudo"; um só se apaga na página dele. Os arquivos de capturas e as pastas das reuniões que já estão na pasta da pessoa ficam, também ao apagar uma reunião só: são dela, e podem estar em um drive de outros. O app esquece o que escreveu ali. As cópias das notas saem junto, porque a pasta delas é um espelho.

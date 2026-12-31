@@ -1,0 +1,10 @@
+> {"method":"config/read"}
+< {"id":{{id}},"result":{"config":{}}}
+> {"method":"thread/start"}
+< {"id":{{id}},"result":{"thread":{"id":"thr_1"}}}
+> {"method":"turn/start"}
+< {"id":{{id}},"result":{"turn":{"id":"turn_1"}}}
+< {"method":"item/agentMessage/delta","params":{"threadId":"thr_1","turnId":"turn_1","itemId":"m1","delta":"Thinking"}}
+> {"method":"turn/interrupt","params":{"threadId":"thr_1","turnId":"turn_1"}}
+< {"id":{{id}},"result":{}}
+< {"method":"turn/completed","params":{"threadId":"thr_1","turn":{"id":"turn_1","status":"interrupted"}}}

@@ -1,0 +1,4 @@
+{"total_count":2,"incomplete_results":false,"items":[
+ {"id":11,"number":12,"title":"Crash on launch","html_url":"https://github.com/acme/app/issues/12","url":"https://api.github.com/repos/acme/app/issues/12","repository_url":"https://api.github.com/repos/acme/app","state":"open","user":{"login":"theo"},"updated_at":"2026-01-22T10:00:00Z","body":"It crashes"},
+ {"id":12,"number":13,"title":"Fix it","html_url":"https://github.com/acme/app/pull/13","state":"closed","pull_request":{"url":"x"},"user":{"login":"marina"},"updated_at":"2026-01-02T10:00:00Z"}
+]}

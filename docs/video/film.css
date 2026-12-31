@@ -1,0 +1,50 @@
+@font-face{font-family:G;src:url(../../Packages/NocthlyKit/Sources/NocthlyDesign/Resources/Fonts/Geist-Regular.ttf);font-weight:400}
+@font-face{font-family:G;src:url(../../Packages/NocthlyKit/Sources/NocthlyDesign/Resources/Fonts/Geist-Medium.ttf);font-weight:500}
+@font-face{font-family:G;src:url(../../Packages/NocthlyKit/Sources/NocthlyDesign/Resources/Fonts/Geist-SemiBold.ttf);font-weight:600}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1920px;height:1080px;overflow:hidden;background:#000}
+body{font-family:G;color:#fff;font-size:12.5px;line-height:1.45;-webkit-font-smoothing:antialiased;letter-spacing:-.003em}
+:root{--t2:rgba(255,255,255,.6);--t3:rgba(255,255,255,.38);--fi:rgba(255,255,255,.08);--ac:#8B7CFF}
+.abs,.scene,.full{position:absolute}.full,.scene{left:0;top:0;width:1920px;height:1080px}.scene{overflow:hidden;visibility:hidden}
+svg{display:block;overflow:visible}
+#sky{width:1920px;height:1080px;left:0;top:0;position:absolute}
+#grain{position:absolute;inset:-256px;opacity:.028;pointer-events:none}
+#shade{background:linear-gradient(transparent 55%,rgba(0,0,0,.62) 84%,rgba(0,0,0,.8));opacity:0}
+/* type */
+.cap{position:absolute;left:0;width:1920px;text-align:center;font-size:76px;line-height:1.12;font-weight:500;letter-spacing:-.042em;white-space:nowrap}
+.cap .w{display:inline-block;white-space:pre}
+.cap.l{text-align:left}
+.small{font-size:25px;letter-spacing:-.012em;font-weight:400;color:var(--t2);line-height:1.4}
+/* the app's own */
+.row{display:flex;align-items:center}.sp{flex:1}.g6{gap:6px}.g8{gap:8px}
+.t{font-size:12.5px;font-weight:500;letter-spacing:-.006em}.s{color:var(--t2)}.x{color:var(--t3)}.c{font-size:11px;color:var(--t2)}.k{font-size:11px;color:var(--t3);font-variant-numeric:tabular-nums}
+.ln{height:.5px;background:rgba(255,255,255,.13)}
+.lg{display:inline-grid;place-items:center;flex:none}.ic{flex:none;display:block}
+.btn{height:28px;border-radius:14px;padding:0 13px;display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:500;background:var(--fi);white-space:nowrap}.btn.p{background:#fff;color:#000}.btn.gh{background:none;color:var(--t2);padding:0 8px}
+.av{width:22px;height:22px;border-radius:11px;display:inline-grid;place-items:center;font-size:9.5px;font-weight:600;flex:none;color:#000}
+.head{position:absolute;left:0;right:0;top:0;height:38px;padding:4px 24px 0;display:flex;align-items:center;justify-content:space-between}.head>div{display:flex;align-items:center;gap:4px}
+.h1{font-size:13.5px;font-weight:500;letter-spacing:-.01em}
+.ib{width:28px;height:28px;display:grid;place-items:center;color:var(--t2)}
+.shim{background:linear-gradient(90deg,#ffffff66 0,#ffffff66 40%,#fff 50%,#ffffff66 60%,#ffffff66 100%);background-size:300% 100%;-webkit-background-clip:text;color:transparent}
+/* the Mac */
+#world,#world2{position:absolute;left:0;top:0;width:1920px;height:1080px;perspective:2600px}
+.cam{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
+.mac{position:absolute;left:0;top:0;width:1512px;height:982px;zoom:2}
+.bezel{position:absolute;left:-13px;top:-13px;right:-13px;bottom:-13px;border-radius:31px;background:#050506;box-shadow:0 0 0 1px #2b2c33,0 0 0 1.8px #0c0c0f,0 60px 120px -30px #000c}
+.scr{position:absolute;inset:0;border-radius:18px;overflow:hidden;background:#141528}
+.scr>canvas{position:absolute;left:0;top:0;width:1512px;height:982px}
+.menubar{position:absolute;left:0;right:0;top:0;height:32px;padding:0 18px;display:flex;align-items:center;font-size:13px;color:#fffffff2;background:#0000001c}
+.menubar span{margin-right:20px}.menubar b{font-weight:600;margin-right:20px}
+.win{position:absolute;border-radius:14px;overflow:hidden;box-shadow:0 0 0 .5px #0006,0 30px 80px #0009}
+.dots{display:flex;gap:8px}.dots i{width:12px;height:12px;border-radius:6px;display:block}
+#pbox,.pbox{position:absolute;left:376px;top:0;width:760px;height:620px}
+.pshape{position:absolute;inset:0;background:#000}
+.page{position:absolute;left:40px;top:0;width:680px}
+.nav{position:absolute;height:36px;border-radius:18px;background:rgba(0,0,0,.84);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.13),0 10px 30px #0006}
+.nav .sel{position:absolute;top:4px;height:28px;border-radius:14px;background:rgba(255,255,255,.15)}
+.nav .it{position:absolute;top:4px;height:28px;overflow:hidden;color:#fff;font-size:12px;font-weight:500;white-space:nowrap}
+.nav .it svg{position:absolute;left:9px;top:7px}.nav .it b{position:absolute;left:30px;top:5.5px;font-weight:500}
+.cap3{width:132px;height:132px;border-radius:30px;background:linear-gradient(#3a3b46,#22232b);box-shadow:inset 0 1.5px 0 #ffffff3a,inset 0 -3px 0 #0006,0 26px 50px #000a,0 0 0 1px #0008;display:grid;place-items:center;font-size:56px;font-weight:400;color:#fff;position:absolute}
+.tpad{position:absolute;width:420px;height:270px;border-radius:32px;background:#ffffff0e;box-shadow:inset 0 0 0 1.5px #ffffff3d,0 30px 60px #0007;backdrop-filter:blur(18px)}
+.tip{position:absolute;width:58px;height:58px;border-radius:29px;background:radial-gradient(#fff,#ffffffb0 45%,#ffffff20 72%,transparent)}
+.badge{position:absolute;height:52px;border-radius:26px;background:#000000a8;box-shadow:inset 0 0 0 1px #ffffff2b;display:flex;align-items:center;gap:12px;padding:0 24px;font-size:23px;font-weight:500;letter-spacing:-.012em}

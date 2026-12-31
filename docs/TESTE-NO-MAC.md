@@ -1,0 +1,113 @@
+# Teste no Mac
+
+O CI compila, testa e fotografa o app em um Mac virtual. Ele não tem notch, microfone, chamadas, suas contas nem tela de 120 Hz. Este roteiro cobre o que só um Mac de verdade mostra. Reserve cerca de 50 minutos.
+
+Para cada item, anote **ok**, **falhou** (com o que apareceu) ou **não testei**. O que passar vira `pronto` no [ROADMAP](ROADMAP.md).
+
+## Antes
+
+1. Baixe `Nocthly.app.zip` do CI (aba Actions, execução mais recente, artefato `app`) ou abra `Nocthly.xcodeproj` no Xcode 26 e rode.
+2. Baixado do CI, o app não é notarizado. Abra uma vez, depois vá em Ajustes do Sistema > Privacidade e Segurança > **Abrir Mesmo Assim**.
+3. Para as permissões não serem pedidas de novo a cada versão, assine com um certificado seu: `scripts/make-signing-cert.sh` explica e cria um.
+
+## 1. Notch (5 min)
+
+- [ ] Fechado, não dá para distinguir o app do notch: sem borda, sem sombra, sem linha cinza embaixo.
+- [ ] `⌃⌥N` abre na hora e fecha igual. Aperte várias vezes seguidas, no meio da animação: ela muda de direção sem pular.
+- [ ] A animação é lisa a 120 Hz, no fundo preto e no gradiente (Ajustes > Aparência).
+- [ ] Digitando em outro app, abrir o painel, trocar de aba e apertar botões não tira o cursor de lá: continue digitando.
+- [ ] Clicar em um campo do painel (ou `⌃⌥P`) leva o teclado para ele. Enviar, `Esc` ou clicar fora devolve o teclado ao app anterior, sem o painel piscar.
+- [ ] Dois dedos no trackpad, com o painel aberto: para os lados troca de aba ou volta de um detalhe, para cima fecha, e a pinça também fecha. O conteúdo acompanha os dedos, e as listas continuam rolando.
+- [ ] Cliques fora do painel chegam ao app de trás. Clique ao lado do notch fechado também chega à barra de menus.
+- [ ] Com um monitor externo: aparece na tela certa, e desconectar o cabo com o painel aberto não o perde.
+- [ ] Em tela cheia (vídeo, apresentação) o painel abre por cima e some ao fechar.
+- [ ] `⌃⌥⌘N` esconde tudo na hora.
+
+## 2. Ocultação (8 min)
+
+- [ ] Ajustes > Privacidade > **Testar**. Anote o resultado e a versão do macOS.
+- [ ] Zoom: compartilhe a **tela inteira**, abra o painel, e confira em outro aparelho que ele não aparece. Repita compartilhando só uma janela.
+- [ ] O mesmo no Google Meet (Chrome e Safari) e no Microsoft Teams.
+- [ ] `⌘⇧3`, `⌘⇧5` com gravação e o QuickTime não mostram o painel.
+- [ ] Durante o compartilhamento: abra menus, confirmações, o editor de notas e a barra de busca. Nada disso aparece.
+- [ ] Um seletor de arquivo (Ajustes > Notas > Pasta) avisa antes de abrir durante a reunião.
+- [ ] Os pontos laranja e roxo do macOS continuam visíveis. É esperado: nenhum app pode escondê-los.
+
+## 3. Reunião (10 min)
+
+Faça uma chamada com outra pessoa, ou com você em outro aparelho, e **avise que está transcrevendo**.
+
+- [ ] Ao entrar na chamada, o Nocthly percebe e pergunta. Nada é ouvido antes de você confirmar.
+- [ ] As permissões de Microfone e de Áudio do Sistema aparecem uma vez, com o motivo.
+- [ ] Você e as outras pessoas aparecem separados na transcrição, em até uns 2 segundos.
+- [ ] Alguém diz o seu nome com uma pergunta: o aviso cai do notch com uma sugestão de resposta.
+- [ ] Quando outra pessoa compartilha a tela, as imagens aparecem sozinhas em até 15 s, uma por slide, só com a área compartilhada e sem o Nocthly. Quando **você** compartilha, nenhuma é tirada. Repita no Zoom, no Meet e no Teams, e anote qual falhou.
+- [ ] Só câmeras, por alguns minutos, com e sem o chat aberto: nenhuma imagem.
+- [ ] Com a janela da reunião escondida ou em outro Space, o painel diz que as imagens estão em pausa. De volta, seguem.
+- [ ] Sem a permissão de Gravação de Tela, a reunião segue sem aviso e sem o macOS perguntar nada. Dada a permissão, as imagens começam.
+- [ ] Apagar uma imagem durante a reunião: ela não volta enquanto o slide continua na tela.
+- [ ] Ajustes > Onde guardar mostra os drives instalados neste Mac, sem o macOS perguntar nada. Escolha um: agora ele pergunta, com o motivo. Permita: a pasta da reunião aparece no drive, com imagens, notas e transcrição.
+- [ ] Google Drive: a pasta foi criada dentro de "Meu Drive".
+- [ ] Encerre o app do drive ou saia da conta e tire uma captura: ela fica neste Mac, com aviso. Volte a entrar: as reuniões que faltavam aparecem.
+- [ ] Troque de pasta e aceite levar os arquivos: capturas e reuniões continuam abrindo no app, e o que era seu na pasta antiga ficou lá.
+- [ ] Encerrar gera resumo, decisões e tarefas. Uma tarefa vira lembrete no app Lembretes.
+- [ ] Trocar de fone no meio da chamada não para a transcrição.
+- [ ] Português e inglês misturados: teste o motor multilíngue (Ajustes > Reuniões; baixa cerca de 860 MB).
+
+## 4. IA e contas (8 min)
+
+- [ ] Chave de API: cole, pergunte algo, veja a resposta correr. A chave se salva sozinha ao colar, ganha um visto e não aparece mais.
+- [ ] `claude`, `codex` ou `agy` instalados e logados: aparecem como prontos e respondem. O uso conta na sua assinatura.
+- [ ] Sem login, **Entrar** copia o comando e abre o Terminal, nunca uma tela de login própria. Depois de entrar, a linha fica pronta sozinha.
+- [ ] Busque "obsidian" nos Ajustes: a linha certa aparece e acende.
+- [ ] "Crie um lembrete para amanhã às 9h" pede aprovação antes.
+- [ ] Notion, Granola, Linear e Higgsfield: um clique, login no navegador, volta sozinho. Pergunte algo que esteja lá e veja o widget.
+- [ ] Um servidor customizado e o Obsidian (plugin Local REST API), se você usa.
+
+## 5. Notas e capturas (6 min)
+
+- [ ] Digite, use `/`, `[[`, `⌘B`, cole uma imagem, marque uma tarefa. Acentos e o teclado de emoji funcionam.
+- [ ] Feche o painel no meio de uma frase e abra de novo: nada se perdeu.
+- [ ] Espelho em uma pasta do Obsidian: editar de um lado aparece do outro.
+- [ ] `⌃⌥4`: área, janela (espaço) e tela. Desenhe, desfoque, copie, salve.
+- [ ] `⌃⌥5`: grave 10 segundos com microfone e áudio do sistema, corte o começo, confira o som.
+
+## 6. Copiados (5 min)
+
+- [ ] `⌃⌥V` > **Guardar o que eu copio**. Anote se o macOS perguntou algo, e o quê.
+- [ ] Copie um texto do Safari, um link, uma imagem, um arquivo do Finder e uma célula do Excel ou do Numbers: cada um aparece como ele é, com o ícone do app certo. Clique em um e cole em outro app: sai igual.
+- [ ] Copie uma senha do app que você usa (Senhas da Apple, 1Password, Bitwarden…), pelo app **e** pela extensão do navegador: ela não aparece. No Senhas da Apple e no Proton Pass, olhe de novo depois de 2 minutos.
+- [ ] Copie uma senha digitada em uma nota, longa e misturada: não entra. Uma curta ou feita só de palavras pode entrar: o app não garante essas.
+- [ ] Arraste um item para outro app e para a Mesa.
+- [ ] Copie algo no iPhone: não entra. É esperado.
+- [ ] Bloqueie o Mac, copie e desbloqueie, pause e volte: o que foi copiado nesse meio não entra.
+
+## 7. Projetos (3 min)
+
+- [ ] Início > "…" > **Novo projeto**. Escreva o contexto e mova uma nota, uma conversa e uma reunião para ele.
+- [ ] Com ele em uso, pergunte ao assistente sobre algo que está fora: ele não encontra.
+- [ ] A próxima reunião da mesma série já vem com o projeto certo, no aviso e no consentimento.
+- [ ] A pasta da reunião foi para a subpasta com o nome do projeto. Renomeie o projeto: a pasta acompanha.
+
+## 8. Tocando agora (4 min)
+
+- [ ] Toque algo no Spotify ou na Música: a capa e as barras aparecem ao lado do notch fechado, e somem 8 s depois de pausar.
+- [ ] `⌃⌥K`: capa, cor do fundo, linha do tempo que se arrasta, anterior, pausar e próxima. Clicar na capa leva ao app.
+- [ ] Um vídeo do YouTube no navegador e um podcast: a capa larga, os botões de 15 s.
+- [ ] Ajustes > Tocando agora diz "Todos os apps". Se disser só Música e Spotify, anote a versão do macOS.
+- [ ] Abrir `⌃⌥K` com o notch fechado, na troca de faixa: nada pisca.
+
+## 9. Leveza (3 min)
+
+- [ ] Monitor de Atividade, com o notch fechado por alguns minutos: CPU perto de 0%, memória abaixo de 150 MB. Repita com os copiados ligados e com música tocando.
+- [ ] Para medir melhor, no Terminal:
+
+```bash
+NOCTHLY_PERF=1 /Applications/Nocthly.app/Contents/MacOS/Nocthly
+```
+
+Mostra o tempo de abertura, o maior intervalo entre quadros, a CPU e a memória, e fecha o app.
+
+## O que mandar de volta
+
+A lista marcada, a versão do macOS, o modelo do Mac e, para o que falhou, uma foto da tela com o celular (uma captura de tela não mostraria o painel).

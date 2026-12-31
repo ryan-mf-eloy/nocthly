@@ -1,0 +1,88 @@
+# 06 · MCP e widgets
+
+Base: `modelcontextprotocol/swift-sdk` 1.0, que cobre as revisões 2024-11-05 a 2026-07-28, stdio, HTTP e OAuth.
+
+## Catálogo
+
+| Serviço | Endereço | Entrada |
+|---|---|---|
+| Notion | `https://mcp.notion.com/mcp` | OAuth, um clique |
+| Granola | `https://mcp.granola.ai/mcp` | OAuth, um clique |
+| Linear | `https://mcp.linear.app/mcp` | OAuth, um clique |
+| Higgsfield | `https://mcp.higgsfield.ai/mcp` | OAuth, um clique |
+| Slack | `https://mcp.slack.com/mcp` | Cliente OAuth da pessoa |
+| Gmail / Agenda / Drive | `https://{gmailmcp,calendarmcp,drivemcp}.googleapis.com/mcp/v1` | Cliente OAuth da pessoa |
+| GitHub | `https://api.githubcopilot.com/mcp/` | Token pessoal no cabeçalho |
+| Obsidian | `https://127.0.0.1:27124/mcp/` | Chave do plugin Local REST API |
+
+O catálogo guarda também o caminho de cada serviço (`SetupStep`): a página a abrir, já preenchida, e o formato dos valores que ela devolve. O Slack cria o app a partir do manifesto no link; o Google usa a página de cliente pessoal, que liga as APIs e serve para os três serviços; o GitHub abre o token com as permissões marcadas; o Obsidian abre o plugin.
+
+Customizadas: HTTP com OAuth, cabeçalho ou sem autenticação; stdio com comando, argumentos e ambiente.
+
+## Tela
+
+- **Um campo no topo aceita qualquer coisa:** endereço, comando, `claude/codex/gemini mcp add …`, JSON `mcpServers` com um ou vários servidores, ou o nome de um serviço. Ele mostra o que entendeu, com logo e nome, antes de um botão. `mcp-remote <endereço>` vira a conexão direta. A área de transferência só é vista depois do clique no campo, e só é lida ali se o macOS não for perguntar.
+- **Lista:** logo, nome e uma coisa só: ponto verde, estado, motivo em até três palavras ou "Entrar de novo". Abaixo, os serviços que faltam, só com logo e nome. Os de um clique vão para a lista na hora e conectam ali; os outros abrem o guia.
+- **Guia:** uma frase e uma ação por página. O último campo reconhece o que foi colado (ID, segredo, token ou o JSON do Google, que também pode ser solto ou escolhido) e segue sozinho quando completa.
+- **Detalhe:** três linhas, "Ler", "Alterar" e "Apagar", cada uma com Livre, Perguntar ou Nunca. "Apagar" nunca tem Livre. Um grupo com ferramentas diferentes mostra "Misto"; abrir o grupo mostra só as exceções. Soltar um grupo de mudanças, ou perder exceções, dá para desfazer.
+- **Comandos** passam sempre pela pergunta "Rodar neste Mac?": o que ele faz em palavras, o comando inteiro, aviso se há uma chave nele, e as variáveis com o valor atrás de um clique. Mudar o comando pergunta de novo. Vários servidores colados juntos também passam por ela.
+- Uma conexão que nunca funcionou some ao cancelar. Remover e sair da conta pedem confirmação.
+
+## Conexão
+
+- OAuth com PKCE, retorno em `http://127.0.0.1:<porta>/callback` e navegador padrão. Tokens no Keychain.
+- O certificado local do plugin do Obsidian só é aceito para `127.0.0.1` e depois de a pessoa confirmar a impressão digital.
+- Reconexão com espera crescente e teto de 5 tentativas; depois mostra o erro e um botão.
+- Conecta ao abrir o app se estiver ligada; falhas não atrasam a abertura.
+
+## Ferramentas
+
+- Nome para o modelo: `<serviço>_<ferramenta>`, até 64 caracteres, com sufixo de hash se colidir.
+- Acesso: `readOnlyHint` → `read`; `destructiveHint` → `destructive`; sem anotação → `write`. A pessoa pode mudar para livre, perguntar ou nunca, mas `destructive` nunca vira "livre".
+- As anotações vêm do servidor e não são confiáveis: um servidor customizado começa com tudo em "perguntar".
+
+## Widgets
+
+Ordem de escolha para o resultado de uma ferramenta:
+
+1. **MCP App**, se a ferramenta declara `ui://`.
+2. **Mapeador do serviço**, para os do catálogo.
+3. **Genérico**, a partir de `structuredContent` ou JSON no texto. Reconhece pela estrutura: início e fim é evento; estado e responsável (ou prioridade, prazo, número) é tarefa; assunto e remetente é e-mail; autor e texto é mensagem; um número por data ou por nome é gráfico; vários números por item é tabela. O resto vira lista, campos, galeria ou documento.
+4. Nenhum, se o resultado for vazio ou só uma confirmação.
+
+O widget fica sobre o painel como o texto em volta: sem moldura, sem cartão, sem faixa de título. Todo widget começa com `NServiceHead`: a logo do serviço (18 pt) ao lado do nome e, discreto, o lugar (canal, base, projeto, dia).
+
+| Tipo | Forma | De onde vem |
+|---|---|---|
+| Tarefas, pull requests | uma linha cada: prioridade, número, estado desenhado, título, etiquetas, prazo, testes, revisão, responsável. Uma só vira página | `Row.detail = .issue` |
+| Agenda | a linha do tempo (spec 03); vários dias, uma linha fina por dia; horários livres tracejados | `.events`, `freeTimes` |
+| Mensagens | agrupadas por pessoa, com menções, reações e respostas | `.thread`, `.message` |
+| E-mail | remetente, assunto, uma linha; conversa com a última aberta | `.mail` |
+| Páginas, arquivos | emoji ou tipo, título, onde mora, quando; uma só vira leitura | `.page`, `about` |
+| Reuniões | quando, título, pessoas, tarefas e decisões contadas; resumo dobrado | `.meeting` |
+| Mídia | mosaico com a primeira maior; o que ainda está sendo feito mostra o progresso; áudio em linhas | `Media.state` |
+| Números | número grande com variação e tendência, ou linha e barras com o valor sob o ponteiro | `figure` |
+| Tabela, campos, lista | fios finos, números à direita, valores longos dobrados | o resto |
+
+- `WidgetModel` guarda sempre o suficiente para ser lido sem `detail`, `about` ou `figure`: conversas antigas continuam abrindo.
+- Uma linha com endereço é um link inteiro, com uma seta que aparece. Listas crescem no lugar ("Mais 12").
+- As linhas entram uma vez, em sequência; nada se anima de novo enquanto a resposta é escrita.
+- O conteúdo é de fora: endereços passam pelo `LinkPolicy`, imagens de lugares desconhecidos esperam um clique e os limites de tamanho do mapeador valem para os campos novos.
+
+## Prévia da ação
+
+`ActionPreview` desenha o que vai existir se a pessoa aprovar: a mensagem no canal, o e-mail, o evento no dia, a tarefa, a página, o lembrete. Só para ferramentas que criam; as que mudam ou apagam não têm desenho.
+
+- `missingKeys` lista todo argumento que o desenho não mostra por inteiro, e quem usa a prévia mostra esses valores ao lado. Conta como não mostrado: texto cortado (mais de 1.000 caracteres ou 18 linhas), caractere invisível (aparece como �), endereço escondido atrás de uma palavra no Markdown, tabela ou código que rola, data em outro fuso, campo desconhecido e qualquer parte de um objeto que não foi entendida.
+- O endereço de e-mail nunca é trocado pelo nome.
+- Nada na prévia é clicável.
+
+## MCP Apps
+
+`WKWebView` com armazenamento não persistente e um esquema próprio por view. O host implementa `ui/initialize`, `tool-input`, `tool-result`, `tool-cancelled`, `size-changed`, `ui/open-link`, `ui/message`, `ui/update-model-context`, `ui/request-display-mode`, `ui/resource-teardown` e repassa `tools/call` só para ferramentas visíveis ao app.
+
+- CSP montada a partir dos domínios declarados; sem declaração, sem rede.
+- Links abrem no navegador após confirmação. Navegação do quadro principal é bloqueada.
+- Chamadas `write` feitas pela view passam pela mesma aprovação.
+- O tema (cores, Geist, raios, modo escuro) vai no contexto do host. A página recebe as fontes por um endereço da própria origem, sem rede.
+- Sem moldura: a página fica direto sobre o painel e a altura segue o conteúdo. Enquanto abre, uma palavra que só aparece depois de 350 ms; quando algo dá errado, uma linha com um botão.

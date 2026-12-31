@@ -1,0 +1,9 @@
+> {"method":"config/read"}
+< {"id":{{id}},"result":{"config":{}}}
+> {"method":"thread/start"}
+< {"id":{{id}},"result":{"thread":{"id":"thr_1"}}}
+> {"method":"turn/start"}
+< {"id":{{id}},"result":{"turn":{"id":"turn_1"}}}
+< {"method":"error","params":{"threadId":"thr_1","turnId":"turn_1","willRetry":true,"error":{"message":"Reconnecting 1/5","codexErrorInfo":{"responseStreamDisconnected":{"httpStatusCode":null}}}}}
+< {"method":"error","params":{"threadId":"thr_1","turnId":"turn_1","willRetry":false,"error":{"message":"You have hit your usage limit.","codexErrorInfo":"usageLimitExceeded"}}}
+< {"method":"turn/completed","params":{"threadId":"thr_1","turn":{"id":"turn_1","status":"failed","error":{"message":"You have hit your usage limit.","codexErrorInfo":"usageLimitExceeded"}}}}

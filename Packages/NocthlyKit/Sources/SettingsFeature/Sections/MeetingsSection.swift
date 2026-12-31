@@ -1,0 +1,112 @@
+import NocthlyCore
+import NocthlyDesign
+import SwiftUI
+
+struct MeetingsSection: View {
+    @Bindable var model: SettingsModel
+
+    private var hasName: Bool { !model.settings.settings.general.userName.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    var body: some View {
+        @Bindable var settings = model.settings
+        SettingsPage {
+            SettingsLines {
+                identity($settings.settings.general)
+                SettingsRow(SettingID.meetingLanguage.title) {
+                    NPicker(
+                        MeetingLanguages.options(current: settings.settings.meetings.locale), selection: $settings.settings.meetings.locale,
+                        label: SettingID.meetingLanguage.title
+                    )
+                }
+                .setting(.meetingLanguage)
+                NToggle(
+                    SettingID.calledByName.title,
+                    detail: hasName ? nil : L("Precisa do seu nome", "Needs your name"),
+                    isOn: $settings.settings.meetings.answersWhenCalled
+                )
+                .disabled(!hasName)
+                .settingsLine()
+                .setting(.calledByName)
+                NToggle(
+                    SettingID.automaticImages.title,
+                    detail: L("Guarda as telas e usa no resumo", "Keeps the screens for the summary"),
+                    isOn: $settings.settings.meetings.capturesSharedScreen
+                )
+                .settingsLine()
+                .setting(.automaticImages)
+                NToggle(
+                    SettingID.audio.title, detail: L("Sem isto, fica só o texto", "Without it, only the text stays"),
+                    isOn: $settings.settings.meetings.keepsAudio
+                )
+                .settingsLine()
+                .setting(.audio)
+                more($settings.settings.meetings)
+            }
+        }
+        .nAnimation(.control, value: hasName)
+    }
+
+    private func identity(_ general: Binding<AppSettings.General>) -> some View {
+        VStack(alignment: .leading, spacing: NTheme.Space.m) {
+            HStack(spacing: NTheme.Space.xl) {
+                Text(SettingID.name.title).nText(.body, NTheme.textPrimary).lineLimit(1).fixedSize()
+                DraftField(L("Seu nome", "Your name"), text: general.userName).accessibilityLabel(L("Seu nome", "Your name"))
+            }
+            if hasName { AliasEditor(aliases: general.userAliases, name: general.wrappedValue.userName).transition(.opacity) }
+        }
+        // The line of the last field stays apart from the one below the setting.
+        .padding(.bottom, NTheme.Space.xs)
+        .settingsLine()
+        .setting(.name)
+    }
+
+    private func more(_ meetings: Binding<AppSettings.Meetings>) -> some View {
+        SettingsFoldRow(title: L("Mais", "More"), isOpen: $model.unfolded[isOpen: .meetings]) {
+            NToggle(
+                SettingID.noticesMeetings.title, detail: L("E pergunta antes de acompanhar", "And asks before assisting"),
+                isOn: meetings.detectsMeetings
+            )
+            .settingsLine()
+            .setting(.noticesMeetings)
+            NToggle(
+                SettingID.insights.title, detail: L("Envia trechos à sua IA", "Sends parts of the text to your AI"), isOn: meetings.liveInsights
+            )
+            .settingsLine()
+            .setting(.insights)
+            NToggle(SettingID.meetingNote.title, isOn: meetings.createsNote).settingsLine().setting(.meetingNote)
+            SettingsRow(SettingID.transcription.title, detail: consequence(of: meetings.wrappedValue.engine)) {
+                NSegmented(
+                    [NOption(.apple, "Apple"), NOption(.multilingual, L("Multilíngue", "Multilingual"))], selection: meetings.engine,
+                    label: SettingID.transcription.title
+                )
+            }
+            .setting(.transcription)
+        }
+    }
+
+    /// The size is what nobody would guess.
+    private func consequence(of engine: TranscriptionEngineID) -> String {
+        switch engine {
+        case .apple: L("Leve, uma língua por reunião", "Light, one language per meeting")
+        case .multilingual: L("Várias línguas e vozes. Baixa 864 MB.", "Several languages and voices. Downloads 864 MB.")
+        }
+    }
+}
+
+/// The languages offered for transcription, in the interface language.
+nonisolated enum MeetingLanguages {
+    static let identifiers = [
+        "pt-BR", "pt-PT", "en-US", "en-GB", "es-ES", "es-MX", "fr-FR", "de-DE", "it-IT", "ja-JP", "ko-KR", "zh-CN",
+    ]
+
+    static func options(current: String?) -> [NOption<String?>] {
+        var all = identifiers
+        if let current, !all.contains(current) { all.append(current) }
+        return [NOption(nil, L("Do sistema", "System"))] + all.map { NOption($0, name(of: $0)) }
+    }
+
+    static func name(of identifier: String) -> String {
+        let name = AppLanguage.current.locale.localizedString(forIdentifier: identifier) ?? identifier
+        return name.prefix(1).uppercased() + name.dropFirst()
+    }
+}

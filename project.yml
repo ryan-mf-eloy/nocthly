@@ -1,0 +1,148 @@
+name: Nocthly
+options:
+  bundleIdPrefix: app.nocthly
+  deploymentTarget:
+    macOS: "26.0"
+  developmentLanguage: pt-BR
+  createIntermediateGroups: true
+  groupSortPosition: top
+packages:
+  NocthlyKit:
+    path: Packages/NocthlyKit
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    DEAD_CODE_STRIPPING: YES
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+targets:
+  Nocthly:
+    type: application
+    platform: macOS
+    sources:
+      - path: App/Sources
+      - path: App/Resources
+        excludes: ["*.entitlements", "Info.plist"]
+      - path: Vendor/mediaremote-adapter/bin/mediaremote-adapter.pl
+        buildPhase: resources
+    dependencies:
+      - package: NocthlyKit
+        product: NocthlyCore
+      - package: NocthlyKit
+        product: NocthlyShell
+      - package: NocthlyKit
+        product: NocthlyStore
+      - package: NocthlyKit
+        product: NocthlyAgents
+      - package: NocthlyKit
+        product: NocthlyMCP
+      - package: NocthlyKit
+        product: NocthlyMeetings
+      - package: NocthlyKit
+        product: NocthlyDemo
+      - package: NocthlyKit
+        product: NocthlyCapture
+      - package: NocthlyKit
+        product: NocthlyAudio
+      - package: NocthlyKit
+        product: NocthlySystem
+      - package: NocthlyKit
+        product: NocthlyClipboard
+      - package: NocthlyKit
+        product: NocthlyMedia
+      # Speaks MCP for the command-line apps. It has to live inside the bundle.
+      - target: nocthly-bridge
+        embed: true
+        link: false
+        codeSign: true
+        copy:
+          destination: executables
+      # Loaded by /usr/bin/perl, never by the app: what it reads is closed to anything but programs of Apple.
+      - target: MediaRemoteAdapter
+        embed: true
+        link: false
+        codeSign: true
+    info:
+      path: App/Resources/Info.plist
+      properties:
+        CFBundleDisplayName: Nocthly
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSUIElement: true
+        LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
+        LSApplicationCategoryType: public.app-category.productivity
+        NSHumanReadableCopyright: MIT License
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        NSMicrophoneUsageDescription: O Nocthly ouve a sua voz nas reuniões que você pedir para acompanhar e nas gravações de tela com microfone.
+        NSAudioCaptureUsageDescription: O Nocthly transcreve o áudio das reuniões que você pedir para acompanhar.
+        NSCalendarsFullAccessUsageDescription: O Nocthly mostra seus próximos eventos e identifica a reunião em curso.
+        NSRemindersFullAccessUsageDescription: O Nocthly cria lembretes a partir das tarefas que você escolher.
+        NSFileProviderDomainUsageDescription: O Nocthly guarda reuniões e capturas na pasta que você escolheu neste drive.
+        NSAppleEventsUsageDescription: O Nocthly mostra o que toca na Música e no Spotify e obedece aos botões do player.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.nocthly.Nocthly
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_ENTITLEMENTS: App/Resources/Nocthly.entitlements
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        ENABLE_HARDENED_RUNTIME: NO
+        SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+        SWIFT_STRICT_CONCURRENCY: complete
+  nocthly-bridge:
+    type: tool
+    platform: macOS
+    sources:
+      - path: Packages/NocthlyKit/Sources/nocthly-bridge
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.nocthly.bridge
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        SKIP_INSTALL: YES
+        SWIFT_STRICT_CONCURRENCY: complete
+  # See Vendor/mediaremote-adapter/README.md. The settings do what its CMakeLists.txt does.
+  MediaRemoteAdapter:
+    type: framework
+    platform: macOS
+    sources:
+      - path: Vendor/mediaremote-adapter/include
+        headerVisibility: project
+      - path: Vendor/mediaremote-adapter/src
+        headerVisibility: project
+        # The client that pretends to play music. Only scripts/ci-media.sh uses it.
+        excludes: ["test/*.m"]
+    dependencies:
+      - sdk: AppKit.framework
+      - sdk: CoreFoundation.framework
+      - sdk: Foundation.framework
+      - sdk: ImageIO.framework
+      - sdk: UniformTypeIdentifiers.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.nocthly.MediaRemoteAdapter
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        SKIP_INSTALL: YES
+        DEFINES_MODULE: NO
+        HEADER_SEARCH_PATHS: ["$(SRCROOT)/Vendor/mediaremote-adapter/include", "$(SRCROOT)/Vendor/mediaremote-adapter/src"]
+        USE_HEADERMAP: NO
+        GCC_C_LANGUAGE_STANDARD: gnu17
+        CLANG_ENABLE_OBJC_ARC: YES
+        # Without modules, only the frameworks above are linked. One header mentions MediaPlayer, and nothing uses it.
+        CLANG_ENABLE_MODULES: NO
+        # The script finds the functions by name.
+        GCC_SYMBOLS_PRIVATE_EXTERN: NO
+        DEAD_CODE_STRIPPING: NO
+        # It is the code of others, kept as it is.
+        GCC_WARN_INHIBIT_ALL_WARNINGS: YES
+schemes:
+  Nocthly:
+    build:
+      targets:
+        Nocthly: all
+    run:
+      config: Debug

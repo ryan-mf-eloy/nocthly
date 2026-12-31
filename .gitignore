@@ -1,0 +1,14 @@
+.DS_Store
+.build/
+DerivedData/
+build/
+*.xcuserstate
+xcuserdata/
+.swiftpm/
+artifacts/
+*.p12
+*.cer
+*.mobileprovision
+.env*
+.claude/worktrees/
+dist/

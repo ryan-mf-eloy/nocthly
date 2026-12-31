@@ -1,0 +1,37 @@
+# 04 · Ocultação
+
+## O que se sabe
+
+- `NSWindow.sharingType = .none` tira a janela da captura moderna em medições de terceiros no macOS 26.6.2 e 27.2.1.
+- A Apple descreve `.none` como constante legada e diz para não contar com ela. Há relato de falha no 26.3.1.
+- `AVCaptureScreenInput` e `CGDisplayStream` (APIs antigas) ainda enxergam a janela.
+- Indicadores do sistema (pontos laranja e roxo) não podem ser escondidos.
+- Quem digita no painel pode abrir janelas do sistema que o app não controla e que aparecem nas capturas: a lista de candidatos dos métodos de entrada (japonês, chinês e outros), o aviso de troca do idioma do teclado, o painel de emoji e o ditado. Também o menu de contexto pedido por uma tecnologia assistiva. A lista de acentos ao segurar uma tecla fica desligada no app, a não ser que a pessoa a tenha ligado no sistema inteiro (`ApplePressAndHoldEnabled`).
+
+Logo, **o app nunca promete ocultação total**. Ele aplica o que existe, mede e mostra o resultado.
+
+## Regras
+
+1. Toda janela nasce em `StealthWindowFactory`, inclusive o cartão que guia nos Ajustes do Sistema, com `sharingType` definido antes de aparecer. Um teste percorre o código e falha se outro arquivo criar `NSWindow` ou `NSPanel`.
+2. O valor nunca muda em uma janela viva. Trocar o ajuste recria as janelas.
+3. Menus, dicas, alertas e confirmações são desenhados dentro do painel. Não usar `NSMenu`, `.popover`, `.alert`, `.sheet`, `.help` ou `Menu`.
+4. Sem `UNUserNotification`: avisos são `Peek`.
+5. Seletores de arquivo do sistema aparecem em compartilhamentos. Antes de abrir um, o app avisa se houver reunião em curso.
+6. Capturas feitas pelo próprio Nocthly excluem suas janelas pelo filtro do ScreenCaptureKit.
+
+## Autoteste
+
+`StealthProbe` cria duas janelas pequenas: uma sentinela com `.none` e um controle visível, com cores únicas. Captura a tela com `SCScreenshotManager` e com `SCStream`, e conta os pixels de cada cor.
+
+| Resultado | Condição | Texto |
+|---|---|---|
+| Oculto | Controle visível e sentinela ausente nos dois métodos | "Oculto nas capturas modernas" |
+| Não garantido | Sentinela visível em algum método | "Este macOS mostra o Nocthly" |
+| Inconclusivo | Sem permissão ou controle ausente | "Não foi possível verificar" |
+
+Roda ao ligar a ocultação, assim que a Gravação de Tela é permitida e quando a versão do macOS muda. Nunca pede a permissão: lê a de agora com `ScreenAccess`, porque a resposta oficial fica velha até reabrir o app. O resultado fica em Ajustes > Privacidade com a ressalva sobre APIs antigas.
+
+## Proteções extras
+
+- Atalho de pânico.
+- Recolhimento automático quando uma chamada começa.

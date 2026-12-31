@@ -1,0 +1,2 @@
+> {"method":"auth/status"}
+< {"jsonrpc":"2.0","id":{{id}},"result":{"state":"unauthenticated","accounts":[]}}

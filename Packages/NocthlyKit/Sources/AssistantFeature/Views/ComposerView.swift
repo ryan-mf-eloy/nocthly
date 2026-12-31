@@ -1,0 +1,234 @@
+import NocthlyCore
+import NocthlyDesign
+import SwiftUI
+
+/// One line on the panel: what goes along, the text, what the answer can reach, which model answers, and the button that
+/// sends or stops.
+struct ComposerView: View {
+    @Bindable var thread: AssistantThread
+    let session: AssistantSession
+    @Bindable var attacher: ImageAttacher
+    private let onFailure: @MainActor (any Error) -> Void
+    @State private var isFocused = false
+    @State private var isPickerOpen: Bool
+
+    init(
+        thread: AssistantThread, session: AssistantSession, attacher: ImageAttacher, opensPicker: Bool = false,
+        onFailure: @escaping @MainActor (any Error) -> Void
+    ) {
+        self.thread = thread
+        self.session = session
+        self.attacher = attacher
+        self.onFailure = onFailure
+        _isPickerOpen = State(initialValue: opensPicker)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let problem = attacher.problem { banner(problem).padding(.horizontal, NTheme.Space.inset).padding(.bottom, NTheme.Space.s) }
+            NDivider().padding(.horizontal, NTheme.Space.inset)
+            VStack(alignment: .leading, spacing: NTheme.Space.xs) {
+                if thread.isEditing { editing.transition(.opacity) }
+                if !thread.draft.notes.isEmpty || !thread.draft.images.isEmpty { attachments.transition(.opacity) }
+                line
+            }
+            // The drawing of the button at the start lines up with the text above.
+            .padding(.horizontal, NTheme.Space.inset - 6)
+            .padding(.top, NTheme.Space.s)
+            .padding(.bottom, NTheme.Space.m)
+        }
+        .onChange(of: thread.isEditing) { isFocused = true }
+        .nAnimation(.control, value: thread.draft.images.count + thread.draft.notes.count)
+        .nAnimation(.control, value: thread.isEditing)
+        .nAnimation(.control, value: attacher.problem == nil)
+        .task { await attacher.refreshWindows() }
+        .nConfirm(
+            isPresented: $attacher.confirmsPicker,
+            title: L("Abrir a janela de arquivos?", "Open the file window?"),
+            message: L("Ela é do macOS e aparece se você estiver compartilhando a tela.", "It belongs to macOS and shows if you are sharing your screen."),
+            confirmTitle: L("Abrir", "Open")
+        ) { Task { await attacher.openPicker(for: thread) } }
+    }
+
+    // MARK: The line
+
+    private static let height: CGFloat = 30
+
+    private var line: some View {
+        HStack(alignment: .bottom, spacing: NTheme.Space.s) {
+            attach.frame(height: Self.height)
+            NTextArea(
+                placeholder, text: $thread.draft.text, lines: 1...6, style: .reading, isBordered: false, autofocus: true, isFocused: $isFocused,
+                onPasteImage: { thread.draft.images.append(AttachedImage(ImageAttachment(data: $0, mimeType: "image/png"))) },
+                onKey: { use($0) }, onSubmit: { send() }
+            )
+            .padding(.vertical, 6)
+            project.frame(height: Self.height)
+            if session.models.canAnswer { ModelButton(models: session.models, notch: session.notch, isOpen: $isPickerOpen).frame(height: Self.height) }
+            NIconButton(
+                thread.isRunning ? "stop.fill" : "arrow.up", label: thread.isRunning ? L("Parar", "Stop") : L("Enviar", "Send"),
+                kind: !thread.isRunning && thread.draft.canSend ? .primary : .surface, side: Self.height
+            ) { if thread.isRunning { thread.stop() } else { send() } }
+                .disabled(!thread.isRunning && !thread.draft.canSend)
+                // This one has a surface, which is then what lines up.
+                .padding(.trailing, 6)
+        }
+    }
+
+    /// The project of this conversation, which the one in use does not change.
+    private var project: some View {
+        NProjectChip(
+            session.services.projectDesk, selected: thread.projectID, none: L("Tudo", "Everything"), alignment: .trailing
+        ) { id in
+            Task { do { try await thread.move(to: id) } catch { onFailure(error) } }
+        }
+    }
+
+    private func send() {
+        guard thread.draft.canSend, !thread.isRunning else { return }
+        thread.submit()
+        // It is on its way: the keys go back to the app in front.
+        session.notch.returnKeyboard()
+    }
+
+    private func use(_ key: NFieldKey) -> Bool {
+        guard key == .escape, thread.isEditing else { return false }
+        thread.endEditing()
+        return true
+    }
+
+    private var placeholder: String {
+        if thread.isEditing { return L("Reescreva a pergunta", "Rewrite the question") }
+        return thread.isEmpty ? L("Pergunte ou peça", "Ask for anything") : L("Continuar", "Reply")
+    }
+
+    @ViewBuilder private var attach: some View {
+        if attacher.isBusy {
+            NSpinner(size: 13, color: NTheme.textSecondary).frame(width: NTheme.minimumTarget, height: NTheme.minimumTarget)
+        } else {
+            NMenu(icon: "plus", label: L("Anexar imagem", "Attach an image"), items: attachItems, width: 260, alignment: .leading)
+                .onHover { if $0 { Task { await attacher.refreshWindows() } } }
+        }
+    }
+
+    private var attachItems: [NMenuItem] {
+        var items = [
+            NMenuItem(L("Escolher imagem", "Choose an image"), symbol: "photo") { Task { await attacher.chooseFile(for: thread) } },
+            NMenuItem(L("Tela inteira", "Whole screen"), symbol: "display") {
+                guard let display = ImageAttacher.currentDisplay else { return }
+                Task { await attacher.capture(.display(id: display), for: thread) }
+            },
+        ]
+        if !attacher.windows.isEmpty {
+            items += [.separator, .header(L("Janelas", "Windows"))]
+            items += attacher.windows.map { window in
+                NMenuItem(window.title, symbol: "macwindow", detail: window.appName) {
+                    Task { await attacher.capture(.window(id: window.id), for: thread) }
+                }
+            }
+        }
+        return items
+    }
+
+    // MARK: Above the line
+
+    private var editing: some View {
+        HStack(spacing: NTheme.Space.s) {
+            Image(systemName: "pencil").font(NTheme.Fonts.symbol(12)).foregroundStyle(NTheme.textSecondary)
+                .frame(width: NTheme.minimumTarget)
+                .accessibilityHidden(true)
+            Text(L("Editando a pergunta", "Editing the question")).nText(.caption, NTheme.textSecondary)
+            Spacer(minLength: 0)
+            NButton(L("Cancelar", "Cancel"), kind: .ghost, size: .small) { thread.endEditing() }
+        }
+    }
+
+    private var attachments: some View {
+        VStack(alignment: .leading, spacing: NTheme.Space.xs) {
+            NScroll(.horizontal, showsIndicator: false) {
+                HStack(spacing: NTheme.Space.m) {
+                    ForEach(thread.draft.images) { image in
+                        ImageThumbnail(image: image, side: 44) { thread.draft.images.removeAll { $0.id == image.id } }
+                    }
+                    ForEach(thread.draft.notes, id: \.self) { note in
+                        ContextChip(note: note) { thread.draft.notes.removeAll { $0 == note } }
+                    }
+                }
+                // Room for the buttons on the corners.
+                .padding(.top, NTheme.Space.s)
+                .padding(.trailing, NTheme.Space.s)
+                .padding(.leading, 6)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            if !thread.draft.images.isEmpty, !session.models.seesImages {
+                Button { isPickerOpen = true } label: {
+                    Text(L("\(session.models.title) não vê imagens. Escolha outro modelo.", "\(session.models.title) cannot see images. Choose another model."))
+                        .nText(.caption, NTheme.warning)
+                        .lineLimit(1)
+                        .frame(minHeight: NTheme.minimumTarget)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.leading, 6)
+            }
+        }
+    }
+
+    private func banner(_ problem: ImageAttacher.Problem) -> some View {
+        switch problem {
+        case .noPermission:
+            NBanner(
+                L("O macOS ainda não deixa ver a tela", "macOS does not allow seeing the screen yet"), kind: .warning,
+                actionTitle: L("Permitir", "Allow"), action: { Task { await attacher.openPermission() } }, onClose: { attacher.problem = nil }
+            )
+        case .failed(let message):
+            NBanner(L("A imagem não foi anexada", "The image was not attached"), message: message, kind: .warning, onClose: { attacher.problem = nil })
+        }
+    }
+}
+
+/// Who answers and with how much effort, and the picker it opens.
+private struct ModelButton: View {
+    @Bindable var models: ModelChoices
+    let notch: NotchModel
+    @Binding var isOpen: Bool
+
+    var body: some View {
+        NModelChip(model: models.current, effort: models.effort, isOpen: isOpen) { isOpen.toggle() }
+            .nPopover(isPresented: $isOpen, alignment: .trailing) {
+                NModelPicker(
+                    providers: models.providers, selection: $models.selection, effort: $models.effort,
+                    models: { await models.models(of: $0) },
+                    onConnect: { _ in
+                        isOpen = false
+                        notch.send(.open(.settings(.ai)))
+                    }
+                )
+            }
+    }
+}
+
+/// Something another screen sent along with the question.
+private struct ContextChip: View {
+    let note: String
+    let onRemove: @MainActor () -> Void
+
+    var body: some View {
+        HStack(spacing: 2) {
+            Image(systemName: "text.alignleft").font(NTheme.Fonts.symbol(11)).foregroundStyle(NTheme.textSecondary).accessibilityHidden(true)
+            Text(ComposerDraft.chipTitle(of: note)).nText(.caption, NTheme.textPrimary).lineLimit(1).padding(.leading, NTheme.Space.xs)
+            Button(action: onRemove) {
+                Image(systemName: "xmark").font(NTheme.Fonts.symbol(9)).foregroundStyle(NTheme.textSecondary)
+                    .frame(width: NTheme.minimumTarget, height: NTheme.minimumTarget)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(L("Remover contexto", "Remove context"))
+        }
+        .padding(.leading, NTheme.Space.m)
+        .frame(height: NTheme.minimumTarget)
+        .background(NTheme.surface, in: Capsule())
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(L("Contexto: ", "Context: ") + ComposerDraft.chipTitle(of: note))
+    }
+}

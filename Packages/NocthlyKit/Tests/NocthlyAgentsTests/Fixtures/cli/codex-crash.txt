@@ -1,0 +1,6 @@
+> {"method":"config/read"}
+< {"id":{{id}},"result":{"config":{}}}
+> {"method":"thread/start"}
+< thread 'main' panicked at core/src/lib.rs:1:1
+! error: could not open test-token-123
+= 101

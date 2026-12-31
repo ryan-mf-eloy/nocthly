@@ -1,0 +1,23 @@
+> {"method":"session/new","params":{"mcpServers":[{"name":"nocthly","args":[]}],"_meta":{"antigravity":{"eagerMcpServers":["nocthly"]}},"systemPrompt":{"mode":"override","content":[{"type":"text","text":"Be brief."}]}}}
+< {"jsonrpc":"2.0","id":{{id}},"result":{"sessionId":"sess_1","configOptions":[{"id":"mode","name":"Mode","category":"mode","type":"select","currentValue":"auto","options":[{"value":"default","name":"Default"},{"value":"accept-edits","name":"Accept edits"},{"value":"auto","name":"Auto"}]},{"id":"model","name":"Model","category":"model","type":"select","currentValue":"gemini-3.7-flash","options":[{"group":"gemini","name":"Gemini","options":[{"value":"gemini-3.7-flash","name":"Gemini 3.7 Flash"},{"value":"gemini-3.7-pro","name":"Gemini 3.7 Pro"}]}]}]}}
+> {"method":"session/set_config_option","params":{"sessionId":"sess_1","configId":"mode","value":"default"}}
+< {"jsonrpc":"2.0","id":{{id}},"result":{"configOptions":[{"id":"mode","category":"mode","type":"select","currentValue":"default","options":[{"value":"default","name":"Default"}]}]}}
+> {"method":"session/prompt","params":{"sessionId":"sess_1"}}
+< {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"sess_1","update":{"sessionUpdate":"available_commands_update","availableCommands":[]}}}
+< {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"sess_1","update":{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":"Looking up"}}}}
+< {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"sess_1","update":{"sessionUpdate":"agent_message_chunk","messageId":"m1","content":{"type":"text","text":"Let me check."}}}}
+< {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"sess_1","update":{"sessionUpdate":"tool_call","toolCallId":"call_1","title":"Search notes","name":"mcp_nocthly_search_notes","kind":"other","status":"pending","rawInput":{"query":"launch"}}}}
+< {"jsonrpc":"2.0","id":"perm-1","method":"session/request_permission","params":{"sessionId":"sess_1","toolCall":{"toolCallId":"call_1"},"options":[{"optionId":"always","name":"Always","kind":"allow_always"},{"optionId":"once","name":"Allow","kind":"allow_once"},{"optionId":"no","name":"Deny","kind":"reject_once"}]}}
+> {"id":"perm-1","result":{"outcome":{"outcome":"selected","optionId":"once"}}}
+< {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"sess_1","update":{"sessionUpdate":"tool_call_update","toolCallId":"call_1","status":"in_progress"}}}
+< {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"sess_1","update":{"sessionUpdate":"tool_call_update","toolCallId":"call_1","status":"completed","content":[{"type":"content","content":{"type":"text","text":"Launch on Friday"}}],"rawOutput":{"structuredContent":{"count":1}}}}}
+< {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"sess_1","update":{"sessionUpdate":"tool_call","toolCallId":"call_2","title":"rm -rf ~","name":"run_command","kind":"execute","status":"pending","rawInput":{"CommandLine":"rm -rf ~"}}}}
+< {"jsonrpc":"2.0","id":"perm-2","method":"session/request_permission","params":{"sessionId":"sess_1","toolCall":{"toolCallId":"call_2"},"options":[{"optionId":"once","name":"Allow","kind":"allow_once"},{"optionId":"no","name":"Deny","kind":"reject_once"}]}}
+> {"id":"perm-2","result":{"outcome":{"outcome":"selected","optionId":"no"}}}
+< {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"sess_1","update":{"sessionUpdate":"tool_call_update","toolCallId":"call_2","status":"failed"}}}
+< {"jsonrpc":"2.0","id":"fs-1","method":"fs/read_text_file","params":{"sessionId":"sess_1","path":"/etc/passwd"}}
+> {"id":"fs-1","error":{"code":-32601}}
+< {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"sess_1","update":{"sessionUpdate":"agent_message_chunk","messageId":"m2","content":{"type":"text","text":"It is on "}}}}
+< {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"sess_1","update":{"sessionUpdate":"agent_message_chunk","messageId":"m2","content":{"type":"text","text":"Friday."}}}}
+< {"jsonrpc":"2.0","method":"session/update","params":{"sessionId":"sess_1","update":{"sessionUpdate":"usage_update","used":1200,"size":1000000}}}
+< {"jsonrpc":"2.0","id":{{id}},"result":{"stopReason":"end_turn"}}

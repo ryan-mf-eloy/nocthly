@@ -1,0 +1,5 @@
+> {"type":"user"}
+< {"type":"system","subtype":"init","session_id":"s-1","tools":[],"mcp_servers":[]}
+< {"type":"assistant","message":{"id":"m1","model":"<synthetic>","role":"assistant","content":[{"type":"text","text":"Not logged in · Please run /login"}]},"parent_tool_use_id":null,"error":"authentication_failed"}
+< {"type":"result","subtype":"success","is_error":true,"result":"Not logged in · Please run /login","session_id":"s-1"}
+= 1

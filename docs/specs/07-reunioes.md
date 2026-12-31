@@ -1,0 +1,86 @@
+# 07 · Reuniões
+
+## Fluxo
+
+1. **Detecção.** `MeetingDetector` dorme até um processo ou dispositivo começar ou parar de usar áudio, ou um app abrir. Só relê a cada 3 s, por causa das asserções de energia dos navegadores, enquanto há uma chamada ou um app com o microfone. Fica ligado com "perceber reuniões" ou com "fechar quando uma chamada começar". Ao começar uma chamada: aviso "Reunião no Zoom", com o título da chamada ou a pergunta "Quer que o Nocthly acompanhe?", e o botão "Acompanhar".
+2. **Consentimento.** Em cada reunião, a pessoa confirma que avisou os participantes. O app nunca começa sozinho e nunca lembra da resposta (ver "Telas").
+3. **Escuta.** Microfone é `me`; o áudio do app da reunião é `others`.
+4. **Ao vivo.** Transcrição, insights e avisos de chamado. Fechado, o notch mostra onda e tempo.
+5. **Fim.** A pessoa encerra ou a chamada acaba. O app gera resumo, decisões e tarefas, e cria uma nota se ligado.
+
+## Áudio
+
+- Outros: `CATapDescription` com os processos do app (principal e auxiliares), dispositivo agregado privado e IOProc fora da thread principal. Sem app definido, todo o sistema menos o Nocthly.
+- Eu: `AVAudioEngine`, sem processamento de voz (ele abaixa o som dos outros apps).
+- Ordem: abrir o microfone, esperar a rota estabilizar, criar o tap. Refazer o tap quando a saída, a taxa ou os processos mudarem.
+- **Permissão do áudio do sistema.** Só um tap que começa faz o macOS perguntar. Se ninguém responder em um minuto, o Core Audio para de funcionar no processo que começou o tap. Por isso quem pergunta é uma segunda cópia do executável (`--check-system-audio`), que não abre nada e sai com a resposta. O macOS a trata como o próprio app. A mesma cópia confere o estado depois.
+- Som de outro app chegando é a melhor prova de que a permissão existe. Se ela for dada no meio da reunião, o tap é refeito.
+- Silêncio total por 10 s com o app tocando áudio indica permissão negada: mostrar aviso com botão para os Ajustes.
+- O áudio é descartado, salvo se a pessoa ligar "guardar áudio".
+
+## Transcrição
+
+- `apple`: um `SpeechAnalyzer` com `SpeechTranscriber` por fonte, resultados voláteis e finais, modelos por `AssetInventory`. Se o idioma não for suportado, `DictationTranscriber`.
+- `multilingual`: FluidAudio, para reuniões que misturam idiomas e para separar falantes. Baixa na primeira vez, com tamanho e licença à vista.
+- Eco: se o mesmo texto aparece em `me` e `others` com menos de 2 s de diferença e semelhança acima de 80%, vale o de `others`.
+
+## Chamado
+
+1. **Filtro barato** em cada trecho de `others`, inclusive volátil: nome e apelidos com tolerância a erro de transcrição (distância de edição proporcional ao tamanho), sem acento e sem diferenciar maiúsculas.
+2. **Confirmação** no trecho final com os 30 s anteriores: "a pessoa foi chamada e espera resposta?". Usa a finalidade `quick`; sem modelo, vale nome junto de pergunta.
+3. **Resposta**: o agente busca em notas, reuniões e conexões, só com ferramentas de leitura, e escreve até 3 frases com as fontes.
+4. **Aviso** no notch com a pergunta e a sugestão. Intervalo mínimo de 20 s entre avisos do mesmo assunto.
+
+Sem nome cadastrado, o recurso não funciona. Por isso, ao começar uma reunião sem nome nos Ajustes, entra o nome da conta do Mac, que a pessoa pode trocar lá.
+
+## Insights
+
+A cada 60 s com ao menos 400 caracteres novos, ou no fim: decisões, tarefas com responsável, perguntas em aberto e fatos. O modelo devolve JSON validado e recebe os insights existentes para não repetir. Tarefas vão para Lembretes com um clique.
+
+## Imagens da tela
+
+Automáticas de fábrica, uma por slide ou mudança de verdade. Só o que **os outros** compartilham: nunca a tela da própria pessoa, nunca a mesa inteira, nunca uma parede de rostos. Na dúvida, nada é guardado.
+
+| Estado | Quando |
+|---|---|
+| `taking` | A janela da reunião mostra uma tela compartilhada |
+| `waiting` | Ninguém compartilha, ou quem compartilha é a pessoa |
+| `paused` | Janela minimizada, em outro Space, atrás de outra aba, ou coberta e sem redesenhar |
+| `off` | Desligado nos ajustes ou só nesta reunião (`setSnapshots(false)`; mudar o ajuste depois vale mais) |
+| `notAllowed` | Sem permissão de tela. Em silêncio: nada pede a permissão sozinho, e volta quando ela chegar |
+
+O aviso de falha só aparece se as imagens já funcionavam nesta reunião.
+
+**Como a tela é separada dos rostos** (`ScreenWatcher`), do mais barato ao mais caro:
+
+1. **Janela.** Pelo título: reunião, tela compartilhada ou outro lugar do app (chat, agenda), que não conta. A barra que o Zoom, o Teams e os navegadores mostram para quem compartilha encerra ali: nada é capturado.
+2. **Olhada.** A cada 5 s, só ouvindo, a janela reduzida a 800 pixels de largura, em tons de cinza (cerca de 10 ms de conta). O fundo do app separa a janela em retângulos: uma tela compartilhada é o único grande, com bordas retas; pessoas são vários do mesmo tamanho.
+3. **Parada e desenhada.** Entre duas olhadas a área quase não muda, tem mais de metade em dois tons e bordas nítidas. Câmeras têm todos os tons e nunca param.
+4. **Texto.** Só para uma imagem nova que passou por tudo: ao menos 6 palavras que não sejam nomes nem botões. "Fulano está apresentando" facilita; "você está apresentando" recusa.
+
+- No navegador, só conta a página que tem o nome da reunião como uma parte inteira do título. No Discord e no Slack a chamada tem o nome do canal, e a janela com as mensagens também: ela não é a chamada.
+- Guarda só a área compartilhada; sem bordas claras, a janela inteira, e só se o app disser que alguém apresenta.
+- O minuto é o da primeira vez que a imagem apareceu, não o de quando foi salva.
+- Cada imagem vista fica na memória até o fim da reunião: voltar a um slide não repete, e uma apagada não volta.
+- **O que escapa:** slide só com um título ou uma foto, sem o app dizer quem apresenta; vídeo; tela que ocupa a janela toda sem nada em volta; celular compartilhado sem essa frase; app em outro idioma que não português, inglês ou espanhol (perde a frase, não o resto).
+- **O que pode entrar:** o rosto de quem apresenta por cima do próprio slide; um painel largo de texto ao lado das câmeras, como um quadro ou as anotações da reunião.
+- Sob demanda (`takeShot`) vale tudo o que está na janela, ou a tela quando a pessoa compartilha: ela pediu.
+- OCR pelo Vision. A imagem entra na linha do tempo, no resumo, nos insights e no contexto do agente.
+
+## Pasta e projeto
+
+Ao terminar, cada reunião ganha uma pasta com imagens, notas e transcrição. Ver "Onde guardar" na spec 10. O projeto da reunião, e como ele é escolhido sem perguntar, está na spec 14.
+
+## Perguntar à reunião
+
+Durante e depois: um campo responde com base na transcrição, imagens e conexões, sempre citando o minuto.
+
+## Telas
+
+- **Lista.** Um assunto em cima: a reunião em andamento, a chamada percebida ou o próximo evento, com a hora grande e quanto falta. "Entrar" abre o link com a logo do serviço. Os outros eventos do dia ficam pendurados em uma linha do tempo; clicar em um traz ele para cima. Depois do último evento de hoje, vale amanhã. Embaixo, as reuniões anteriores em uma linha cada: quando, título, pessoas e um número (tarefas abertas, senão decisões, senão duração). A busca olha títulos e transcrições e mostra o trecho. Sem acesso ao Calendário, o pedido aparece no lugar do evento.
+- **Consentimento.** Uma tela: o som de quem é ouvido, com o estado real da permissão e o pedido do macOS no clique; para onde vão o áudio, o texto e as imagens; a mensagem para o chat, que se copia com um clique, em pt ou en; e um botão só, "Avisei a todos, começar". O clique nele é a confirmação: não há tecla nem botão padrão que o acione. A escolha das imagens vale só para aquela reunião, e a mensagem muda com ela.
+- **Ao vivo.** À esquerda, a transcrição por pessoa, com o nome de quem usa o app aceso quando é dito. À direita, o que chegou por último: "Diga assim", grande, com as fontes, ou a resposta ao que a pessoa perguntou. Dispensar guarda no histórico, atrás do relógio. Abaixo, tarefas, decisões e perguntas, da mais nova para a mais antiga. Preparar, baixar, falhar e encerrar são estados desta tela.
+- **Imagens.** As três últimas em pilha, quantas são e o estado. Um clique abre a tira; outro, a imagem inteira. Apagar espera o tempo de desfazer. Desligar vale só para a reunião; ligar depois de ter avisado sem elas oferece um segundo aviso para o chat. "Guardar imagem agora" fica no "…".
+- **Anterior.** Resumo primeiro, tarefas e decisões ao lado. Transcrição e imagens trocam no mesmo lugar. O resumo se edita no lugar e se salva sozinho. Seções do resumo que repetem por inteiro as tarefas ou decisões ao lado não aparecem na leitura; continuam na cópia e na nota.
+- **Tirar da lista** apaga a tarefa ou a decisão, com desfazer. A reunião em curso não a encontra de novo.
+

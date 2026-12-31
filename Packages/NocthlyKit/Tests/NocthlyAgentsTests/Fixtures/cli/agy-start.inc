@@ -1,0 +1,2 @@
+> {"jsonrpc":"2.0","method":"initialize","params":{"protocolVersion":1,"clientCapabilities":{"fs":{"readTextFile":false,"writeTextFile":false},"terminal":false}}}
+< {"jsonrpc":"2.0","id":{{id}},"result":{"protocolVersion":1,"agentInfo":{"name":"antigravity","version":"1.6.0"},"agentCapabilities":{"loadSession":true,"promptCapabilities":{"image":true},"sessionCapabilities":{"resume":{},"systemPrompt":{"mode":{"override":{}}}},"auth":{"status":{}}},"authMethods":[{"id":"google","name":"Google"}]}}

@@ -1,0 +1,5 @@
+{"items":[
+ {"id":"g1","type":"image","status":"completed","model":"soul","params":{"prompt":"a red moon"},"results":{"rawUrl":"https://cdn.higgsfield.ai/g1.png","minUrl":"https://cdn.higgsfield.ai/g1_min.webp"}},
+ {"id":"g2","type":"video","status":"completed","params":{"prompt":"a slow pan"},"results":{"raw":{"url":"https://cdn.higgsfield.ai/g2"}}},
+ {"id":"g3","type":"image","status":"queued","results":null}
+],"next_cursor":null}

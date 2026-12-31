@@ -1,0 +1,306 @@
+import Foundation
+import NocthlyCore
+import NocthlyDemo
+import NocthlyDesign
+import SwiftUI
+
+public enum AssistantScenes {
+    public static func all() -> [SnapshotScene] {
+        [
+            scene("assistant-start", AppServices.demo()),
+            scene("assistant-start-nothing", AssistantSamples.withNothing()),
+            scene("assistant-start-no-ai", AssistantSamples.withoutAI()),
+            scene("assistant-conversation", AppServices.demo(), route: DemoData.conversationID),
+            running("assistant-thinking", []),
+            running("assistant-working", AssistantSamples.working),
+            running("assistant-writing", AssistantSamples.writing),
+            running("assistant-sources-open", AssistantSamples.toolStates + AssistantSamples.shortAnswer, showsSteps: true),
+            approval("assistant-approval", DemoData.approval),
+            approval("assistant-approval-keyboard", DemoData.approval, hasKeyboard: true),
+            approval("assistant-approval-destructive", AssistantSamples.destructiveApproval),
+            // More than fits, with a blank line where it is cut.
+            approval("assistant-approval-long", AssistantSamples.longApproval),
+            approval("assistant-approval-note", AssistantSamples.noteApproval),
+            running("assistant-error-key", [], error: AgentError.missingKey(.anthropicAPI)),
+            running("assistant-error-limit", AssistantSamples.writing, error: AgentError.rateLimited(retryAfter: 20)),
+            running("assistant-cut", AssistantSamples.writing + [.finished(.maxTokens)]),
+            composer("assistant-composer", AssistantSamples.fullDraft),
+            editing("assistant-editing"),
+            scene("assistant-picker", AppServices.demo(), route: DemoData.conversationID, opensPicker: true),
+            scene("assistant-picker-maximum", AppServices.demo(), route: DemoData.conversationID, effort: .max, opensPicker: true),
+            scene("assistant-picker-disconnected", AssistantSamples.withoutKey(), route: DemoData.conversationID, opensPicker: true),
+            scene("assistant-history", AssistantSamples.withHistory(), isHistoryOpen: true),
+            scene("assistant-history-no-match", AssistantSamples.withHistory(), isHistoryOpen: true, query: "xyz"),
+            scene("assistant-history-empty", AppServices.demo(isEmpty: true), isHistoryOpen: true),
+            scene("assistant-missing", AppServices.demo(), route: UUID()),
+            // With projects: a new conversation in the one in use, one that sees everything, and one of another project than
+            // the one in use. Then the past ones, together and of one project.
+            scene("assistant-project", AppServices.demo(), projects: .one(DemoData.launchProjectID)),
+            scene("assistant-project-everything", AppServices.demo(), projects: .everything),
+            scene("assistant-project-conversation", AppServices.demo(), route: DemoData.conversationID, projects: .one(DemoData.clientProjectID)),
+            scene("assistant-switcher", AssistantSamples.withHistory(), isHistoryOpen: true, projects: .open),
+            scene("assistant-history-projects", AssistantSamples.withHistory(), isHistoryOpen: true, projects: .everything),
+            scene("assistant-history-project", AssistantSamples.withHistory(), isHistoryOpen: true, projects: .one(DemoData.clientProjectID)),
+            scene("assistant-history-project-empty", AppServices.demo(), isHistoryOpen: true, projects: .one(DemoData.clientProjectID)),
+        ]
+    }
+
+    /// How much of the projects a picture shows.
+    private enum Projects: Equatable { case none, everything, one(UUID), open }
+
+    private static func scene(
+        _ name: String, _ services: AppServices, route: UUID? = nil, effort: ReasoningEffort? = nil, isHistoryOpen: Bool = false,
+        opensPicker: Bool = false, showsSteps: Bool = false, hasKeyboard: Bool = false, query: String = "", projects: Projects = .none,
+        prepare: (AssistantSession) -> Void = { _ in }
+    ) -> SnapshotScene {
+        let notch = NotchModel()
+        notch.send(.open(.assistant(conversation: route)))
+        let settings = SettingsStore(fileURL: nil)
+        settings.settings.ai.models[.assistant] = DemoModels.standard
+        settings.settings.ai.efforts[DemoModels.standard] = effort
+        let session = AssistantSession(
+            services: services, notch: notch, settings: settings, widget: { _, _, _ in DemoData.listWidget }, now: { DemoData.now }
+        )
+        session.start()
+        prepare(session)
+        let desk = services.projectDesk
+        if case .one(let id) = projects { desk.use(id) }
+        let history = HistoryModel(services: services, now: { DemoData.now })
+        history.query = query
+        return SnapshotScene(name, size: NotchLayout.size(for: .assistant(conversation: nil))) {
+            AssistantRootView(
+                services: services, notch: notch, session: session, history: history, isHistoryOpen: isHistoryOpen, opensPicker: opensPicker
+            )
+            .environment(\.showsAssistantSteps, showsSteps)
+            .environment(\.nHasKeyboard, hasKeyboard)
+            .environment(\.nShowsProjects, projects == .open)
+            .nocthlyEnvironment()
+            .task { if projects != .none { await desk.reload() } }
+        }
+    }
+
+    private static func running(
+        _ name: String, _ updates: [AssistantUpdate], error: AgentError? = nil, showsSteps: Bool = false
+    ) -> SnapshotScene {
+        var services = AppServices.demo()
+        services.assistant = SampleAssistant(updates: updates, error: error)
+        return scene(name, services, showsSteps: showsSteps) { $0.accept(AssistantDraft(text: AssistantSamples.question, sendsNow: true)) }
+    }
+
+    private static func approval(_ name: String, _ request: ApprovalRequest, hasKeyboard: Bool = false) -> SnapshotScene {
+        var services = AppServices.demo()
+        services.assistant = SampleAssistant(updates: [.toolStarted(request.call, request.tool)])
+        let approvals = services.approvals
+        return scene(name, services, hasKeyboard: hasKeyboard) {
+            $0.accept(AssistantDraft(text: AssistantSamples.request, sendsNow: true))
+            Task { _ = await approvals.decide(request) }
+        }
+    }
+
+    private static func composer(_ name: String, _ draft: AssistantDraft) -> SnapshotScene {
+        scene(name, AppServices.demo()) { $0.accept(draft) }
+    }
+
+    private static func editing(_ name: String) -> SnapshotScene {
+        scene(name, AppServices.demo(), route: DemoData.conversationID) { session in
+            let thread = session.thread(for: DemoData.conversationID)
+            Task {
+                await thread.load()
+                thread.beginEditing()
+            }
+        }
+    }
+}
+
+/// Situations the shared demo data does not cover.
+private enum AssistantSamples {
+    static var question: String { L("O que ainda falta para o lançamento de quinta?", "What's still missing for Thursday's launch?") }
+    static var request: String { L("Avise o time que gravo o vídeo hoje às 14h.", "Tell the team I'm recording the video today at 2 pm.") }
+
+    static var writing: [AssistantUpdate] {
+        [
+            .message(ChatMessage(role: .assistant, parts: [
+                .reasoning(text: L("Preciso cruzar o checklist com o plano no Notion.", "I need to compare the checklist with the plan in Notion."), signature: nil),
+                .toolCall(notes),
+            ], createdAt: DemoData.now)),
+            .toolStarted(notes, nil),
+            .toolFinished(.text(L("1 nota encontrada", "1 note found"), callID: notes.id), nil),
+            .message(ChatMessage(role: .assistant, parts: [.text(L(
+                "Faltam **dois itens** antes de quinta:\n\n1. Gravar o vídeo de demonstração. O roteiro está pronto desde ontem.\n2. Publicar as notas da versão, que",
+                "**Two items** are left before Thursday:\n\n1. Record the demo video. The script has been ready since yesterday.\n2. Publish the release notes, which"
+            ))], createdAt: DemoData.now, model: DemoModels.standard)),
+        ]
+    }
+
+    private static var notes: ToolCall {
+        ToolCall(id: "notes", name: "notes_search", arguments: ["query": .string(L("lançamento", "launch"))])
+    }
+
+    /// Has looked in the notes and looks in Notion now.
+    static var working: [AssistantUpdate] {
+        [
+            .toolStarted(notes, nil), .toolFinished(.text("1", callID: notes.id), nil),
+            .toolStarted(ToolCall(id: "call_1", name: "notion_search", arguments: ["query": .string(L("lançamento", "launch"))]), DemoData.notionTool),
+        ]
+    }
+
+    static var shortAnswer: [AssistantUpdate] {
+        [
+            .message(ChatMessage(role: .assistant, parts: [.text(L(
+                "Falta gravar o vídeo. A agenda não abriu, então não sei se há horário livre hoje.",
+                "The video is still to be recorded. The calendar did not open, so I can't tell if there is free time today."
+            ))], createdAt: DemoData.now, model: DemoModels.standard)),
+            .finished(.endTurn),
+        ]
+    }
+
+    /// How each tool can end.
+    static var toolStates: [AssistantUpdate] {
+        let search = ToolCall(id: "call_1", name: "notion_search", arguments: ["query": .string(L("lançamento", "launch"))])
+        let agenda = ToolCall(id: "agenda", name: "calendar_events", arguments: ["start": "2027-01-15"])
+        let message = DemoData.approval.call
+        return [
+            .toolStarted(search, DemoData.notionTool), .toolFinished(DemoData.searchResult, nil),
+            .toolStarted(notes, nil), .toolFinished(.text("1", callID: notes.id), nil),
+            .toolStarted(agenda, nil),
+            .toolFinished(.text(L("O acesso ao calendário está desligado.", "Calendar access is off."), callID: agenda.id, isError: true), nil),
+            .toolStarted(message, DemoData.slackTool),
+            .toolFinished(.interrupted(.notAllowed, "The person did not allow this action.", callID: message.id), nil),
+        ]
+    }
+
+    static var destructiveApproval: ApprovalRequest {
+        ApprovalRequest(
+            tool: ToolDescriptor(
+                name: "notion_delete_page", title: L("Apagar página", "Delete page"), description: "", inputSchema: ["type": "object"],
+                access: .destructive,
+                origin: .connection(id: DemoData.notionID, toolName: "delete-page")
+            ),
+            call: ToolCall(id: "delete", name: "notion_delete_page", arguments: [
+                "title": .string(L("Plano de lançamento (rascunho antigo)", "Launch plan (old draft)")), "url": "https://notion.example.com/p7",
+            ]),
+            destination: "Notion"
+        )
+    }
+
+    static var longApproval: ApprovalRequest {
+        var request = DemoData.approval
+        request.call.arguments = ["channel": .string(L("#lancamento", "#launch")), "text": .string(L(
+            """
+            Bom dia, time! O que ficou combinado para quinta:
+
+            1. Gravo o vídeo de demonstração hoje às 14h
+            2. A Marina revisa as notas da versão amanhã cedo
+            3. O Tiago publica a página de preços na quarta à noite
+
+            Quem encontrar um problema no beta avisa aqui até quarta ao meio-dia.
+
+            O convite para o cliente da Northwind sai depois da revisão.
+            """,
+            """
+            Good morning, team! What we agreed for Thursday:
+
+            1. I record the demo video today at 2 pm
+            2. Marina reviews the release notes early tomorrow
+            3. Tiago publishes the pricing page on Wednesday night
+
+            Whoever finds a problem in the beta says so here by noon on Wednesday.
+
+            The invitation for the Northwind client goes out after the review.
+            """
+        ))]
+        return request
+    }
+
+    static var noteApproval: ApprovalRequest {
+        ApprovalRequest(
+            tool: ToolDescriptor(
+                name: "notes_update", title: L("Editar nota", "Edit note"), description: "", inputSchema: ["type": "object"], access: .write
+            ),
+            call: ToolCall(id: "note", name: "notes_update", arguments: [
+                "id": .string(DemoData.noteID.uuidString), "append": .string(L("- [ ] Gravar o vídeo hoje às 14h", "- [ ] Record the video today at 2 pm")),
+            ]),
+            destination: L("Notas", "Notes")
+        )
+    }
+
+    static var fullDraft: AssistantDraft {
+        AssistantDraft(
+            text: L(
+                "Compare estas duas telas com o plano de lançamento e com o que a Marina pediu na reunião. O que ainda está diferente e o que dá para resolver hoje?",
+                "Compare these two screens with the launch plan and with what Marina asked for in the meeting. What is still different, and what can be fixed today?"
+            ),
+            context: AssistantContext(
+                notes: [L("Reunião: Revisão de lançamento", "Meeting: Launch review")],
+                images: [ImageAttachment(data: picture, mimeType: "image/png"), ImageAttachment(data: picture, mimeType: "image/png")]
+            )
+        )
+    }
+
+    /// An AI and nothing else.
+    static func withNothing() -> AppServices {
+        var services = AppServices.demo(isEmpty: true)
+        services.backends = AppServices.demo().backends
+        return services
+    }
+
+    static func withoutAI() -> AppServices {
+        var services = AppServices.demo()
+        services.backends = services.backends.map { DemoBackend(id: $0.id, state: .needsKey) }
+        return services
+    }
+
+    /// The key that was in use is gone, and the subscription answers.
+    static func withoutKey() -> AppServices {
+        var services = AppServices.demo()
+        services.backends = services.backends.map { $0.id == .anthropicAPI ? DemoBackend(id: $0.id, state: .needsKey) : $0 }
+        return services
+    }
+
+    static func withHistory() -> AppServices {
+        let services = AppServices.demo()
+        let repository = DemoConversations(isEmpty: false)
+        let launch = DemoData.launchProjectID, client = DemoData.clientProjectID
+        let older: [(String, TimeInterval, UUID?)] = [
+            (L("Resumo da reunião de ontem", "Summary of yesterday's meeting"), 7_200, launch),
+            (L("Resposta para o cliente da Northwind sobre prazos e valores", "Reply to the Northwind client about dates and prices"), 90_000, client),
+            (L("Ideias para a página de preços", "Ideas for the pricing page"), 100_000, launch),
+            (L("Erro de sincronização no iPhone", "Sync error on the iPhone"), 300_000, nil),
+            (L("Roteiro do vídeo de demonstração", "Demo video script"), 420_000, launch),
+            (L("Planilha de custos de dezembro", "December cost sheet"), 1_900_000, client),
+        ]
+        for (title, age, project) in older {
+            let date = DemoData.now.addingTimeInterval(-age)
+            repository.save(Conversation(title: title, createdAt: date, updatedAt: date, projectID: project))
+        }
+        var changed = services
+        changed.conversations = repository
+        return changed
+    }
+
+    /// A small made-up screenshot.
+    private static var picture: Data {
+        Data(base64Encoded: """
+            iVBORw0KGgoAAAANSUhEUgAAAEAAAAAwCAIAAAAuKetIAAAB3ElEQVR42tXTVU5DURSF4T0wXOpe6i0V3N11PLi7u0tx13nAvskJ4aUnaaDQdbMG8P0n+5Iq\
+            pY+nTulXp/ZrUgd42rRBni5tSJc+pE8f5hkyRnjGzFFT5hjPnDXOs2RNWLInrNmTPFvOFM+eM23Pnc7LnXGoZnlO1ZxTPedSz/PcmgWeR7Po0S56tUs8n26Z\
+            59evBPSrvHzDGi9oWA8a10PGDV7YtMmLmLYi5q0C83ahZYdXZNktsu4WW/d4JbZ9HkHrS20HBK0vtXMAsr7MfkjQehGAqy/POyJovQjA1Vc4jglaX+k4IWi9\
+            EgCtr3KeErReCZDrP5Lgk+irnVGSv32SBMTSV7uiJL+cZAiQ6GtcZyS/+yQJiKUXAVh/7Xd9rfucoPUiAFdf574gaH2dhwOk+ujhR4L2K/p6zyXJ3z6hAT/X\
+            N3ivSH45iQv4Fb0SgHj3X/pG7zVB6xt91wStb/LdELReCZDrE/cTx1pc+mb/Lcnf/h8C4tGLAMnl/H1AXPoW/x0h3v2XviXAAcj61sA9QetFAK6+Lf+BoPUi\
+            AFffHnwkaH1H8Img9UoAtL4z9EzQeiUAWt8VeiFofVf4haD13eFXgtaLAFx9T+SNoPUiAFffG3knaH1vwfsn7Wqwe4nyqtoAAAAASUVORK5CYII=
+            """) ?? Data()
+    }
+}
+
+/// Sends the updates it was given and then waits, so a moment of a turn can be drawn.
+private struct SampleAssistant: AssistantService {
+    let updates: [AssistantUpdate]
+    var error: AgentError?
+
+    func send(_ text: String, in conversationID: UUID, context: AssistantContext) -> AsyncThrowingStream<AssistantUpdate, any Error> {
+        AsyncThrowingStream { continuation in
+            updates.forEach { continuation.yield($0) }
+            if let error { continuation.finish(throwing: error) }
+            if case .finished = updates.last { continuation.finish() }
+        }
+    }
+}

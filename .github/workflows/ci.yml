@@ -1,0 +1,79 @@
+name: CI
+on:
+  push:
+    branches: ["main", "claude/**"]
+    paths-ignore: ["docs/**", "*.md"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  portable:
+    name: Portable (Linux)
+    runs-on: ubuntu-24.04
+    container: swift:6.3.3-noble
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: apt-get update -qq && apt-get install -y -qq libsqlite3-dev python3
+      - uses: actions/cache@v6
+        with:
+          path: Packages/NocthlyKit/.build
+          key: linux-${{ hashFiles('Packages/NocthlyKit/Package.resolved') }}-${{ github.sha }}
+          restore-keys: linux-
+      - run: swift test --package-path Packages/NocthlyKit
+        env:
+          SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH: 16
+
+  package:
+    name: Package (${{ matrix.image }})
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [macos-26, xcode-27]
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: Packages/NocthlyKit/.build
+          key: package-${{ matrix.image }}-${{ hashFiles('Packages/NocthlyKit/Package.resolved') }}-${{ github.sha }}
+          restore-keys: package-${{ matrix.image }}-
+      - run: sw_vers; xcodebuild -version; swift --version
+      - name: Build, test and render the screens
+        run: scripts/ci-package.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: package-${{ matrix.image }}
+          path: artifacts
+          retention-days: 14
+
+  app:
+    name: App (macos-26)
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: build/DerivedData
+          key: app-${{ hashFiles('Packages/NocthlyKit/Package.resolved') }}-${{ github.sha }}
+          restore-keys: app-
+      - name: Build app
+        run: scripts/ci-app.sh
+      - name: Capture the running app
+        run: scripts/ci-capture.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: app
+          path: artifacts
+          retention-days: 14

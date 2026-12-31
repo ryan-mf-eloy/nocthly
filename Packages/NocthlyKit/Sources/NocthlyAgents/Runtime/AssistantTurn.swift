@@ -1,0 +1,415 @@
+import Foundation
+import NocthlyCore
+
+/// One turn of a conversation, from the person's message to the final answer.
+final class AssistantTurn {
+    static let stepLimit = 24
+    /// Includes the model's reasoning. The heaviest levels get more.
+    private static let outputLimit = 32_000
+    /// Longer notes, such as a running transcript, are only sent with their own turn.
+    private static let longestKeptNote = 2_000
+
+    private let dependencies: AgentRuntime.Dependencies
+    private let conversationID: UUID
+    private let emit: (AssistantUpdate) -> Void
+
+    private var messages: [ChatMessage] = []
+    private var questionID = UUID()
+    private var notes = ""
+    private var usage = TokenUsage()
+    private var draft: AnswerDraft
+    private var hasAnswered = false
+    /// Set by command-line backends, saved together with the answer it belongs to.
+    private var sessionID: String?
+    private var projectID: UUID?
+    /// Results reported by a backend that runs its own loop, until the message with their calls is saved.
+    private var reported: [ToolResult] = []
+    /// What the bridge's calls say they belong to, for such a backend.
+    private var servedTurn: UUID?
+    private var stillAllows: ToolHub.Check = { _ in true }
+
+    init(_ dependencies: AgentRuntime.Dependencies, conversationID: UUID, emit: @escaping (AssistantUpdate) -> Void) {
+        self.dependencies = dependencies
+        self.conversationID = conversationID
+        self.emit = emit
+        draft = AnswerDraft(model: nil, date: dependencies.now())
+    }
+
+    func run(_ text: String, context: AssistantContext) async throws {
+        let isNew = try await open(text, context: context)
+        let conversation = try await dependencies.conversations.conversation(id: conversationID)
+        projectID = conversation?.projectID
+        let choice = try await dependencies.router.choose(
+            for: context.purpose, override: conversation?.model, needsImages: !context.images.isEmpty
+        )
+        let project = try await Self.project(of: conversation, context: context, dependencies)
+        let scope = ToolScope(conversationID: conversationID, isReadOnly: context.purpose == .meetingAnswer, project: project.map(ToolProject.init))
+        // A model must not think it has tools it cannot reach.
+        let reachesTools = choice.backend.id != .appleOnDevice
+            && (!choice.backend.runsToolLoop || dependencies.bridge?.isReady() ?? true)
+        // Fixed for the whole turn: changing the tools between steps would invalidate the provider's cache.
+        let tools = reachesTools ? await dependencies.tools.tools(in: scope) : []
+        let system = SystemPrompt.text(settings: dependencies.settings(), purpose: context.purpose, hasTools: !tools.isEmpty, project: project)
+        // A backend's session only holds the messages it saw, so it is useless after another one answered.
+        let lastBackend = messages.last { $0.role == .assistant }?.model?.backend
+        let session = lastBackend == choice.backend.id ? conversation?.backendSessionID : nil
+
+        let start = scope.project
+        stillAllows = { [dependencies, conversationID] tool in
+            await Self.allows(tool, since: start, in: conversationID, context: context, dependencies)
+        }
+        servedTurn = choice.backend.runsToolLoop ? dependencies.tools.beginServing(scope, while: stillAllows) : nil
+        defer {
+            if let servedTurn {
+                dependencies.tools.endServing(servedTurn)
+                dependencies.bridge?.revokeTokens(turn: servedTurn)
+            }
+        }
+
+        for step in 1...Self.stepLimit {
+            let request = AgentRequest(
+                model: choice.model.model, system: system, messages: outgoing(isLastStep: step == Self.stepLimit),
+                tools: tools, maxOutputTokens: Self.outputLimit, effort: choice.effort, sessionID: session,
+                // The conversation of a meeting's answer is thrown away as soon as it is written.
+                keepsSession: context.purpose != .meetingAnswer
+            )
+            let reason = try await answer(request, from: choice)
+            let calls = messages.last?.role == .assistant ? messages.last?.toolCalls ?? [] : []
+            guard reason == .toolUse, !choice.backend.runsToolLoop, !calls.isEmpty else {
+                try await finish(reason, isNew: isNew, choice: choice)
+                return
+            }
+            if step < Self.stepLimit {
+                try await runTools(calls, scope: scope)
+            } else {
+                try await stopAtLimit(calls, model: choice.model)
+            }
+        }
+        try await finish(.endTurn, isNew: isNew, choice: choice)
+    }
+
+    // MARK: Start and end
+
+    /// Saves the person's message. Returns whether the conversation still needs a real title.
+    private func open(_ text: String, context: AssistantContext) async throws -> Bool {
+        let repository = dependencies.conversations, id = conversationID, date = dependencies.now()
+        let existing = try await repository.conversation(id: id)
+        messages = try await repository.messages(in: id)
+        let isNew = existing?.title.isEmpty ?? true
+        let title = isNew ? ConversationTitle.provisional(from: text) : nil
+        if existing == nil {
+            let conversation = Conversation(id: id, title: title ?? "", createdAt: date, updatedAt: date, projectID: context.projectID)
+            try await durably { try await repository.save(conversation) }
+        } else {
+            try await dependencies.updates.update(id) {
+                $0.updatedAt = date
+                if let title { $0.title = title }
+            }
+        }
+
+        let images = context.images.map(ImageFitting.fit).map(MessagePart.image)
+        let question = ChatMessage(role: .user, parts: images + (text.isEmpty ? [] : [.text(text)]), createdAt: date)
+        questionID = question.id
+        notes = context.notes.filter { !$0.isEmpty }.map { UntrustedText.wrap($0, source: "context") }.joined(separator: "\n\n")
+        if !notes.isEmpty, notes.count <= Self.longestKeptNote {
+            dependencies.pastNotes.withLock { [notes] all in
+                if all.count >= 200 { all.removeAll() }
+                all[question.id] = notes
+            }
+        }
+        try await durably { try await repository.save(question, in: id) }
+        messages.append(question)
+        return isNew
+    }
+
+    /// The project whose limits apply. A meeting's answer follows the meeting, since its own conversation is thrown away.
+    /// - Throws: when it cannot be read. Going on without it would reach everything.
+    private static func project(of conversation: Conversation?, context: AssistantContext, _ dependencies: AgentRuntime.Dependencies) async throws -> Project? {
+        guard let id = context.purpose == .meetingAnswer ? context.projectID : conversation?.projectID else { return nil }
+        // Deleted since: nothing is in it any more.
+        return try await dependencies.projects.project(id: id) ?? Project(id: id, name: "", symbol: "", colorHex: "", connections: [])
+    }
+
+    /// Whether a turn that began in `start` may still run `tool`. Meanwhile the person can move the conversation, or take
+    /// a service from the project, and what a step reads after that stays in the conversation.
+    private static func allows(
+        _ tool: ToolDescriptor, since start: ToolProject?, in conversationID: UUID, context: AssistantContext, _ dependencies: AgentRuntime.Dependencies
+    ) async -> Bool {
+        do {
+            let conversation = try await dependencies.conversations.conversation(id: conversationID)
+            let now = try await project(of: conversation, context: context, dependencies).map(ToolProject.init)
+            return now?.id == start?.id && now?.allows(tool) ?? true
+        } catch {
+            return false
+        }
+    }
+
+    private func finish(_ reason: StopReason, isNew: Bool, choice: ModelRouter.Choice) async throws {
+        let date = dependencies.now()
+        try await dependencies.updates.update(conversationID) { $0.updatedAt = date }
+        if isNew, reason != .cancelled, reason != .refusal,
+           let question = messages.first(where: { $0.id == questionID })?.text,
+           let answer = messages.last(where: { $0.role == .assistant })?.text, !question.isEmpty {
+            // Runs on its own: the person already has the answer, and closing the panel must not lose the title.
+            Task { [dependencies, conversationID] in
+                await ConversationTitle.write(
+                    question: question, answer: answer, conversationID: conversationID, after: choice, using: dependencies
+                )
+            }
+        }
+        emit(.finished(reason == .toolUse ? .endTurn : reason))
+    }
+
+    private func stopAtLimit(_ calls: [ToolCall], model: ModelRef) async throws {
+        try await save(ChatMessage(role: .tool, parts: calls.map {
+            .toolResult(.text("Not run: the limit of \(Self.stepLimit) steps was reached.", callID: $0.id, isError: true))
+        }, createdAt: dependencies.now()))
+        let notice = L(
+            "Parei depois de \(Self.stepLimit) passos. Se quiser, peça para eu continuar.",
+            "I stopped after \(Self.stepLimit) steps. Ask me to continue if you like."
+        )
+        let message = ChatMessage(role: .assistant, parts: [.text(notice)], createdAt: dependencies.now(), model: model)
+        try await save(message)
+        emit(.message(message))
+    }
+
+    // MARK: What the model sees
+
+    /// The history with everything that is not the person's own words marked. Never changes what was already sent
+    /// in this turn, only adds to it.
+    private func outgoing(isLastStep: Bool) -> [ChatMessage] {
+        var names: [String: String] = [:]
+        for call in messages.flatMap(\.toolCalls) { names[call.id] = call.name }
+        var outgoing = ConversationHistory.prepared(messages).map { message in
+            switch message.role {
+            case .user: described(message)
+            case .assistant: message
+            case .tool: marked(message, names: names)
+            }
+        }
+        if isLastStep, let last = outgoing.indices.last, case .toolResult(var result)? = outgoing[last].parts.last {
+            result.content.append(.text("[This is the last step. Answer now with what you have: more tool calls will not run.]"))
+            outgoing[last].parts[outgoing[last].parts.count - 1] = .toolResult(result)
+        }
+        return outgoing
+    }
+
+    private func described(_ message: ChatMessage) -> ChatMessage {
+        let kept = message.id == questionID ? notes : dependencies.pastNotes.withLock { $0[message.id] } ?? ""
+        let sections = [SystemPrompt.timestamp(message.createdAt), kept, message.text].filter { !$0.isEmpty }
+        var message = message
+        message.parts = message.parts.filter { if case .image = $0 { true } else { false } } + [.text(sections.joined(separator: "\n\n"))]
+        return message
+    }
+
+    private func marked(_ message: ChatMessage, names: [String: String]) -> ChatMessage {
+        var message = message
+        message.parts = message.parts.map { part in
+            guard case .toolResult(let result) = part else { return part }
+            return .toolResult(UntrustedText.wrap(result, source: names[result.callID] ?? "tool"))
+        }
+        return message
+    }
+
+    // MARK: Answer
+
+    private func answer(_ request: AgentRequest, from choice: ModelRouter.Choice) async throws -> StopReason {
+        try await dependencies.retry.run { didShow in
+            draft = AnswerDraft(model: choice.model, date: dependencies.now())
+            do {
+                var stop: StopReason?
+                let events = ToolHub.$servedTurn.withValue(servedTurn) { choice.backend.stream(request) }
+                for try await event in events {
+                    switch event {
+                    case .completed(let reason): stop = reason
+                    case .usage(let more):
+                        usage.input += more.input
+                        usage.output += more.output
+                        emit(.usage(usage))
+                    case .session(let id): sessionID = id
+                    case .toolCallStarted: break
+                    case .textDelta, .reasoningDelta, .reasoning, .toolCall, .toolResult:
+                        didShow()
+                        try await receive(event, runsToolLoop: choice.backend.runsToolLoop)
+                    }
+                }
+                try Task.checkCancellation()
+                guard let stop else { throw AgentError.interrupted }
+                try await close(stop, runsToolLoop: choice.backend.runsToolLoop)
+                return stop
+            } catch {
+                await keepPartialAnswer()
+                throw error
+            }
+        }
+    }
+
+    private func receive(_ event: AgentEvent, runsToolLoop: Bool) async throws {
+        if case .toolResult(let result) = event {
+            await report(result)
+            return
+        }
+        try await saveReportedStep(model: draft.message.model)
+        draft.apply(event)
+        emit(.message(draft.message))
+        if runsToolLoop, case .toolCall(let call) = event {
+            let target = await dependencies.tools.resolve(call)
+            emit(.toolStarted(target?.call ?? call, target?.tool))
+        }
+    }
+
+    /// A result from a backend that runs its own loop. The bridge kept the full version of those it served.
+    private func report(_ result: ToolResult) async {
+        guard let call = draft.message.toolCalls.first(where: { $0.id == result.callID }) else { return }
+        var full = servedTurn.flatMap { dependencies.tools.servedResult(for: call, in: $0) } ?? result
+        full.callID = result.callID
+        let target = await dependencies.tools.resolve(call)
+        let widget = await dependencies.widget(target?.call ?? call, target?.tool, full)
+        reported.append(full)
+        emit(.toolFinished(full, widget))
+    }
+
+    /// Saves the calls and results of a finished step of such a loop, and starts a new message.
+    private func saveReportedStep(model: ModelRef?) async throws {
+        let calls = draft.message.toolCalls, results = reported
+        guard !results.isEmpty, calls.allSatisfy({ call in results.contains { $0.callID == call.id } }) else { return }
+        reported = []
+        let message = draft.message
+        draft = AnswerDraft(model: model, date: dependencies.now())
+        try await save(message)
+        try await save(ChatMessage(role: .tool, parts: results.map(MessagePart.toolResult), createdAt: dependencies.now()))
+    }
+
+    private func close(_ stop: StopReason, runsToolLoop: Bool) async throws {
+        try await saveReportedStep(model: draft.message.model)
+        reported = []
+        // Calls of an answer that ended for another reason may be incomplete, so they never run.
+        if stop != .toolUse || runsToolLoop { draft.removeToolCalls() }
+        if stop == .refusal, !draft.hasText {
+            draft.apply(.textDelta(L("O modelo recusou este pedido. Tente pedir de outro jeito.", "The model declined this request. Try asking in another way.")))
+        }
+        guard draft.hasText || !draft.message.toolCalls.isEmpty else {
+            if hasAnswered || stop == .cancelled { return }
+            throw AgentError.invalidResponse(L("O modelo terminou sem escrever nada.", "The model finished without writing anything."))
+        }
+        let message = draft.message
+        try await save(message)
+        emit(.message(message))
+    }
+
+    private func keepPartialAnswer() async {
+        try? await saveReportedStep(model: draft.message.model)
+        reported = []
+        draft.removeToolCalls()
+        draft.removeUnfinishedReasoning()
+        guard draft.hasText else { return }
+        // The error that stopped the answer is the one to report, not a second one from saving it.
+        try? await save(draft.message)
+        draft = AnswerDraft(model: nil, date: dependencies.now())
+    }
+
+    // MARK: Tools
+
+    /// Neighbouring reads run together. A call that asks or changes something runs alone, in its place.
+    private func runTools(_ calls: [ToolCall], scope: ToolScope) async throws {
+        var results: [String: ToolResult] = [:]
+        var group: [ToolCall] = []
+        for call in calls {
+            if await dependencies.tools.runsUnattended(call, in: scope) {
+                group.append(call)
+            } else {
+                await run(group, scope: scope, into: &results)
+                group = []
+                await run([call], scope: scope, into: &results)
+            }
+        }
+        await run(group, scope: scope, into: &results)
+        try await save(ChatMessage(role: .tool, parts: calls.compactMap { results[$0.id] }.map(MessagePart.toolResult), createdAt: dependencies.now()))
+        try Task.checkCancellation()
+    }
+
+    private func run(_ calls: [ToolCall], scope: ToolScope, into results: inout [String: ToolResult]) async {
+        guard !calls.isEmpty else { return }
+        let tools = dependencies.tools, widget = dependencies.widget, stillAllows = stillAllows
+        await withTaskGroup(of: (ToolResult, WidgetModel?).self) { group in
+            for call in calls {
+                let target = await tools.resolve(call)
+                emit(.toolStarted(target?.call ?? call, target?.tool))
+                group.addTask {
+                    let result = await tools.run(call, in: scope, while: stillAllows)
+                    return (result, await widget(target?.call ?? call, target?.tool, result))
+                }
+            }
+            for await (result, widget) in group {
+                results[result.callID] = result
+                emit(.toolFinished(result, widget))
+            }
+        }
+    }
+
+    // MARK: Saving
+
+    private func save(_ message: ChatMessage) async throws {
+        let repository = dependencies.conversations, id = conversationID
+        try await durably { try await repository.save(message, in: id) }
+        messages.append(message)
+        guard message.role == .assistant else { return }
+        hasAnswered = true
+        if let session = sessionID {
+            sessionID = nil
+            // One that went to another project meanwhile starts over there: its session knows the old one.
+            try await dependencies.updates.update(id) { [projectID] in if $0.projectID == projectID { $0.backendSessionID = session } }
+        }
+    }
+
+    /// Databases refuse work from a cancelled task, and cancelling is exactly when the partial answer must be kept.
+    private func durably(_ work: @escaping @Sendable () async throws -> Void) async throws {
+        try await Task { try await work() }.value
+    }
+}
+
+/// An assistant message being written.
+struct AnswerDraft {
+    private(set) var message: ChatMessage
+    /// The last part is reasoning still being streamed.
+    private var isReasoning = false
+
+    init(model: ModelRef?, date: Date) {
+        message = ChatMessage(role: .assistant, parts: [], createdAt: date, model: model)
+    }
+
+    var hasText: Bool { message.text.contains { !$0.isWhitespace } }
+
+    mutating func apply(_ event: AgentEvent) {
+        let wasReasoning = isReasoning
+        isReasoning = false
+        switch (event, message.parts.last) {
+        case (.textDelta(let delta), .text(let text)?):
+            message.parts[message.parts.count - 1] = .text(text + delta)
+        case (.textDelta(let delta), _):
+            message.parts.append(.text(delta))
+        case (.reasoningDelta(let delta), .reasoning(let text, _)?) where wasReasoning:
+            message.parts[message.parts.count - 1] = .reasoning(text: text + delta, signature: nil)
+            isReasoning = true
+        case (.reasoningDelta(let delta), _):
+            message.parts.append(.reasoning(text: delta, signature: nil))
+            isReasoning = true
+        case (.reasoning(let text, let signature), _):
+            if wasReasoning { message.parts.removeLast() }
+            if !text.isEmpty || signature != nil { message.parts.append(.reasoning(text: text, signature: signature)) }
+        case (.toolCall(let call), _):
+            message.parts.append(.toolCall(call))
+        default:
+            break
+        }
+    }
+
+    mutating func removeToolCalls() {
+        message.parts.removeAll { if case .toolCall = $0 { true } else { false } }
+    }
+
+    mutating func removeUnfinishedReasoning() {
+        if isReasoning { message.parts.removeLast() }
+        isReasoning = false
+    }
+}

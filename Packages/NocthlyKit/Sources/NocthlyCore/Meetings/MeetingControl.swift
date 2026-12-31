@@ -1,0 +1,128 @@
+import Foundation
+
+/// The meeting being assisted right now, as the UI sees it.
+public struct LiveMeeting: Hashable, Sendable {
+    public enum Status: Hashable, Sendable {
+        case preparing(progress: Double?)
+        case listening
+        /// Writing the summary after the call ended.
+        case finishing
+        case failed(message: String)
+    }
+
+    /// The images taken by themselves of what the others share.
+    public enum Snapshots: Hashable, Sendable {
+        /// Turned off, in the settings or for this meeting.
+        case off
+        /// Nobody is sharing, or the person is: their own screen is never kept.
+        case waiting
+        case taking
+        /// The meeting is not on screen, so there is nothing to see.
+        case paused
+        /// macOS does not let the app see the screen.
+        case notAllowed
+    }
+
+    public var record: MeetingRecord
+    public var status: Status
+    public var snapshots: Snapshots
+    /// Text still being recognised, per source.
+    public var volatile: [AudioSource: String]
+    public var levels: [AudioSource: Float]
+    public var warning: MeetingWarning?
+    /// Mentions, by insight, for which no answer could be prepared.
+    public var unanswered: Set<UUID>
+
+    public init(
+        record: MeetingRecord, status: Status, volatile: [AudioSource: String] = [:],
+        levels: [AudioSource: Float] = [:], warning: MeetingWarning? = nil, unanswered: Set<UUID> = [],
+        snapshots: Snapshots = .off
+    ) {
+        self.record = record
+        self.status = status
+        self.volatile = volatile
+        self.levels = levels
+        self.warning = warning
+        self.unanswered = unanswered
+        self.snapshots = snapshots
+    }
+}
+
+/// Someone called the user in the meeting.
+public struct MeetingMention: Hashable, Sendable {
+    public var meetingID: UUID
+    /// What was asked.
+    public var question: String
+    /// The insight that will hold the suggested answer.
+    public var insight: MeetingInsight
+    /// No answer could be prepared, so the insight stays without one.
+    public var isUnanswered: Bool
+    public init(meetingID: UUID, question: String, insight: MeetingInsight, isUnanswered: Bool = false) {
+        self.meetingID = meetingID
+        self.question = question
+        self.insight = insight
+        self.isUnanswered = isUnanswered
+    }
+}
+
+public protocol MeetingControlling: Sendable {
+    /// Current value first, then every change. `nil` when no meeting is running.
+    func live() -> AsyncStream<LiveMeeting?>
+    /// Emitted when the call is noticed and again when the suggested answer is ready, or could not be prepared.
+    func mentions() -> AsyncStream<MeetingMention>
+    /// Calls the detector noticed and the user has not answered about yet; `nil` when the call ends. It also tells them
+    /// when only `collapsesWhenCallStarts` is on: whoever offers to assist looks at `detectsMeetings` first.
+    func detected() -> AsyncStream<DetectedMeeting?>
+    /// Whether somebody may be seeing this screen now: a meeting is being assisted or a call was noticed, whatever the
+    /// user answered about it. Ask before opening a window of macOS, which screen sharing shows.
+    func isInCall() async -> Bool
+    /// The project such a meeting belongs to, from the ones before it. `nil` when nothing says.
+    func suggestedProject(for meeting: DetectedMeeting?, event: CalendarEvent?) async -> UUID?
+    /// The same for a whole list. What nobody can place is left out, and `nil` when the meetings before them cannot be
+    /// read: then any of the events may be of another project.
+    func suggestedProjects(for events: [CalendarEvent]) async -> [CalendarEvent.ID: UUID]?
+    /// Starts assisting. The UI must have the user's consent confirmation before calling this.
+    @discardableResult
+    func start(_ meeting: DetectedMeeting?, event: CalendarEvent?, project: UUID?) async throws -> UUID
+    /// Moves the running meeting to another project, at once also for the answers it suggests.
+    func setProject(_ id: UUID?) async
+    func stop() async
+    /// Saves an image of the meeting window, or of the user's own shared screen.
+    func takeShot() async throws
+    /// Turns the automatic images on or off, for this meeting only.
+    func setSnapshots(_ isOn: Bool) async
+    /// Answers from the transcript, images and connections of a running or past meeting. Streams the text so far.
+    func ask(_ question: String, about meetingID: UUID) -> AsyncThrowingStream<String, any Error>
+    /// Writes the summary again.
+    func summarize(meetingID: UUID) async throws
+}
+
+extension MeetingControlling {
+    public func suggestedProject(for meeting: DetectedMeeting?, event: CalendarEvent?) async -> UUID? { nil }
+    public func suggestedProjects(for events: [CalendarEvent]) async -> [CalendarEvent.ID: UUID]? {
+        var projects: [CalendarEvent.ID: UUID] = [:]
+        for event in events { projects[event.id] = await suggestedProject(for: nil, event: event) }
+        return projects
+    }
+    public func setProject(_ id: UUID?) async {}
+
+    /// Leaves out the events of other projects, as the meetings before them tell. One that nobody can place stays: it
+    /// goes into the project in use if the person assists it.
+    /// - Parameter project: `nil` leaves everything.
+    public func events(_ events: [CalendarEvent], in project: UUID?) async -> [CalendarEvent] {
+        guard let project else { return events }
+        guard let suggested = await suggestedProjects(for: events) else { return [] }
+        return events.filter { suggested[$0.id].map { $0 == project } ?? true }
+    }
+
+    public func setSnapshots(_ isOn: Bool) async {}
+
+    public func isInCall() async -> Bool {
+        for await meeting in live() {
+            if meeting != nil { return true }
+            break
+        }
+        for await call in detected() { return call != nil }
+        return false
+    }
+}
