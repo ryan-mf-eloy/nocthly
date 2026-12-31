@@ -233,6 +233,41 @@ extension WidgetModel {
         #expect(picture?.media.first?.needsClick == false)
     }
 
+    /// Some servers write the picture itself where others write its address.
+    @Test func picturesInsideTheDataAreShown() {
+        let first = "data:image/png;base64,AQI=", second = "data:image/webp;base64,AwQ="
+        let chart = widget(nil, structured: ["title": "Sales", "chart": .string(first)])
+        #expect(chart?.media.map(\.url.absoluteString) == [first] && chart?.media.first?.needsClick == false)
+        #expect(widget(nil, structured: ["images": [.string(first), .string(second)]])?.media.count == 2)
+        let people = widget(nil, structured: ["results": [["title": "A", "avatar_url": .string(first)], ["title": "B"]]])
+        #expect(people?.rows.map { $0.imageURL?.absoluteString } == [first, nil])
+        // One of many values is not shown as a wall of letters, and what can run a program is not a picture.
+        let fields = widget(nil, structured: ["title": "T", "size": "10 x 10", "icon": "data:image/svg+xml;base64,PHN2Zz4="])
+        #expect(fields?.media.isEmpty != false && "\(String(describing: fields))".contains("svg") == false)
+        let many = JSONValue.array((0..<9).map { .object(["image": .string("data:image/png;base64,AQ\($0)=")]) })
+        #expect(widget(nil, structured: ["images": many])?.media.count == InlinePictures.countLimit)
+    }
+
+    @Test func picturesInTextBecomePictures() throws {
+        func taken(_ text: String) -> ToolResult { InlinePictures.taken(from: .text(text, callID: "1")) }
+        func pictures(_ result: ToolResult) -> [Data] {
+            result.content.compactMap { if case .image(let image) = $0 { image.data } else { nil } }
+        }
+        let note = taken("Sales grew.\n\n![Chart](data:image/png;base64,AQI=)\n\nAgain: ![](data:image/png;base64,AQI=)")
+        #expect(note.text == "Sales grew.\n\nChart [image 1]\n\nAgain: [image 1]" && pictures(note) == [Data([1, 2])])
+
+        let data = taken(#"{"name": "Chart", "image": "data:image\/jpg;base64,AQI="}"#)
+        #expect(data.text.contains("[image 1]") && !data.text.contains("AQI=") && pictures(data) == [Data([1, 2])])
+        #expect(data.content.last == .image(ImageAttachment(data: Data([1, 2]), mimeType: "image/jpeg")))
+        #expect(widget(nil, content: data.content, structured: data.structured)?.media.count == 1)
+
+        let huge = taken("data:image/png;base64," + String(repeating: "A", count: InlinePictures.byteLimit * 2) + " end")
+        #expect(huge.text == "[image left out] end" && pictures(huge).isEmpty)
+        for plain in ["Use a data:image/png;base64 address", "data:image", "see data:image/png,abc"] {
+            #expect(taken(plain) == .text(plain, callID: "1"))
+        }
+    }
+
     /// Loading a picture tells its server where the person is and that the page or message was just read.
     @Test(arguments: [
         ("https://cdn.higgsfield.ai/a.png", false), ("https://AVATARS.githubusercontent.com/u/1", false),

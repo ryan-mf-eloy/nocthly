@@ -166,9 +166,10 @@ private struct ServerReader {
             return isFirst == isSecond ? first.key < second.key : isFirst
         }
         guard let (header, value) = ranked.first else { return (.none, nil) }
-        if ranked.count > 1 {
-            let ignored = ranked.dropFirst().map(\.key).joined(separator: ", ")
-            note("só um cabeçalho por conexão; ignorei \(ignored)", "one header per connection; \(ignored) was ignored")
+        let others = ranked.dropFirst().filter { !$0.value.isEmpty && !isPlaceholder($0.value) }.map { "\($0.key): \($0.value)" }
+        if others.count < ranked.count - 1 {
+            let ignored = ranked.dropFirst().filter { $0.value.isEmpty || isPlaceholder($0.value) }.map(\.key).joined(separator: ", ")
+            note("falta o valor de \(ignored)", "the value of \(ignored) is missing")
         }
         var prefix = ""
         var secret = value
@@ -177,9 +178,9 @@ private struct ServerReader {
             secret = value[space...].trimmingCharacters(in: .whitespaces)
         }
         if secret.isEmpty || isPlaceholder(secret) {
-            return (.header(name: header, prefix: prefix), nil)
+            return (.header(name: header, prefix: prefix), others.isEmpty ? nil : HeaderSecret(key: "", others: others).text)
         }
-        return (.header(name: header, prefix: prefix), secret)
+        return (.header(name: header, prefix: prefix), HeaderSecret(key: secret, others: others).text)
     }
 
     private func plainText(_ value: JSONValue) -> String? {

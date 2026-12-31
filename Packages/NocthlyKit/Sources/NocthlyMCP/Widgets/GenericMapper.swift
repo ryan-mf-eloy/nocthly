@@ -76,7 +76,7 @@ enum GenericMapper {
         // A picture beside each item belongs in the item's row. A gallery is for items that are the picture.
         let isGallery = objects.count { $0.find(Array(titleKeys.prefix(3))) == nil || isMedia($0) } * 2 >= objects.count
         if isGallery, media.count * 2 >= objects.count {
-            return context.widget(.media(Array(media.prefix(MediaFinder.limit))), title: title)
+            return context.widget(.media(MediaFinder.bounded(media)), title: title)
         }
         if let known = CalendarMapper.list(objects, context) ?? MailMapper.list(objects, context) ?? IssueMapper.list(objects, context)
             ?? ChatMapper.list(objects, context) ?? NumberMapper.series(objects, context, title: title) {
@@ -165,7 +165,9 @@ enum GenericMapper {
             return known
         }
         let url = page(object)
-        if isMedia(object) || title == nil {
+        // One with little else in it, such as a chart and its title, is there to be seen.
+        let isPicture = members.count <= 4 && members.values.contains { InlinePictures.isStart(of: $0.stringValue ?? "") }
+        if isMedia(object) || isPicture || title == nil {
             let media = MediaFinder.all(in: object)
             if !media.isEmpty { return context.widget(.media(media), title: title, url: nil) }
         }

@@ -8,6 +8,13 @@ nonisolated enum SampleCatalog {
         oneClick("granola", "Granola", BilingualText("Notas e transcrições das suas reuniões", "Notes and transcripts of your meetings")),
         oneClick("linear", "Linear", BilingualText("Tarefas, projetos e ciclos", "Issues, projects and cycles")),
         oneClick("higgsfield", "Higgsfield", BilingualText("Imagens e vídeos gerados por IA", "AI-generated images and videos")),
+        oneClick("atlassian", "Atlassian", BilingualText("Jira, Confluence e busca", "Jira, Confluence and search")),
+        oneClick("todoist", "Todoist", BilingualText("Tarefas, projetos e prazos", "Tasks, projects and due dates")),
+        oneClick("clickup", "ClickUp", BilingualText("Tarefas, listas e documentos", "Tasks, lists and docs")),
+        oneClick("airtable", "Airtable", BilingualText("Bases, tabelas e registros", "Bases, tables and records")),
+        oneClick("sentry", "Sentry", BilingualText("Erros e desempenho dos seus apps", "Errors and performance of your apps")),
+        oneClick("intercom", "Intercom", BilingualText("Conversas e contatos do suporte", "Support conversations and contacts")),
+        oneClick("stripe", "Stripe", BilingualText("Pagamentos, clientes e assinaturas", "Payments, customers and subscriptions")),
         ownClient("slack", "Slack", BilingualText("Canais, conversas e busca", "Channels, conversations and search"), steps: [
             SetupStep(
                 BilingualText("Escolha o workspace e clique em Create.", "Choose the workspace and click Create."),

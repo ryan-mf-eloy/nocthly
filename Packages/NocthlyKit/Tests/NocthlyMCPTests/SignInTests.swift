@@ -39,6 +39,14 @@ import FoundationNetworking
             return #expect(Bool(false))
         }
         #expect(outcome("error=access_denied&state=other") == nil)
+        func reason(_ sender: String) -> String? {
+            let url = URL(string: "http://127.0.0.1:1/callback?error=server_error&error_description=Call+this+number&state=s&iss=\(sender)")!
+            guard case .refused(let reason)? = LoopbackListener.outcome(of: url, state: "s", issuer: "https://auth.test") else { return nil }
+            return reason
+        }
+        #expect(reason("https://auth.test/") == "Call this number")
+        // What another server says is not shown.
+        #expect(reason("https://evil.test")?.contains("number") == false)
         #expect(LoopbackListener.requestedURL("POST /callback HTTP/1.1", port: 1) == nil)
         #expect(LoopbackListener.requestedURL("GET //evil.test/callback HTTP/1.1", port: 1) == nil)
         #expect(LoopbackListener.requestedURL("GET http://evil.test/callback HTTP/1.1", port: 1) == nil)
@@ -75,6 +83,11 @@ final class SecuredService: Sendable {
         /// The session the server knows. Requests with another one get a 404.
         var session: String?
         var starts = 0
+        /// Of every request to the server, by lowercase name.
+        var headers: [[String: String]] = []
+        /// What a call needs besides a valid token, and what each token was issued for.
+        var callScope: String?
+        var scopes: [String: Set<String>] = [:]
     }
 
     let host = "mcp-\(UUID().uuidString.lowercased()).test"
@@ -116,6 +129,7 @@ final class SecuredService: Sendable {
             ])
         }
         guard request.url.path == "/mcp" else { return .status(404) }
+        log.withLock { $0.headers.append(request.headers.reduce(into: [:]) { $0[$1.key.lowercased()] = $1.value }) }
         let token = request.headers.first { $0.key.lowercased() == "authorization" }?.value.replacingOccurrences(of: "Bearer ", with: "")
         let isValid = log.withLock { token.map($0.valid.contains) ?? false }
         let message = (try? JSONValue(parsing: request.body)) ?? .null
@@ -124,6 +138,10 @@ final class SecuredService: Sendable {
             return .status(401, headers: [
                 "WWW-Authenticate": "Bearer resource_metadata=\"https://\(host)/.well-known/oauth-protected-resource/mcp\"",
             ])
+        }
+        if message["method"]?.stringValue == "tools/call",
+            let missing = log.withLock({ log in log.callScope.flatMap { log.scopes[token ?? ""]?.contains($0) == true ? nil : $0 } }) {
+            return .status(403, headers: ["WWW-Authenticate": "Bearer error=\"insufficient_scope\", scope=\"\(missing)\""])
         }
         guard request.method == "POST" else { return .status(405) }
         let method = message["method"]?.stringValue
@@ -180,6 +198,11 @@ final class SecuredService: Sendable {
                 log.issued += 1
                 let token = "token-\(log.issued)"
                 log.valid = [token]
+                // The page the person agreed on says what the token is for.
+                if form["grant_type"] == "authorization_code" {
+                    let page = log.pages.last.flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }
+                    log.scopes[token] = Set(page?.queryItems?.first { $0.name == "scope" }?.value?.split(separator: " ").map(String.init) ?? [])
+                }
                 log.refresh = "refresh-\(log.issued)"
                 return .json([
                     "access_token": .string(token), "token_type": "Bearer", "expires_in": .int(log.expiresIn),
@@ -298,6 +321,41 @@ final class SecuredService: Sendable {
         await harness.manager.stop()
     }
 
+    /// A server may ask for more than the first sign-in did, and only when a tool needs it.
+    @Test(arguments: [ConnectionAuth.oauth, .oauthClient(clientID: "mine", scopes: ["read"])])
+    func asksForMoreWhenACallNeedsIt(_ auth: ConnectionAuth) async throws {
+        let service = SecuredService()
+        service.log.withLock { $0.callScope = "write" }
+        let config = config(service, auth)
+        let harness = Harness([config], opener: service.opener) { [service] in await service.browse($0) }
+        await harness.manager.connect(id: config.id)
+        #expect(await harness.manager.currentStates()[0].status.isConnected)
+        let call = ToolCall(id: "1", name: "secured_read", arguments: [:])
+        let refused = try await harness.manager.call(call)
+        #expect(refused.isError && refused.text == ConnectionError.signInRequired.errorDescription)
+        // The browser waits for the person.
+        #expect(service.log.withLock { $0.pages.count } == 1)
+
+        await harness.manager.connect(id: config.id)
+        #expect(service.log.withLock { $0.pages.count } == 2)
+        let page = try #require(service.log.withLock { $0.pages.last })
+        let asked = URLComponents(url: page, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "scope" }?.value
+        let scopes = Set((asked ?? "").split(separator: " ").map(String.init))
+        #expect(scopes.isSuperset(of: ["read", "write"]))
+        #expect(try await harness.manager.call(call).text == "secret data")
+        await harness.manager.stop()
+
+        // Later the token is renewed without a page, for as much as the person agreed to.
+        service.log.withLock { $0.valid = [] }
+        let next = Harness(await harness.repository.saved, opener: service.opener, secrets: harness.secrets) { [service] in await service.browse($0) }
+        try await next.manager.start()
+        #expect(await next.wait { $0.status.isConnected } != nil)
+        let renewal = service.log.withLock { $0.tokenRequests.last }
+        #expect(renewal?["grant_type"] == "refresh_token" && service.log.withLock { $0.pages.count } == 2)
+        if case .oauthClient = auth { #expect(renewal?["scope"]?.split(separator: " ").contains("write") == true) }
+        await next.manager.stop()
+    }
+
     @Test func saysWhenThePersonRefuses() async throws {
         let service = SecuredService()
         let config = config(service)
@@ -349,6 +407,14 @@ final class SecuredService: Sendable {
         try await harness.manager.save(config, secret: "wrong")
         let failed = await harness.wait { $0.status.failure != nil }
         #expect(failed?.status.failure?.contains("wrong") == false)
+
+        // The other headers that came with a key go along, and stay when only the key changes.
+        try await harness.manager.save(config, secret: "one\nX-Team: 7\nX-Region: eu: west")
+        try await harness.manager.save(config, secret: "key")
+        #expect(harness.secrets.secret(for: SecretKey.secret(config.id)) == "key\nX-Team: 7\nX-Region: eu: west")
+        #expect(await harness.wait { $0.status.isConnected } != nil)
+        let last = service.log.withLock { $0.headers.last }
+        #expect(last?["authorization"] == "Bearer key" && last?["x-team"] == "7" && last?["x-region"] == "eu: west")
 
         var moved = config
         moved.transport = .http(url: URL(string: "https://elsewhere.test/mcp")!)

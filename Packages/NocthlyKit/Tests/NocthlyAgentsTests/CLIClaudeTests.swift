@@ -117,9 +117,11 @@ struct CLIClaudeTests {
         #expect(message["client_composed"] == true)
     }
 
-    @Test func aLostSessionStartsAgainWithTheHistory() async throws {
+    /// Also when the person signed in with another account since, which Claude Code does not continue by itself.
+    @Test(arguments: ["claude-lost-session.txt", "claude-other-account.txt"])
+    func aLostSessionStartsAgainWithTheHistory(_ refusal: String) async throws {
         let fake = try FakeCLI()
-        try fake.install("claude", transcripts: [["claude-lost-session.txt"], ["claude-turn.txt"]])
+        try fake.install("claude", transcripts: [[refusal], ["claude-turn.txt"]])
         var request = FakeCLI.request(session: "gone")
         request.messages = [
             .user("My name is Ana."),

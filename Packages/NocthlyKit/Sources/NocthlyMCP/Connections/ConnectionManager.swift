@@ -27,6 +27,8 @@ public actor ConnectionManager: ConnectionManaging {
         /// Happens when the current try ends, one way or the other.
         var settled = Once()
         var needsSignIn = false
+        /// What a refused call would need, until the person is asked for it.
+        var missingScopes: Set<String> = []
         /// Where the current run keeps its tokens.
         var tokens: SecretTokenStorage?
         /// It failed for a reason that may be gone by now.
@@ -219,10 +221,11 @@ public actor ConnectionManager: ConnectionManaging {
 
         let hasMoved = old.map { !ConnectionRules.isSameServer($0, config) } ?? false
         let hasOtherSignIn = hasMoved || old.map { $0.auth != config.auth } ?? false
-        let secret = secret?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let secret = try secret.map { try self.secret($0, for: config, hasMoved: hasMoved) }
         do {
             if hasOtherSignIn {
                 await entries[id]?.tokens?.close()
+                entries[id]?.missingScopes = []
                 try secrets.setSecret(nil, for: SecretKey.tokens(id))
             }
             if hasMoved {
@@ -272,6 +275,16 @@ public actor ConnectionManager: ConnectionManaging {
         entries[id] = nil
         order.removeAll { $0 == id }
         publish()
+    }
+
+    /// A new key for the same server goes on with the other headers that came with the old one.
+    private func secret(_ given: String, for config: ConnectionConfig, hasMoved: Bool) throws -> String {
+        guard case .header = config.auth else { return given.trimmingCharacters(in: .whitespacesAndNewlines) }
+        var secret = HeaderSecret(given)
+        if !secret.key.isEmpty, secret.others.isEmpty, !hasMoved, let old = try secrets.secret(for: SecretKey.secret(config.id)) {
+            secret.others = HeaderSecret(old).others
+        }
+        return secret.text
     }
 
     private func storedEnvironment(for config: ConnectionConfig) throws -> (text: String?, isChange: Bool)? {
@@ -423,8 +436,20 @@ public actor ConnectionManager: ConnectionManaging {
         entries[id]?.tools = tools
         set(id, .connected(toolCount: tools.count { $0.isVisibleToModel }))
         entries[id]?.settled.happen()
+        await keep(request.missingScopes, for: id)
         if hasChangedMeanwhile { Task { await self.toolsChanged(id, generation: generation) } }
         return session
+    }
+
+    /// The next renewal of an own client's token asks for what the connection lists, and would lose the rest.
+    private func keep(_ scopes: Set<String>, for id: UUID) async {
+        guard var config = entries[id]?.config, case .oauthClient(let clientID, let known) = config.auth, !known.isEmpty,
+            !scopes.isSubset(of: known)
+        else { return }
+        config.auth = .oauthClient(clientID: clientID, scopes: known + scopes.subtracting(known).sorted())
+        entries[id]?.config = config
+        publish()
+        try? await repository.save(config)
     }
 
     private func linkRequest(_ entry: Entry, generation: Int, isInteractive: Bool) throws -> LinkRequest {
@@ -440,20 +465,29 @@ public actor ConnectionManager: ConnectionManaging {
         }
         let tokens = SecretTokenStorage(secrets: secrets, connectionID: id)
         entries[id]?.tokens = tokens
+        // Asked once: whoever says no goes on with what they agreed to before.
+        let missingScopes = isInteractive ? entry.missingScopes : []
+        if isInteractive { entries[id]?.missingScopes = [] }
         var signsInFirst = entry.needsSignIn
         if case .oauthClient = config.auth { signsInFirst = true }
         return LinkRequest(
             config: config, secret: try secrets.secret(for: SecretKey.secret(id)), environment: environment,
             tokens: tokens, isInteractive: isInteractive,
-            signsInFirst: signsInFirst, openURL: openURL,
+            signsInFirst: signsInFirst, missingScopes: missingScopes, openURL: openURL,
             onWaiting: { [weak self] isWaiting in
                 await self?.signingIn(id, generation: generation, isWaiting: isWaiting)
             },
+            onMissingScopes: { [weak self] scopes in await self?.missesScopes(scopes, for: id, generation: generation) },
             confirmedCertificate: { [weak self] url in
                 guard let self else { throw CancellationError() }
                 return try await self.confirmedCertificate(of: id, at: url, isInteractive: isInteractive)
             }
         )
+    }
+
+    private func missesScopes(_ scopes: Set<String>, for id: UUID, generation: Int) {
+        guard entries[id]?.generation == generation else { return }
+        entries[id]?.missingScopes = scopes
     }
 
     private func signingIn(_ id: UUID, generation: Int, isWaiting: Bool) {
@@ -517,7 +551,9 @@ public actor ConnectionManager: ConnectionManaging {
             return .text(describe(ConnectionError.toolBlocked(call.name)), callID: call.id, isError: true)
         }
         do {
-            return try await run(tool.tool.name, arguments: call.arguments, connectionID: tool.connectionID, callID: call.id)
+            let result = try await run(tool.tool.name, arguments: call.arguments, connectionID: tool.connectionID, callID: call.id)
+            // The view of a tool reads the result as the server wrote it.
+            return tool.descriptor.appResourceURI == nil ? InlinePictures.taken(from: result) : result
         } catch let error as CancellationError {
             throw error
         } catch {

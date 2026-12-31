@@ -72,6 +72,7 @@ extension JSONValue {
         case .double(let value):
             return value.formatted(.number.precision(.fractionLength(0...2)).grouping(.never).locale(AppLanguage.current.locale))
         case .string(let text):
+            guard !InlinePictures.isStart(of: text) else { return nil }
             // Shown on a line or two, whatever the length of what came.
             let line = text.prefix(2000).split(whereSeparator: \.isWhitespace).joined(separator: " ")
             return line.isEmpty ? nil : line
@@ -107,9 +108,9 @@ enum WebAddress {
         return ["https", "http"].contains(scheme) && url.host?.isEmpty == false ? url : nil
     }
 
-    /// It may be loaded without a click, so it must be encrypted.
+    /// It may be loaded without a click, so it must be encrypted, or already be here.
     static func media(_ value: JSONValue?) -> URL? {
-        page(value).flatMap { $0.scheme?.lowercased() == "https" ? $0 : nil }
+        InlinePictures.address(value?.stringValue) ?? page(value).flatMap { $0.scheme?.lowercased() == "https" ? $0 : nil }
     }
 }
 

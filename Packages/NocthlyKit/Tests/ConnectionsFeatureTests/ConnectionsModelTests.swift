@@ -382,6 +382,14 @@ func settle(_ model: ConnectionsModel, _ connections: SampleConnections, until d
         #expect(connections.saved.isEmpty)
     }
 
+    @Test func theCatalogueFillsItsRows() {
+        for count in 1...24 {
+            let columns = CatalogGrid.columns(count), last = count % columns == 0 ? columns : count % columns
+            #expect((5...8).contains(columns))
+            #expect(count <= 8 || last * 2 > columns)
+        }
+    }
+
     @Test func aQuestionGoesToTheAssistant() throws {
         let model = makeModel(SampleConnections([SampleStates.notion]))
         for entry in SampleCatalog.entries { #expect(ConnectionWords.examples(entry.id, name: entry.name).count > 1) }

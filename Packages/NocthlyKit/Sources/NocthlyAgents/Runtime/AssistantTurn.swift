@@ -22,6 +22,8 @@ final class AssistantTurn {
     /// Set by command-line backends, saved together with the answer it belongs to.
     private var sessionID: String?
     private var projectID: UUID?
+    /// What the conversation is called while it has no real title.
+    private var provisionalTitle: String?
     /// Results reported by a backend that runs its own loop, until the message with their calls is saved.
     private var reported: [ToolResult] = []
     /// What the bridge's calls say they belong to, for such a backend.
@@ -36,7 +38,7 @@ final class AssistantTurn {
     }
 
     func run(_ text: String, context: AssistantContext) async throws {
-        let isNew = try await open(text, context: context)
+        try await open(text, context: context)
         let conversation = try await dependencies.conversations.conversation(id: conversationID)
         projectID = conversation?.projectID
         let choice = try await dependencies.router.choose(
@@ -76,7 +78,7 @@ final class AssistantTurn {
             let reason = try await answer(request, from: choice)
             let calls = messages.last?.role == .assistant ? messages.last?.toolCalls ?? [] : []
             guard reason == .toolUse, !choice.backend.runsToolLoop, !calls.isEmpty else {
-                try await finish(reason, isNew: isNew, choice: choice)
+                try await finish(reason, choice: choice)
                 return
             }
             if step < Self.stepLimit {
@@ -85,18 +87,19 @@ final class AssistantTurn {
                 try await stopAtLimit(calls, model: choice.model)
             }
         }
-        try await finish(.endTurn, isNew: isNew, choice: choice)
+        try await finish(.endTurn, choice: choice)
     }
 
     // MARK: Start and end
 
-    /// Saves the person's message. Returns whether the conversation still needs a real title.
-    private func open(_ text: String, context: AssistantContext) async throws -> Bool {
+    /// Saves the person's message.
+    private func open(_ text: String, context: AssistantContext) async throws {
         let repository = dependencies.conversations, id = conversationID, date = dependencies.now()
         let existing = try await repository.conversation(id: id)
         messages = try await repository.messages(in: id)
-        let isNew = existing?.title.isEmpty ?? true
-        let title = isNew ? ConversationTitle.provisional(from: text) : nil
+        let title = provisionalTitle(text, now: existing?.title ?? "")
+        provisionalTitle = title
+        dependencies.provisionalTitles.withLock { [conversationID] in $0[conversationID] = title }
         if existing == nil {
             let conversation = Conversation(id: id, title: title ?? "", createdAt: date, updatedAt: date, projectID: context.projectID)
             try await durably { try await repository.save(conversation) }
@@ -119,7 +122,14 @@ final class AssistantTurn {
         }
         try await durably { try await repository.save(question, in: id) }
         messages.append(question)
-        return isNew
+    }
+
+    /// `nil` once it has a real title. The first question may have had no answer, for instance without an AI to ask.
+    private func provisionalTitle(_ text: String, now title: String) -> String? {
+        let first = messages.first { $0.role == .user }.map { ConversationTitle.provisional(from: $0.text) }
+        guard title.isEmpty || title == first || title == dependencies.provisionalTitles.withLock({ [conversationID] in $0[conversationID] }) else { return nil }
+        // Later words say less about what the conversation is about.
+        return title.isEmpty ? ConversationTitle.provisional(from: text) : first ?? ConversationTitle.provisional(from: text)
     }
 
     /// The project whose limits apply. A meeting's answer follows the meeting, since its own conversation is thrown away.
@@ -144,16 +154,19 @@ final class AssistantTurn {
         }
     }
 
-    private func finish(_ reason: StopReason, isNew: Bool, choice: ModelRouter.Choice) async throws {
+    private func finish(_ reason: StopReason, choice: ModelRouter.Choice) async throws {
         let date = dependencies.now()
-        try await dependencies.updates.update(conversationID) { $0.updatedAt = date }
-        if isNew, reason != .cancelled, reason != .refusal,
+        // Saving a message takes the conversation to the date it was begun. Only an answer that ended goes past it, which
+        // is how its screen tells later, when it is read again, that one was interrupted.
+        if reason != .cancelled { try await dependencies.updates.update(conversationID) { $0.updatedAt = date } }
+        if let provisionalTitle, reason != .cancelled, reason != .refusal,
            let question = messages.first(where: { $0.id == questionID })?.text,
            let answer = messages.last(where: { $0.role == .assistant })?.text, !question.isEmpty {
             // Runs on its own: the person already has the answer, and closing the panel must not lose the title.
             Task { [dependencies, conversationID] in
                 await ConversationTitle.write(
-                    question: question, answer: answer, conversationID: conversationID, after: choice, using: dependencies
+                    question: question, answer: answer, conversationID: conversationID, replacing: provisionalTitle, after: choice,
+                    using: dependencies
                 )
             }
         }

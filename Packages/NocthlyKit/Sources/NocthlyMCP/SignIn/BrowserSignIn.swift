@@ -9,18 +9,24 @@ final class BrowserSignIn: OAuthAuthorizationDelegate {
 
     private let listener: LoopbackListener?
     private let canPresent: MutexBox<Bool>
+    /// The server that is about to be asked.
+    private let issuer = MutexBox<String?>(nil)
     private let openURL: @Sendable (URL) async -> Void
     private let onWaiting: @Sendable (Bool) async -> Void
+    private let onMissingScopes: @Sendable (Set<String>) async -> Void
 
-    /// `onWaiting` hears when the browser opens and when the answer arrives.
+    /// `onWaiting` hears when the browser opens and when the answer arrives. `onMissingScopes` hears what a server wants
+    /// beyond what the person agreed to, when nobody is there to be asked.
     init(
         isInteractive: Bool, openURL: @escaping @Sendable (URL) async -> Void,
-        onWaiting: @escaping @Sendable (Bool) async -> Void
+        onWaiting: @escaping @Sendable (Bool) async -> Void,
+        onMissingScopes: @escaping @Sendable (Set<String>) async -> Void = { _ in }
     ) throws {
         listener = isInteractive ? try LoopbackListener() : nil
         canPresent = MutexBox(isInteractive)
         self.openURL = openURL
         self.onWaiting = onWaiting
+        self.onMissingScopes = onMissingScopes
     }
 
     var redirectURI: URL {
@@ -42,9 +48,15 @@ final class BrowserSignIn: OAuthAuthorizationDelegate {
         configuration.clientName = "Nocthly"
         configuration.applicationType = .native
         // Runs before the client is registered or the browser opens. Returning nil goes on with the code flow.
-        configuration.accessTokenProvider = { [canPresent] _, _ in
-            guard canPresent.withLock({ $0 }) else { throw ConnectionError.signInRequired }
-            return nil
+        configuration.accessTokenProvider = { [canPresent, issuer, onMissingScopes] context, _ in
+            guard !canPresent.withLock({ $0 }) else {
+                issuer.withLock { $0 = context.authorizationServer?.absoluteString }
+                return nil
+            }
+            if context.statusCode == 403 {
+                await onMissingScopes((context.challengedScopes ?? []).union(context.requestedScopes ?? []))
+            }
+            throw ConnectionError.signInRequired
         }
         return OAuthAuthorizer(
             configuration: configuration, tokenStorage: storage,
@@ -60,7 +72,7 @@ final class BrowserSignIn: OAuthAuthorizationDelegate {
         let page = Self.adjusted(url)
         guard ["https", "http"].contains(page.scheme?.lowercased()) else { throw ConnectionError.invalidAddress }
 
-        listener.expect(state: state)
+        listener.expect(state: state, issuer: issuer.withLock { $0 })
         await onWaiting(true)
         await openURL(page)
         let outcome: LoopbackListener.Outcome

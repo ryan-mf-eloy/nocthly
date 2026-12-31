@@ -119,12 +119,19 @@ struct ClaudeStreamParser {
         }
     }
 
+    /// The session is gone, or it belongs to an account the person is no longer signed in to. Claude Code continues the
+    /// second kind only when told to; a new session with what is saved here does not depend on either.
+    /// See https://code.claude.com/docs/en/errors.md
+    static func saysSessionIsLost(_ text: String) -> Bool {
+        ["No conversation found", "This session was started with", "this session can't continue on your current sign-in"].contains(where: text.contains)
+    }
+
     private mutating func readResult(_ message: JSONValue) -> [AgentEvent] {
         let errors = (message["errors"]?.arrayValue ?? []).compactMap(\.stringValue)
         let text = message["result"]?.stringValue ?? errors.joined(separator: "\n")
         let failed = message["is_error"]?.boolValue ?? (message["subtype"] != "success")
         if failed {
-            if (errors + [text]).contains(where: { $0.contains("No conversation found") }) {
+            if (errors + [text]).contains(where: Self.saysSessionIsLost) {
                 outcome = .sessionNotFound
                 return []
             }
