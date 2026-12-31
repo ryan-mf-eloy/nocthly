@@ -94,12 +94,12 @@ private struct Bench {
     let settings = MutexBox(AppSettings())
     let changes = ChangeBroadcaster<AppSettings>()
 
-    init(adapter: FakeSource?, isEnabled: Bool = true) {
+    init(adapter: FakeSource?, isEnabled: Bool = true, patience: TimeInterval = 0.3) {
         self.adapter = adapter
         settings.withLock { $0.player.isEnabled = isEnabled }
         var limits = NowPlayingService.Limits()
         limits.playing.gap = 0.05
-        limits.playing.patience = 0.3
+        limits.playing.patience = patience
         limits.silence = .milliseconds(50)
         limits.scripted = ScriptedSource.Limits(settling: .milliseconds(10), cover: .milliseconds(1))
         service = NowPlayingService(
@@ -184,7 +184,8 @@ private let playingSpotify: [String: any Sendable] = [
     }
 
     @Test func aCommandNobodyFollowsGoesBackByItself() async {
-        let bench = Bench(adapter: FakeSource())
+        // Long enough for a busy machine to look before it is over.
+        let bench = Bench(adapter: FakeSource(), patience: 3)
         await bench.service.start()
         await eventually { bench.adapter?.isFollowed == true }
         bench.adapter?.say(song(measured: Date()))

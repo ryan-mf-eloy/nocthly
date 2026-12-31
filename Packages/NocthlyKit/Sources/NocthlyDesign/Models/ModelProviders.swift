@@ -104,7 +104,7 @@ nonisolated extension ModelInfo {
     }
 }
 
-extension BackendID {
+nonisolated extension BackendID {
     /// Its name inside a sentence: "a API do Claude", "o Codex". After "de" the article joins it: "da API do Claude".
     public var nameInText: String {
         switch self {
