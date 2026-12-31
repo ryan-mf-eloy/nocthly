@@ -100,7 +100,7 @@ public enum MediaSourceState: Hashable, Sendable {
     case off
     /// Every app.
     case everyApp
-    /// Only Music and Spotify, because this macOS closed the other way.
+    /// Only the players that can be asked directly: this macOS closed the other way, or the person chose so.
     case someApps
     /// macOS did not let the app control `app`. The switch is in System Settings.
     case denied(app: String)

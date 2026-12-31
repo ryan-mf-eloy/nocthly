@@ -1,6 +1,7 @@
 import AppKit
 import AssistantFeature
 import CaptureFeature
+import MeetingsFeature
 import NocthlyAppViews
 import NocthlyCore
 import NocthlyDesign
@@ -131,11 +132,13 @@ public final class Shell {
         return false
     }
 
-    /// Writes what is still only in memory: a recording in course and the last words of a note.
+    /// Writes what is still only in memory: a recording in course, the last words of a note and what was just deleted.
     public func finishWork() async {
         async let recording: Void = captures.prepareToQuit()
+        async let deletions: Void = MeetingsDesk.shared.finishWork()
         await NotesActions.finishSaving()
         await recording
+        await deletions
     }
 
     // MARK: Entry points

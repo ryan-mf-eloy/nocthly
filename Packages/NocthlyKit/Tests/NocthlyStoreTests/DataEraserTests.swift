@@ -42,6 +42,14 @@ struct DataEraserTests {
         }
     }
 
+    /// What a crash left of a recording would come back as a video at the next launch.
+    @Test(arguments: [DataScope.everything, .meetings, .notes, .clips, .conversations])
+    func onlyEverythingTakesTheUnfinishedRecordings(scope: DataScope) async throws {
+        let calls = MutexBox(0)
+        try await DataEraser(database: database, forgetRecordings: { calls.withLock { $0 += 1 } }).erase(scope)
+        #expect(calls.withLock { $0 } == (scope == .everything ? 1 : 0))
+    }
+
     @Test func countsEachScope() async throws {
         let count = try await DataEraser(database: database).count()
         #expect(count == StoredDataCount(conversations: 1, meetings: 1, notes: 3, captures: 1, connections: 1, clips: 1, projects: 1))

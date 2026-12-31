@@ -46,7 +46,7 @@ O que o próprio Nocthly copia entra no histórico, menos o que veio dele. O que
 
 ## Como percebe
 
-O macOS não avisa quando algo é copiado. O app compara `changeCount`, um número, a cada 0,6 s com folga, só com a função ligada. Sem ninguém usando o Mac, passa a cada 3 s; com a tela apagada, bloqueada ou o Mac dormindo, para. É a única exceção à regra "parado é zero". O CI mede o app parado sem a função; com ela ligada, quem mede é o roteiro no Mac.
+O macOS não avisa quando algo é copiado. O app compara `changeCount`, um número, a cada 0,6 s com folga, só com a função ligada. Sem ninguém usando o Mac, passa a cada 3 s; com a tela apagada, bloqueada ou o Mac dormindo, para. É a única exceção à regra "parado é zero". O CI cobra o limite do app parado sem a função e mostra, sem cobrar, quanto ele gasta com ela ligada.
 
 Se o macOS bloqueia a leitura (`accessBehavior`), a tela diz e leva ao ajuste certo. No 27.2 a Apple retirou a chave de teste dessa proteção (`EnablePasteboardPrivacyDeveloperPreview`), sinal de que ela passou a valer sempre. Em `.ask` o macOS pergunta **a cada leitura**, então o app lê uma vez, logo depois do clique que liga a função (é essa leitura que o põe na lista dos Ajustes do Sistema), e não lê mais nada até ver `.alwaysAllow`. A tela pede para permitir sempre.
 

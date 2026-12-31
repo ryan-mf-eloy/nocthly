@@ -44,6 +44,11 @@ struct RecordingShelf: Sendable {
         return slot
     }
 
+    /// Removes what a crash left. The one being made now stays.
+    func forgetAbandoned() throws {
+        for (slot, _) in abandoned() { try FileManager.default.removeItem(at: slot.folder) }
+    }
+
     /// Recordings that nobody is making any more, the oldest first.
     func abandoned() -> [(slot: Slot, startedAt: Date)] {
         let folders = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)

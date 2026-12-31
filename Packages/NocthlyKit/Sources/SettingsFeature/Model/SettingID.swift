@@ -17,7 +17,7 @@ nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
     // Onde guardar
     case place, meetingImages, captureFiles, noteFiles
     // Reuniões
-    case name, meetingLanguage, calledByName, automaticImages, audio, noticesMeetings, insights, meetingNote, transcription
+    case name, meetingLanguage, calledByName, automaticImages, audio, noticesMeetings, insights, meetingNote, meetingDays, transcription
     // Capturas
     case imageFormat, opensEditor, copies, screenshotPointer, quality, systemSound, microphone, frameRate, recordingPointer, captureFolder
     // Notas
@@ -25,9 +25,9 @@ nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
     // Copiados
     case clipboardHistory, clipboardPause, clipboardDays, clipboardSecrets, clipboardApps, clipboardErasure
     // Tocando agora
-    case player, playerWhenClosed, playerTracks, playerSource
+    case player, playerWhenClosed, playerTracks, playerOfficial, playerSource
     // Privacidade
-    case hiding, closesInCalls, dataFlow, permissions, allowedTools, erasure, updates, licences, introduction
+    case hiding, closesInCalls, dataFlow, permissions, allowedTools, export, erasure, updates, licences, introduction
 
     var section: SettingsSection {
         switch self {
@@ -35,13 +35,13 @@ nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
         case .background, .translucency, .motion: .appearance
         case .claude, .chatGPT, .gemini, .onThisMac, .assistantModel, .meetingModel, .otherModels, .instructions: .ai
         case .place, .meetingImages, .captureFiles, .noteFiles: .storage
-        case .name, .meetingLanguage, .calledByName, .automaticImages, .audio, .noticesMeetings, .insights, .meetingNote, .transcription: .meetings
+        case .name, .meetingLanguage, .calledByName, .automaticImages, .audio, .noticesMeetings, .insights, .meetingNote, .meetingDays, .transcription: .meetings
         case .imageFormat, .opensEditor, .copies, .screenshotPointer, .quality, .systemSound, .microphone, .frameRate, .recordingPointer,
              .captureFolder: .capture
         case .textSize, .notesFolder: .notes
         case .clipboardHistory, .clipboardPause, .clipboardDays, .clipboardSecrets, .clipboardApps, .clipboardErasure: .clipboard
-        case .player, .playerWhenClosed, .playerTracks, .playerSource: .player
-        case .hiding, .closesInCalls, .dataFlow, .permissions, .allowedTools, .erasure, .updates, .licences, .introduction: .privacy
+        case .player, .playerWhenClosed, .playerTracks, .playerOfficial, .playerSource: .player
+        case .hiding, .closesInCalls, .dataFlow, .permissions, .allowedTools, .export, .erasure, .updates, .licences, .introduction: .privacy
         }
     }
 
@@ -51,7 +51,7 @@ nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
         case .otherShortcuts: .shortcuts
         case .otherModels: .answers
         case .instructions: .instructions
-        case .noticesMeetings, .insights, .meetingNote, .transcription: .meetings
+        case .noticesMeetings, .insights, .meetingNote, .meetingDays, .transcription: .meetings
         case .frameRate, .recordingPointer, .screenshotPointer: .recordings
         case .erasure: .erasure
         default: nil
@@ -109,6 +109,7 @@ nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
         case .noticesMeetings: Words("Perceber reuniões", "Notice meetings", "detectar chamada automático detect call zoom meet teams")
         case .insights: Words("Ideias ao vivo", "Live insights", "sugestões suggestions")
         case .meetingNote: Words("Criar nota com o resumo", "Create a note with the summary", "ata resumo minutes recap")
+        case .meetingDays: Words("Apagar reuniões depois de", "Erase meetings after", "dias prazo guardar por tempo limite retenção days keep for limit retention")
         case .transcription: Words("Transcrição", "Transcription", "motor multilíngue vozes nemotron engine multilingual voices speech")
         case .imageFormat: Words("Formato", "Format", "png jpeg heic imagem image")
         case .opensEditor: Words("Abrir o editor", "Open the editor", "editar anotar edit annotate markup")
@@ -131,12 +132,14 @@ nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
         case .player: Words("Mostrar o que está tocando", "Show what is playing", "player música vídeo podcast tocando capa desligar music video song cover turn off")
         case .playerWhenClosed: Words("Mostrar com o notch fechado", "Show with the notch closed", "capa barras música tocando cover bars music playing")
         case .playerTracks: Words("Avisar quando a faixa mudar", "Announce each new track", "música próxima aviso título song next notice title")
+        case .playerOfficial: Words("Só caminhos oficiais", "Only official ways", "privado adaptador navegador private adapter browser")
         case .playerSource: Words("De onde vem", "Where it comes from", "apps spotify música permissão automação music permission automation")
         case .hiding: Words("Ocultar o Nocthly", "Hide Nocthly", "invisível compartilhar tela captura testar invisible share screen capture test stealth")
         case .closesInCalls: Words("Fechar quando uma chamada começar", "Close when a call starts", "recolher reunião collapse meeting")
         case .dataFlow: Words("O que sai deste Mac", "What leaves this Mac", "dados local nuvem envia data cloud sends")
         case .permissions: Words("Permissões", "Permissions", "microfone tela calendário acesso microphone screen calendar access")
         case .allowedTools: Words("O que roda sem perguntar", "What runs without asking", "ferramentas aprovação sempre permitir ações tools approval always allow actions")
+        case .export: Words("Exportar tudo", "Export everything", "dados levar cópia backup portabilidade lgpd data take copy portability gdpr")
         case .erasure: Words("Apagar dados", "Erase data", "excluir limpar histórico delete clear history remove")
         case .updates: Words("Procurar atualização", "Check for updates", "versão nova version new")
         case .licences: Words("Licenças", "Licenses", "código aberto créditos terceiros open source credits third party licences")

@@ -152,7 +152,9 @@ final class LiveServices {
 
         let clips = ClipStore(database: database)
         let clipboard = ClipboardWatcher(clips: clips, settings: settings)
-        let media = NowPlayingService(adapter: .inside(.main), settings: settings.reader, updates: { settings.updates() })
+        let media = NowPlayingService(
+            adapter: .inside(.main), settings: settings.reader, usesOnlyOfficialWays: { $0.player.usesOnlyOfficialWays }, updates: { settings.updates() }
+        )
 
         var services = AppServices(
             notes: notes, conversations: conversations, meetings: meetingStore, captures: CaptureStore(database: database),
@@ -160,11 +162,14 @@ final class LiveServices {
             connections: connections, assistant: assistant, text: text, backends: backends, meetingControl: meetings,
             capture: capture, calendar: calendar, permissions: permissions, secrets: secrets, approvals: approvals,
             system: system, noteImages: attachments, storage: storage,
-            eraser: DataEraser(database: database, mirror: mirror, exporter: exporter, connections: connections),
+            eraser: DataEraser(
+                database: database, mirror: mirror, exporter: exporter, connections: connections, forgetRecordings: { try capture.forgetRecordings() }
+            ),
             updates: GitHubUpdates(repository: "ryan-mf-eloy/nocthly", currentVersion: version),
             handoff: AssistantHandoff()
         )
         services.permissionCenter = permissionCenter
+        services.exporter = DataExporter(database: database, settings: reader)
         services.storageMover = StorageMover(database: database, exporter: exporter, mirror: mirror, settings: reader)
         self.services = services
         self.settings = settings
@@ -231,11 +236,13 @@ final class LiveServices {
             Task { @MainActor in self?.networkChanged(isOnline: isOnline) }
         }
         network.start(queue: DispatchQueue(label: "app.nocthly.network"))
-        settingsTask = Task { [weak self, meetings, first = settings.settings, updates = settings.updates()] in
+        settingsTask = Task { [weak self, meetings, exporter, first = settings.settings, updates = settings.updates()] in
             var last = first
             for await settings in updates {
                 if last.storage != settings.storage || last.notes.mirrorFolder != settings.notes.mirrorFolder { self?.followFolders() }
                 if last.noticesCalls != settings.noticesCalls { await meetings.updateDetection() }
+                // Erases the ones that are already older.
+                if last.meetings.keepsDays != settings.meetings.keepsDays { await exporter.wake() }
                 last = settings
             }
         }

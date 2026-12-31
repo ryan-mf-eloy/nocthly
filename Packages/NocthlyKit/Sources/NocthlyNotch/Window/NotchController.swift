@@ -5,10 +5,14 @@ import SwiftUI
 
 /// Puts the notch on a screen and keeps it in step with the model: size, focus, clicks, shortcuts, screens.
 public final class NotchController: NSObject {
-    /// Whether the closed notch takes clicks during an activity. A recording does, for its stop button. The
-    /// others only inform, and following the pointer for a whole meeting would be a waste.
+    /// Whether the closed notch takes clicks during an activity. A recording does, for its stop button, and so
+    /// does what plays, which opens the player. The others only inform, and following the pointer for a whole meeting
+    /// would be a waste.
     public var activityTakesPointer: (LiveActivity) -> Bool = { activity in
-        if case .recording = activity { true } else { false }
+        switch activity {
+        case .recording, .playing: true
+        case .meeting, .agentWorking, .permission, .greeting: false
+        }
     }
 
     /// Draws a camera housing of this size on screens without one, to develop and to record demonstrations.

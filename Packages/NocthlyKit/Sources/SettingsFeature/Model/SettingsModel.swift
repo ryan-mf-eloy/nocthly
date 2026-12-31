@@ -7,7 +7,7 @@ import Observation
 /// What the settings sections share. Lives as long as the screen; does nothing until a section loads its part.
 @Observable
 final class SettingsModel {
-    enum FolderTarget { case general, captures, notes }
+    enum FolderTarget { case general, captures, notes, export }
     /// What takes the whole screen of the settings.
     enum Page: Hashable { case sections, licences }
 
@@ -48,6 +48,10 @@ final class SettingsModel {
     @ObservationIgnored var lightingTime = Duration.seconds(1.6)
 
     var toast: NToastItem?
+    /// Everything is being written out.
+    private(set) var isExporting = false
+    /// Fewer days were chosen for the meetings, and some of them would go at once.
+    var shortening: MeetingShortening?
     private(set) var loginProblem: String?
     private var isLoginItem: Bool?
     /// A folder is about to be chosen during a call, where the system's picker would be seen.
@@ -170,9 +174,8 @@ final class SettingsModel {
         }
     }
 
-    /// The reason macOS gives comes in the language of the Mac and says nothing the person can use.
     var saveProblem: String? {
-        guard settings.saveProblem != nil else { return nil }
+        guard settings.isUnsaved else { return nil }
         return L("Não consegui salvar os ajustes. As mudanças só valem até fechar o app.",
                  "The settings could not be saved. Changes only last until the app closes.")
     }
@@ -190,12 +193,13 @@ final class SettingsModel {
 
     func pickFolder(for target: FolderTarget) {
         Task {
-            let prompt = L("Guardar aqui", "Save here")
+            let prompt = target == .export ? L("Exportar para cá", "Export here") : L("Guardar aqui", "Save here")
             guard let url = await whilePinned({ await services.system.pickFolder(prompt: prompt) }) else { return }
             switch target {
             case .general: storage.use(url)
             case .captures: settings.settings.capture.folder = url
             case .notes: settings.settings.notes.mirrorFolder = url
+            case .export: await export(to: url)
             }
         }
     }
@@ -281,6 +285,41 @@ final class SettingsModel {
         guard let index = clipboard.remove(app) else { return }
         toast = NToastItem(L("O que vier do \(app.name) volta a ser guardado", "What comes from \(app.name) is saved again")) { [clipboard] in
             clipboard.putBack(app, at: index)
+        }
+    }
+
+    // MARK: - Meetings
+
+    /// How many days a meeting stays. What is already older goes at once, so that is asked first.
+    func keepMeetings(for days: Int, now: Date = Date()) async {
+        let current = settings.settings.meetings.keepsDays
+        guard days != current else { return }
+        if days > 0, current == 0 || days < current {
+            let limit = now.addingTimeInterval(-Double(days) * 86_400)
+            let count = (try? await services.meetings.meetings(limit: .max))?.count { ($0.endedAt ?? .distantFuture) < limit }
+            guard count == 0 else { return shortening = MeetingShortening(days: days, count: count) }
+        }
+        settings.settings.meetings.keepsDays = days
+    }
+
+    var isShortening: Bool {
+        get { shortening != nil }
+        set { if !newValue { shortening = nil } }
+    }
+
+    // MARK: - Taking everything away
+
+    func export(to folder: URL) async {
+        guard let exporter = services.exporter, !isExporting else { return }
+        isExporting = true
+        defer { isExporting = false }
+        do {
+            let place = try await exporter.export(to: folder)
+            toast = NToastItem(L("Tudo exportado", "Everything exported"), symbol: "checkmark", actionTitle: L("Mostrar", "Show"), duration: 8) { [services] in
+                services.system.revealInFinder(place)
+            }
+        } catch {
+            toast = NToastItem(L("Não consegui exportar. Nada ficou na pasta.", "The export failed. Nothing was left in the folder."), symbol: "exclamationmark.triangle")
         }
     }
 

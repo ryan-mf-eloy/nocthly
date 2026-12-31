@@ -10,12 +10,12 @@ Uma coluna de nomes à esquerda, sem ícones, e o conteúdo à direita, direto n
 | Aparência | Fundo por miniaturas, transparência com o painel mudando na hora, animações |
 | Inteligência | Provedores juntos, com estado e uma ação; quem responde (modelo e esforço) no assistente e nas reuniões; o resto e as instruções em linhas que abrem |
 | Onde guardar | Este Mac, iCloud Drive, Google Drive, Dropbox, OneDrive, Box ou outra pasta; o que vai para lá |
-| Reuniões | Como te chamam, idioma, o que fazer quando te chamam, imagens automáticas, áudio |
+| Reuniões | Como te chamam, idioma, o que fazer quando te chamam, imagens automáticas, áudio, depois de quanto tempo apagar |
 | Capturas | Ver spec 09 |
 | Notas | Tamanho da letra, pasta própria (um cofre do Obsidian, por exemplo) |
 | Copiados | Ligar, pausar, por quanto tempo guardar, deixar de fora o que parece segredo, apps que nunca entram (os de senhas já estão lá e não saem), apagar. Um prazo menor diz quantos itens vão embora e pergunta antes |
-| Tocando agora | Ligar, capa e barras com o notch fechado, nome de cada faixa, de onde vem |
-| Privacidade | Ocultação com o resultado do teste, o que fica e o que sai, permissões, o que roda sem perguntar, apagar dados. No rodapé: versão, licenças, apresentação e atualização |
+| Tocando agora | Ligar, capa e barras com o notch fechado, nome de cada faixa, só caminhos oficiais, de onde vem |
+| Privacidade | Ocultação com o resultado do teste, o que fica e o que sai, permissões, o que roda sem perguntar, exportar tudo, apagar dados. No rodapé: versão, licenças, apresentação e atualização |
 
 - Mudanças valem na hora, sem botão de salvar. Se o disco recusar, toda seção diz que elas só valem até fechar o app, nas palavras do app: o erro do sistema vem no idioma do Mac.
 - Cada linha tem nome e controle. Uma segunda linha só quando a pessoa não teria como saber a consequência.
@@ -35,7 +35,7 @@ Uma pasta geral para o app inteiro, com uma subpasta por assunto: Reuniões, Cap
 
 **Drives** (`CloudDrives`). Achados pelos nomes em `~/Library/CloudStorage`, pelo iCloud Drive e, sem eles, pelas pastas antigas (`~/Dropbox`). Cada conta é um lugar, com um nome curto. Olhar dentro de um drive faz o macOS perguntar à pessoa, então isso só acontece depois da escolha, com o motivo em `NSFileProviderDomainUsageDescription`. O Google só aceita arquivos em "Meu Drive", cujo nome segue o idioma do sistema: o app supõe o nome e o corrige depois da escolha. Disponível quer dizer que um arquivo minúsculo foi gravado e apagado ali, fora da thread principal e com limite de tempo: um drive travado não trava o app.
 
-**Reuniões** (`MeetingExporter`). Uma pasta `2026-07-30 Título` por reunião terminada:
+**Reuniões** (`MeetingExporter`). Uma pasta `2026-07-30 Título` por reunião terminada. As de antes do primeiro uso só vão quando a pessoa escolhe uma pasta ou desliga e liga a opção, que avisa disso. Em Ajustes > Reuniões, as reuniões podem sair do app depois de 30 dias, 90 dias ou 1 ano: se alguma já passou do prazo, o app diz quantas e pergunta antes. As notas e os arquivos da pasta ficam:
 
 | Arquivo | Conteúdo |
 |---|---|
@@ -86,10 +86,10 @@ Enquanto o macOS pergunta, o painel se recolhe para não cobrir o aviso e o notc
 | Recurso | Permissão | Como |
 |---|---|---|
 | Ouvir reuniões | Microfone e Áudio do Sistema | Dois avisos do macOS em sequência, mostrados como dois pontos: "Você" e "Os outros" |
-| Capturas, reunião vista na tela, autoteste de ocultação | Gravação de Tela | Aviso do macOS e uma chave nos Ajustes do Sistema, com o guia |
+| Capturas, reunião vista na tela, autoteste de ocultação | Gravação de Tela | Aviso do macOS e uma chave nos Ajustes do Sistema, com o guia. Sem ela, dá para capturar uma janela ou tela pelo seletor do macOS |
 | Agenda | Calendário | Aviso do macOS, pedido na agenda vazia |
 | Lembretes | Lembretes | Aviso do macOS, ao salvar o primeiro |
-| Música e Spotify, só no caminho alternativo do player | Automação | Aviso do macOS, no primeiro comando. Ver spec 15 |
+| Música, Spotify, TV, QuickTime Player e VLC, só no caminho oficial do player | Automação | Aviso do macOS, no primeiro comando. Ver spec 15 |
 
 A transcrição roda no Mac com o `SpeechAnalyzer`, que não pede a permissão de Reconhecimento de Fala. Ela não existe no app.
 

@@ -120,6 +120,8 @@ public struct AppSettings: Codable, Hashable, Sendable {
         @Defaulted<TrueDefault> public var showsWhenClosed: Bool
         /// The name of each new song, for a moment.
         @Defaulted<TrueDefault> public var announcesTracks: Bool
+        /// Asks only the players that Apple or their makers document how to ask. Browsers and other apps are then not seen.
+        @Defaulted<FalseDefault> public var usesOnlyOfficialWays: Bool
         public init() {}
     }
 

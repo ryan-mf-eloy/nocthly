@@ -132,6 +132,9 @@ public final class ScreenCaptureService: CaptureService {
         return items
     }
 
+    /// Removes the ones that wait for `recoverRecordings`, for when the person erases everything.
+    public func forgetRecordings() throws { try shelf.forgetAbandoned() }
+
     // MARK: Text
 
     public func recognizeText(in imageData: Data) async throws -> String {

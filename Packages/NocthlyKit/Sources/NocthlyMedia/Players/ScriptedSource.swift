@@ -17,7 +17,8 @@ actor ScriptedSource {
     private let system: MediaSystem
     private let limits: Limits
     private var players: ScriptedPlayers
-    private var questions: [ScriptablePlayer: Task<Void, Never>] = [:]
+    private var questions: [ScriptablePlayer: (id: Int, task: Task<Void, Never>)] = [:]
+    private var lastQuestion = 0
     /// The end of what plays in a player that does not tell when it goes on to something else.
     private var ends: [ScriptablePlayer: Task<Void, Never>] = [:]
     private var askedAt: [ScriptablePlayer: Date] = [:]
@@ -44,7 +45,7 @@ actor ScriptedSource {
         askAll()
         for await event in events { await receive(event) }
         self.report = nil
-        let open = Array(questions.values) + Array(ends.values)
+        let open = questions.values.map(\.task) + Array(ends.values)
         questions = [:]
         ends = [:]
         askedAt = [:]
@@ -61,7 +62,8 @@ actor ScriptedSource {
 
     /// Somebody looks. A place chosen in the player itself is something no player tells.
     func refresh() {
-        guard let player = players.current, askedAt[player].map({ Date().timeIntervalSince($0) > limits.rest }) ?? true else { return }
+        // One that is being asked already must get to answer, however often somebody looks.
+        guard let player = players.current, questions[player] == nil, askedAt[player].map({ Date().timeIntervalSince($0) > limits.rest }) ?? true else { return }
         ask(player)
     }
 
@@ -76,7 +78,7 @@ actor ScriptedSource {
             await publish()
             ask(player)
         case .ended(let player):
-            questions.removeValue(forKey: player)?.cancel()
+            questions.removeValue(forKey: player)?.task.cancel()
             ends.removeValue(forKey: player)?.cancel()
             await publish()
         }
@@ -110,12 +112,15 @@ actor ScriptedSource {
     private func ask(_ player: ScriptablePlayer) {
         guard report != nil, isAsking else { return }
         askedAt[player] = Date()
-        questions[player]?.cancel()
-        questions[player] = Task {
+        questions[player]?.task.cancel()
+        lastQuestion += 1
+        let id = lastQuestion
+        questions[player] = (id, Task {
+            defer { if questions[player]?.id == id { questions[player] = nil } }
             try? await Task.sleep(for: limits.settling)
             guard !Task.isCancelled, isAsking else { return }
             await update(player)
-        }
+        })
     }
 
     /// Without the permission it stays with what was heard.

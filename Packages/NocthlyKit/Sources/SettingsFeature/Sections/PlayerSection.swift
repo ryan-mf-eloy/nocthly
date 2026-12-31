@@ -22,6 +22,13 @@ struct PlayerSection: View {
                     .disabled(!isOn)
                     .settingsLine()
                     .setting(.playerTracks)
+                NToggle(
+                    SettingID.playerOfficial.title, detail: L("Sem navegadores nem outros apps", "Without browsers and other apps"),
+                    isOn: $settings.settings.player.usesOnlyOfficialWays
+                )
+                .disabled(!isOn)
+                .settingsLine()
+                .setting(.playerOfficial)
                 PlayerSourceRow(source: isOn ? source : .off, onPermission: openPermission).setting(.playerSource)
             }
         }
@@ -45,7 +52,7 @@ private struct PlayerSourceRow: View {
             case nil: EmptyView()
             case .off: value(L("Desligado", "Off"))
             case .everyApp: value(L("Todos os apps", "Every app"))
-            case .someApps: value(L("Só Música e Spotify", "Only Music and Spotify"))
+            case .someApps: value(L("Música, Spotify, TV e outros", "Music, Spotify, TV and others"))
             case .denied: NButton(L("Abrir Ajustes do Sistema", "Open System Settings"), size: .small, action: onPermission)
             }
         }

@@ -80,7 +80,7 @@ targets:
         NSCalendarsFullAccessUsageDescription: O Nocthly mostra seus próximos eventos e identifica a reunião em curso.
         NSRemindersFullAccessUsageDescription: O Nocthly cria lembretes a partir das tarefas que você escolher.
         NSFileProviderDomainUsageDescription: O Nocthly guarda reuniões e capturas na pasta que você escolheu neste drive.
-        NSAppleEventsUsageDescription: O Nocthly mostra o que toca na Música e no Spotify e obedece aos botões do player.
+        NSAppleEventsUsageDescription: O Nocthly mostra o que toca nos seus players, como Música, TV e Spotify, e obedece aos botões do player.
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.nocthly.Nocthly

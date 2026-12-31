@@ -11,7 +11,7 @@ extension AppServices {
         let meetings = DemoMeetings(isEmpty ? [] : [
             DemoData.record, MeetingRecord(meeting: DemoData.pastMeeting, segments: DemoData.segments, insights: DemoData.insights),
         ])
-        return AppServices(
+        var services = AppServices(
             notes: notes,
             conversations: conversations,
             meetings: meetings,
@@ -45,6 +45,8 @@ extension AppServices {
             updates: DemoUpdates(),
             handoff: AssistantHandoff()
         )
+        services.exporter = DemoExporter()
+        return services
     }
 }
 
@@ -369,6 +371,12 @@ public struct DemoEraser: DataErasing {
         isEmpty ? StoredDataCount() : StoredDataCount(conversations: 12, meetings: 8, notes: 34, captures: 21, connections: 3, clips: 57, projects: 2)
     }
     public func erase(_ scope: DataScope) {}
+}
+
+/// Writes nothing.
+public struct DemoExporter: DataExporting {
+    public init() {}
+    public func export(to folder: URL) -> URL { folder.appending(path: "Nocthly", directoryHint: .isDirectory) }
 }
 
 public struct DemoUpdates: UpdateChecking {

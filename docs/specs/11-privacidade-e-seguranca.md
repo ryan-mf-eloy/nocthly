@@ -45,16 +45,22 @@ As chaves ficam cifradas com a senha da conta, mas **não ficam presas a este Ma
 
 ## Runtime protegido
 
-Todo app que o CI e o `release.sh` geram tem o runtime protegido da Apple, com ou sem conta de desenvolvedor. As exceções são só três acessos: microfone, calendário e eventos da Apple, para o Música e o Spotify. Para os Lembretes a Apple não documenta nenhuma; o roteiro no Mac confere. A validação de bibliotecas fica ligada: o app não carrega código de outros. O framework do player é lido pelo `/usr/bin/perl`, que é da Apple. `scripts/sign-app.sh` recusa código novo que ninguém assina e qualquer biblioteca de fora.
+Todo app que o CI e o `release.sh` geram tem o runtime protegido da Apple, com ou sem conta de desenvolvedor. As exceções são só três acessos: microfone, calendário e eventos da Apple, para os players. Para os Lembretes a Apple não documenta nenhuma; o roteiro no Mac confere. A validação de bibliotecas fica ligada: o app não carrega código de outros. O framework do player é lido pelo `/usr/bin/perl`, que é da Apple. `scripts/sign-app.sh` recusa código novo que ninguém assina e qualquer biblioteca de fora.
 
 ## Permissões do macOS
 
-Microfone, áudio do sistema, gravação de tela, calendário, lembretes, o drive em que a pessoa escolheu guardar os arquivos, a leitura do que outros apps copiam (só com os copiados ligados, e se o macOS perguntar) e, só no caminho alternativo do player, Automação do Música ou do Spotify, cada uma pedida quando o recurso é usado. Nenhuma é obrigatória. O guia lê só a posição da janela dos Ajustes do Sistema, que é pública: não usa Acessibilidade, não clica por ninguém e some enquanto uma senha é pedida.
+Microfone, áudio do sistema, gravação de tela, calendário, lembretes, o drive em que a pessoa escolheu guardar os arquivos, a leitura do que outros apps copiam (só com os copiados ligados, e se o macOS perguntar) e, só no caminho oficial do player, Automação do Música, do Spotify, do TV, do QuickTime Player ou do VLC, cada uma pedida quando o recurso é usado. Nenhuma é obrigatória. O guia lê só a posição da janela dos Ajustes do Sistema, que é pública: não usa Acessibilidade, não clica por ninguém e some enquanto uma senha é pedida.
 
 ## Consentimento em reuniões
 
 Confirmação por reunião, indicador visível para a pessoa, texto de aviso pronto e áudio descartado por padrão. As leis variam por país e **a adequação à LGPD ainda precisa de revisão jurídica**.
 
+## Levar embora
+
+Ajustes > Privacidade > "Exportar tudo" escreve, em uma pasta nova no lugar que a pessoa escolher, as reuniões, notas, conversas, copiados e projetos em Markdown e JSON. As chaves nunca vão. Se falhar, nada fica na pasta.
+
 ## Apagar
+
+As palavras do que foi apagado saem também do índice de busca. "Tudo" leva ainda o que uma queda deixou de uma gravação. As reuniões podem se apagar sozinhas depois de um prazo escolhido em Ajustes > Reuniões; de fábrica, ficam.
 
 Ajustes > Privacidade apaga conversas, reuniões, notas, o que foi copiado ou tudo, com confirmação que diz quantos itens somem. Os projetos só saem em "tudo"; um só se apaga na página dele. "Tudo" não inclui os ajustes nem as chaves dos provedores, que saem em Inteligência. Os arquivos de capturas e as pastas das reuniões que já estão na pasta da pessoa ficam, também ao apagar uma reunião só: são dela, e podem estar em um drive de outros. O app esquece o que escreveu ali. As cópias das notas saem junto, porque a pasta delas é um espelho.

@@ -73,9 +73,10 @@ extension ScreenWindow {
 }
 
 extension ScreenAccess {
-    /// True now, whatever it was when the app started. Never asks.
+    /// The titles tell what is true now, but only by the way: Apple does not document it. The official answer is the one
+    /// from when the app started, so it is believed when it says yes. Never asks.
     public static var isGranted: Bool {
-        verdict(ScreenWindow.onScreen(), own: ProcessInfo.processInfo.processIdentifier) ?? CGPreflightScreenCaptureAccess()
+        CGPreflightScreenCaptureAccess() || verdict(ScreenWindow.onScreen(), own: ProcessInfo.processInfo.processIdentifier) == true
     }
 }
 #endif

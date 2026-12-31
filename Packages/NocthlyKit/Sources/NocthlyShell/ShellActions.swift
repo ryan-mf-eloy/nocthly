@@ -34,7 +34,9 @@ public final class ShellActions: SystemActions {
         self.probe = probe
     }
 
-    public func open(_ url: URL) { NSWorkspace.shared.open(url) }
+    public func open(_ url: URL) {
+        _ = ([url] + PrivacyPage.alternatives(to: url)).contains { NSWorkspace.shared.open($0) }
+    }
 
     public func copyToClipboard(_ text: String) {
         NSPasteboard.general.write { $0.setString(text, forType: .string) }

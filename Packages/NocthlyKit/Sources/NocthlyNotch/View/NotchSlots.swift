@@ -19,6 +19,7 @@ public struct NotchSlots {
     let background: (NotchBackdrop) -> AnyView
     let expanded: (NotchRoute) -> AnyView
     let navigation: (NotchRoute) -> AnyView
+    let compactMiddle: (LiveActivity) -> AnyView
     let compactLeading: (LiveActivity) -> AnyView
     let compactTrailing: (LiveActivity) -> AnyView
     let peek: (Peek) -> AnyView
@@ -29,13 +30,15 @@ public struct NotchSlots {
     ///     notch too, so only its sides are visible at `NotchModel.notchSize.height` from the top. Views of the
     ///     same tab keep their state when the route changes.
     ///   - navigation: floats below the panel, in its own size. Not shown during the first run.
+    ///   - compactMiddle: under the camera, where nothing can be seen. Only for clicks.
     ///   - compactLeading: at the left of the notch, `NotchLayout.compactEarWidth` wide.
     ///   - compactTrailing: at the right of the notch, same width.
     ///   - peek: the notice, in the space below the notch.
-    public init<Background: View, Expanded: View, Navigation: View, Leading: View, Trailing: View, Notice: View>(
+    public init<Background: View, Expanded: View, Navigation: View, Middle: View, Leading: View, Trailing: View, Notice: View>(
         @ViewBuilder background: @escaping (NotchBackdrop) -> Background,
         @ViewBuilder expanded: @escaping (NotchRoute) -> Expanded,
         @ViewBuilder navigation: @escaping (NotchRoute) -> Navigation,
+        @ViewBuilder compactMiddle: @escaping (LiveActivity) -> Middle = { _ in EmptyView() },
         @ViewBuilder compactLeading: @escaping (LiveActivity) -> Leading,
         @ViewBuilder compactTrailing: @escaping (LiveActivity) -> Trailing,
         @ViewBuilder peek: @escaping (Peek) -> Notice
@@ -43,6 +46,7 @@ public struct NotchSlots {
         self.background = { AnyView(background($0)) }
         self.expanded = { AnyView(expanded($0)) }
         self.navigation = { AnyView(navigation($0)) }
+        self.compactMiddle = { AnyView(compactMiddle($0)) }
         self.compactLeading = { AnyView(compactLeading($0)) }
         self.compactTrailing = { AnyView(compactTrailing($0)) }
         self.peek = { AnyView(peek($0)) }

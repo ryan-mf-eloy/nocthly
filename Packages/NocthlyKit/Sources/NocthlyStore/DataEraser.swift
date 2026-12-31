@@ -8,19 +8,22 @@ public struct DataEraser: DataErasing {
     private let mirror: NotesMirror?
     private let exporter: MeetingExporter?
     private let connections: (any ConnectionManaging)?
+    private let forgetRecordings: @Sendable () throws -> Void
 
     /// - Parameters:
     ///   - mirror: lets erased notes leave the mirror folder too.
     ///   - exporter: forgets which meetings it wrote to the person's folder. The files there are theirs and stay.
     ///   - connections: disconnects and forgets the secrets of each connection when everything is erased.
+    ///   - forgetRecordings: removes what a crash left of recordings that never became a file of the person.
     public init(
         database: NocthlyDatabase, mirror: NotesMirror? = nil, exporter: MeetingExporter? = nil,
-        connections: (any ConnectionManaging)? = nil
+        connections: (any ConnectionManaging)? = nil, forgetRecordings: @escaping @Sendable () throws -> Void = {}
     ) {
         self.database = database
         self.mirror = mirror
         self.exporter = exporter
         self.connections = connections
+        self.forgetRecordings = forgetRecordings
     }
 
     public func count() async throws -> StoredDataCount {
@@ -97,6 +100,9 @@ public struct DataEraser: DataErasing {
         // Something may have been copied since, and its file is not one of these.
         if erasesClips {
             do { try await ClipStore(database: database).removeLeftovers() } catch { failure = error }
+        }
+        if isEverything {
+            do { try forgetRecordings() } catch { failure = error }
         }
         if let failure { throw failure }
     }

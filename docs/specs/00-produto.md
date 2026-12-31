@@ -22,7 +22,7 @@ O Nocthly é um copiloto de IA para macOS que vive no notch. Fechado, é indisti
 | R06 | Oculto em compartilhamento de tela, com verificação honesta | 04 |
 | R07 | Assistente com Claude, GPT e Gemini por API e por assinatura/CLI | 05 |
 | R08 | Ferramentas com aprovação para ações que alteram algo | 05 |
-| R09 | Integrações MCP: Notion, Granola, Linear, Higgsfield, Slack, Google, GitHub, Obsidian e customizadas | 06 |
+| R09 | Integrações MCP: Notion, Granola, Linear, Higgsfield, Atlassian, Todoist, ClickUp, Airtable, Sentry, Intercom, Stripe, Slack, Google, GitHub, Obsidian e customizadas | 06 |
 | R10 | Widgets da conexão em uso, integrados ao painel | 06 |
 | R11 | Reuniões: detecta, escuta, transcreve | 07 |
 | R12 | Reuniões: percebe quando a pessoa é chamada e sugere resposta com dados das conexões | 07 |

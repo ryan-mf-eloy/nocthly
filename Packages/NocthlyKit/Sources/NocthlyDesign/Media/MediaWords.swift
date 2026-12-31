@@ -6,11 +6,11 @@ nonisolated extension MediaSourceState {
     public var problem: String? {
         switch self {
         case .everyApp, .off: nil
-        case .someApps: L("Neste macOS, só Música e Spotify aparecem", "On this macOS, only Music and Spotify show up")
+        case .someApps: L("Só aparecem Música, Spotify, TV, QuickTime e VLC", "Only Music, Spotify, TV, QuickTime and VLC show up")
         case .denied(let app): L("Falta a permissão para controlar o app \(app)", "\(app) needs your permission to be controlled")
         }
     }
 
     /// The page of System Settings with the switch that `denied` is about.
-    public static let automationSettings = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation")
+    public static let automationSettings = PrivacyPage.addresses("Privacy_Automation").first
 }

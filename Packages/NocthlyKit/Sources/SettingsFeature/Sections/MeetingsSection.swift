@@ -44,6 +44,7 @@ struct MeetingsSection: View {
             }
         }
         .nAnimation(.control, value: hasName)
+        .modifier(ShorteningMeetings(model: model))
     }
 
     private func identity(_ general: Binding<AppSettings.General>) -> some View {
@@ -74,6 +75,15 @@ struct MeetingsSection: View {
             .settingsLine()
             .setting(.insights)
             NToggle(SettingID.meetingNote.title, isOn: meetings.createsNote).settingsLine().setting(.meetingNote)
+            SettingsRow(SettingID.meetingDays.title) {
+                let days = meetings.wrappedValue.keepsDays
+                NSegmented(
+                    MeetingShortening.options(current: days),
+                    selection: Binding(get: { days }, set: { new in Task { await model.keepMeetings(for: new) } }),
+                    label: SettingID.meetingDays.title
+                )
+            }
+            .setting(.meetingDays)
             SettingsRow(SettingID.transcription.title, detail: consequence(of: meetings.wrappedValue.engine)) {
                 NSegmented(
                     [NOption(.apple, "Apple"), NOption(.multilingual, L("Multilíngue", "Multilingual"))], selection: meetings.engine,
@@ -90,6 +100,18 @@ struct MeetingsSection: View {
         case .apple: L("Leve, uma língua por reunião", "Light, one language per meeting")
         case .multilingual: L("Várias línguas e vozes. Baixa 864 MB.", "Several languages and voices. Downloads 864 MB.")
         }
+    }
+}
+
+private struct ShorteningMeetings: ViewModifier {
+    @Bindable var model: SettingsModel
+
+    func body(content: Content) -> some View {
+        let shortening = model.shortening ?? MeetingShortening(days: 30, count: 1)
+        content.nConfirm(
+            isPresented: $model.isShortening, title: shortening.question, message: shortening.consequence,
+            confirmTitle: L("Apagar", "Erase"), isDestructive: true
+        ) { model.settings.settings.meetings.keepsDays = shortening.days }
     }
 }
 

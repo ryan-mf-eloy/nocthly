@@ -156,11 +156,7 @@ public struct SystemPermissions: PermissionsService {
     }
 
     @MainActor private static func open(_ anchor: String) -> Bool {
-        let pages = ["com.apple.preference.security", "com.apple.settings.PrivacySecurity.extension"]
-        for page in pages {
-            if let url = URL(string: "x-apple.systempreferences:\(page)?\(anchor)"), NSWorkspace.shared.open(url) { return true }
-        }
-        return false
+        PrivacyPage.addresses(anchor).contains { NSWorkspace.shared.open($0) }
     }
 
     public func closeSettings() async {

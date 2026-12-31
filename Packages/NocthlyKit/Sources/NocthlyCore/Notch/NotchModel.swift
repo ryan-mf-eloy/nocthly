@@ -16,6 +16,9 @@ public final class NotchModel {
     /// Changes every time a screen is opened to be written in, so its field takes the focus even if it was open already.
     public private(set) var writingTurn = 0
 
+    /// How many times the panel has opened.
+    @ObservationIgnored public private(set) var openings = 0
+
     /// The height the open screen asked for. `nil` is the usual one of its route.
     public private(set) var panelHeight: CGFloat?
 
@@ -118,6 +121,7 @@ public final class NotchModel {
         // The clock runs all the same: a notice shown again as it was starts its time over.
         guard next != state else { return runClock() }
         let previous = state.phase, keyboard = state.keyboard
+        if next.isExpanded, !state.isExpanded { openings += 1 }
         state = next
         if panelHeight != nil, !previous.isSameScreen(as: next.phase) { panelHeight = nil }
         runClock()

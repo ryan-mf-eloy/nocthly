@@ -53,7 +53,7 @@ struct ClipboardSection: View {
         switch options.status?.state {
         case .blocked:
             SettingsRow(
-                L("O macOS está bloqueando", "macOS is blocking this"), detail: L("Libere o Nocthly nos Ajustes do Sistema", "Allow Nocthly in System Settings"),
+                L("O macOS está bloqueando", "macOS is blocking this"), detail: L("Permita sempre o Nocthly nos Ajustes do Sistema", "Always allow Nocthly in System Settings"),
                 isWarning: true
             ) {
                 NButton(L("Abrir", "Open"), size: .small) { options.openSystemSettings() }
