@@ -1,4 +1,5 @@
 import Foundation
+import GRDB
 import NocthlyCore
 import Testing
 @testable import NocthlyStore
@@ -53,5 +54,27 @@ struct ConnectionStoreTests {
         #expect(try await store.connections() == all)
         try await store.delete(id: all[1].id)
         #expect(try await store.connections().map(\.name) == ["Notion (trabalho)", "Própria", "Token"])
+    }
+}
+
+struct CalendarAccountStoreTests {
+    @Test func keepsTheAccountsInTheOrderTheyCame() async throws {
+        let database = try NocthlyDatabase.inMemory(), store = CalendarAccountStore(database: database)
+        var all = [
+            SavedCalendarAccount(route: .outlook, name: "luiza@example.com"), SavedCalendarAccount(route: .outlook, name: "marina@example.com"),
+        ]
+        for account in all { try await store.save(account) }
+        #expect(try await store.accounts() == all)
+        all[0].name = "luiza.prado@example.com"
+        try await store.save(all[0])
+        #expect(try await store.accounts() == all)
+
+        // Written by a version that knows another service.
+        try await database.write([]) {
+            try $0.execute(sql: "INSERT INTO calendar_account (id, route, name, createdAt) VALUES (?, 'other', 'x', 0)", arguments: [UUID()])
+        }
+        #expect(try await store.accounts() == all)
+        try await store.delete(id: all[0].id)
+        #expect(try await store.accounts() == [all[1]])
     }
 }

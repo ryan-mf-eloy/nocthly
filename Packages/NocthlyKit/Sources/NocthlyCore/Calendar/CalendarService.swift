@@ -21,13 +21,16 @@ public struct CalendarEvent: Codable, Hashable, Identifiable, Sendable {
     public var calendarID: String?
     /// The person's own answer. `nil` when there is nothing to answer, or no way to do it from here.
     public var reply: EventReply?
+    /// An invitation that waits for an answer that only its own calendar can take. `url` leads there.
+    public var awaitsReply: Bool?
     /// What can be done to it from a widget.
     public var actions: [WidgetAction]?
 
     public init(
         id: String, title: String, start: Date, end: Date, isAllDay: Bool = false, calendarName: String = "",
         colorHex: String = "#7C7CFF", attendees: [String] = [], joinURL: URL? = nil, location: String? = nil, url: URL? = nil,
-        uid: String? = nil, accountID: String? = nil, calendarID: String? = nil, reply: EventReply? = nil, actions: [WidgetAction]? = nil
+        uid: String? = nil, accountID: String? = nil, calendarID: String? = nil, reply: EventReply? = nil, awaitsReply: Bool? = nil,
+        actions: [WidgetAction]? = nil
     ) {
         self.id = id
         self.title = title
@@ -44,21 +47,35 @@ public struct CalendarEvent: Codable, Hashable, Identifiable, Sendable {
         self.accountID = accountID
         self.calendarID = calendarID
         self.reply = reply
+        self.awaitsReply = awaitsReply
         self.actions = actions
     }
 }
 
 public protocol CalendarService: Sendable {
-    /// Without the calendars that the person hid, and each meeting once.
+    /// Without the calendars that the person hid, and each meeting once. A slow account does not hold the others:
+    /// `changes()` tells when its events are here.
     func events(from start: Date, to end: Date) async throws -> [CalendarEvent]
+    /// For who asks only once, and would take what is missing for free time.
+    /// - Parameter patience: how long a slow account may take.
+    func events(from start: Date, to end: Date, patience: Duration) async throws -> [CalendarEvent]
     func changes() -> AsyncStream<Void>
     func addReminder(title: String, notes: String?, due: Date?) async throws
     func accounts() async -> [CalendarAccount]
+    /// Looks for what is new, when the person is about to see it. `changes()` tells what it found.
+    func refresh() async
+    /// Whether an account was signed in to here. Then there is an agenda without the permission of the Mac.
+    func hasOwnAccounts() async -> Bool
     /// Answers an invitation whose `reply` is not `nil`.
     func reply(_ reply: EventReply, to event: CalendarEvent) async throws
 }
 
 extension CalendarService {
+    public func events(from start: Date, to end: Date, patience: Duration) async throws -> [CalendarEvent] {
+        try await events(from: start, to: end)
+    }
     public func accounts() async -> [CalendarAccount] { [] }
+    public func refresh() async {}
+    public func hasOwnAccounts() async -> Bool { false }
     public func reply(_ reply: EventReply, to event: CalendarEvent) async throws { throw CocoaError(.featureUnsupported) }
 }

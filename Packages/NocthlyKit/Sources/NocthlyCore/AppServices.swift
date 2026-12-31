@@ -42,6 +42,7 @@ public struct AppServices: Sendable {
     public var knowledge: (any KnowledgeService)?
     public var linkPreviews: (any LinkPreviewing)?
     public var widgetActions: (any WidgetActing)?
+    public var calendarDesk: CalendarDesk?
 
     public init(
         notes: any NotesRepository, conversations: any ConversationsRepository, meetings: any MeetingsRepository,

@@ -8,21 +8,25 @@ public struct DataEraser: DataErasing {
     private let mirror: NotesMirror?
     private let exporter: MeetingExporter?
     private let connections: (any ConnectionManaging)?
+    private let calendars: (any CalendarConnecting)?
     private let forgetRecordings: @Sendable () throws -> Void
 
     /// - Parameters:
     ///   - mirror: lets erased notes leave the mirror folder too.
     ///   - exporter: forgets which meetings it wrote to the person's folder. The files there are theirs and stay.
     ///   - connections: disconnects and forgets the secrets of each connection when everything is erased.
+    ///   - calendars: the same for the calendars that are not connections.
     ///   - forgetRecordings: removes what a crash left of recordings that never became a file of the person.
     public init(
         database: NocthlyDatabase, mirror: NotesMirror? = nil, exporter: MeetingExporter? = nil,
-        connections: (any ConnectionManaging)? = nil, forgetRecordings: @escaping @Sendable () throws -> Void = {}
+        connections: (any ConnectionManaging)? = nil, calendars: (any CalendarConnecting)? = nil,
+        forgetRecordings: @escaping @Sendable () throws -> Void = {}
     ) {
         self.database = database
         self.mirror = mirror
         self.exporter = exporter
         self.connections = connections
+        self.calendars = calendars
         self.forgetRecordings = forgetRecordings
     }
 
@@ -31,7 +35,7 @@ public struct DataEraser: DataErasing {
             func count(_ table: String) throws -> Int { try Int.fetchOne(db, sql: "SELECT count(*) FROM \(table)") ?? 0 }
             return StoredDataCount(
                 conversations: try count("conversation"), meetings: try count("meeting"), notes: try count("note"),
-                captures: try count("capture"), connections: try count("connection"), clips: try count("clip"), projects: try count("project")
+                captures: try count("capture"), connections: try count("connection") + count("calendar_account"), clips: try count("clip"), projects: try count("project")
             )
         }
     }
@@ -49,6 +53,9 @@ public struct DataEraser: DataErasing {
             for state in await connections.currentStates() {
                 do { try await connections.remove(id: state.id) } catch { failure = error }
             }
+        }
+        if isEverything, let calendars {
+            do { try await calendars.removeAll() } catch { failure = error }
         }
         // A file edited since the last sync would bring its note back.
         if erasesNotes, let mirror { _ = try? await mirror.sync() }
@@ -72,7 +79,10 @@ public struct DataEraser: DataErasing {
             if isEverything {
                 try db.execute(sql: "DELETE FROM project")
                 try db.execute(sql: "DELETE FROM capture")
-                if forgetsConnections { try db.execute(sql: "DELETE FROM connection") }
+                if forgetsConnections {
+                    try db.execute(sql: "DELETE FROM connection")
+                    try db.execute(sql: "DELETE FROM calendar_account")
+                }
                 if mirror == nil { try db.execute(sql: "DELETE FROM mirrored_note") }
             }
         }
