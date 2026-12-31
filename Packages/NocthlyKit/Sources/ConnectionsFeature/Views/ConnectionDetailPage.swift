@@ -138,6 +138,7 @@ private struct ConnectionHeading: View {
 private struct RenameField: View {
     let onDone: @MainActor (String?) -> Void
     @State private var name: String
+    @Environment(\.nHasKeyboard) private var hasKeyboard
 
     init(name: String, onDone: @escaping @MainActor (String?) -> Void) {
         _name = State(initialValue: name)
@@ -146,13 +147,16 @@ private struct RenameField: View {
 
     var body: some View {
         HStack(spacing: NTheme.Space.xs) {
-            NTextField(L("Nome", "Name"), text: $name, size: .large, autofocus: true, onSubmit: { onDone(name) })
+            NTextField(L("Nome", "Name"), text: $name, size: .large, autofocus: true, onSubmit: submit)
                 .frame(maxWidth: 280)
                 .accessibilityLabel(L("Novo nome da conexão", "New name of the connection"))
             NIconButton("checkmark", label: L("Salvar nome", "Save name")) { onDone(name) }
             NIconButton("xmark", label: L("Cancelar", "Cancel")) { onDone(nil) }
         }
     }
+
+    /// Return needs the keyboard. A field that loses the focus without it was not submitted by anyone.
+    private func submit() { if hasKeyboard { onDone(name) } }
 }
 
 // MARK: - What is going on

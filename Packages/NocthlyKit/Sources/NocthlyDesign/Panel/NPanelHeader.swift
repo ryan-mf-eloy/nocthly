@@ -39,6 +39,16 @@ public struct NPanelHeader<Leading: View, Trailing: View>: View {
     }
 }
 
+/// How far a header goes beyond the content on both sides. Icon buttons have room around the drawing, so the drawing is
+/// what lines up with the content.
+nonisolated let headerOverhang: CGFloat = 6
+
+extension View {
+    /// For what has a surface of its own at the right end of a header, such as a button with a title or a search field:
+    /// that surface is then what lines up with the content.
+    public func nHeaderEdge() -> some View { padding(.trailing, headerOverhang) }
+}
+
 /// A screen of the panel: the header in its place and the content below it, up to the edges.
 ///
 /// The header is always the same: at the top level the name of the screen, in a detail the way back. The name of the
@@ -78,14 +88,13 @@ public struct NScreen<Actions: View, Accessory: View, Content: View>: View {
                 accessory
                 if let title {
                     Text(title).nText(.title, NTheme.textPrimary).lineLimit(1).contentTransition(.opacity)
-                        .padding(.leading, Accessory.self == EmptyView.self && back == nil ? NTheme.Space.xs : 0)
+                        .padding(.leading, Accessory.self == EmptyView.self && back == nil ? headerOverhang : 0)
                         .accessibilityAddTraits(.isHeader)
                 }
             } trailing: {
                 actions
             }
-            // Icon buttons have room around the drawing, so the drawing is what lines up with the content.
-            .padding(.horizontal, NTheme.Space.inset - 6)
+            .padding(.horizontal, NTheme.Space.inset - headerOverhang)
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .nAnimation(.page, value: back?.title)

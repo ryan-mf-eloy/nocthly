@@ -125,7 +125,7 @@ final class SettingsModel {
         if owner != row {
             // The row that lights up is another one.
             let name = AIFamily(owner).name
-            toast = NToastItem(L("Chave salva em \(name)", "Key saved in \(name)"), symbol: "key")
+            toast = NToastItem(L("Chave do \(name) salva", "\(name) key saved"), symbol: "key")
         }
     }
 

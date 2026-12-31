@@ -331,7 +331,7 @@ final class CaptureHistoryModel {
             let draft = drafts[item.id]
             drafts.remove(item.id)
             let (services, drafts) = (services, drafts)
-            let message = L("Fora da lista. O arquivo ficou na pasta.", "Off the list. The file is still in its folder.")
+            let message = L("Fora da lista. O arquivo ficou na pasta.", "Removed from the list. The file is still in its folder.")
             toast = NToastItem(message, duration: 6) {
                 if let draft { drafts.keep(draft, for: item.id) }
                 Task { try? await services.captures.save(item) }

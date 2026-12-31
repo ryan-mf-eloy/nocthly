@@ -64,6 +64,7 @@ struct RecordingDetailView: View {
                 if model.progress == nil { notch.returnKeyboard() }
             }
             .padding(.leading, 6)
+            .nHeaderEdge()
         }
     }
 

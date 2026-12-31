@@ -25,7 +25,7 @@ struct CaptureHistoryView: View {
         .nToast($model.toast)
         .nConfirm(
             isPresented: $model.isAskingToDelete, title: deleteTitle,
-            message: L("Sai do seu Mac. Não dá para desfazer.", "It leaves your Mac. This cannot be undone."),
+            message: L("Sai do seu Mac. Não dá para desfazer.", "It is deleted from your Mac. This cannot be undone."),
             confirmTitle: L("Apagar", "Delete"), isDestructive: true
         ) {
             let items = model.deleting

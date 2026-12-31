@@ -110,7 +110,9 @@ private struct WhoAnswers: View {
     /// The chosen provider was asked and is not ready.
     private var problem: String? {
         guard let id = used?.backend, providers.states[id] != nil, !providers.isReady(id) else { return nil }
-        return L("\(id.displayName) não está pronto", "\(id.displayName) is not ready")
+        // Nothing to connect there: macOS has it or does not.
+        if id == .appleOnDevice { return L("O modelo deste Mac não está pronto", "The model on this Mac is not ready") }
+        return L("Falta conectar \(id.nameInText)", "\(id.displayName) is not ready")
     }
 }
 

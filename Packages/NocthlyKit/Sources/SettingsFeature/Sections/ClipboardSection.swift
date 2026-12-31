@@ -214,7 +214,7 @@ private struct AppChooser: View {
             NSearchField(L("Buscar app", "Find an app"), text: $options.query, onSubmit: {
                 if let first = (open + others).first { options.toggle(first) }
             })
-            .padding(.horizontal, NTheme.Space.xs)
+            .padding(.horizontal, NTheme.Space.s)
             if open.isEmpty, others.isEmpty {
                 Text(options.apps == nil ? "" : L("Nenhum app com esse nome", "No app by that name"))
                     .nText(.body, NTheme.textSecondary).frame(maxHeight: .infinity)
@@ -248,6 +248,8 @@ private struct AppChooser: View {
                     if isLeftOut { Image(systemName: "checkmark").font(NTheme.Fonts.symbol(10, weight: .semibold)).foregroundStyle(NTheme.textPrimary) }
                 }
                 .accessibilityAddTraits(isLeftOut ? .isSelected : [])
+                // The highlight goes beyond the row.
+                .padding(.horizontal, NTheme.Space.s)
             }
         }
     }

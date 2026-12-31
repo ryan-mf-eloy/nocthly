@@ -94,13 +94,14 @@ extension MeetingsFeatureSuite {
                 #expect(mixed.sound.contains("Zoom"))
                 #expect(mixed.text.contains("the images you save") && mixed.text.contains(BackendID.anthropicAPI.displayName))
                 #expect(mixed.text.contains("your connections"))
+                #expect(inLanguage(.portuguese) { mixed.text }.contains("vão para a API do Claude,"))
                 #expect(mixed.audio.contains("discarded"))
                 #expect(!mixed.notice(in: .english).contains("images"))
 
                 settings.meetings.keepsAudio = true
                 settings.meetings.capturesSharedScreen = true
                 let recording = MeetingDisclosure(settings: settings, request: MeetingStartRequest())
-                #expect(recording.sound.contains("all the sound"))
+                #expect(recording.sound.contains("all the audio"))
                 #expect(recording.audio.contains("is kept"))
                 #expect(recording.text.contains("the images go to"))
                 #expect(recording.notice(in: .english).contains("The audio is kept") && recording.notice(in: .english).contains("images of what is shared"))
@@ -120,7 +121,7 @@ extension MeetingsFeatureSuite {
             let meet = DetectedMeeting(bundleID: "com.google.Chrome", appName: "Google Meet", title: "Review")
             let model = consent(MeetingStartRequest(call: meet))
             #expect(model.service == "google-meet")
-            #expect(inLanguage(.english) { model.disclosure.sound } == "all the sound of the browser")
+            #expect(inLanguage(.english) { model.disclosure.sound } == "all the browser audio")
         }
 
         @Test func anUnknownProviderIsNotHidden() {

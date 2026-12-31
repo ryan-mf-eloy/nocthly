@@ -224,6 +224,7 @@ private struct HangingEvent: View {
     let onToggle: @MainActor () -> Void
     let onOpen: (URL) -> Void
     @Environment(\.nDrop) private var drop
+    private static let footMargin: CGFloat = 9
 
     var body: some View {
         StatefulButton(action: onToggle) {
@@ -245,8 +246,8 @@ private struct HangingEvent: View {
         .overlay(alignment: .bottom) {
             if showsFoot, drop > 0.75 {
                 foot
-                    .padding(.horizontal, 9)
-                    .padding(.bottom, 9)
+                    .padding(.horizontal, Self.footMargin)
+                    .padding(.bottom, Self.footMargin)
                     .frame(width: width)
                     .transition(.opacity)
             }
@@ -333,18 +334,27 @@ private struct HangingEvent: View {
         return !event.people.isEmpty || event.joinURL != nil || (isOpen && event.url != nil)
     }
 
+    private var opensCalendar: Bool { isOpen && (event.url.map(LinkPolicy.allows) ?? false) }
+    private var joins: Bool { event.joinURL.map(LinkPolicy.allows) ?? false }
+    private var namesJoin: Bool { width >= 190 }
+
+    /// What the buttons leave of the foot. "Entrar" makes the widest one.
+    private var roomForPeople: CGFloat {
+        width - 2 * Self.footMargin - 6 - (opensCalendar ? 34 : 0) - (joins ? (namesJoin ? 84 : 42) : 0)
+    }
+
     private var foot: some View {
         HStack(spacing: 6) {
             if !event.people.isEmpty {
-                PeopleOnColor(names: event.people, limit: width > 170 ? 4 : width >= 116 ? 3 : width >= 104 ? 2 : 1, ring: paint.solid.color)
+                PeopleOnColor(names: event.people, room: roomForPeople, ring: paint.solid.color)
                     .accessibilityHidden(true)
             }
             Spacer(minLength: 0)
-            if isOpen, let url = event.url, LinkPolicy.allows(url) {
+            if opensCalendar, let url = event.url {
                 FootButton(symbol: "arrow.up.right", label: L("Abrir no calendário", "Open in the calendar"), paint: paint) { onOpen(url) }
             }
-            if let url = event.joinURL, LinkPolicy.allows(url) {
-                JoinButton(url: url, isNamed: width >= 190, paint: paint) { onOpen(url) }
+            if joins, let url = event.joinURL {
+                JoinButton(url: url, isNamed: namesJoin, paint: paint) { onOpen(url) }
             }
         }
         .frame(height: 28)
@@ -382,25 +392,27 @@ private nonisolated struct HangingShape: Shape {
     }
 }
 
-/// Faces side by side on a coloured ground.
+/// Faces side by side on a coloured ground, as many as fit.
 private struct PeopleOnColor: View {
+    private static let side: CGFloat = 20
     let names: [String]
-    let limit: Int
+    let room: CGFloat
     let ring: Color
 
     var body: some View {
-        let shown = names.count > limit ? Array(names.prefix(limit - 1)) : names
+        let shown = names.prefix(AvatarRow.shown(of: names.count, side: Self.side, in: room))
         let colors = PeopleColors(names)
-        HStack(spacing: -5) {
+        HStack(spacing: -AvatarRow.overlap(Self.side)) {
             ForEach(Array(shown.enumerated()), id: \.offset) { index, name in
-                NAvatar(name: name, side: 20, colors: colors)
-                    .overlay { Circle().stroke(ring, lineWidth: 1.5).padding(-0.75) }
+                NAvatar(name: name, side: Self.side, colors: colors)
+                    .overlay { Circle().stroke(ring, lineWidth: AvatarRow.gap).padding(-AvatarRow.gap / 2) }
                     .zIndex(Double(names.count - index))
             }
             if names.count > shown.count {
                 Text(verbatim: "+\(names.count - shown.count)")
                     .nText(.captionStrong, NTheme.textOnLight.opacity(0.72))
-                    .padding(.leading, 9)
+                    .fixedSize()
+                    .padding(.leading, AvatarRow.overlap(Self.side) + NTheme.Space.xs)
             }
         }
     }

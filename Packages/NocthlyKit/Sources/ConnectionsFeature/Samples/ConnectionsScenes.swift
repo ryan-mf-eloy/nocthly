@@ -45,14 +45,14 @@ public enum ConnectionsScenes {
     private static var setup: [SnapshotScene] {
         [
             guide("setup-slack", "slack"),
-            guide("setup-google", "google-calendar", height: 292),
+            guide("setup-google", "google-calendar"),
             guide("setup-obsidian", "obsidian"),
-            guide("setup-paste", "slack", clipboard: "7184920365.8102937465", height: 292) { $0.advance() },
-            guide("setup-paste-half", "slack", height: 292) { setup in
+            guide("setup-paste", "slack", clipboard: "7184920365.8102937465") { $0.advance() },
+            guide("setup-paste-half", "slack") { setup in
                 setup.advance()
                 setup.paste = "7184920365.8102937465"
             },
-            guide("setup-paste-google", "gmail", height: 292) { $0.advance() },
+            guide("setup-paste-google", "gmail", height: 314) { $0.advance() },
             guide("setup-waiting", "slack", answer: .authorizing, prepare: fill),
             guide("setup-failed", "slack", answer: .failed(message: L(
                 "O login não foi concluído a tempo.", "The sign-in was not finished in time."
@@ -76,9 +76,21 @@ public enum ConnectionsScenes {
             detail("detail-closed-app", SampleStates.obsidian, height: 190),
             detail("detail-waiting", SampleStates.linear, height: 190),
             detail("detail-off", SampleStates.slack, height: 140),
-            detail("detail-rename", SampleStates.notion, height: 340) { $0.startRenaming(SampleStates.notion.id) },
+            rename,
             detail("remove", SampleStates.notion, height: 340) { $0.ask(.remove) },
         ]
+    }
+
+    /// Starts once the page is there, as it does for the person. The window of a scene has no keyboard.
+    private static var rename: SnapshotScene {
+        scene(
+            "detail-rename", SampleConnections([SampleStates.notion]), height: 340, hasKeyboard: false,
+            onAppear: { $0.startRenaming(SampleStates.notion.id) },
+            prepare: { model in
+                model.apply([SampleStates.notion])
+                model.go(to: .detail(SampleStates.notion.id))
+            }
+        )
     }
 
     private static var questions: [SnapshotScene] {
@@ -173,7 +185,7 @@ public enum ConnectionsScenes {
 
     private static func scene(
         _ name: String, _ connections: SampleConnections, clipboard: String? = nil, height: CGFloat, open: Set<ToolAccess> = [],
-        desk: CertificateDesk = CertificateDesk(), onAppear: @escaping (ConnectionsModel) -> Void = { _ in },
+        desk: CertificateDesk = CertificateDesk(), hasKeyboard: Bool = true, onAppear: @escaping (ConnectionsModel) -> Void = { _ in },
         prepare: (ConnectionsModel) -> Void = { _ in }
     ) -> SnapshotScene {
         var services = AppServices.demo()
@@ -183,7 +195,8 @@ public enum ConnectionsScenes {
         )
         prepare(model)
         return SnapshotScene("connections-\(name)", size: CGSize(width: NotchLayout.panelWidth, height: height)) {
-            ConnectionsRootView(model: model, open: open).certificateQuestion(desk).nocthlyEnvironment().onAppear { onAppear(model) }
+            ConnectionsRootView(model: model, open: open).certificateQuestion(desk).nocthlyEnvironment()
+                .environment(\.nHasKeyboard, hasKeyboard).onAppear { onAppear(model) }
         }
     }
 

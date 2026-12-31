@@ -32,7 +32,7 @@ struct ComposerView: View {
                 if !thread.draft.notes.isEmpty || !thread.draft.images.isEmpty { attachments.transition(.opacity) }
                 line
             }
-            // The drawings of the buttons at both ends line up with the text above.
+            // The drawing of the button at the start lines up with the text above.
             .padding(.horizontal, NTheme.Space.inset - 6)
             .padding(.top, NTheme.Space.s)
             .padding(.bottom, NTheme.Space.m)
@@ -70,6 +70,8 @@ struct ComposerView: View {
                 kind: !thread.isRunning && thread.draft.canSend ? .primary : .surface, side: Self.height
             ) { if thread.isRunning { thread.stop() } else { send() } }
                 .disabled(!thread.isRunning && !thread.draft.canSend)
+                // This one has a surface, which is then what lines up.
+                .padding(.trailing, 6)
         }
     }
 

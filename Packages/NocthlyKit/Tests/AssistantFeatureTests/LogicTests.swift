@@ -142,6 +142,22 @@ struct WorkTests {
         #expect(work.sources.map(\.name) == ["Notion", L("Notas", "Notes")])
     }
 
+    @Test func drawingsNameTheirServicesOnlyWhenAllOfThemHaveOne() {
+        func drawn(_ tools: (name: String, state: ToolActivity.State, hasDrawing: Bool)...) -> Bool {
+            Work(steps: tools.enumerated().compactMap { index, tool in
+                guard var activity = catalog.activity(for: ToolCall(id: "\(index)", name: tool.name, arguments: [:])) else { return nil }
+                activity.state = tool.state
+                activity.widget = tool.hasDrawing ? WidgetModel(title: "", serviceName: "Notion", content: .list([])) : nil
+                return .tool(activity)
+            }).isDrawn
+        }
+        #expect(drawn(("notion_search", .done, true)))
+        #expect(!drawn(("notion_search", .done, true), ("notes_search", .done, false)))
+        #expect(drawn(("notion_search", .done, true), ("slack_send_message", .notAllowed, false)), "it was never reached")
+        #expect(!drawn(("slack_send_message", .notAllowed, false)))
+        #expect(!drawn())
+    }
+
     @Test func saysWhatDidNotGoAsAsked() {
         #expect(work(("notion_search", .done)).problems.isEmpty)
         #expect(work(("notion_search", .failed), ("notes_search", .notAllowed), ("notes_search", .notAllowed)).problems

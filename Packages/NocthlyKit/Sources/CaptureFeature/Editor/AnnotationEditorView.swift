@@ -97,6 +97,7 @@ private struct EditorActions: View {
                     model.run { await $0.finish() }
                 }
                 .padding(.leading, 6)
+                .nHeaderEdge()
             }
             .task { await model.loadRecentNotes() }
         }

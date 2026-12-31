@@ -38,7 +38,7 @@ enum OnboardingScenes {
                 model.recorder(.started)
             },
             scene("1-shortcut-taken", .shortcut) { _ in } prepare: { model in
-                let problem = ShortcutProblem.usedBySystem(keys: "⌘ Space")
+                let problem = ShortcutProblem.usedBySystem(keys: L("⌘ Espaço", "⌘ Space"))
                 model.keysPreview = (.rejected(problem), [])
                 model.recorder(.started)
                 model.recorder(.rejected(problem))

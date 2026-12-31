@@ -69,7 +69,7 @@ nonisolated struct InsightGroup: Hashable, Identifiable, Sendable {
         case .decision: L("Decisões", "Decisions")
         case .question: L("Perguntas em aberto", "Open questions")
         case .fact: L("Fatos", "Facts")
-        case .mention: L("Quando chamaram você", "When you were called")
+        case .mention: L("Quando chamaram você", "When your name came up")
         }
     }
 }

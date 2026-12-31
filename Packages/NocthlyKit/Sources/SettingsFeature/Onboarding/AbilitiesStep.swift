@@ -13,7 +13,8 @@ struct AbilitiesStep: View {
             HStack(alignment: .top, spacing: 0) {
                 ForEach(Ability.allCases) { column($0) }
             }
-            .padding(.top, NTheme.Space.xl + 6)
+            // Leaves room between the notes of the last line and the button.
+            .padding(.top, NTheme.Space.l)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .task { await model.permissions.watch(Ability.allCases.flatMap(\.kinds)) }

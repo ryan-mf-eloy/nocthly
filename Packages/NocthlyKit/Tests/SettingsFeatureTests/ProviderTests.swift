@@ -247,6 +247,10 @@ struct ProvidersModelTests {
             #expect(ModelChoices.name(of: ModelRef(backend: .openAIAPI, model: "gpt-x"), in: [:]) == "gpt-x")
             #expect(ModelChoices.name(of: ModelRef(backend: .claudeCLI, model: ""), in: [:]) == "Claude Agent default")
         }
+        inLanguage(.portuguese) {
+            #expect(ModelChoices.name(of: ModelRef(backend: .codexCLI, model: ""), in: [:]) == "Padrão do Codex")
+            #expect(ModelChoices.name(of: ModelRef(backend: .anthropicAPI, model: ""), in: [:]) == "Padrão da API do Claude")
+        }
     }
 
     /// The summary is part of a meeting, until someone wants another model for it.

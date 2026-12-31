@@ -72,7 +72,8 @@ struct WorkView: View {
     }
 
     @ViewBuilder private var past: some View {
-        let sources = work.sources
+        let sources = work.isDrawn ? [] : work.sources
+        if work.isDrawn { Text(L("Passos", "Steps")) }
         ForEach(Array(sources.prefix(3).enumerated()), id: \.offset) { index, source in
             if index > 0 { dot }
             ServiceIcon(id: source.iconID, name: source.name, size: 14).accessibilityHidden(true)

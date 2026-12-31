@@ -24,6 +24,12 @@ nonisolated struct Work: Hashable, Sendable {
         tools.filter { $0.state != .notAllowed }.map(\.service).reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
     }
 
+    /// Everything it reached has a drawing of its own, which begins with the mark and the name of the service.
+    var isDrawn: Bool {
+        let reached = tools.filter { $0.state != .notAllowed }
+        return !reached.isEmpty && reached.allSatisfy { $0.widget != nil }
+    }
+
     /// The one to talk about now.
     var active: ToolActivity? { tools.last { $0.state == .waiting } ?? tools.last { $0.state == .running } }
 

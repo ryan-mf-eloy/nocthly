@@ -42,10 +42,10 @@ public nonisolated enum MeetingPeeks {
         let answer = SpokenAnswer(mention.insight.detail ?? "").text
         let question = mention.question.trimmingCharacters(in: .whitespacesAndNewlines)
         let open = Peek.Action(id: ActionID.open, title: L("Ver na reunião", "See in meeting"))
-        let waiting = mention.isUnanswered ? MeetingText.noAnswer : L("Chamaram você. Buscando uma resposta…", "You were called. Looking for an answer…")
+        let waiting = mention.isUnanswered ? MeetingText.noAnswer : L("Chamaram você. Buscando uma resposta…", "Your name came up. Looking for an answer…")
         return Peek(
             id: answer.isEmpty && !mention.isUnanswered ? waitingID(of: mention) : mention.insight.id, symbol: "person.wave.2.fill",
-            title: question.isEmpty ? L("Chamaram você", "You were called") : question,
+            title: question.isEmpty ? L("Chamaram você", "Your name came up") : question,
             message: answer.isEmpty ? waiting : answer, leadsWithMessage: !answer.isEmpty,
             actions: answer.isEmpty
                 ? [open]
