@@ -76,6 +76,16 @@ nonisolated enum ActionVerb: CaseIterable, Sendable {
 }
 
 nonisolated enum ActionText {
+    /// "Enviar mensagem no Slack": the mark of a service goes with its name. What Nocthly does itself needs none.
+    static func name(of tool: ToolActivity) -> String {
+        ToolText.nativeTitle(of: tool.name) == nil ? name(of: tool.title, in: tool.service.name) : tool.title
+    }
+
+    static func name(of action: String, in service: String) -> String {
+        guard !service.isEmpty, !action.localizedCaseInsensitiveContains(service) else { return action }
+        return L("\(action) no \(service)", "\(action) in \(service)")
+    }
+
     /// "Lendo o Linear", while it happens.
     static func progress(of tool: ToolActivity) -> String {
         if tool.state == .waiting { return L("Esperando você", "Waiting for you") }
@@ -111,14 +121,16 @@ nonisolated enum ApprovalText {
             return target.isPlace ? L("\(verb.name) em \(target.name)?", "\(verb.name) to \(target.name)?") : L("\(verb.name) para \(target.name)?", "\(verb.name) to \(target.name)?")
         }
         let action = request.tool.title.isEmpty ? ToolText.humanized(request.tool.name) : request.tool.title
-        guard request.tool.origin != .native, !request.destination.isEmpty, !action.localizedCaseInsensitiveContains(request.destination)
-        else { return "\(action)?" }
-        return L("\(action) no \(request.destination)?", "\(action) in \(request.destination)?")
+        return (request.tool.origin == .native ? action : ActionText.name(of: action, in: request.destination)) + "?"
     }
 
-    /// For the button that allows it.
+    /// For the button that allows it. Whatever has to ask is more than a look, so a name that only speaks of reading
+    /// is not repeated.
     static func verb(for request: ApprovalRequest) -> String {
-        ActionVerb(toolName: request.tool.name)?.name ?? L("Permitir", "Allow")
+        switch ActionVerb(toolName: request.tool.name) {
+        case .read, .search, nil: L("Permitir", "Allow")
+        case let verb?: verb.name
+        }
     }
 
     /// Who or what receives it, and the argument that says so. Only what can be read whole in the question.
@@ -134,13 +146,34 @@ nonisolated enum ApprovalText {
     }
 
     /// What is left to list once the question and the drawing were read. Nothing that goes may be missing from the three.
-    /// - Parameter undrawn: what the drawing leaves out. `nil` when there is no drawing.
-    static func fields(of request: ApprovalRequest, undrawn: [String]?) -> [ToolText.Field] {
-        let target = target(of: request)?.key
+    /// - Parameters:
+    ///   - undrawn: what the drawing leaves out. `nil` when there is no drawing.
+    ///   - noteTitle: of the note that `note(changedBy:)` found, in place of its number.
+    static func fields(of request: ApprovalRequest, undrawn: [String]?, noteTitle: String? = nil) -> [ToolText.Field] {
+        let target = target(of: request)?.key, changesNote = note(changedBy: request) != nil
         return ToolText.fields(of: request.call.arguments, schema: request.tool.inputSchema).filter { field in
             guard let undrawn, !field.key.isEmpty else { return field.key != target }
             return undrawn.contains(field.key)
+        }.map { field in
+            guard changesNote else { return field }
+            var field = field
+            switch field.key {
+            case "id":
+                field.label = L("Nota", "Note")
+                if let noteTitle, !noteTitle.isEmpty { field.value = ToolText.visible(noteTitle) }
+            case "append": field.label = L("Põe no fim", "Adds at the end")
+            // What is in the note goes away.
+            case "body": field.label = L("Troca tudo por", "Replaces it all with")
+            default: break
+            }
+            return field
         }
+    }
+
+    /// The note that an action changes. Only its number is in the arguments, which tells the person nothing.
+    static func note(changedBy request: ApprovalRequest) -> UUID? {
+        guard request.tool.origin == .native, request.tool.name == "notes_update" else { return nil }
+        return request.call.arguments["id"]?.stringValue.flatMap(UUID.init(uuidString:))
     }
 
     /// Short, in one line, and not the number a service gives it, such as "C024BE91L".

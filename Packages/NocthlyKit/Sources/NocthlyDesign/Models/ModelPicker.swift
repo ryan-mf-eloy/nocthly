@@ -17,7 +17,8 @@ public struct NModelPicker: View {
     @State private var loaded: [BackendID: [ModelInfo]] = [:]
     /// The last choice in each place, for whoever goes back and forth.
     @State private var last: [BackendID: ModelRef] = [:]
-    @State private var showsPrevious = false
+    /// `nil` until the person says: then they are open only when one of them is in use.
+    @State private var showsPrevious: Bool?
     @State private var listHeight: CGFloat = 0
     @Namespace private var namespace
 
@@ -49,8 +50,12 @@ public struct NModelPicker: View {
             marks
             if let maker { way(to: maker).transition(.opacity) }
             if let shown {
-                list(of: shown).padding(.top, NTheme.Space.s - 2)
-                if let model = current, model.efforts.count > 1 { level(of: model).transition(.opacity) }
+                if isMissing {
+                    connect(shown).padding(.top, NTheme.Space.s - 2).transition(.opacity)
+                } else {
+                    list(of: shown).padding(.top, NTheme.Space.s - 2)
+                    if let model = current, model.efforts.count > 1 { level(of: model).transition(.opacity) }
+                }
             }
         }
         .padding(NTheme.Space.s)
@@ -59,11 +64,17 @@ public struct NModelPicker: View {
         .nAnimation(.control, value: selection)
         .nAnimation(.control, value: showsPrevious)
         .nAnimation(.control, value: loaded)
-        .task(id: shown) { await load() }
-        .onChange(of: shown) { choose() }
+        .task(id: isMissing ? nil : shown) { await load() }
+        .onChange(of: shown) {
+            showsPrevious = nil
+            choose()
+        }
     }
 
     private var makers: [ModelMaker] { ModelMaker.makers(of: providers) }
+
+    /// What is in use no longer answers.
+    private var isMissing: Bool { providers.contains { $0.id == shown && !$0.isReady } }
 
     private var current: ModelInfo? {
         guard let shown, let selection else { return nil }
@@ -94,16 +105,17 @@ public struct NModelPicker: View {
         .accessibilityLabel(L("Quem responde", "Who answers"))
     }
 
-    /// Which of the two ways is in use: a choice when both are ready, otherwise only its name.
+    /// Which of the two ways is in use: a choice when there are two to choose from, otherwise only its name.
     @ViewBuilder
     private func way(to maker: ModelMaker) -> some View {
-        if maker.readyWays.count > 1 {
+        let open = maker.openWays(using: shown)
+        if open.count > 1 {
             NSegmented(
-                maker.readyWays.map { NOption($0.id, $0.id.usesSubscription ? L("Assinatura", "Subscription") : L("Chave de API", "API key")) },
+                open.map { NOption($0.id, $0.id.usesSubscription ? L("Assinatura", "Subscription") : L("Chave de API", "API key")) },
                 selection: $shown.orElse(maker.ways[0].id), label: maker.name, fillsWidth: true
             )
             .padding(.top, NTheme.Space.s)
-        } else if maker.ways.count > 1, let way = maker.readyWays.first {
+        } else if maker.ways.count > 1, let way = open.first {
             Text(way.name)
                 .nText(.caption, NTheme.textTertiary)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -117,12 +129,12 @@ public struct NModelPicker: View {
     @ViewBuilder
     private func list(of backend: BackendID) -> some View {
         if let models = loaded[backend] {
-            let previous = models.filter(\.isPrevious), isOpen = showsPrevious || previous.contains { $0.ref == selection }
+            let previous = models.filter(\.isPrevious), isOpen = showsPrevious ?? previous.contains { $0.ref == selection }
             NScroll(fade: 12) {
                 VStack(spacing: 0) {
                     ForEach(models.filter { !$0.isPrevious }) { row($0) }
                     if !previous.isEmpty {
-                        PreviousButton(isOpen: isOpen) { showsPrevious.toggle() }
+                        PreviousButton(isOpen: isOpen) { showsPrevious = !isOpen }
                         if isOpen { ForEach(previous) { row($0) } }
                     }
                 }
@@ -140,6 +152,17 @@ public struct NModelPicker: View {
                 .frame(maxWidth: .infinity, minHeight: NTheme.Space.row, alignment: .leading)
                 .transition(.opacity)
         }
+    }
+
+    /// In place of the models, when nobody would answer with them.
+    private func connect(_ backend: BackendID) -> some View {
+        HStack(spacing: NTheme.Space.s) {
+            Text(L("Não está conectado", "Not connected")).nText(.body, NTheme.warning).lineLimit(1)
+            Spacer(minLength: 0)
+            NButton(L("Conectar", "Connect"), kind: .primary, size: .small) { onConnect(backend) }
+        }
+        .padding(.leading, 10)
+        .frame(minHeight: NTheme.Space.row)
     }
 
     private func row(_ model: ModelInfo) -> some View {
@@ -165,7 +188,7 @@ public struct NModelPicker: View {
     // MARK: Choosing
 
     private func load() async {
-        guard let shown, loaded[shown] == nil else { return }
+        guard let shown, !isMissing, loaded[shown] == nil else { return }
         let found = await models(shown)
         guard !Task.isCancelled else { return }
         loaded[shown] = found.isEmpty ? [ownDefault(of: shown)] : found

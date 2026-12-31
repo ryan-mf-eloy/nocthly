@@ -13,11 +13,7 @@ struct RecentList: View {
             case .loading:
                 Color.clear
             case .failed:
-                NRow(L("Recentes indisponíveis", "Recent items unavailable"), action: nil) {
-                    EmptyView()
-                } trailing: {
-                    NButton(L("Tentar de novo", "Try again"), kind: .ghost, size: .small) { Task { await model.loadRecents() } }
-                }
+                Unavailable(L("Recentes indisponíveis", "Recent items unavailable")) { await model.loadRecents() }
             case .items(let items):
                 ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                     RecentRow(item: item, model: model).staggeredAppear(index: index)
@@ -37,7 +33,7 @@ private struct RecentRow: View {
         NRow(item.title) {
             model.open(item.route)
         } leading: {
-            RecentMark(kind: item.kind, answerer: model.answerer).frame(width: 16)
+            RecentMark(kind: item.kind).frame(width: 16)
         } trailing: {
             Text(age)
         }
@@ -46,11 +42,9 @@ private struct RecentRow: View {
     }
 }
 
-/// What kind of thing it is: a small picture of itself, the mark of who answers, or a symbol.
+/// What kind of thing it is: a small picture of itself, or a symbol.
 struct RecentMark: View {
     let kind: RecentItem.Kind
-    /// Who answers in conversations that do not say.
-    let answerer: BackendID?
 
     var body: some View {
         Group {
@@ -62,12 +56,7 @@ struct RecentMark: View {
             case .recording: symbol("video")
             case .note: symbol("note.text")
             case .meeting: symbol("waveform")
-            case .conversation(let backend):
-                if let backend = backend ?? answerer {
-                    ServiceIcon(id: backend.makerMark, name: backend.makerName, size: 14)
-                } else {
-                    symbol("bubble.left")
-                }
+            case .conversation: symbol("bubble.left")
             }
         }
         .accessibilityHidden(true)
@@ -75,5 +64,23 @@ struct RecentMark: View {
 
     private func symbol(_ name: String) -> some View {
         Image(systemName: name).font(NTheme.Fonts.symbol(12)).foregroundStyle(NTheme.textSecondary)
+    }
+}
+
+/// Something that could not be read, and the way to read it again.
+struct Unavailable: View {
+    let title: String
+    let retry: @MainActor () async -> Void
+
+    init(_ title: String, retry: @escaping @MainActor () async -> Void) {
+        self.title = title
+        self.retry = retry
+    }
+
+    var body: some View {
+        HStack(spacing: NTheme.Space.xs) {
+            Text(title).nText(.body, NTheme.textSecondary).lineLimit(1)
+            NButton(L("Tentar de novo", "Try again"), kind: .ghost, size: .small) { Task { await retry() } }.fixedSize()
+        }
     }
 }

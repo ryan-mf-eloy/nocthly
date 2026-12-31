@@ -35,9 +35,9 @@ public struct HomeRootView: View {
                         .padding(.top, NTheme.Space.s)
                         .transition(.opacity)
                 } else {
-                    HStack(alignment: .top, spacing: 40) {
+                    HStack(alignment: .top, spacing: 28) {
                         FocusView(model: model, onFailure: report)
-                        RecentList(model: model).frame(width: 252)
+                        RecentList(model: model).frame(width: 272, alignment: .leading)
                     }
                     .frame(height: 96, alignment: .top)
                     .padding(.top, NTheme.Space.m + 2)

@@ -95,7 +95,8 @@ nonisolated struct ToolCatalog: Sendable {
         return switch name.prefix(while: { $0 != "_" }) {
         case "notes": ToolService(name: L("Notas", "Notes"), iconID: "notes")
         case "meetings", "meeting": ToolService(name: L("Reuniões", "Meetings"), iconID: "meetings")
-        case "calendar", "reminder": ToolService(name: L("Calendário", "Calendar"), iconID: "calendar")
+        case "calendar": ToolService(name: L("Calendário", "Calendar"), iconID: "calendar")
+        case "reminder": ToolService(name: L("Lembretes", "Reminders"), iconID: "reminders")
         case "screen": ToolService(name: L("Tela", "Screen"), iconID: "captures")
         // From a service that is no longer connected.
         default: ToolService(name: ToolText.humanized(String(name.prefix { $0 != "_" })))

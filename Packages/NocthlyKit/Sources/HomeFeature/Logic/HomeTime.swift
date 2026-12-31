@@ -29,7 +29,8 @@ nonisolated struct HomeTime: Sendable {
             let (hours, rest) = minutes.quotientAndRemainder(dividingBy: 60)
             // Far away, a quarter of an hour tells nothing.
             if hours > 1 || rest == 0 { return L("em \(minutes / 60) h", "in \(minutes / 60) h") }
-            return L("em 1 h \(rest)", "in 1 h \(rest)")
+            let more = String(format: "%02d", rest)
+            return L("em 1 h \(more)", "in 1 h \(more)")
         case 1: return L("amanhã", "tomorrow")
         default: return event.start.formatted(style.weekday(.wide))
         }

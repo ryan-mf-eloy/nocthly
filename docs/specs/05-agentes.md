@@ -47,16 +47,16 @@ Erros temporários (429, 5xx, rede) repetem até 3 vezes com espera crescente, s
 
 O "sempre" de uma ferramenta de conexão fica na própria conexão e acaba com ela: outra com o mesmo nome volta a perguntar. Respostas que ninguém pediu, como as automáticas da reunião, só usam ferramentas que leem, e nunca `screen_capture`.
 
-A aprovação toma o lugar do campo de escrever. A pergunta diz o que acontece e para onde ("Enviar em #lançamento?"), `ActionPreview` desenha o que vai sair, e todo argumento que nem a pergunta nem o desenho mostram aparece em linhas de nome e valor. Um destino que não dá para ler inteiro na pergunta (número interno, vários nomes, caracteres invisíveis) também vai para as linhas. O botão diz o verbo da ação. "Sempre permitir" fica no menu "…". O que é destrutivo tem "Agora não" como botão principal e não oferece "sempre".
+A aprovação toma o lugar do campo de escrever. A pergunta diz o que acontece e para onde ("Enviar em #lançamento?"), `ActionPreview` desenha o que vai sair, e todo argumento que nem a pergunta nem o desenho mostram aparece em linhas de nome e valor. Um destino que não dá para ler inteiro na pergunta (número interno, vários nomes, caracteres invisíveis) também vai para as linhas. Nas linhas, um caractere invisível ou que inverte o texto vira uma marca visível. Uma nota que vai mudar aparece pelo título, e a linha diz se o texto entra no fim ou troca tudo. O que não cabe tem "Ver o resto" enquanto o fim não está à vista. O botão diz o verbo da ação, ou "Permitir" quando o nome só fala em ler. "Sempre permitir" fica no menu "…". O que é destrutivo tem "Agora não" como botão principal e não oferece "sempre".
 
-Return e Esc só respondem com o teclado no painel, e Return só depois de 700 ms, para não confirmar o fim de uma frase. Fechar o painel mantém o pedido pendente e mostra um aviso com o logo do serviço. Sem resposta em 10 minutos, nega.
+Return e Esc só respondem com o teclado no painel. Nada permite antes de 700 ms, nem um clique: a pessoa pode estar no fim de uma frase ou indo clicar em parar, que ficava onde o botão aparece. Fechar o painel mantém o pedido pendente e mostra um aviso com o logo do serviço. Sem resposta em 10 minutos, nega.
 
 ## A conversa na tela
 
 - **Cabeçalho:** histórico, título da conversa e "+" para uma nova. O histórico é uma página da mesma tela, por dia, com busca.
 - **Pergunta** em balão à direita. **Resposta** em texto direto sobre o painel, sem caixa. Widgets entram no meio do texto.
 - **Trabalho:** o que veio antes de um texto (raciocínio e ferramentas) é uma linha só. Enquanto acontece, diz o que é ("Buscando no Notion"); depois vira a linha de fontes ("Notion · Notas · 2 fontes") e diz se algo falhou ou não foi permitido. Um clique abre os passos, com o que entrou e o que saiu.
-- **Abaixo da última resposta:** copiar, responder de novo e, se ela termina com uma oferta clara ("Quer que eu…?"), um botão com o que foi oferecido. O botão só pergunta: qualquer ação que altere algo ainda passa pela aprovação.
+- **Abaixo da última resposta:** copiar, responder de novo e, se ela termina com uma oferta clara ("Quer que eu…?"), um botão com o que foi oferecido. Gentilezas ("Posso ajudar com mais alguma coisa?") não contam. O botão só pergunta: qualquer ação que altere algo ainda passa pela aprovação.
 - **Escrever:** uma linha sob um fio, com "+" (imagem ou tela), o texto, o modelo e enviar, que vira parar. Enviar devolve o teclado.
 - **Vazia:** até três sugestões tiradas do que a pessoa tem agora. Sem nada real, só o rosto.
 
@@ -94,7 +94,7 @@ A lista e os níveis são os que cada serviço oferece de verdade. `ModelCatalog
 
 **Nível salvo:** um por modelo, em `ai.efforts`, porque as escalas não se comparam. Se o modelo não aceita mais o nível, vai o mais próximo abaixo, ou o mais leve. Modelo desconhecido não tem controle e não recebe nível. `quick` ignora o nível: o limite de texto é pequeno e o raciocínio poderia consumi-lo. Em `xhigh` e `max`, as APIs recebem limite de 64 mil tokens.
 
-**Escolher:** `NModelPicker` mostra os fabricantes pela marca, os modelos do escolhido e os níveis do modelo. Quem ainda não está pronto fica apagado e leva a Ajustes. Com assinatura e chave de API prontas, a pessoa escolhe entre as duas. O rosto do Nocthly é o automático. `NModelChip` é o que se vê fechado.
+**Escolher:** `NModelPicker` mostra os fabricantes pela marca, os modelos do escolhido e os níveis do modelo. Quem ainda não está pronto fica apagado e leva a Ajustes. Com assinatura e chave de API prontas, a pessoa escolhe entre as duas. Se o que estava em uso deixa de responder, o lugar dos modelos diz isso e oferece conectar, com o outro caminho ao lado. O rosto do Nocthly é o automático. `NModelChip` é o que se vê fechado.
 
 **Não aparecem:**
 

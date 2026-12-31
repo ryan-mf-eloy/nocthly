@@ -18,6 +18,9 @@ public enum AssistantScenes {
             approval("assistant-approval", DemoData.approval),
             approval("assistant-approval-keyboard", DemoData.approval, hasKeyboard: true),
             approval("assistant-approval-destructive", AssistantSamples.destructiveApproval),
+            // More than fits, with a blank line where it is cut.
+            approval("assistant-approval-long", AssistantSamples.longApproval),
+            approval("assistant-approval-note", AssistantSamples.noteApproval),
             running("assistant-error-key", [], error: AgentError.missingKey(.anthropicAPI)),
             running("assistant-error-limit", AssistantSamples.writing, error: AgentError.rateLimited(retryAfter: 20)),
             running("assistant-cut", AssistantSamples.writing + [.finished(.maxTokens)]),
@@ -25,6 +28,7 @@ public enum AssistantScenes {
             editing("assistant-editing"),
             scene("assistant-picker", AppServices.demo(), route: DemoData.conversationID, opensPicker: true),
             scene("assistant-picker-maximum", AppServices.demo(), route: DemoData.conversationID, effort: .max, opensPicker: true),
+            scene("assistant-picker-disconnected", AssistantSamples.withoutKey(), route: DemoData.conversationID, opensPicker: true),
             scene("assistant-history", AssistantSamples.withHistory(), isHistoryOpen: true),
             scene("assistant-history-no-match", AssistantSamples.withHistory(), isHistoryOpen: true, query: "xyz"),
             scene("assistant-history-empty", AppServices.demo(isEmpty: true), isHistoryOpen: true),
@@ -137,7 +141,7 @@ private enum AssistantSamples {
     /// How each tool can end.
     static var toolStates: [AssistantUpdate] {
         let search = ToolCall(id: "call_1", name: "notion_search", arguments: ["query": .string(L("lançamento", "launch"))])
-        let agenda = ToolCall(id: "agenda", name: "calendar_events", arguments: ["from": "2027-01-15"])
+        let agenda = ToolCall(id: "agenda", name: "calendar_events", arguments: ["start": "2027-01-15"])
         let message = DemoData.approval.call
         return [
             .toolStarted(search, DemoData.notionTool), .toolFinished(DemoData.searchResult, nil),
@@ -160,6 +164,47 @@ private enum AssistantSamples {
                 "title": .string(L("Plano de lançamento (rascunho antigo)", "Launch plan (old draft)")), "url": "https://notion.example.com/p7",
             ]),
             destination: "Notion"
+        )
+    }
+
+    static var longApproval: ApprovalRequest {
+        var request = DemoData.approval
+        request.call.arguments = ["channel": "#lancamento", "text": .string(L(
+            """
+            Bom dia, time! O que ficou combinado para quinta:
+
+            1. Gravo o vídeo de demonstração hoje às 14h
+            2. A Marina revisa as notas da versão amanhã cedo
+            3. O Tiago publica a página de preços na quarta à noite
+
+            Quem encontrar um problema no beta avisa aqui até quarta ao meio-dia.
+
+            O convite para o cliente da Northwind sai depois da revisão.
+            """,
+            """
+            Good morning, team! What we agreed for Thursday:
+
+            1. I record the demo video today at 2 pm
+            2. Marina reviews the release notes early tomorrow
+            3. Tiago publishes the pricing page on Wednesday night
+
+            Whoever finds a problem in the beta says so here by noon on Wednesday.
+
+            The invitation for the Northwind client goes out after the review.
+            """
+        ))]
+        return request
+    }
+
+    static var noteApproval: ApprovalRequest {
+        ApprovalRequest(
+            tool: ToolDescriptor(
+                name: "notes_update", title: L("Editar nota", "Edit note"), description: "", inputSchema: ["type": "object"], access: .write
+            ),
+            call: ToolCall(id: "note", name: "notes_update", arguments: [
+                "id": .string(DemoData.noteID.uuidString), "append": .string(L("- [ ] Gravar o vídeo hoje às 14h", "- [ ] Record the video today at 2 pm")),
+            ]),
+            destination: L("Notas", "Notes")
         )
     }
 
@@ -186,6 +231,13 @@ private enum AssistantSamples {
     static func withoutAI() -> AppServices {
         var services = AppServices.demo()
         services.backends = services.backends.map { DemoBackend(id: $0.id, state: .needsKey) }
+        return services
+    }
+
+    /// The key that was in use is gone, and the subscription answers.
+    static func withoutKey() -> AppServices {
+        var services = AppServices.demo()
+        services.backends = services.backends.map { $0.id == .anthropicAPI ? DemoBackend(id: $0.id, state: .needsKey) : $0 }
         return services
     }
 

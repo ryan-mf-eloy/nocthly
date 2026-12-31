@@ -41,6 +41,7 @@ struct HomeTimeTests {
         #expect(time.wait(for: event("a", 0.2)) == L("em 1 min", "in 1 min"))
         #expect(time.wait(for: event("a", 60)) == L("em 1 h", "in 1 h"))
         #expect(time.wait(for: event("a", 78)) == L("em 1 h 18", "in 1 h 18"))
+        #expect(time.wait(for: event("a", 65)) == L("em 1 h 05", "in 1 h 05"))
         #expect(time.wait(for: event("a", 200)) == L("em 3 h", "in 3 h"))
         #expect(time.wait(for: event("a", -10)) == L("agora, até 11:02", "now, until 11:02"))
         #expect(time.wait(for: event("a", 24 * 60)) == L("amanhã", "tomorrow"))
@@ -250,6 +251,36 @@ struct HomeModelTests {
         task.cancel()
     }
 
+    @Test func anApprovalHasTheMarkOfWhereItGoes() async {
+        let services = AppServices.demo()
+        let states = await services.connections.currentStates()
+        guard var slack = states.first(where: { $0.id == DemoData.slackID })?.config else {
+            Issue.record("no Slack")
+            return
+        }
+        slack.name = "Work"
+        try? await services.connections.save(slack, secret: nil)
+        let model = model(services)
+        let task = Task { await model.run() }
+        var request = DemoData.approval
+        request.destination = slack.name
+        let asking = Task { await services.approvals.decide(request) }
+        await wait { model.approval != nil }
+        #expect(model.approvalMark == "slack")
+        services.approvals.resolve(id: request.id, with: .deny)
+        _ = await asking.value
+        await wait { model.approval == nil }
+
+        request.tool = ToolDescriptor(name: "reminder_create", title: "", description: "", inputSchema: nil, access: .write)
+        let asked = request
+        let askingAgain = Task { await services.approvals.decide(asked) }
+        await wait { model.approval != nil }
+        #expect(model.approvalMark == "reminders")
+        services.approvals.resolve(id: request.id, with: .deny)
+        _ = await askingAgain.value
+        task.cancel()
+    }
+
     @Test func findsAcrossEverything() async {
         let services = AppServices.demo()
         let model = model(services)
@@ -322,6 +353,28 @@ struct HomeModelTests {
         #expect(model.answerer == nil)
         await model.findAnswerer()
         #expect(model.answerer == .codexCLI)
+    }
+
+    /// A subscription answers before a key does, so the name of the key's service would be wrong.
+    @Test func aKeyIsNotNamedWhileAnAgentMayAnswerFirst() async {
+        var services = AppServices.demo()
+        services.backends = [DemoBackend(id: .openAIAPI, state: .ready(detail: nil)), DemoBackend(id: .claudeCLI, state: .ready(detail: nil))]
+        let model = model(services)
+        let task = Task { await model.run() }
+        await wait { model.hasAI != nil }
+        task.cancel()
+        #expect(model.hasAI == true)
+        #expect(model.answerer == nil)
+        await model.findAnswerer()
+        #expect(model.answerer == .claudeCLI)
+
+        services.backends[1] = DemoBackend(id: .claudeCLI, state: .needsLogin(command: ""))
+        let other = self.model(services)
+        let otherTask = Task { await other.run() }
+        await wait { other.hasAI != nil }
+        otherTask.cancel()
+        await other.findAnswerer()
+        #expect(other.answerer == .openAIAPI)
     }
 
     @Test func noticesWhenNoAIIsReady() async {
