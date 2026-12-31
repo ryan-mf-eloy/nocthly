@@ -211,8 +211,9 @@ final class Desk {
     func settle() async {
         for _ in 0..<2_000 {
             for _ in 0..<30 { await Task.yield() }
-            guard watcher.isBusy, !time.pending.contains(ClipboardWatcher.Pace.settling) else { break }
-            // It is examining something on another thread.
+            // It is examining something on another thread, or it did not get to where it waits for its next look.
+            let isExamining = watcher.isBusy && !time.pending.contains(ClipboardWatcher.Pace.settling)
+            guard isExamining || (watcher.pace != nil && time.pending.isEmpty) else { break }
             try? await Task.sleep(for: .milliseconds(1))
         }
         for await status in watcher.status() {

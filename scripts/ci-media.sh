@@ -70,7 +70,8 @@ pkill -f "^$client"
 echo "The stream wrote $(wc -l < "$stream" | tr -d ' ') lines:"
 cut -c 1-600 "$stream"
 cut -c 1-400 artifacts/logs/media-stream-errors.log | head -20
-if grep -q '"playing":false' "$stream" && grep -q '"bundleIdentifier"' "$stream"; then
+# A player may say it with its speed alone.
+if grep -qE '"playing":false|"diff":true.*"playbackRate":0[,}]' "$stream" && grep -q '"bundleIdentifier"' "$stream"; then
   echo "The stream followed the pause."
 else
   echo "::warning title=Player::The stream did not say that the test player paused. On this Mac nothing proves that the player follows what plays."

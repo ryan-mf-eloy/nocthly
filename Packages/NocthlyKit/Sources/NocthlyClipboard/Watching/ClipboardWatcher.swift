@@ -205,7 +205,8 @@ public final class ClipboardWatcher: ClipboardService {
     /// A person who said no is not asked again with every copy.
     private var isStuck: Bool { refusedAccess == .denied || refusedAccess == .asks }
 
-    private var pace: TimeInterval? {
+    /// How long between two looks, or `nil` when nobody looks.
+    var pace: TimeInterval? {
         guard isRunning, isOn, absences.isEmpty else { return nil }
         // Only the System Settings can change it, and macOS does not say when they do.
         if isStuck { return front?.bundleID == Self.systemSettings ? 1 : nil }

@@ -176,6 +176,20 @@ private func playing(_ lines: Data..., at now: Date = start) -> NowPlaying? {
         #expect(rate("com.spotify.client", isPlaying: true) == 1)
     }
 
+    /// The first three lines are what a player wrote on a Mac: the pause only changes the speed.
+    @Test func aPauseThatOnlyChangesTheSpeedIsAPause() {
+        var feed = AdapterFeed()
+        func isPlaying(_ payload: String, diff: Bool = true) -> Bool? {
+            _ = feed.read(line(payload, diff: diff), at: start)
+            return feed.reading?.timeline.isPlaying
+        }
+        #expect(isPlaying(#"{"title":"One","playing":true,"playbackRate":1,"bundleIdentifier":"org.example.player"}"#, diff: false) == true)
+        #expect(isPlaying(#"{"elapsedTimeMicros":5516606,"playbackRate":0}"#) == false)
+        #expect(isPlaying(#"{"playbackRate":1}"#) == true)
+        // Another app, which never says it.
+        #expect(isPlaying(#"{"playbackRate":0,"bundleIdentifier":"com.spotify.client"}"#) == true)
+    }
+
     @Test func theNextVideoKeepsTheShapeUntilItsPictureArrives() {
         var reader = reader()
         func kind(_ payload: String) -> NowPlaying.Kind? {

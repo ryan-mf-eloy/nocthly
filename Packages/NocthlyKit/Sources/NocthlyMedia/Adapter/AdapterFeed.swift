@@ -9,6 +9,8 @@ struct AdapterReading: Sendable {
     /// Width by height of the picture.
     private(set) var shape: Double?
     private(set) var timeline: Timeline
+    /// Some apps say nothing of a pause but that their speed went down to 0.
+    private var isStopped = false
 
     fileprivate init(_ payload: [String: JSONValue], at now: Date) {
         timeline = Timeline(measuredAt: now)
@@ -17,6 +19,7 @@ struct AdapterReading: Sendable {
 
     /// - Parameter changes: `null` takes a value away.
     fileprivate mutating func merge(_ changes: [String: JSONValue], at now: Date) {
+        let speed = values["playbackRate"]?.doubleValue ?? 0
         for (key, value) in changes {
             if key == "artworkData" {
                 artwork = value.stringValue.flatMap { Data(base64Encoded: $0) }
@@ -27,7 +30,12 @@ struct AdapterReading: Sendable {
         }
         // Playing or paused often comes alone, a moment before the new position. Counting from the old one would show a
         // jump: what paused at 1:20 would go back to where it was last measured.
-        let isPlaying = values["playing"]?.flag ?? false
+        if changes.keys.contains("playing") || changes.keys.contains("bundleIdentifier") {
+            isStopped = false
+        } else if let new = changes["playbackRate"]?.doubleValue {
+            isStopped = new == 0 && (speed > 0 || isStopped) && !MediaApps.isBrowser(app ?? "")
+        }
+        let isPlaying = !isStopped && values["playing"]?.flag ?? false
         timeline.set(isPlaying: isPlaying, rate: rate(isPlaying: isPlaying), at: now)
         if !Self.position.isDisjoint(with: changes.keys) {
             timeline.elapsed = seconds("elapsedTimeMicros", "elapsedTime") ?? timeline.elapsed
