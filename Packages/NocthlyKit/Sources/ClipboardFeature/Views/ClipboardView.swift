@@ -141,7 +141,7 @@ struct ClipboardView: View {
             switch lineKind {
             case .refusal(let refusal):
                 RefusalLine(refusal: refusal) { openSettings() } onDone: { model.dismissRefusal() }
-            case .paused: ClipLine(symbol: "pause.circle", text: pausedText, actionTitle: L("Voltar a guardar", "Start again")) { model.resume() }
+            case .paused: ClipLine(symbol: "pause.circle", text: pausedText, actionTitle: L("Voltar a guardar", "Resume")) { model.resume() }
             case .blocked:
                 ClipLine(
                     symbol: "hand.raised", text: L("O macOS está bloqueando", "macOS is blocking this"), actionTitle: L("Abrir Ajustes do Sistema", "Open System Settings")
@@ -169,10 +169,10 @@ struct ClipboardView: View {
         guard model.open == nil else { return lookHeight.flatMap { fitting($0 + ClipLargeView.footer) } }
         let line = lineKind == nil ? 0 : ClipLine.height
         switch state {
-        case .loading, .failed: return nil
+        case .loading: return nil
         case .firstUse: return 268
         case .blocked: return 268
-        case .paused, .empty, .nothingFound: return 250 + line
+        case .paused, .empty, .nothingFound, .failed: return 250 + line
         case .grid: return fitting(line + model.plan.height + NTheme.Space.xl)
         }
     }

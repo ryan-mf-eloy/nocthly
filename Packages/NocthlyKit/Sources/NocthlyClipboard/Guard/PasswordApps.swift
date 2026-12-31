@@ -11,10 +11,22 @@ enum PasswordApps {
         let parts = address.lowercased().split(separator: "/", maxSplits: 2, omittingEmptySubsequences: false)
         guard parts.count == 3, parts[1].isEmpty else { return false }
         let host = parts[2].prefix { !"/?#".contains($0) }
-        // Pages of a site cannot copy as an extension, and the extensions that copy are nearly all password managers.
-        return parts[0].hasSuffix("-extension:") || sites.contains { host == $0 || $0.hasPrefix(".") && host.hasSuffix($0) }
+        // Extensions also show documents, as Acrobat does, and answers of an assistant beside the page.
+        if parts[0].hasSuffix("-extension:") { return extensions.contains(host) }
+        return sites.contains { host == $0 || $0.hasPrefix(".") && host.hasSuffix($0) }
             && !["support", "www", "blog", "developer"].contains(host.prefix { $0 != "." })
     }
+
+    /// As the Chrome Web Store and the add-ons of Edge call them.
+    private static let extensions: Set<Substring> = [
+        // 1Password, Bitwarden, LastPass, Dashlane and Keeper, in one store and in the other.
+        "aeblfdkhhhdcdjpifhhbdiojplfjncoa", "dppgmdbiimibapkepcbdbmkaabgiofem", "nngceckbapebfimnlniiiahkandclblb", "jbkfoedolllekgbhcbcoahefnbanhhlh",
+        "hdokiejnpimakedhajhdlcegeplioahd", "bbcinlkgjjkejfdpemiealijmmooekmp", "fdjamakpfbbddfjaooikfcpapjohcfmg", "gehmmocbbkpblljhkekmfhjpfbkclbph",
+        "bfogiafebfohielmmehodmfbbebbbpei", "lfochlioelphaglamdcakfjemolpichk",
+        // Proton Pass, NordPass, KeePassXC, Enpass, RoboForm, iCloud Passwords, Zoho Vault, and Authenticator for the codes.
+        "ghmbeldphafepmbegfdlkpapadhbakde", "eiaeiblijfjekdanodkjadfinkhbfgcd", "oboonakemofpalcgghocfoadofidjkkk", "kmcfomidfpdkfieipokbalgegidffkal",
+        "pnlccmojcmeohlpggmfnbbiapkmbliob", "pejdijmoenmkgeppbflobdenhhabjlaj", "igkpcodhieompeloncfnbekccinhapdb", "bhghoamapcdpbohphigoooaddinpkbai",
+    ]
 
     private static let sites = [
         "password-manager", "passwords.google.com", ".1password.com", ".1password.ca", ".1password.eu", "vault.bitwarden.com", "vault.bitwarden.eu",

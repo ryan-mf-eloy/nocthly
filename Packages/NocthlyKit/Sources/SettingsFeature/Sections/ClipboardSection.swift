@@ -61,7 +61,7 @@ struct ClipboardSection: View {
             }
         case .paused(let date):
             SettingsRow(ClipboardWords.paused(until: date)) {
-                NButton(L("Voltar a guardar", "Start again"), size: .small) { options.resume() }
+                NButton(L("Voltar a guardar", "Resume"), size: .small) { options.resume() }
             }
         case .watching, .off, nil:
             SettingsRow(SettingID.clipboardPause.title) {

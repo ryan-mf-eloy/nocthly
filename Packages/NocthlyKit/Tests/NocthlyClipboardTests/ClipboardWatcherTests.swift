@@ -179,7 +179,7 @@ struct ClipboardWatcherTests {
     @Test func theAppAndThePageAreReadBeforeTheContent() async {
         let desk = Desk()
         await desk.start()
-        await desk.copy("segredo", [PasteType.page: "chrome-extension://abc/popup.html"])
+        await desk.copy("segredo", [PasteType.page: "chrome-extension://nngceckbapebfimnlniiiahkandclblb/popup.html"])
         #expect(desk.refusal == .passwordApp)
         #expect(desk.board.reads == [PasteType.page])
         desk.board.forgetReads()

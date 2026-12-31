@@ -13,10 +13,10 @@ enum LabelledSecret {
                 guard label.kind.isAllowed(at: found, in: bytes), let value = value(after: found, in: bytes, label.kind) else { continue }
                 switch label.kind {
                 case .people, .short:
-                    if isPassword(value), value.count > 10 || !isOfMeeting(found, in: lowercased) { return .looksLikePassword }
+                    if isPassword(value), value.count > 11 || !isOfMeeting(found, in: lowercased) { return .looksLikePassword }
                 case .program: if isKey(value) { return .token }
                 case .variable: if isKeyOfEnvironment(value) { return .token }
-                case .anything: if PasswordWord.looksRight(String(value)) { return .token }
+                case .anything: if PasswordWord.looksRight(String(value)), isLiteral(value) { return .token }
                 }
             }
         }
@@ -30,7 +30,9 @@ enum LabelledSecret {
         return meetings.contains { around.firstRange(of: $0) != nil }
     }
 
-    private static let meetings: [StaticString] = ["zoom.us/", "teams.microsoft.com/", "teams.live.com/", "meet.google.com/", "webex.com/"]
+    private static let meetings: [StaticString] = [
+        "zoom.us/", "teams.microsoft.com/", "teams.live.com/", "meet.google.com/", "webex.com/", "id da reuni", "meeting id",
+    ]
 
     private enum Kind {
         /// Written by people, who choose passwords with words in them and put words around them.
@@ -52,8 +54,15 @@ enum LabelledSecret {
             case .short, .anything:
                 let isShouted = bytes[range].allSatisfy(\.isUpper)
                 return !before.isAlphanumeric && !"?&".utf8.contains(before) && (!isShouted || after == UInt8(ascii: "="))
-            case .variable: return after == UInt8(ascii: "=") && bytes[range].allSatisfy { !$0.isLower }
+                    && (self == .anything || !isTicket(bytes[..<range.lowerBound]))
+            case .variable: return "=:".utf8.contains(after) && bytes[range].allSatisfy { !$0.isLower }
             }
+        }
+
+        /// "Boarding pass: LA8084", "Season pass: 2026A1", "First pass: 1024x768"
+        private func isTicket(_ before: ArraySlice<UInt8>) -> Bool {
+            let words = String(decoding: before.suffix(9), as: UTF8.self).lowercased()
+            return ["boarding ", "season ", "day ", "first ", "second ", "1st ", "2nd "].contains(where: words.hasSuffix)
         }
     }
 
@@ -65,27 +74,44 @@ enum LabelledSecret {
     private static let labels: [Label] = [
         Label(name: "senha", kind: .people), Label(name: "password", kind: .people), Label(name: "passwd", kind: .people),
         Label(name: "passphrase", kind: .people), Label(name: "passwort", kind: .people), Label(name: "contrase\u{f1}a", kind: .people),
-        Label(name: "pass", kind: .short), Label(name: "pwd", kind: .short), Label(name: "psk", kind: .short),
+        Label(name: "passcode", kind: .people),
+        Label(name: "pass", kind: .short), Label(name: "pwd", kind: .short), Label(name: "psk", kind: .short), Label(name: "pw", kind: .short),
         Label(name: "_key", kind: .variable), Label(name: "key", kind: .anything), Label(name: "chave", kind: .anything),
         Label(name: "secret"), Label(name: "token"), Label(name: "api_key"), Label(name: "api-key"), Label(name: "apikey"),
         Label(name: "api key"), Label(name: "access_key"), Label(name: "access-key"), Label(name: "accesskey"), Label(name: "accountkey"),
         Label(name: "private_key"), Label(name: "private-key"), Label(name: "privatekey"), Label(name: "secret_key"),
-        Label(name: "secret-key"), Label(name: "secretkey"), Label(name: "secret_key_base"),
-        Label(name: "bearer "), Label(name: "authorization: basic "),
+        Label(name: "secret-key"), Label(name: "secretkey"), Label(name: "secret_key_base"), Label(name: "presharedkey"),
+        Label(name: "access key"), Label(name: "private key"), Label(name: "secret key"), Label(name: "chave privada"), Label(name: "chave secreta"),
+        Label(name: "bearer "), Label(name: "authorization: basic "), Label(name: "authtoken "),
     ]
 
     // MARK: What is after the label
 
     /// The word after "senha:", `"password": "`, "TOKEN=", "senha do wifi é", "--password" and the like.
     private static func value(after label: Range<Int>, in bytes: [UInt8], _ kind: Kind) -> Substring? {
-        let line = String(decoding: bytes[label.upperBound...].prefix(240).prefix { $0 != 0x0A && $0 != 0x0D }, as: UTF8.self)
+        let isWhole = bytes[label.upperBound - 1] == 0x20
+        // "tokens", "keyboard": most of what is found is the beginning of another word.
+        guard isWhole || label.upperBound < bytes.count && " \t\"'`]*:=>|".utf8.contains(bytes[label.upperBound]) else { return nil }
+        let near = bytes[label.upperBound...].prefix(240), end = near.firstIndex { $0 == 0x0A || $0 == 0x0D } ?? near.endIndex
+        let line = String(decoding: near[..<end], as: UTF8.self)
         var rest = line[...]
         let isOption = bytes[..<label.lowerBound].suffix(2).elementsEqual("--".utf8) && rest.first == " "
         // "Bearer" and the options of a command have their value right after. The others need a sign between the two.
-        if bytes[label.upperBound - 1] != 0x20, !isOption {
+        if !isWhole, !isOption {
+            // <password>…</password>
+            if rest.first == ">" {
+                let inside = rest.dropFirst().prefix { $0 != "<" }
+                return rest[inside.endIndex...].hasPrefix("</") && !inside.isEmpty && !inside.contains(where: \.isWhitespace) ? inside : nil
+            }
             rest = rest.drop { "\"'`]*".contains($0) }
-            if kind == .people || kind == .short { rest = rest.droppingConnectors() }
-            guard let after = rest.droppingSeparator() else { return nil }
+            if kind != .variable { rest = rest.droppingConnectors().droppingAside() }
+            guard let after = rest.droppingSeparator() else { return kind == .people || kind == .program ? rest.nextCell() : nil }
+            // Below the label, where pages and messages put it, alone in its line.
+            if after.allSatisfy({ $0 == " " || $0 == "*" }), line[..<after.startIndex].last != "=" {
+                let next = near[end...].drop(while: \.isBlank).prefix { $0 != 0x0A && $0 != 0x0D }
+                let below = String(decoding: next, as: UTF8.self)[...].trimmingEnd(while: \.isWhitespace)
+                return below.isEmpty || below.contains(where: \.isWhitespace) || below.last == ":" ? nil : below
+            }
             rest = after
         }
         rest = rest.drop { "\"'`* \t".contains($0) }
@@ -102,7 +128,10 @@ enum LabelledSecret {
 
     private static func isKeyOfEnvironment(_ value: Substring) -> Bool {
         let key = value.hasPrefix("base64:") ? value.dropFirst(7) : value
-        return key.utf8.count >= 16 && key.utf8.allSatisfy { $0.isAlphanumeric || "+/=-_".utf8.contains($0) } && isKey(key)
+        guard key.utf8.count >= 16, key.utf8.allSatisfy({ $0.isAlphanumeric || "+/=-_".utf8.contains($0) }), isKey(key) else { return false }
+        // CACHE_KEY=users_v2_by_city
+        let shape = WordShape(key)
+        return shape.hasUpper || !key.contains("_") || shape.averageRun < 2.6
     }
 
     private static func isKey(_ value: Substring) -> Bool {
@@ -161,8 +190,9 @@ enum LabelledSecret {
         commands.contains { command in
             var start = 0
             while let name = bytes.firstRange(of: command.name, from: start) {
-                start = name.upperBound
-                let rest = Array(bytes[start..<endOfCommand(from: start, in: bytes)])
+                // The same name again before the end is looked at with this one.
+                start = endOfCommand(from: name.upperBound, in: bytes)
+                let rest = Array(bytes[name.upperBound..<start])
                 var index = 0
                 while let option = rest.firstRange(of: command.option, from: index) {
                     index = option.upperBound
@@ -179,8 +209,8 @@ enum LabelledSecret {
     private static func hasPasswordForSudo(_ bytes: [UInt8]) -> Bool {
         var start = 0
         while let sudo = bytes.firstRange(of: "sudo -S", from: start) {
+            let before = bytes[start..<sudo.lowerBound], line = Array(before[(before.lastIndex(of: 0x0A) ?? start)...])
             start = sudo.upperBound
-            let before = bytes[..<sudo.lowerBound], line = Array(before[(before.lastIndex(of: 0x0A) ?? 0)...])
             guard let echo = line.firstRange(of: "echo "), let pipe = line.lastIndex(of: UInt8(ascii: "|")), echo.upperBound < pipe else { continue }
             if isWritten(line[echo.upperBound..<pipe]) { return true }
         }
@@ -202,22 +232,32 @@ enum LabelledSecret {
 }
 
 private extension Substring {
-    /// "do wifi", "da Netflix", "for the guests": what a password is of, up to three words.
+    /// "do wifi", "da Netflix", "for the guests": what a password is of, up to six words.
     func droppingConnectors() -> Substring {
-        let connectors: Set<Substring> = [
-            "do", "da", "de", "dos", "das", "for", "of", "to", "para", "no", "na", "wifi", "wi-fi", "nova", "atual", "inicial", "mestra", "mestre",
-            "padr\u{e3}o", "provis\u{f3}ria", "tempor\u{e1}ria",
-        ]
         var rest = self
-        for turn in 0..<4 {
+        for turn in 0..<6 {
             let trimmed = rest.drop { $0 == " " }
             let word = trimmed.prefix { $0.isLetter || $0 == "-" }
             guard !word.isEmpty, trimmed.startIndex != rest.startIndex, !Self.verbs.contains(word.lowercased()),
-                  turn > 0 || connectors.contains(Substring(word.lowercased()))
+                  turn > 0 || Self.connectors.contains(word.lowercased())
             else { return rest }
             rest = trimmed[word.endIndex...]
         }
         return rest
+    }
+
+    private static let connectors: Set<String> = [
+        "do", "da", "de", "dos", "das", "for", "of", "to", "para", "no", "na", "wifi", "wi-fi", "nova", "atual", "inicial", "mestra", "mestre",
+        "padr\u{e3}o", "provis\u{f3}ria", "tempor\u{e1}ria",
+    ]
+
+    /// " (wifi)", " [temporary]"
+    func droppingAside() -> Substring {
+        let rest = drop { $0 == " " }
+        guard rest.startIndex != startIndex, let close = ["(": ")", "[": "]"][rest.first ?? " "] as Character?,
+              let end = rest.prefix(40).firstIndex(of: close)
+        else { return self }
+        return rest[rest.index(after: end)...]
     }
 
     /// `nil` when nothing ties the label to what comes after it.
@@ -225,10 +265,20 @@ private extension Substring {
         let rest = drop { $0 == " " || $0 == "\t" }
         for sign in [":=", "=>", ":", "="] where rest.hasPrefix(sign) { return rest.dropFirst(sign.count) }
         let word = rest.prefix { $0.isLetter }
-        return rest.startIndex != startIndex && Self.verbs.contains(word.lowercased()) ? rest.dropFirst(word.count) : nil
+        guard rest.startIndex != startIndex, Self.verbs.contains(word.lowercased()) else { return nil }
+        let after = rest.dropFirst(word.count), sign = after.drop { $0 == " " }
+        return sign.first == ":" ? sign.dropFirst() : after
     }
 
-    static var verbs: Set<String> { ["\u{e9}", "is", "eh", "ist", "es"] }
+    /// What is beside the label in a table, when it is one word. A short one is more often the type of a column.
+    func nextCell() -> Substring? {
+        let space = prefix { $0 == " " || $0 == "\t" }, rest = self[space.endIndex...]
+        guard rest.first == "|" || space.contains("\t") else { return nil }
+        let cell = rest.drop { "| \t".contains($0) }.prefix { $0 != "|" && $0 != "\t" }.trimmingEnd { $0 == " " }
+        return cell.utf8.count >= 8 && !cell.contains(" ") ? cell : nil
+    }
+
+    private static let verbs: Set<String> = ["\u{e9}", "is", "eh", "ist", "es"]
 
     func trimmingEnd(while isUnwanted: (Character) -> Bool) -> Substring {
         var rest = self

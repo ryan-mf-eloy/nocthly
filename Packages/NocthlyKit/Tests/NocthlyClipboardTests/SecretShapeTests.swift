@@ -82,6 +82,23 @@ struct SecretShapeTests {
         "cus_NffrFeUfNV2Hib", "pi_3MtwBwLkdIwHu7ix28a3tqPa", "user_2NNEqL2nrIRdJ194ndJqAHwEfxC", "chatcmpl-9XhGpQ2mVb9LtRwAbC3dE5fG",
         "react@18.3.1", "@nocthly/kit@1.2.3", "spotify:track:6rqhFgbbKwnb9MLmUQDhG6", "lat=-23.5505&lng=-46.6333", "text-[#1DA1F2]",
         "w-[calc(100%-2rem)]", "#BlackFriday2026", "Terça às 15h30, na sala 2B.", "Reunião movida para quinta-feira.", "🎂", "日本語のテキスト2026Ab",
+        // In groups, as keys to an account are written
+        "9DC8 5822 9FC7 DD38 854A E2D8 8D81 803C 0EBF CD88", "LA3456 AD4021 G31234 AZ8720 TP0088", "MAT101 FIS102 QUI103 CC201A",
+        "IBAN FR14 2004 1010 0505 0001 3M02 606", "184203 184204 184207 184211 184215 184220 184222 184230", "B22A B23A C24B D25C",
+        "10Hz 20Hz 50Hz 1kHz 2kHz 5kHz 8kHz 100V", "H7N9 H5N1 H1N1 H3N2 H5N8 H9N2 H7N7 H2N2", "color:#1DA1F2;",
+        "08h00-09h40\n10h00-11h40\n13h30-15h10\n15h30-17h10", "sync with this repo", "make html look good", "html json yaml http",
+        // What is labelled and is no secret
+        "Boarding pass: LA8084", "Season pass: 2026A1B2", "First pass: 1024x768", "ID da reunião: 812 3456 7890\nSenha: 482913",
+        "Meeting number: 2345 678 9012\nPassword: pJ3vKd9x2Qs\nhttps://acme.webex.com/meet/ana", "Senha:\nNova senha:\nConfirmar senha:",
+        "Campo\tTipo\nsenha\tvarchar(255)\ntoken\tvarchar(64)", "| `password` | string | Required. At least 8 characters |", "password (string): the user's password",
+        "password:\n  type: string\n  minLength: 8", "<label for=\"password\">Password</label>", "CACHE_KEY: users_v2_list_by_city", "r_key = PB_DS_V2F(r_val);",
+        "How do I use backup codes? Open Settings, choose Backup codes and click Show codes. You get 10 codes with 8 digits each.",
+        // More of packages, of code and of drawings
+        "npm@^10.9.0", "rsc.io/quote@v1.5.2", "github.com/Masterminds/semver@v3.2.1", "postgresql@16", "width*100", "!user.isAdmin", "$utf8_byte_string",
+        "ghcr.io/acme/api@sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "$GOPATH/src/x/y/z", "fill=\"#2684FC\"",
+        "f(x)=3x^2+2x-5", "e|---0---3---0---|", "M12,2C6.48,2,2,6.48,2,12s4.48,10,10,10",
+        // To be paid, and a company whose number passes for a card
+        "1BoatSLRHtKNngkdXEeobR76b53LETtpyT", "TR7NHqjeKQxGTCi8q8ZY4pL6otYgjLj6t", "36825222000190",
     ]
 
     @Test(arguments: everyday) func keeps(_ text: String) {
@@ -131,6 +148,8 @@ struct SecretShapeTests {
             Secret(reason: .cardNumber, name: "Visa", text: "4111 1111 1111 1111"), Secret(reason: .cardNumber, name: "Mastercard", text: "5555555555554444"),
             Secret(reason: .cardNumber, name: "Amex", text: "3782 822463 10005"), Secret(reason: .cardNumber, name: "Discover", text: "6011-1111-1111-1117"),
             Secret(reason: .cardNumber, name: "JCB", text: "3530111333300000"), Secret(reason: .cardNumber, name: "Diners", text: "3056 930902 5904"),
+            Secret(reason: .cardNumber, name: "Elo", text: "5041111111111113"), Secret(reason: .cardNumber, name: "Elo, another", text: "5066 1111 1111 1113"),
+            Secret(reason: .cardNumber, name: "Elo, one more", text: "5095 1111 1111 1118"),
             Secret(reason: .cardNumber, name: "card in a message", text: "O número é 4111 1111 1111 1111, validade 12/30."),
 
             password("suggested by macOS", "huvzep-9tyrXi-dazbuf"), password("suggested by Chrome", "aB3dE5fG7hJ9kLm"),
@@ -138,10 +157,16 @@ struct SecretShapeTests {
             password("with every sign", "g}7Kq/2Zv;H9&xB3t~Lp"), password("base64", made("", 43, of: Letters.all + "+/") + "="),
             password("with line ends", "\n x7KpQ2mVb9LtRw \n"), password("Tr0ub4dor", "Tr0ub4dor&3"), password("word and year", "Casa@2024"),
             password("season", "Summer2026!"), password("letters as signs", "P@ssw0rd123"), password("Portuguese", "S3nh@Forte1"),
+            password("said below", "Senha:\nabacate77"), password("said below in an e-mail", "Sua senha provisória é:\r\n\r\nAb12cd34"),
+            password("two signs", "A senha é: gato2024"), password("with an aside", "Senha (wifi): gato2024"),
+            password("of a long name", "Senha do Wi-Fi da casa da praia: gato2024"), password("cells of a sheet", "Rede\tCasa 2\nSenha\tGato2024"),
+            password("cells in Markdown", "| Senha | Gato2024 |"), password("XML", "<user>ana</user>\n<password>Gato2024</password>"),
+            password("shorter name", "user: ana\npw: gato2024"), password("passcode", "Passcode: gato2024"),
             password("said in a message", "a senha é flamengo1981"), password("wifi", "Rede: Casa 2\nSenha do wifi: abacate77"),
             password("English message", "The wifi password is tangerine42, enjoy!"), password("Brazilian note", "Netflix\nlogin: ana\nsenha: Gato#Azul"),
             password("login in .env", "DB_USER=app\nDB_PASSWORD=hunter2hunter2\n"), password("only digits, said so", "Senha: 48291037"),
             password("six digits, said so", "A senha é 102030"), password("a new one", "Senha provisória: Mudar#26"),
+            password("name and year", "gato*2024"),
             password("short name", "User: ana\nPass: Gato2024"), password("short name in .env", "DB_USER=app\nDB_PASS=hunter2"),
             password("network file", "network={\n  ssid=\"casa\"\n  psk=gato20241\n}"), password("leaked", "senha123"),
             password("with its e-mail", "ana@exemplo.com\nGato2024!"), password("in a list of accounts", "ana@exemplo.com:Gato2024!"),
@@ -168,6 +193,10 @@ struct SecretShapeTests {
             token("backup codes", "GitHub recovery codes\n4f3a2-9c8d1\n77e0b-1a2b3\n0c9e1-d47f2\n5b8a3-e61c0"),
             token("key of a disk", (1...6).map { made("", 4, of: Letters.upper + Letters.digits, seed: $0) }.joined(separator: "-")),
             token("BitLocker", (1...8).map { made("", 6, of: Letters.digits, seed: $0) }.joined(separator: "-")),
+            token("key of Firefox", "VJPV 0H4K 7YMC 9RT1 E8XQ 3ZWN K0D6 5SBG"), token("key of Matrix", "EsTc 5rr1 4dhL Kq7w Zt2m Wb9P oXrU 3nVh Ya6J fDe8 sGkM 1pQi"),
+            token("backup codes in capitals", "CÓDIGOS DE BACKUP\n4F3A29C8\n77E0B1A2\n0C9E1D47\n5B8A3E61\n90D1F2A3\nB7C6E5D4"),
+            token("backup codes with numbers", "SAVE YOUR BACKUP CODES\n1. 1234 5678\n2. 2345 6789\n3. 3456 7890\n4. 4567 8901\n5. 5678 9012"),
+            token("key of a wallet", "Private key: 0x\(made("", 64, of: Letters.hex))"), token("key of an app in YAML", "ENCRYPTION_KEY: \(made("", 64, of: Letters.hex))"),
             token("key of an app", "ENCRYPTION_KEY=\(made("", 64, of: Letters.hex))"), token("key said so", "Chave: \(made("", 24))"),
             password("database", "postgres://app:s3gr3d0x@db.example.com:5432/app"), password("curl login", "curl -u ana:abacate77 https://api.example.com"),
         ]
@@ -190,5 +219,17 @@ struct SecretShapeTests {
         let text = String(repeating: "Uma linha comum de um registro, com 12 números e /um/caminho.\n", count: 20_000)
         #expect(SecretShape.reason(for: text) == nil)
         #expect(SecretShape.reason(for: text + made("ghp_", 36)) == .token)
+    }
+
+    /// Each of these made a rule read the rest of the line again at every step: minutes for what is read here in a blink.
+    @Test(.timeLimit(.minutes(1)), arguments: [
+        "curl ", "curl x \\\n", "mysql ", "docker login ", "sshpass ", "sudo -S ", "echo a | sudo -S ", "SG.", "eyJ.", "xoxe.", "sntrys_=", "whsec_=",
+    ]) func theSameStartOverAndOverIsReadOnce(_ start: String) {
+        #expect(SecretShape.reason(for: String(repeating: start, count: 200_000 / start.utf8.count)) == nil)
+    }
+
+    @Test func aCommandIsReadAfterAnotherInTheSameLine() {
+        #expect(SecretShape.reason(for: "curl -s https://a.example.com | jq . && curl -u ana:abacate77 https://b.example.com") == .looksLikePassword)
+        #expect(SecretShape.reason(for: "sudo -S true; echo 'gato2024' | sudo -S apt update") == .looksLikePassword)
     }
 }
