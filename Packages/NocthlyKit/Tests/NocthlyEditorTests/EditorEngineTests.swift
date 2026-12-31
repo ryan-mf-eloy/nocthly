@@ -341,6 +341,57 @@ struct EditorEngineTests {
         #expect(bench.model.extent.bottomFade(length: 20) == 1)
     }
 
+    /// It takes no space until it is read. The note then ended below the last place it could scroll to.
+    @Test func aPictureThatArrivesLateMakesRoomForItself() async throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "nocthly-\(UUID().uuidString).png")
+        try #require(Self.png(width: 400, height: 240)).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let lines = String(repeating: "linha\n", count: 40)
+        let plain = Bench(lines + "x\nfim")
+        for _ in 0..<200 where plain.view.frame.height < 600 { try await Task.sleep(for: .milliseconds(10)) }
+
+        let bench = Bench()
+        bench.hooks.imageURL = { _ in file }
+        bench.update()
+        bench.text = lines + "![](a.png)\nfim"
+        // The line of a picture has no height of its own, which takes back some of the 240.
+        let height = plain.view.frame.height + 200
+        for _ in 0..<300 where bench.view.frame.height < height { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(bench.view.frame.height >= height)
+    }
+
+    /// What the assistant adds to the end of a note was below what is in sight, with its buttons over other text.
+    @Test func whatIsAddedAtTheEndIsInSight() async throws {
+        let lines = String(repeating: "linha\n", count: 60)
+        let bench = Bench(lines)
+        for _ in 0..<200 where bench.view.frame.height < 1_000 { try await Task.sleep(for: .milliseconds(10)) }
+        let end = bench.text.utf16.count, new = Array(lines.utf16)
+        bench.engine.apply(TextEdit(end..<end, new, selection: end + new.count..<end + new.count))
+        let clip = bench.engine.scrollView.contentView
+        for _ in 0..<300 where bench.view.frame.height < 2_000 || clip.bounds.maxY < bench.view.frame.height - 60 {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(bench.view.frame.height >= 2_000)
+        #expect(clip.bounds.maxY >= bench.view.frame.height - 60)
+    }
+
+    @Test func aNoteThatBecomesNarrowIsStillWhole() async throws {
+        let bench = Bench(String(repeating: "palavra ", count: 2_000))
+        for _ in 0..<200 where bench.view.frame.height < 1_000 { try await Task.sleep(for: .milliseconds(10)) }
+        let height = bench.view.frame.height
+        for width in stride(from: 580, through: 300, by: -20) { bench.engine.scrollView.setFrameSize(NSSize(width: width, height: 400)) }
+        for _ in 0..<300 where bench.view.frame.height < height * 1.5 { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(bench.view.frame.height >= height * 1.5)
+    }
+
+    private static func png(width: Int, height: Int) -> Data? {
+        guard let context = CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ), let image = context.makeImage() else { return nil }
+        return NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
+    }
+
     @Test func theLineUnderARowIsBelowItsLetters() throws {
         let bench = Bench("| a | b |\n|---|---|\n| c | d |\n| e | f |\n\nx")
         bench.moveCaret(to: bench.text.utf16.count)

@@ -74,6 +74,8 @@ final class EditorEngine: NSObject {
     private var stripTask: Task<Void, Never>?
     private var tickTask: Task<Void, Never>?
     private var heightTask: Task<Void, Never>?
+    /// An edit scrolls to the caret at once, but no further than the text view goes, which grows only afterwards.
+    private var revealsCaret = false
 
     init(model: EditorModel) {
         self.model = model
@@ -192,6 +194,7 @@ final class EditorEngine: NSObject {
         replace(edit)
         textView.didChangeText()
         select(edit.selection, reveals: reveals)
+        revealsCaret = reveals
         return true
     }
 
@@ -279,6 +282,8 @@ final class EditorEngine: NSObject {
             guard !line.isCode, document.units[line.content].contains(Unit.exclamation) else { continue }
             if LineStyle.imagePath(of: LineStyle.make(for: index, in: document).links, in: document.units) == path { refresh(index..<index + 1) }
         }
+        // It took no space until now.
+        growSoon()
     }
 
     /// The columns of the table around a line, or `nil` when it is too wide for them.
@@ -304,8 +309,11 @@ final class EditorEngine: NSObject {
         movePopup()
         // In the middle of a layout of the views that would move.
         Task { [weak self] in
-            self?.growToText()
-            self?.placeStrips()
+            guard let self else { return }
+            // The first width opens the note. While the list beside it folds there is another one in every frame, and
+            // each would lay out all the text.
+            if scrollView.textHeight == 0 { growToText() } else { growSoon() }
+            placeStrips()
         }
     }
 
@@ -313,17 +321,30 @@ final class EditorEngine: NSObject {
     /// note would then open with its end cut off, and would not scroll until something in it changed.
     private func growToText() {
         guard container.size.width > 0 else { return }
+        let reveals = revealsCaret
+        revealsCaret = false
         // Without this, what was not drawn yet counts as a guess. In a very long text the guess is good enough.
         if document.count < 40_000 { layout.ensureLayout(for: layout.documentRange) }
         var end: CGFloat = 0
-        _ = layout.enumerateTextLayoutFragments(from: layout.documentRange.endLocation, options: [.reverse, .ensuresLayout]) { fragment in
+        let options: NSTextLayoutFragment.EnumerationOptions = [.reverse, .ensuresLayout, .ensuresExtraLineFragment]
+        _ = layout.enumerateTextLayoutFragments(from: layout.documentRange.endLocation, options: options) { fragment in
             end = fragment.layoutFragmentFrame.maxY
             return false
         }
         let height = (end + textView.textContainerInset.height * 2).rounded(.up)
         guard scrollView.textHeight != height else { return }
         scrollView.textHeight = height
+        if reveals { textView.scrollRangeToVisible(textView.selectedRange()) }
         scrolled()
+    }
+
+    /// Once for several changes that come together, such as the letters of a word.
+    private func growSoon() {
+        heightTask?.cancel()
+        heightTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(120))
+            if !Task.isCancelled { self?.growToText() }
+        }
     }
 
     // MARK: - Changes
@@ -338,12 +359,8 @@ final class EditorEngine: NSObject {
         updateStrip()
         if marking != nil { placeMarking() }
         publish()
-        heightTask?.cancel()
-        heightTask = Task { [weak self] in
-            // Once for a word, not for each letter.
-            try? await Task.sleep(for: .milliseconds(120))
-            if !Task.isCancelled { self?.growToText() }
-        }
+        revealsCaret = true
+        growSoon()
     }
 
     /// The caret came to the text or left it.
@@ -1172,6 +1189,9 @@ extension EditorEngine {
             model.isReplacing = isReplacing
             openFind()
         case .scrolledToEnd:
+            // Pictures take no space until they are read.
+            try? await Task.sleep(for: .milliseconds(400))
+            growToText()
             textView.scrollRangeToVisible(NSRange(location: document.count, length: 0))
             textView.scroll(NSPoint(x: 0, y: textView.frame.height))
         }

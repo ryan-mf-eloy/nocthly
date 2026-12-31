@@ -49,7 +49,7 @@ public final class Shell {
         )
         context = ShellContext(
             services: services, notch: notch, settings: settings, certificates: foundation.certificates,
-            assistant: assistant, captures: captures, widgetAppView: AppViews.widgetAppView(services: services, notch: notch),
+            questionRoom: QuestionRoom(notch: notch), assistant: assistant, captures: captures, widgetAppView: AppViews.widgetAppView(services: services, notch: notch),
             askToQuit: { [weak alerts] in alerts?.askToQuit() }
         )
         controller = NotchController(

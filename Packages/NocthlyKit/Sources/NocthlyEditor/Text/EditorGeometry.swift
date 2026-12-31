@@ -26,6 +26,21 @@ nonisolated struct PopupPlacement: Hashable, Sendable {
     }
 }
 
+/// The room around the words of a row in a floating list.
+nonisolated enum PopupRow {
+    static let listPadding: CGFloat = 5
+    static let padding: CGFloat = 10
+    static let symbol: CGFloat = 16
+    static let spacing: CGFloat = 10
+    /// The least between the title and what is at the other end, or the end itself.
+    static let gap: CGFloat = 8
+
+    /// What a row needs to show all of it.
+    static func width(title: CGFloat, hint: CGFloat?) -> CGFloat {
+        (listPadding + padding) * 2 + symbol + spacing + title + spacing + gap + (hint.map { spacing + $0 } ?? 0)
+    }
+}
+
 /// Where a strip of buttons goes: over the text it is about, below it when the top is near, and always in sight. Or the
 /// other way round, for one that waits long enough to be in the way of the text above, such as the title.
 nonisolated enum StripPlacement {

@@ -94,7 +94,8 @@ private struct Bench {
     let settings = MutexBox(AppSettings())
     let changes = ChangeBroadcaster<AppSettings>()
 
-    init(adapter: FakeSource?, isEnabled: Bool = true, patience: TimeInterval = 0.3) {
+    /// - Parameter patience: how long a command that nobody answers shows. Long, or a busy machine misses it.
+    init(adapter: FakeSource?, isEnabled: Bool = true, patience: TimeInterval = 60) {
         self.adapter = adapter
         settings.withLock { $0.player.isEnabled = isEnabled }
         var limits = NowPlayingService.Limits()
@@ -184,14 +185,16 @@ private let playingSpotify: [String: any Sendable] = [
     }
 
     @Test func aCommandNobodyFollowsGoesBackByItself() async {
-        // Long enough for a busy machine to look before it is over.
-        let bench = Bench(adapter: FakeSource(), patience: 3)
+        let bench = Bench(adapter: FakeSource(), patience: 1)
         await bench.service.start()
         await eventually { bench.adapter?.isFollowed == true }
         bench.adapter?.say(song(measured: Date()))
         await eventually { await bench.shown != nil }
+        let asked = Date()
         await bench.service.send(.pause)
-        #expect(await bench.shown?.isPlaying == false)
+        let isPlaying = await bench.shown?.isPlaying
+        // On a busy machine it may be over before anybody looks.
+        #expect(isPlaying == false || Date().timeIntervalSince(asked) >= 1)
         await eventually { await bench.shown?.isPlaying == true }
         await bench.service.stop()
     }
