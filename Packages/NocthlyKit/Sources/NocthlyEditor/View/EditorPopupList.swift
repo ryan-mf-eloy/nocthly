@@ -82,7 +82,7 @@ private struct EditorPopupRow: View {
                 Text(item.title).nText(.body, NTheme.textPrimary).lineLimit(1)
                 Spacer(minLength: NTheme.Space.s)
                 if let hint = item.hint {
-                    Text(hint).nText(isSlash ? .code : .caption, NTheme.textTertiary).lineLimit(1).layoutPriority(-1)
+                    Text(hint).nText(isSlash ? .code : .caption, NTheme.textTertiary).fixedSize()
                 }
             }
             .padding(.horizontal, 10)

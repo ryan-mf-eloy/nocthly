@@ -127,14 +127,30 @@ struct MirrorPass: Sendable {
             func entries(in folder: URL) throws -> [MirrorEntry] {
                 try Row.fetchAll(db, sql: "SELECT * FROM mirrored_note WHERE folder = ?", arguments: [folder.path]).map(MirrorEntry.init(row:))
             }
-            return (try entries(in: folder), Dictionary(uniqueKeysWithValues: try entries(in: current).map { ($0.noteID, $0.fingerprint) }))
+            return (try entries(in: folder), Dictionary(uniqueKeysWithValues: try entries(in: current).map { ($0.noteID, $0) }))
         }
         entries = Dictionary(uniqueKeysWithValues: stored.map { ($0.noteID, $0) })
-        for entry in stored where entry.isOurs && there[entry.noteID] == entry.fingerprint {
-            guard let file = files[entry.noteID]?.first(where: { $0.path == entry.path }), file.fingerprint == entry.fingerprint else { continue }
-            await attempt(entry.noteID, path: entry.path) { try await $0.removeFile(file, of: entry) }
+        for entry in stored where entry.isOurs {
+            guard let copy = there[entry.noteID], copy.fingerprint == entry.fingerprint,
+                  let file = files[entry.noteID]?.first(where: { $0.path == entry.path }), file.fingerprint == entry.fingerprint else { continue }
+            await attempt(entry.noteID, path: entry.path) { pass in
+                guard try pass.hand(file, over: current.appending(path: copy.path)) else { return }
+                try await pass.removeFile(file, of: entry)
+            }
         }
         return report.removed
+    }
+
+    /// What other apps keep in a file, such as tags, is nowhere else: the copy has to get it before the file goes.
+    /// - Returns: false when the copy is not there, or has something of its own.
+    private func hand(_ file: File, over copy: URL) throws -> Bool {
+        guard let document = try load(file), let text = try? String(contentsOf: copy, encoding: .utf8), var new = MirrorDocument(parsing: text),
+              new.id == document.id, MirrorDocument.fingerprint(of: new.body) == file.fingerprint else { return false }
+        guard document.hasOtherFields, new.fields != document.fields else { return true }
+        guard !new.hasOtherFields else { return false }
+        new.takeFields(of: document)
+        try Data(new.text.utf8).write(to: copy, options: .atomic)
+        return true
     }
 
     // MARK: App to folder

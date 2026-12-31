@@ -37,11 +37,14 @@ struct NoteDocumentView: View {
     }
 
     private func focusEditorIfAsked() async {
-        guard model.focusRequest.target == .editor, document.assist.stage != .asking else { return }
+        // The note before this one stays for a moment while it slides away.
+        guard model.awaitsEditor, model.document === document, document.assist.stage != .asking else { return }
         document.controller.focus()
         // While the panel is still opening, its window does not have the keyboard yet and ignores the first try.
         try? await Task.sleep(for: .milliseconds(80))
-        if !Task.isCancelled { document.controller.focus() }
+        guard !Task.isCancelled else { return }
+        document.controller.focus()
+        model.editorTookFocus()
     }
 
     /// Never while the person selects: the text would move away from the pointer.

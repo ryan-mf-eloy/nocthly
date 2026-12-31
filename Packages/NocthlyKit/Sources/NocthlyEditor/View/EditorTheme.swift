@@ -66,12 +66,14 @@ final class EditorTheme {
     nonisolated static let pictureGap: CGFloat = 8
     /// Air between the columns of a table.
     nonisolated static let columnGap: CGFloat = 12
-    /// Below the text of a row, half before the hairline and half after it.
+    /// Between two rows, half before the hairline and half after it.
     nonisolated static let rowSpacing: CGFloat = 12
     /// The first and the last line of a block of code at rest are only the edges of its surface.
     nonisolated static let codeEdge: CGFloat = 10
+    /// Between inline code and the edges of its surface.
+    nonisolated static let pillPadding: CGFloat = 3
 
-    private nonisolated static func lineSpacing(_ fontSize: CGFloat) -> CGFloat { (fontSize * 0.3).rounded() }
+    nonisolated static func lineSpacing(_ fontSize: CGFloat) -> CGFloat { (fontSize * 0.3).rounded() }
 
     /// Weight and the space around them tell headings apart more than size does.
     private nonisolated static func headingScale(_ level: Int) -> CGFloat {

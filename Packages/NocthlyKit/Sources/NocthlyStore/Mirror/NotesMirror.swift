@@ -58,9 +58,11 @@ public actor NotesMirror {
     }
 
     /// Mirrors to another folder from now on; `nil` turns the mirror off. Files in the previous folder stay there.
+    /// The same folder again is tried once more if it was not there.
     public func setFolder(_ folder: URL?) {
         let folder = folder?.resolvingSymlinksInPath()
-        guard folder != self.folder else { return }
+        let hasFailed = if case .failed = currentStatus.withLock({ $0 }) { true } else { false }
+        guard folder != self.folder || hasFailed else { return }
         self.folder = folder
         wake?.yield()
     }
@@ -131,6 +133,8 @@ public actor NotesMirror {
             return Report()
         }
         do {
+            // A drive that does not answer would hold whoever waits for this, such as the person erasing their notes.
+            _ = try await FolderAccess.run(in: folder) { FolderAccess.isFolder(folder) }
             var pass = MirrorPass(database: database, folder: folder, seenFiles: seenFiles)
             try await pass.run()
             seenFiles = pass.seenFiles
@@ -138,6 +142,9 @@ public actor NotesMirror {
             publish(.synced(at: Date(), pass.report))
             return pass.report
         } catch {
+            // Costs nothing until the folder is back.
+            let place = try? await FolderAccess.run(in: folder) { FolderAccess.nearestExisting(to: folder).path }
+            if let place { watcher?.watch([place]) }
             publish(.failed(message: error.localizedDescription))
             throw error
         }

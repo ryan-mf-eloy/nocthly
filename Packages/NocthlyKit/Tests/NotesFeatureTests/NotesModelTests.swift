@@ -72,6 +72,31 @@ import Testing
 
     // MARK: Keyboard
 
+    /// "+", then the search, then an arrow: what is typed next still belongs to the search.
+    @Test func aRequestForTheKeyboardIsAnsweredOnce() async {
+        let screen = Screen([note("a", age: 1), note("b", age: 2)])
+        await screen.load()
+        #expect(!screen.model.awaitsEditor)
+        screen.model.create()
+        #expect(screen.model.awaitsEditor)
+        screen.model.editorTookFocus()
+        screen.model.move(by: 1)
+        #expect(screen.model.document?.text == "a" && !screen.model.awaitsEditor)
+        screen.model.enter()
+        #expect(screen.model.awaitsEditor)
+        screen.close()
+    }
+
+    @Test func lookingForWordsInTheNoteBringsTheKeyboard() async {
+        let screen = Screen([note("a")])
+        await screen.load()
+        #expect(!screen.notch.hasKeyboard)
+        screen.model.find()
+        #expect(screen.notch.hasKeyboard && screen.notch.state.route == .notes(note: nil))
+        #expect(screen.model.document?.text == "a")
+        screen.close()
+    }
+
     @Test func arrowsMoveAndStopAtTheEnds() async {
         let screen = Screen([note("a", age: 1), note("b", age: 2), note("c", age: 3)])
         await screen.load()

@@ -82,7 +82,7 @@ struct MeetingFolder: Sendable {
         // Renamed by the person, or written before the manifest was lost. The day narrows the search when nothing says
         // that there is one.
         let day = String(baseName.prefix(10))
-        if let name = try existingFolder(where: { entry != nil || $0.hasPrefix(day) }) {
+        if let name = try Self.name(of: record.meeting.id, in: root, where: { entry != nil || $0.hasPrefix(day) }) {
             let isOurs = MirrorFileName.isDerived(name, from: baseName)
             return .init(root: root.path, folder: name, baseName: isOurs ? baseName : "", files: entry?.files ?? [:])
         }
@@ -106,8 +106,9 @@ struct MeetingFolder: Sendable {
         entry.baseName = baseName
     }
 
-    private func existingFolder(where isCandidate: (String) -> Bool) throws -> String? {
-        let line = MeetingDocument.idLine(record.meeting.id)
+    /// The folder of a meeting, whatever it is called: one of its files says whose it is.
+    static func name(of id: UUID, in root: URL, where isCandidate: (String) -> Bool = { _ in true }) throws -> String? {
+        let line = MeetingDocument.idLine(id)
         return try FileManager.default.contentsOfDirectory(atPath: root.path).sorted().first { name in
             guard isCandidate(name), !name.hasPrefix(".") else { return false }
             return ["Notas.md", "Notes.md"].contains { file in

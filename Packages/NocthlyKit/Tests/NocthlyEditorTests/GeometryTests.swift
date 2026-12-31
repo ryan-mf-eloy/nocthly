@@ -121,6 +121,40 @@ struct TextRowsTests {
         ])
         #expect(TextRows.rects(first: first, last: CGRect(x: 40, y: 60, width: 10, height: 20), width: 300).count == 3)
     }
+
+    /// Or a band would cross the whole width, under words that have nothing to do with it.
+    @Test func theSpaceBetweenTwoLinesBelongsToTheFirst() {
+        let rects = TextRows.rects(
+            first: CGRect(x: 100, y: 0, width: 8, height: 19), last: CGRect(x: 40, y: 24, width: 10, height: 19), width: 300
+        )
+        #expect(rects == [CGRect(x: 100, y: 0, width: 200, height: 24), CGRect(x: 0, y: 24, width: 50, height: 19)])
+    }
+
+    @Test func rowsReachIntoWiderNeighbours() {
+        let first = CGRect(x: 100, y: 0, width: 200, height: 20), middle = CGRect(x: 0, y: 20, width: 300, height: 40)
+        let last = CGRect(x: 0, y: 60, width: 50, height: 20)
+        #expect(TextRows.joined([first, middle, last], overlap: 4) == [
+            CGRect(x: 100, y: 0, width: 200, height: 24), middle, CGRect(x: 0, y: 56, width: 50, height: 24),
+        ])
+        // These two only share an edge, and growing would show.
+        let start = CGRect(x: 0, y: 20, width: 50, height: 20)
+        #expect(TextRows.joined([first, start], overlap: 4) == [first, start])
+    }
+}
+
+struct WholeWordsTests {
+    private func words(_ text: String, _ part: String) throws -> String {
+        let units = Array(text.utf16), found = (text as NSString).range(of: part)
+        try #require(found.location != NSNotFound)
+        return units.string(units.wholeWords(Range(found)))
+    }
+
+    @Test func aChangeIsShownFromTheStartOfItsWord() throws {
+        #expect(try words("Oi, pessoal. Vamos", ", pessoal. Va") == "Oi, pessoal. Vamos")
+        #expect(try words("a\n\n## Resumo\n- b\n", "\n\n## Resumo\n- b\n") == "## Resumo\n- b")
+        #expect(try words("um dois", "dois") == "dois")
+        #expect(try words("a  b", "  ") == "  ")
+    }
 }
 
 struct EditorGeometryTests {

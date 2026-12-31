@@ -20,6 +20,14 @@ nonisolated final class EditorFragment: NSTextLayoutFragment {
         return CGRect(x: box.x, y: frame.minY + middle - Self.boxSide / 2, width: Self.boxSide, height: Self.boxSide)
     }
 
+    /// Where the hairline under a row goes, from the top of the fragment. It counts from the letters: the space of the
+    /// row is above them, and what is below belongs to the next one.
+    var ruleTop: CGFloat? {
+        let lines = textLineFragments
+        guard decoration.rule != nil, let last = lines.last(where: { $0.characterRange.length > 0 }) else { return nil }
+        return last.typographicBounds.minY + last.glyphOrigin.y + decoration.descent + EditorTheme.rowSpacing / 2
+    }
+
     // MARK: - Space
 
     /// The space of a picture is the paragraph's own space below, except in the last line, which has none.
@@ -31,7 +39,10 @@ nonisolated final class EditorFragment: NSTextLayoutFragment {
     override var renderingSurfaceBounds: CGRect {
         guard !decoration.isEmpty else { return super.renderingSurfaceBounds }
         let frame = layoutFragmentFrame
-        let below = decoration.picture.map { $0.size.height + EditorTheme.pictureGap * 2 } ?? 0
+        let below = max(
+            decoration.picture.map { $0.size.height + EditorTheme.pictureGap * 2 } ?? 0, decoration.quoteDrop,
+            decoration.rule == nil ? 0 : EditorTheme.rowSpacing
+        )
         return super.renderingSurfaceBounds.union(CGRect(x: -frame.minX, y: 0, width: containerWidth, height: frame.height + below))
     }
 
@@ -101,15 +112,14 @@ nonisolated final class EditorFragment: NSTextLayoutFragment {
         guard !decoration.quoteBars.isEmpty else { return }
         context.setFillColor(NTheme.Palette.textPrimary.withOpacity(0.28).nsColor.cgColor)
         for x in decoration.quoteBars {
-            context.fill(CGRect(x: origin.x + x, y: origin.y, width: 2, height: textHeight))
+            context.fill(CGRect(x: origin.x + x, y: origin.y + decoration.quoteDrop, width: 2, height: textHeight))
         }
     }
 
     private func drawRule(at origin: CGPoint, in context: CGContext) {
-        guard let rule = decoration.rule else { return }
+        guard let rule = decoration.rule, let ruleTop else { return }
         context.setFillColor(NTheme.Palette.textPrimary.withOpacity(rule == .head ? 0.26 : 0.12).nsColor.cgColor)
-        let y = origin.y + textHeight - EditorTheme.rowSpacing / 2
-        context.fill(CGRect(x: origin.x, y: y.rounded(), width: containerWidth, height: NTheme.hairline * 2))
+        context.fill(CGRect(x: origin.x, y: (origin.y + ruleTop).rounded(), width: containerWidth, height: NTheme.hairline * 2))
     }
 
     /// Rounded surfaces behind parts of the text.

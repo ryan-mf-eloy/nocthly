@@ -93,6 +93,10 @@ final class EditorEngine: NSObject {
         textView.setUp()
         applyTheme()
         scrollView.onScroll = { [weak self] in self?.scrolled() }
+        scrollView.onResize = { [weak self] in
+            // In the middle of a layout of the views.
+            Task { self?.growToText() }
+        }
         pictures.onChange = { [weak self] in self?.refreshPicture($0) }
     }
 
@@ -298,6 +302,20 @@ final class EditorEngine: NSObject {
         movePopup()
         // In the middle of a layout of the views that would move.
         Task { [weak self] in self?.placeStrips() }
+    }
+
+    /// The text view starts as tall as what is in sight, and its first layout does not always make it taller. A long
+    /// note would then open with its end cut off, and would not scroll until something in it changed.
+    private func growToText() {
+        var end: CGFloat = 0
+        _ = layout.enumerateTextLayoutFragments(from: layout.documentRange.endLocation, options: [.reverse, .ensuresLayout]) { fragment in
+            end = fragment.layoutFragmentFrame.maxY
+            return false
+        }
+        let height = (end + textView.textContainerInset.height * 2).rounded(.up)
+        guard textView.frame.height < height else { return }
+        textView.setFrameSize(NSSize(width: textView.frame.width, height: height))
+        scrolled()
     }
 
     // MARK: - Changes
@@ -1023,7 +1041,7 @@ extension EditorEngine {
         case .working?:
             marking = (.working, marking?.range ?? (selection.isEmpty ? nil : selection))
         case .changed?:
-            marking = (.changed, lastWritten)
+            marking = (.changed, lastWritten.map { document.units.wholeWords($0.clamped(to: 0..<document.count)) })
         }
         placeMarking()
         updateStrip()

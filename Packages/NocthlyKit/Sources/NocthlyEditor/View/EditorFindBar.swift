@@ -12,7 +12,8 @@ struct EditorFindBar: View {
     private static let fieldWidth: CGFloat = 168
 
     var body: some View {
-        VStack(alignment: .trailing, spacing: NTheme.Space.xs) {
+        // The two fields start at the same place, and the bar as a whole is on the right.
+        VStack(alignment: .leading, spacing: NTheme.Space.xs) {
             HStack(spacing: 0) {
                 NTextField(L("Buscar na nota", "Find in note"), text: $model.findQuery, isFocused: $isFieldFocused, onSubmit: submit)
                     .frame(maxWidth: Self.fieldWidth)

@@ -155,6 +155,17 @@ nonisolated extension Array where Element == UInt16 {
         return true
     }
 
+    /// The words of a range, whole and with their punctuation: without the space around them, and with what is left of
+    /// the ones it begins or ends inside of.
+    func wholeWords(_ range: Range<Int>) -> Range<Int> {
+        let words = trimmingBlanks(range)
+        guard !words.isEmpty else { return range }
+        var lower = words.lowerBound, upper = words.upperBound
+        while lower > 0, !self[lower - 1].isWhitespace { lower -= 1 }
+        while upper < count, !self[upper].isWhitespace { upper += 1 }
+        return lower..<upper
+    }
+
     func trimmingBlanks(_ range: Range<Int>) -> Range<Int> {
         var lower = range.lowerBound
         var upper = range.upperBound

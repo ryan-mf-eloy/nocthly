@@ -311,6 +311,22 @@ struct NotesMirrorTests {
         #expect(try await mirror.sync() == NotesMirror.Report())
     }
 
+    /// The app chooses the same folder again after sleep, when a drive may be back.
+    @Test func choosingAFolderThatFailedTriesItAgain() async throws {
+        let away = folder.url.appendingPathExtension("away")
+        try await notes.save(Note(body: "Plano"))
+        try FileManager.default.moveItem(at: folder.url, to: away)
+        await mirror.start()
+        for await status in mirror.status() {
+            if case .failed = status { break }
+        }
+        try FileManager.default.moveItem(at: away, to: folder.url)
+        await mirror.setFolder(folder.url)
+        for _ in 0..<200 where folder.files.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(folder.files == ["Plano.md"])
+        await mirror.stop()
+    }
+
     @Test func turningItOffLeavesTheFiles() async throws {
         let note = try await mirrored("Plano")
         await mirror.setFolder(nil)

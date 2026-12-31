@@ -32,6 +32,11 @@ struct MirrorDocument: Hashable, Sendable {
         if body.hasSuffix("\n") { body.removeLast() }
     }
 
+    /// Other apps keep something here too, such as tags.
+    var hasOtherFields: Bool { fields.count > 1 }
+
+    mutating func takeFields(of other: MirrorDocument) { fields = other.fields }
+
     private static func id(in line: String) -> UUID? {
         guard line.hasPrefix(idField + ":") else { return nil }
         let value = line.dropFirst(idField.count + 1).prefix { $0 != "#" }

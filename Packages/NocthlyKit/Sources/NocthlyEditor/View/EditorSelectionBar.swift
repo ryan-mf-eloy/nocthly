@@ -69,6 +69,7 @@ struct EditorSelectionBar: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(StripButtonStyle())
+            .nTooltip(L("Pedir à IA", "Ask AI"))
             .accessibilityLabel(L("Pedir à IA", "Ask AI"))
         }
     }

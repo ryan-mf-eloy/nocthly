@@ -69,15 +69,16 @@ private struct Rows: Shape {
     var padding: CGFloat = 0
     /// Everything around the rows, with the even-odd rule.
     var isInverted = false
+    private nonisolated static let radius: CGFloat = 4
 
     nonisolated func path(in bounds: CGRect) -> Path {
         var path = Path()
         if isInverted { path.addRect(bounds) }
-        for rect in rects {
+        for rect in padding > 0 ? TextRows.joined(rects, overlap: Self.radius) : rects {
             let rect = rect.insetBy(dx: -padding, dy: 0).intersection(bounds)
             guard !rect.isNull, !rect.isEmpty else { continue }
             if padding > 0 {
-                path.addRoundedRect(in: rect, cornerSize: CGSize(width: 4, height: 4), style: .continuous)
+                path.addRoundedRect(in: rect, cornerSize: CGSize(width: Self.radius, height: Self.radius), style: .continuous)
             } else {
                 path.addRect(rect)
             }
