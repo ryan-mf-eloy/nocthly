@@ -2,6 +2,10 @@
 //   ci-screen backdrop                      fills the screen with something to see through, until killed
 //   ci-screen compare <a.png> <b.png>       prints how many pixels differ
 //   ci-screen scale <1|2>                   changes the display to that many pixels per point, when it can
+//   ci-screen windows <pid> <level>         lists the windows of a program on screen. Fails when a capture may show one of
+//                                           them, or when none has that level
+//   ci-screen pull <points> <seconds>       two fingers down over the notch, held that long before they leave
+//   ci-screen wander <seconds>              moves the pointer over the notch, 100 times per second
 import AppKit
 import SwiftUI
 
@@ -58,6 +62,33 @@ func setScale(_ scale: Int) -> Bool {
     return true
 }
 
+/// The middle of the menu bar, where the notch is or would be. From the top left, y down.
+let notch = CGPoint(x: CGDisplayBounds(CGMainDisplayID()).midX, y: CGDisplayBounds(CGMainDisplayID()).minY + 12)
+
+func movePointer(to point: CGPoint) {
+    CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: point, mouseButton: .left)?.post(tap: .cgSessionEventTap)
+}
+
+/// What a trackpad sends. `down` is where the fingers go, whatever this Mac takes for natural.
+func moveFingers(_ phase: CGScrollPhase, down: Int32 = 0) {
+    func event(_ delta: Int32) -> CGEvent? {
+        let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: delta, wheel2: 0, wheel3: 0)
+        event?.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(phase.rawValue))
+        event?.location = notch
+        return event
+    }
+    let natural = event(down)
+    let isNatural = natural.flatMap(NSEvent.init(cgEvent:))?.isDirectionInvertedFromDevice == true
+    (isNatural ? natural : event(-down))?.post(tap: .cgSessionEventTap)
+}
+
+/// Only a program with the Accessibility permission may send events, as those of the runner do.
+func needsToSendEvents() {
+    guard !CGPreflightPostEventAccess() else { return }
+    print("macOS does not let this program send events")
+    exit(3)
+}
+
 switch CommandLine.arguments.dropFirst().first {
 case "scale":
     guard let scale = CommandLine.arguments.dropFirst(2).first.flatMap(Int.init) else { exit(64) }
@@ -89,7 +120,48 @@ case "compare":
         }
     }
     print(different)
+case "windows":
+    let numbers = CommandLine.arguments.dropFirst(2).compactMap { Int($0) }
+    guard numbers.count == 2 else { exit(64) }
+    let all = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
+    var isShown = false, hasLevel = false
+    for window in all where window[kCGWindowOwnerPID as String] as? Int == numbers[0] {
+        let level = window[kCGWindowLayer as String] as? Int ?? 0, sharing = window[kCGWindowSharingState as String] as? Int
+        let bounds = window[kCGWindowBounds as String] as? [String: Double] ?? [:]
+        let verdict = switch sharing {
+        case 0?: "hidden from captures"
+        case nil: "macOS does not say whether captures show it"
+        default: "captures may show it"
+        }
+        print("window at level \(level), \(bounds["Width"] ?? 0) × \(bounds["Height"] ?? 0) points: \(verdict)")
+        if let sharing, sharing != 0 { isShown = true }
+        if level == numbers[1] { hasLevel = true }
+    }
+    exit(isShown || !hasLevel ? 1 : 0)
+case "pull":
+    let numbers = CommandLine.arguments.dropFirst(2).compactMap(Double.init)
+    guard numbers.count == 2 else { exit(64) }
+    needsToSendEvents()
+    let before = CGEvent(source: nil)?.location
+    movePointer(to: notch)
+    Thread.sleep(forTimeInterval: 0.5)
+    moveFingers(.began, down: 3)
+    for _ in 0..<Int(numbers[0] / 3) {
+        Thread.sleep(forTimeInterval: 0.008)
+        moveFingers(.changed, down: 3)
+    }
+    Thread.sleep(forTimeInterval: numbers[1])
+    moveFingers(.ended)
+    Thread.sleep(forTimeInterval: 0.3)
+    if let before { movePointer(to: before) }
+case "wander":
+    guard let seconds = CommandLine.arguments.dropFirst(2).first.flatMap(Double.init) else { exit(64) }
+    needsToSendEvents()
+    for step in 0..<Int(seconds * 100) {
+        movePointer(to: CGPoint(x: notch.x + 40 * sin(Double(step) / 9), y: notch.y + 6 * cos(Double(step) / 7)))
+        Thread.sleep(forTimeInterval: 0.01)
+    }
 default:
-    print("usage: ci-screen backdrop | compare <a> <b> | scale <1|2>")
+    print("usage: ci-screen backdrop | compare <a> <b> | scale <1|2> | windows <pid> <level> | pull <points> <seconds> | wander <seconds>")
     exit(64)
 }

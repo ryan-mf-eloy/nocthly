@@ -13,7 +13,7 @@ Logo, **o app nunca promete ocultação total**. Ele aplica o que existe, mede e
 
 ## Regras
 
-1. Toda janela nasce em `StealthWindowFactory`, inclusive o cartão que guia nos Ajustes do Sistema, com `sharingType` definido antes de aparecer. Um teste percorre o código e falha se outro arquivo criar `NSWindow` ou `NSPanel`.
+1. Toda janela nasce em `StealthWindowFactory`, inclusive o cartão que guia nos Ajustes do Sistema e a área transparente sobre a câmera (spec 02), com `sharingType` definido antes de aparecer. Um teste percorre o código e falha se outro arquivo criar `NSWindow` ou `NSPanel`.
 2. O valor nunca muda em uma janela viva. Trocar o ajuste recria as janelas.
 3. Menus, dicas, alertas e confirmações são desenhados dentro do painel. Não usar `NSMenu`, `.popover`, `.alert`, `.sheet`, `.help` ou `Menu`.
 4. Sem `UNUserNotification`: avisos são `Peek`.
@@ -31,6 +31,8 @@ Logo, **o app nunca promete ocultação total**. Ele aplica o que existe, mede e
 | Inconclusivo | Sem permissão ou controle ausente | "Não foi possível verificar" |
 
 Roda ao ligar a ocultação, assim que a Gravação de Tela é permitida e quando a versão do macOS muda. Nunca pede a permissão: lê a de agora com `ScreenAccess`, porque a resposta oficial fica velha até reabrir o app. O resultado fica em Ajustes > Privacidade com a ressalva sobre APIs antigas.
+
+O CI confere o app inteiro, com `scripts/ci-capture.sh`: a tela capturada com o notch fechado, e depois com o painel aberto, tem de ser igual à de antes de abrir o app, ponto por ponto. A área sobre a câmera é transparente e não apareceria de qualquer jeito, então ele também pergunta ao macOS por cada janela do app na tela (`kCGWindowSharingState`), e falha se alguma puder ser capturada ou se a área não estiver lá.
 
 ## Proteções extras
 

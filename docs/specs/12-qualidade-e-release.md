@@ -27,7 +27,9 @@
 
 `NOCTHLY_PERF=1` faz o app medir a si mesmo e escrever o resultado. O CI roda em um Mac virtual e só falha longe do orçamento: mediana da abertura acima de 150 ms, CPU parado acima de 1% ou memória acima de 150 MB.
 
-`NOCTHLY_PERF=rest` mede só o notch fechado. O CI usa para o app de verdade com os copiados ligados, com música tocando e com os dois, e mostra os números como avisos da execução. Ainda não falha por eles: primeiro é preciso conhecer os valores.
+`NOCTHLY_PERF=rest` mede só o notch fechado. O CI usa para o app de verdade com os copiados ligados, com música tocando e com os dois, e mostra os números como avisos da execução. Ainda não falha por eles: primeiro é preciso conhecer os valores. A mesma medida com `--fake-notch`, que tem a área sobre a câmera (spec 02), falha nos limites acima. O relatório diz em `pullWatch` como o gesto era percebido durante a medida: `scrolling` ou `area`.
+
+O CI também puxa o notch com eventos de trackpad sintéticos, com e sem câmera, e conta quantas vezes o app acorda com o ponteiro andando sobre ele. Por enquanto só avisa.
 
 ## Release
 

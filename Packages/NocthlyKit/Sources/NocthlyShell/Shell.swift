@@ -78,6 +78,9 @@ public final class Shell {
         set { controller.simulatedHousing = newValue }
     }
 
+    /// How two fingers over the closed notch are noticed now. For the measurements.
+    public var pullWatch: [String] { controller.pullWatch }
+
     public func start() {
         services.projectDesk.start(remembering: settings)
         controller.start()
