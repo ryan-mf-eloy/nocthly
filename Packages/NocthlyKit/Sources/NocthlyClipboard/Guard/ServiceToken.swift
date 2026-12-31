@@ -16,11 +16,17 @@ enum ServiceToken {
         }
     }
 
-    /// JSON in base64, three times over: a header, what it says and the signature.
+    /// JSON in base64, three times over: a header, what it says and the signature. The parts are read one by one, since what
+    /// comes after can be the rest of a long line.
     private static func isWebToken(_ bytes: [UInt8], at start: Int) -> Bool {
         guard bytes[start...].starts(with: "eyJ".utf8) else { return false }
-        let parts = bytes[start...].prefix { Body.word.contains($0) || $0 == UInt8(ascii: ".") }.split(separator: UInt8(ascii: "."))
-        return parts.count >= 3 && parts.prefix(3).allSatisfy { $0.count >= 10 }
+        var index = start
+        for part in 1...3 {
+            let end = bytes[index...].prefix(while: Body.word.contains).endIndex
+            guard end - index >= 10, part == 3 || end < bytes.count && bytes[end] == UInt8(ascii: ".") else { return false }
+            index = end + 1
+        }
+        return true
     }
 
     private static func isAmazonKey(_ bytes: [UInt8], at start: Int) -> Bool {
@@ -69,9 +75,10 @@ enum ServiceToken {
 
         func matches(_ bytes: [UInt8], at index: Int) -> Bool {
             guard bytes[index...].starts(with: start) else { return false }
-            let rest = bytes[(index + start.count)...].prefix(while: body.contains)
+            // Enough to tell. All of it could be the rest of a long line, again for each start in it.
+            let rest = bytes[(index + start.count)...].prefix(128).prefix(while: body.contains)
             // "sk-ant-xxxxxxxxxxxx" in a manual is not a key.
-            return rest.count >= minimum && Set(rest).count >= min(8, minimum / 2)
+            return rest.count >= minimum && rest.reduce(UInt128(0)) { $0 | 1 << UInt128($1) }.nonzeroBitCount >= min(8, minimum / 2)
         }
     }
 
@@ -92,12 +99,13 @@ enum ServiceToken {
         Shape("ghp_", .alphanumeric, 30), Shape("gho_", .alphanumeric, 30), Shape("ghu_", .alphanumeric, 30),
         Shape("ghs_", .alphanumeric, 30), Shape("ghr_", .alphanumeric, 30), Shape("github_pat_", .word, 40),
         Shape("glpat-", .word, 20), Shape("gldt-", .word, 20), Shape("glrt-", .word, 20), Shape("glptt-", .word, 20),
+        Shape("glsoat-", .word, 20), Shape("glcbt-", .word, 20), Shape("fm2_", .wide, 60), Shape("pul-", .hex, 40),
         Shape("ATATT3", .wide, 60), Shape("ATBB", .alphanumeric, 28), Shape("npm_", .alphanumeric, 30), Shape("pypi-", .word, 50),
         Shape("rubygems_", .hex, 40), Shape("dckr_pat_", .word, 20), Shape("dckr_oat_", .word, 20), Shape("sntrys_", .wide, 40),
         Shape("sntryu_", .hex, 40), Shape("glsa_", .word, 32), Shape("glc_", .wide, 40), Shape("NRAK-", .alphanumeric, 24),
         Shape("sbp_", .hex, 32), Shape("sb_secret_", .word, 20), Shape("dop_v1_", .hex, 40), Shape("doo_v1_", .hex, 40),
         Shape("hvs.", .word, 24), Shape("hvb.", .word, 24), Shape("dapi", .hex, 32), Shape("PMAK-", .word, 40),
-        Shape("tskey-", .word, 20),
+        Shape("tskey-", .word, 20), Shape("dt0c01.", .wide, 60), Shape("phx_", .alphanumeric, 40),
         // Clouds
         Shape("AIza", .word, 35), Shape("GOCSPX-", .word, 20), Shape("ya29.", .word, 30),
         // Work
@@ -106,6 +114,7 @@ enum ServiceToken {
         Shape("xapp-", .word, 20), Shape("hooks.slack.com/services/", .wide, 30), Shape("hooks.slack.com/triggers/", .wide, 30),
         Shape("discord.com/api/webhooks/", .wide, 60), Shape("ntn_", .alphanumeric, 40), Shape("secret_", .alphanumeric, 40),
         Shape("lin_api_", .alphanumeric, 32), Shape("lin_oauth_", .alphanumeric, 32), Shape("figd_", .word, 32),
+        Shape("pat-na1-", .word, 36), Shape("pat-eu1-", .word, 36),
         // Payments, shops and messages
         Shape("sk_live_", .alphanumeric, 10), Shape("sk_test_", .alphanumeric, 10), Shape("rk_live_", .alphanumeric, 10),
         Shape("rk_test_", .alphanumeric, 10), Shape("whsec_", .wide, 24), Shape("APP_USR-", .word, 40), Shape("$aact_", .wide, 40),

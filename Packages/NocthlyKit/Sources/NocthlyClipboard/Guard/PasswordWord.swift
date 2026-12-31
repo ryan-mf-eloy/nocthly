@@ -99,7 +99,11 @@ enum PasswordWord {
         }
         if name.count >= 3, name.dropFirst().allSatisfy(\.isLower) {
             let signs = rest.prefix { "!@$*&".utf8.contains($0) }, digits = rest[signs.endIndex...].prefix(while: \.isDigit)
-            if !signs.isEmpty, digits.count >= 2, rest[digits.endIndex...].allSatisfy({ "!@#$%&*".utf8.contains($0) }) { return true }
+            let isYear = digits.count == 4 && (digits.starts(with: "19".utf8) || digits.starts(with: "20".utf8))
+            // "width*100" and "postgresql@16" are of a program and of a package.
+            let isOfCode = name[0].isLower && digits.endIndex == bytes.endIndex
+                && (signs.elementsEqual("*".utf8) && !isYear || signs.elementsEqual("@".utf8) && digits.count == 2)
+            if !signs.isEmpty, !isOfCode, digits.count >= 2, rest[digits.endIndex...].allSatisfy({ "!@#$%&*".utf8.contains($0) }) { return true }
             let year = rest.prefix(while: \.isDigit), end = rest[year.endIndex...]
             if name[0].isUpper, year.count >= 2, (1...2).contains(end.count), end.allSatisfy({ "!@#$%&*".utf8.contains($0) }) { return true }
         }
@@ -112,18 +116,33 @@ enum PasswordWord {
     // MARK: What is not a password
 
     private static func isOrdinary(_ word: String, _ shape: WordShape) -> Bool {
-        if word.contains("://") || word.contains("%20") || isAccount(word) { return true }
+        if word.contains("://") || word.contains("%20") || word.contains("@sha256:") || isAccount(word) { return true }
         let lowercased = word.lowercased()
         if starts.contains(where: lowercased.hasPrefix) || isUUID(word) || isFile(lowercased) || isCode(word, shape) { return true }
-        return isName(word, shape) || isVersion(word) || isPackage(word) || isCell(word) || isQuery(word) || isPath(word)
+        return isName(word, shape) || isVersion(word) || isPackage(word) || isCell(word) || isQuery(word) || isPath(word) || isWallet(word)
+            || isDrawing(word)
     }
 
-    /// react@18.3.1, @nocthly/kit@1.2.3-rc.1
+    /// react@18.3.1, @nocthly/kit@^1.2.3-rc.1, github.com/Masterminds/semver@v3.2.1
     private static func isPackage(_ word: String) -> Bool {
         guard let at = word.lastIndex(of: "@"), at != word.startIndex else { return false }
-        let name = word[..<at].utf8, version = word[word.index(after: at)...].split(separator: ".")
+        let name = word[..<at].utf8, version = word[word.index(after: at)...].drop { "^~v".contains($0) }.split(separator: ".")
         return version.count >= 3 && version.prefix(2).allSatisfy { $0.utf8.allSatisfy(\.isDigit) } && name.contains(where: \.isLower)
-            && name.allSatisfy { $0.isLower || $0.isDigit || "@/-_.".utf8.contains($0) }
+            && name.allSatisfy { $0.isAlphanumeric || "@/-_.".utf8.contains($0) }
+    }
+
+    /// Where bitcoins and what goes through Tron are sent to: people give it out to be paid. The key that opens it starts
+    /// with other letters and is longer.
+    private static func isWallet(_ word: String) -> Bool {
+        guard (33...34).contains(word.utf8.count), let first = word.first, "13T".contains(first) else { return false }
+        return word.utf8.allSatisfy { $0.isAlphanumeric && !"0OIl".utf8.contains($0) }
+    }
+
+    /// M12,2C6.48,2,2,6.48,2,12s4.48,10,10,10
+    private static func isDrawing(_ word: String) -> Bool {
+        let bytes = Array(word.utf8)
+        return (bytes[0] | 0x20) == UInt8(ascii: "m") && bytes.allSatisfy { $0.isDigit || "MmLlHhVvCcSsQqTtAaZz.,-".utf8.contains($0) }
+            && bytes.count(where: \.isDigit) > bytes.count(where: \.isLetter)
     }
 
     /// lat=-23.55&lng=-46.63, ?tab=code&q=Nocthly2, spotify:track:6rqhFgbbKwnb9MLmUQDhG6
@@ -152,11 +171,13 @@ enum PasswordWord {
             && parts[1].utf8.allSatisfy { $0.isUpper || $0.isDigit || "$:".utf8.contains($0) } && parts[1].utf8.contains(where: \.isDigit)
     }
 
-    /// #BlackFriday2026, #F4511E, @maria2026, $HOME_DIR2, --max-Old-Size2
+    /// #BlackFriday2026, #F4511E, @maria2026, $HOME_DIR2, --max-Old-Size2, !isAdmin
     private static func isName(_ word: String, _ shape: WordShape) -> Bool {
-        guard let first = word.utf8.first, "#@$%-.".utf8.contains(first) else { return false }
+        guard let first = word.utf8.first, "#@$%-.".utf8.contains(first) || first == UInt8(ascii: "!") && !shape.hasDigit else { return false }
         let rest = word.utf8.dropFirst()
-        return rest.allSatisfy { $0.isAlphanumeric || "_-./".utf8.contains($0) } && shape.averageRun >= 2.7 && shape.vowelShare >= 0.25
+        return rest.allSatisfy { $0.isAlphanumeric || "_-./".utf8.contains($0) } && shape.averageRun >= 2.7
+            // $utf8_byte_string
+            && (shape.vowelShare >= 0.25 || first == UInt8(ascii: "$"))
             || rest.count == 6 && rest.allSatisfy(\.isHex)
     }
 
@@ -207,6 +228,10 @@ enum PasswordWord {
     /// Pieces of code: `items[0].name`, `Array<Int32>`, `a1==B2`, `$0.isDone`.
     private static func isCode(_ word: String, _ shape: WordShape) -> Bool {
         if signs.contains(where: word.contains) { return true }
+        if pairs.contains(where: { start, end in word.range(of: start).map { word[$0.upperBound...].contains(end) } ?? false }) { return true }
+        // fill="#2684FC", color:#2684FC
+        let attribute = word.utf8.prefix { $0.isLower || $0 == UInt8(ascii: "-") }
+        if !attribute.isEmpty, ["=\"", "='", ":#"].contains(where: word[attribute.endIndex...].hasPrefix) { return true }
         guard shape.averageRun >= 1.4 else { return false }
         // The end of a word can be the end of something in base64.
         if ["==", "+=", "&&", "||", "!="].contains(where: word.dropLast(2).contains) { return true }
@@ -222,13 +247,17 @@ enum PasswordWord {
     /// What is next to each other in code, in patterns and in JSON, and hardly ever in a password.
     private static let signs = [
         "()", "[]", "{}", "({", "))", ").", "->", "=>", "::", "</", "/>", "..<", "...", "\\d", "\\s", "\\w", "\\n", "\\u", "a-z", "A-Z", "0-9",
-        "\":", "\",", "${", "$(", "$0.", "$1.", "$0)", "$1)", "[$", "($", "(?", "-[",
+        "\":", "\",", "${", "$(", "$0.", "$1.", "$0)", "$1)", "[$", "($", "(?", "-[", "---",
     ]
+
+    /// `Guid("6F96…")`, `f(x)=3x^2`, `buf[i]=0xFF`. One of the two is not enough: chance puts it in a password.
+    private static let pairs = [("(\"", "\")"), ("('", "')"), ("(", ")="), ("[", "]=")]
 
     /// Parts with slashes, dots, hyphens or underlines between them, each of them a word, a number or a short code.
     private static func isPath(_ word: String) -> Bool {
         // The folders everybody has. Below them there can be anything.
-        if word.hasPrefix("/"), let top = word.split(separator: "/").first, top.count >= 3, WordShape(top).averageRun >= 3 { return true }
+        if word.hasPrefix("/") || word.hasPrefix("$") && word.contains("/"), let top = word.split(separator: "/").first, top.count >= 3,
+           WordShape(top).averageRun >= 3 { return true }
         let parts = word.utf8.split { "/\\-_.:,+=".utf8.contains($0) }
         guard parts.count > 1 else { return false }
         return parts.allSatisfy { part in

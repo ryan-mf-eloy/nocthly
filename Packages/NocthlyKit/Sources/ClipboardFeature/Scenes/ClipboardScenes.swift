@@ -59,7 +59,7 @@ public enum ClipboardScenes {
             scene("clipboard-blocked", status: .init(state: .blocked)) { _ in },
             scene("clipboard-blocked-empty", [], status: .init(state: .blocked), height: 268) { _ in },
             scene("clipboard-off", status: .init(state: .off)) { _ in },
-            scene("clipboard-error", clips: BrokenClips()) { _ in },
+            scene("clipboard-error", clips: BrokenClips(), height: 250) { _ in },
         ]
     }
 

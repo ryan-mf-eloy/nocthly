@@ -74,11 +74,21 @@ struct ClipGuardTests {
         #expect(rules().refusal(in: .init(apps: [.safari], declaredSource: ""), at: date) == nil)
     }
 
-    @Test func extensionsOfABrowserStayOut() {
-        for page in ["chrome-extension://nngceckbapebfimnlniiiahkandclblb/popup/index.html", "Chrome-Extension://abc/", "moz-extension://abc/"] {
+    @Test func extensionsOfAPasswordManagerStayOut() {
+        for page in [
+            "chrome-extension://nngceckbapebfimnlniiiahkandclblb/popup/index.html", "Chrome-Extension://AEBLFDKHHHDCDJPIFHHBDIOJPLFJNCOA/",
+            "chrome-extension://jbkfoedolllekgbhcbcoahefnbanhhlh/popup/index.html",
+        ] {
             #expect(rules().refusal(in: .init(apps: [.safari], page: page), at: date)?.reason == .passwordApp)
         }
-        #expect(rules().refusal(in: .init(apps: [.safari], page: "https://example.com/chrome-extension://"), at: date) == nil)
+    }
+
+    /// Acrobat and the browser show a PDF in a page of an extension, and assistants answer in one.
+    @Test(arguments: [
+        "chrome-extension://efaidnbmnnnibpcajpcglclefindmkaj/https://example.com/contrato.pdf", "chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html",
+        "chrome-extension://fcoeoabgfenejglbffodgkkbkcdhcgfn/sidepanel.html", "https://example.com/chrome-extension://nngceckbapebfimnlniiiahkandclblb",
+    ]) func otherExtensionsPass(page: String) {
+        #expect(rules().refusal(in: .init(apps: [.safari], page: page), at: date) == nil)
     }
 
     @Test(arguments: [
