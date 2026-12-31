@@ -10,8 +10,22 @@ public struct LiveMeeting: Hashable, Sendable {
         case failed(message: String)
     }
 
+    /// The images taken by themselves of what the others share.
+    public enum Snapshots: Hashable, Sendable {
+        /// Turned off, in the settings or for this meeting.
+        case off
+        /// Nobody is sharing, or the person is: their own screen is never kept.
+        case waiting
+        case taking
+        /// The meeting is not on screen, so there is nothing to see.
+        case paused
+        /// macOS does not let the app see the screen.
+        case notAllowed
+    }
+
     public var record: MeetingRecord
     public var status: Status
+    public var snapshots: Snapshots
     /// Text still being recognised, per source.
     public var volatile: [AudioSource: String]
     public var levels: [AudioSource: Float]
@@ -21,7 +35,8 @@ public struct LiveMeeting: Hashable, Sendable {
 
     public init(
         record: MeetingRecord, status: Status, volatile: [AudioSource: String] = [:],
-        levels: [AudioSource: Float] = [:], warning: MeetingWarning? = nil, unanswered: Set<UUID> = []
+        levels: [AudioSource: Float] = [:], warning: MeetingWarning? = nil, unanswered: Set<UUID> = [],
+        snapshots: Snapshots = .off
     ) {
         self.record = record
         self.status = status
@@ -29,6 +44,7 @@ public struct LiveMeeting: Hashable, Sendable {
         self.levels = levels
         self.warning = warning
         self.unanswered = unanswered
+        self.snapshots = snapshots
     }
 }
 
@@ -66,6 +82,8 @@ public protocol MeetingControlling: Sendable {
     func stop() async
     /// Saves an image of the meeting window, or of the user's own shared screen.
     func takeShot() async throws
+    /// Turns the automatic images on or off, for this meeting only.
+    func setSnapshots(_ isOn: Bool) async
     /// Answers from the transcript, images and connections of a running or past meeting. Streams the text so far.
     func ask(_ question: String, about meetingID: UUID) -> AsyncThrowingStream<String, any Error>
     /// Writes the summary again.
@@ -73,6 +91,8 @@ public protocol MeetingControlling: Sendable {
 }
 
 extension MeetingControlling {
+    public func setSnapshots(_ isOn: Bool) async {}
+
     public func isInCall() async -> Bool {
         for await meeting in live() {
             if meeting != nil { return true }

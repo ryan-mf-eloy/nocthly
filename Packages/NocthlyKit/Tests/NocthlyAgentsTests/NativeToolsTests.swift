@@ -28,6 +28,7 @@ private struct Meetings: MeetingsRepository {
     func save(_ insight: MeetingInsight, in meetingID: UUID) async throws {}
     func save(_ shot: MeetingShot, in meetingID: UUID) async throws {}
     func delete(id: UUID) async throws {}
+    func deleteShot(id: UUID, from meetingID: UUID) async throws {}
     func search(_ query: String, limit: Int) async throws -> [(meeting: Meeting, segment: TranscriptSegment)] {
         Array(records.flatMap { record in
             record.segments.filter { $0.text.localizedCaseInsensitiveContains(query) }.map { (meeting: record.meeting, segment: $0) }

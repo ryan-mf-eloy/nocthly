@@ -72,6 +72,7 @@ extension MeetingsFeatureSuite {
             var settings = AppSettings()
             settings.ai.models[.assistant] = ModelRef(backend: .anthropicAPI, model: "a")
             settings.ai.models[.quick] = ModelRef(backend: .appleOnDevice, model: "b")
+            settings.meetings.capturesSharedScreen = false
             let request = MeetingStartRequest(call: call)
             inLanguage(.english) {
                 let mixed = MeetingDisclosure(settings: settings, request: request)

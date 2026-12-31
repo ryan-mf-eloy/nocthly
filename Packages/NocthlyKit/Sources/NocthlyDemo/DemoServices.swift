@@ -32,6 +32,7 @@ extension AppServices {
             approvals: approvals,
             system: DemoSystem(),
             noteImages: DemoNoteImages(),
+            storage: DemoStorage(),
             eraser: DemoEraser(isEmpty: isEmpty),
             updates: DemoUpdates(),
             handoff: AssistantHandoff()
@@ -122,6 +123,10 @@ public final class DemoMeetings: MeetingsRepository {
     }
     public func save(_ shot: MeetingShot, in meetingID: UUID) { items.withLock { $0[meetingID]?.shots.append(shot) }; broadcaster.send(()) }
     public func delete(id: UUID) { items.withLock { $0[id] = nil }; broadcaster.send(()) }
+    public func deleteShot(id: UUID, from meetingID: UUID) {
+        items.withLock { $0[meetingID]?.shots.removeAll { $0.id == id } }
+        broadcaster.send(())
+    }
     public func search(_ query: String, limit: Int) -> [(meeting: Meeting, segment: TranscriptSegment)] {
         let records = items.withLock { Array($0.values) }
         return Array(records.flatMap { record in
@@ -287,6 +292,27 @@ public final class DemoNoteImages: NoteImageStoring {
         return path
     }
     public func url(for path: String) -> URL? { files.withLock { $0[path] } }
+}
+
+/// A Mac with two drives, one of them not signed in, and without the others.
+public struct DemoStorage: StorageLocating {
+    public init() {}
+    public func locations() -> [StorageLocation] {
+        let home = URL.homeDirectory
+        func drive(_ id: String, _ name: String, _ folder: String?) -> StorageLocation {
+            StorageLocation(
+                id: id, name: name, root: folder.map { home.appending(path: "Library/CloudStorage/\($0)", directoryHint: .isDirectory) },
+                website: URL(string: "https://example.com/\(id)")
+            )
+        }
+        return [
+            StorageLocation(id: StorageLocation.macID, name: L("Este Mac", "This Mac"), root: home.appending(path: "Pictures", directoryHint: .isDirectory)),
+            StorageLocation(id: "icloud", name: "iCloud Drive", root: home.appending(path: "Library/Mobile Documents/com~apple~CloudDocs", directoryHint: .isDirectory)),
+            drive("google-drive", "Google Drive", "GoogleDrive-ana@example.com/My Drive"), drive("dropbox", "Dropbox", "Dropbox"),
+            drive("onedrive", "OneDrive", nil), drive("box", "Box", nil),
+        ]
+    }
+    public func isAvailable(_ folder: URL) -> Bool { !folder.path.contains("Dropbox") }
 }
 
 public struct DemoEraser: DataErasing {

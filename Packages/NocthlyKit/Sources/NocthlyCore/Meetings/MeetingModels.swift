@@ -123,6 +123,8 @@ public protocol MeetingsRepository: Sendable {
     func save(_ shot: MeetingShot, in meetingID: UUID) async throws
     /// Deletes the record and its files.
     func delete(id: UUID) async throws
+    /// Deletes one image and its file.
+    func deleteShot(id: UUID, from meetingID: UUID) async throws
     func search(_ query: String, limit: Int) async throws -> [(meeting: Meeting, segment: TranscriptSegment)]
     /// Folder for the meeting's images.
     func folder(for meetingID: UUID) throws -> URL

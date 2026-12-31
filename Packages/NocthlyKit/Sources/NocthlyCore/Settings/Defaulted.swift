@@ -63,4 +63,5 @@ extension AppSettings.Privacy: DefaultInitializable {}
 extension AppSettings.AI: DefaultInitializable {}
 extension AppSettings.Meetings: DefaultInitializable {}
 extension AppSettings.Notes: DefaultInitializable {}
+extension AppSettings.Storage: DefaultInitializable {}
 extension AppSettings.Capture: DefaultInitializable {}

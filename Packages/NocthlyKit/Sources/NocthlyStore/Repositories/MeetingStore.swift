@@ -97,6 +97,17 @@ public struct MeetingStore: MeetingsRepository {
         }
     }
 
+    public func deleteShot(id: UUID, from meetingID: UUID) async throws {
+        let name = try await database.read { db in
+            try String.fetchOne(db, sql: "SELECT fileName FROM shot WHERE meetingID = ? AND id = ?", arguments: [meetingID, id])
+        }
+        guard let name else { return }
+        try FileManager.default.removeItemIfPresent(at: path(for: meetingID).appending(path: name))
+        try await database.write([.meetings]) { db in
+            try db.execute(sql: "DELETE FROM shot WHERE meetingID = ? AND id = ?", arguments: [meetingID, id])
+        }
+    }
+
     /// Finds transcript segments that have every word of `query`, ignoring accents and case. Words may be incomplete.
     /// Equally good matches come from the most recent meeting first.
     public func search(_ query: String, limit: Int) async throws -> [(meeting: Meeting, segment: TranscriptSegment)] {

@@ -33,6 +33,8 @@ final class Studio: Sendable {
         var settings = AppSettings()
         settings.general.userName = "Ryan"
         settings.meetings.locale = "pt-BR"
+        // Tests about the screen turn it on.
+        settings.meetings.capturesSharedScreen = false
         configure(&settings)
         let box = MutexBox(settings)
         let answers = MutexBox<[MeetingAnswerRequest]>([])

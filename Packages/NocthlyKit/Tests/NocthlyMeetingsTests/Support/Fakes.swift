@@ -169,6 +169,11 @@ final class FakeMeetings: MeetingsRepository {
         items.withLock { $0[meetingID]?.shots.append(shot) }
         broadcaster.send(())
     }
+    func deleteShot(id: UUID, from meetingID: UUID) async throws {
+        try check()
+        items.withLock { $0[meetingID]?.shots.removeAll { $0.id == id } }
+        broadcaster.send(())
+    }
     func delete(id: UUID) async throws {
         items.withLock { $0[id] = nil }
         try? FileManager.default.removeItem(at: folder(for: id))

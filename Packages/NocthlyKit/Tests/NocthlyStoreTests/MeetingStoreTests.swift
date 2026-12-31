@@ -95,6 +95,22 @@ struct MeetingStoreTests {
         try await store.delete(id: meeting.id)
     }
 
+    @Test func deletingAnImageTakesItsFileToo() async throws {
+        let meeting = Meeting(title: "a", appName: "Meet")
+        try await store.save(meeting)
+        let kept = MeetingShot(fileName: "1.png", time: 1), removed = MeetingShot(fileName: "2.png", time: 2)
+        let images = try store.folder(for: meeting.id)
+        for shot in [kept, removed] {
+            try pngBytes.write(to: images.appending(path: shot.fileName))
+            try await store.save(shot, in: meeting.id)
+        }
+
+        try await store.deleteShot(id: removed.id, from: meeting.id)
+        try await store.deleteShot(id: UUID(), from: meeting.id)
+        #expect(try await store.record(id: meeting.id)?.shots == [kept])
+        #expect(try FileManager.default.contentsOfDirectory(atPath: images.path) == ["1.png"])
+    }
+
     @Test func searchesTranscripts() async throws {
         let old = Meeting(title: "Antiga", appName: "Meet", startedAt: .day(1)), recent = Meeting(title: "Nova", appName: "Meet", startedAt: .day(2))
         try await store.save(old)

@@ -136,6 +136,7 @@ nonisolated struct UnreadableMeetings: MeetingsRepository {
     func save(_ insight: MeetingInsight, in meetingID: UUID) throws { throw Failure() }
     func save(_ shot: MeetingShot, in meetingID: UUID) throws { throw Failure() }
     func delete(id: UUID) throws { throw Failure() }
+    func deleteShot(id: UUID, from meetingID: UUID) throws { throw Failure() }
     func search(_ query: String, limit: Int) throws -> [(meeting: Meeting, segment: TranscriptSegment)] { throw Failure() }
     func folder(for meetingID: UUID) throws -> URL { throw Failure() }
     func changes() -> AsyncStream<Void> { AsyncStream { _ in } }

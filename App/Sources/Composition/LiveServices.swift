@@ -127,7 +127,7 @@ final class LiveServices {
             notes: notes, conversations: conversations, meetings: meetingStore, captures: CaptureStore(database: database),
             connections: connections, assistant: assistant, text: text, backends: backends, meetingControl: meetings,
             capture: capture, calendar: calendar, permissions: SystemPermissions(), secrets: secrets, approvals: approvals,
-            system: system, noteImages: attachments,
+            system: system, noteImages: attachments, storage: SystemStorage(),
             eraser: DataEraser(database: database, mirror: mirror, connections: connections),
             updates: GitHubUpdates(repository: "ryan-mf-eloy/nocthly", currentVersion: version),
             handoff: AssistantHandoff()
