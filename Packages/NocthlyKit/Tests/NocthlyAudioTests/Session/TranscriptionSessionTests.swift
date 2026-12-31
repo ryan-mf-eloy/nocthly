@@ -259,6 +259,58 @@ struct TranscriptionSessionTests {
         await #expect(throws: Failure.self) { try await meeting.task.value }
     }
 
+    @Test func anotherLanguageTakesOverAndHearsWhatWasNotUnderstood() async throws {
+        let before = FakeEngine(), after = FakeEngine()
+        let meeting = Meeting(.healthy, before)
+        var hasChanged = false
+        let updates = await meeting.collect { _, all in
+            guard all.guesses(.me) > 0, all.guesses(.others) > 0 else { return }
+            if !hasChanged {
+                hasChanged = true
+                await #expect(throws: Never.self) { try await meeting.session.change(to: after, rescue: nil) { _ in } }
+            }
+            // Each source was heard again, from its first word.
+            if all.guesses(.me) > 1, all.guesses(.others) > 1 { await meeting.session.stop() }
+        }
+        try await meeting.task.value
+        #expect(before.calls.withLock { $0 } == [.me: 1, .others: 1])
+        #expect(after.calls.withLock { $0 } == [.me: 1, .others: 1])
+        let finals = updates.events.filter(\.isFinal)
+        #expect(finals.count == 2 && Set(finals.map(\.source)) == [.me, .others])
+        #expect(finals.allSatisfy { final in updates.events.first { $0.source == final.source }?.start == final.start })
+        #expect(updates.warnings.isEmpty && updates.filter { $0 == .listening }.count == 1)
+    }
+
+    @Test func aLanguageThatCannotBeUsedChangesNothing() async throws {
+        let before = FakeEngine(), after = FakeEngine(installation: { throw TranscriptionFailure.modelUnavailable })
+        let meeting = Meeting(.healthy, before, sources: [.me])
+        let updates = await meeting.collect { _, all in
+            guard all.guesses(.me) == 1 else { return }
+            await #expect(throws: TranscriptionFailure.modelUnavailable) {
+                try await meeting.session.change(to: after, rescue: nil) { _ in }
+            }
+            await meeting.session.stop()
+        }
+        try await meeting.task.value
+        #expect(updates.events.filter(\.isFinal).count == 1)
+        #expect(before.calls.withLock { $0 } == [.me: 1] && after.calls.withLock { $0.isEmpty })
+    }
+
+    @Test func aLanguageChosenDuringTheDownloadIsTheOneThatIsInstalled() async throws {
+        let before = FakeEngine(installation: { try await Task.sleep(for: .seconds(60)) }), after = FakeEngine()
+        let meeting = Meeting(.healthy, before, sources: [.me])
+        var hasChanged = false
+        _ = await meeting.collect { update, all in
+            if update == .preparing(progress: 0.5), !hasChanged {
+                hasChanged = true
+                await #expect(throws: Never.self) { try await meeting.session.change(to: after, rescue: nil) { _ in } }
+            }
+            if all.guesses(.me) > 0 { await meeting.session.stop() }
+        }
+        try await meeting.task.value
+        #expect(before.calls.withLock { $0.isEmpty } && after.calls.withLock { $0 } == [.me: 1])
+    }
+
     @Test func stoppingDuringTheDownloadEndsWithoutListening() async throws {
         let capture = FakeCapture.healthy
         let engine = FakeEngine(installation: { try await Task.sleep(for: .seconds(60)) })

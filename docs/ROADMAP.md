@@ -43,6 +43,7 @@ Estados: `a fazer` · `em curso` · `CI` (compila, testado e visto no CI) · `Ma
 | R35 | Aviso discreto antes de cada reunião da agenda | `NocthlyCore`, `NocthlyShell`, `MeetingsFeature` | Mac |
 | R36 | GitLab, Superhuman, PostHog e vidIQ; GitHub por login ou token | `NocthlyMCP`, `ConnectionsFeature` | Mac |
 | R37 | Criar eventos na agenda pedida, e o motivo de cada serviço quando ele recusa | `NocthlyMCP`, `NocthlyAgents` | Mac |
+| R38 | Idioma escolhido na reunião; reunião e nota ligadas ao evento da agenda | `NocthlyMeetings`, `MeetingsFeature`, `NotesFeature` | Mac |
 
 As agendas diretas (R31) dependem também de registrar o app no Google e na Microsoft: ver [AGENDAS](AGENDAS.md). A conta do Mac funciona sem isso. Entrar no GitHub com um clique (R36) também: ver [GITHUB](GITHUB.md). A transcrição na nuvem (R11) é opcional e pede uma chave da Deepgram ou da ElevenLabs.
 

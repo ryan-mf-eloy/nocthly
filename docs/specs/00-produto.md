@@ -51,6 +51,7 @@ O Nocthly é um copiloto de IA para macOS que vive no notch. Fechado, é indisti
 | R35 | Um aviso discreto no notch, minutos antes de cada reunião da agenda | 07, 10 |
 | R36 | GitLab, Superhuman, PostHog e vidIQ; GitHub por login ou por token | 06 |
 | R37 | Criar eventos na agenda pedida; quando um serviço recusa, o motivo dele chega a quem pediu | 05, 06 |
+| R38 | O idioma se escolhe na reunião e fica o último; reunião e nota ligadas ao evento da agenda, sozinhas ou pela pessoa | 07, 08 |
 
 ## Início
 

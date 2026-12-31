@@ -432,6 +432,17 @@ struct HomeModelTests {
         #expect(notch.state.phase == .expanded(.notes(note: id)))
     }
 
+    @Test func aNoteMadeDuringAMeetingIsKeptWithIt() async throws {
+        var services = AppServices.demo(isEmpty: true)
+        let now = Date()
+        services.calendar = DemoCalendar([
+            CalendarEvent(id: "a", title: "Weekly", start: now.addingTimeInterval(-86_400), end: now.addingTimeInterval(86_400 * 3650), attendees: ["Marina"]),
+        ])
+        let id = try await model(services).createNote()
+        for _ in 0..<1_000 where try await services.notes.note(id: id)?.event == nil { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(try await services.notes.note(id: id)?.event?.id == "a")
+    }
+
     // MARK: Projects
 
     private func recent(_ model: HomeModel) -> [RecentItem] { if case .items(let items) = model.recents { items } else { [] } }

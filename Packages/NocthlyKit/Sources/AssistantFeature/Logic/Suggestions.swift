@@ -40,7 +40,7 @@ nonisolated struct Suggestion: Hashable, Identifiable, Sendable {
 
     private static func nextEvent(in facts: Facts, now: Date, locale: Locale) -> Suggestion? {
         let event = facts.events
-            .filter { !$0.isAllDay && $0.start > now && $0.start < now.addingTimeInterval(12 * 3600) && $0.id != facts.live?.record.meeting.calendarEventID }
+            .filter { !$0.isAllDay && $0.start > now && $0.start < now.addingTimeInterval(12 * 3600) && $0.id != facts.live?.record.meeting.event?.id }
             // A dentist appointment needs no preparation.
             .filter { $0.joinURL != nil || !$0.attendees.isEmpty }
             .min { $0.start < $1.start }

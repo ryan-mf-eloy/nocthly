@@ -193,11 +193,19 @@ struct AppleTranscriber: TranscriptionEngine {
         try await request.downloadAndInstall()
     }
 
+    /// The one before, which a meeting still listens with while another gets ready.
+    private static let latest = MutexBox<String?>(nil)
+
     /// An app may only keep a few languages installed; the one to use now is worth more than an earlier one.
     private static func makeRoom(for locale: Locale) async {
+        let before = latest.withLock { latest in
+            defer { latest = locale.identifier(.bcp47) }
+            return latest
+        }
         let reserved = await AssetInventory.reservedLocales
         guard !reserved.contains(where: { $0.identifier(.bcp47) == locale.identifier(.bcp47) }),
-              reserved.count >= AssetInventory.maximumReservedLocales, let oldest = reserved.first
+              reserved.count >= AssetInventory.maximumReservedLocales, 
+              let oldest = reserved.first(where: { $0.identifier(.bcp47) != before }) ?? reserved.first
         else { return }
         await AssetInventory.release(reservedLocale: oldest)
     }

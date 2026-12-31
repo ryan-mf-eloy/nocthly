@@ -70,6 +70,8 @@ final class NotesModel {
     @ObservationIgnored let session: NotesSession
     @ObservationIgnored private var searching: Task<Void, Never>?
     @ObservationIgnored private var settling: Task<Void, Never>?
+    /// Looks for the meeting a new note was begun in.
+    @ObservationIgnored private var lookup: Task<Void, Never>?
     /// Notes going to another project, one after the other.
     @ObservationIgnored private var moving: Task<Void, Never>?
     @ObservationIgnored private var moves = 0
@@ -164,6 +166,38 @@ final class NotesModel {
         }
     }
 
+    // MARK: Event
+
+    /// What the person says about the open note. The app does not think about it again.
+    func link(to event: CalendarEvent?) {
+        lookup?.cancel()
+        guard let document else { return }
+        put(document, with: event.map(LinkedEvent.init))
+    }
+
+    private func put(_ document: NoteDocument, with event: LinkedEvent?) {
+        guard document.note.event != event else { return }
+        document.setEvent(event)
+        // It is written with its event when there is something to write.
+        guard document.isStored else { return }
+        if var note = saver.failures[document.id]?.note {
+            note.event = event
+            saver.save(note)
+        }
+        saver.link(document.id, to: event)
+    }
+
+    /// A note begun during a meeting of the calendar is about it, until the person says otherwise.
+    private func findEvent(for document: NoteDocument) {
+        lookup?.cancel()
+        lookup = Task { [weak self, services, now] in
+            guard await services.calendarAccess() == .granted, let event = await services.calendar.meetingNow(now()), !Task.isCancelled,
+                  document.note.event == nil, document.note.meetingID == nil
+            else { return }
+            self?.put(document, with: LinkedEvent(event))
+        }
+    }
+
     private func place(_ id: UUID, in project: UUID?) {
         items = items.map { $0.id == id ? $0.moved(to: project) : $0 }
         hits = hits?.map { $0.id == id ? $0.moved(to: project) : $0 }.filter { isListed($0.note) }
@@ -243,6 +277,7 @@ final class NotesModel {
         let message = switch change {
         case .delete: L("Não foi possível apagar a nota", "The note could not be deleted")
         case .pin, .save: L("Não foi possível fixar a nota", "The note could not be pinned")
+        case .link: L("Não foi possível mudar o evento da nota", "The event of the note could not be changed")
         }
         toast = NToastItem(message, symbol: "exclamationmark.triangle")
         Task {
@@ -444,7 +479,7 @@ final class NotesModel {
         self.document = document
         selectedID = note.id
         session.document = document
-        if isStored { session.lastNote = note.id }
+        if isStored { session.lastNote = note.id } else { findEvent(for: document) }
         if isAlone { go(to: note.id) }
     }
 

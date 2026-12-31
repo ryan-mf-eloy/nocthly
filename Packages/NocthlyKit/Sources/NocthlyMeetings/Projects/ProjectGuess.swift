@@ -11,7 +11,7 @@ struct ProjectGuess {
 
     /// What a past meeting says. Taking it from the texts is the slow part, and a calendar asks about many events at once.
     private struct Lesson {
-        var series: Substring?
+        var series: String?
         var title: [String]?
         var people: Set<String>
         var project: UUID?
@@ -23,14 +23,14 @@ struct ProjectGuess {
     init(past: [Meeting]) {
         lessons = past.map {
             Lesson(
-                series: $0.calendarEventID.map(Self.series), title: Self.distinctive($0.title), people: Self.people($0.attendees), project: $0.projectID
+                series: $0.event?.series, title: Self.distinctive($0.title), people: Self.people($0.attendees), project: $0.projectID
             )
         }
     }
 
     /// - Returns: `nil` when nothing says, or when the last meeting of the same kind had no project.
     func project(for clue: Clue) -> UUID? {
-        if let series = clue.eventID.map(Self.series), let last = lessons.first(where: { $0.series == series }) { return last.project }
+        if let series = clue.eventID.map(LinkedEvent.series), let last = lessons.first(where: { $0.series == series }) { return last.project }
 
         if let title = Self.distinctive(clue.title) {
             let projects = lessons.lazy.filter { $0.title == title }.prefix(5).map(\.project)
@@ -43,11 +43,6 @@ struct ProjectGuess {
         let projects = lessons.lazy.filter { $0.people == people }.prefix(5).map(\.project)
         guard projects.count > 1, let first = projects.first, projects.allSatisfy({ $0 == first }) else { return nil }
         return first
-    }
-
-    /// Every occurrence of an event has the same identifier, followed by its time.
-    private static func series(_ eventID: String) -> Substring {
-        eventID.lastIndex(of: "@").map { eventID[..<$0] } ?? eventID[...]
     }
 
     /// The words of a title without dates and numbers. `nil` for one that any meeting could have.

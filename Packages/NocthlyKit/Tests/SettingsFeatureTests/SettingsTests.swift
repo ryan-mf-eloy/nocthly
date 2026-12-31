@@ -181,8 +181,8 @@ struct SettingsModelTests {
 
     @Test func listsKeepAValueTheyDoNotOffer() {
         #expect(FrameRates.options(current: 50).map(\.value) == [24, 30, 50, 60])
-        #expect(MeetingLanguages.options(current: "nl-NL").contains { $0.value == "nl-NL" })
-        #expect(MeetingLanguages.options(current: "pt-BR").filter { $0.value == "pt-BR" }.count == 1)
+        #expect(GeneralSection.spoken(current: "nl-NL").contains { $0.value == "nl-NL" })
+        #expect(GeneralSection.spoken(current: "pt-BR").filter { $0.value == "pt-BR" }.count == 1)
     }
 }
 

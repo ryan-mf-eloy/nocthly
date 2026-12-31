@@ -12,6 +12,32 @@ struct NoteStoreTests {
         store = NoteStore(database: database)
     }
 
+    private static let event = LinkedEvent(id: "e1", title: "Orçamento", start: .day(1), end: .day(1.1), calendarName: "Trabalho", colorHex: "#33B679")
+
+    @Test func aNoteKeepsItsEventUntilItIsChanged() async throws {
+        var note = Note(body: "Ideias", event: Self.event)
+        try await store.save(note)
+        #expect(try await store.note(id: note.id)?.event == Self.event)
+        try await store.link(note.id, to: nil)
+        // A copy from before the change.
+        note.body = "Ideias e dúvidas"
+        try await store.save(note)
+        let stored = try #require(try await store.note(id: note.id))
+        #expect(stored.event == nil && stored.body == "Ideias e dúvidas")
+        try await store.link(note.id, to: Self.event)
+        #expect(try await store.note(id: note.id)?.event == Self.event)
+    }
+
+    @Test func theNoteOfADeletedMeetingKeepsTheEvent() async throws {
+        let meetings = MeetingStore(database: database), meeting = Meeting(title: "Orçamento", appName: "Zoom", event: Self.event)
+        try await meetings.save(meeting)
+        let note = Note(body: "Resumo", meetingID: meeting.id)
+        try await store.save(note)
+        try await meetings.delete(id: meeting.id)
+        let stored = try #require(try await store.note(id: note.id))
+        #expect(stored.meetingID == nil && stored.event == Self.event)
+    }
+
     @discardableResult
     private func save(_ bodies: String...) async throws -> [Note] {
         var notes: [Note] = []

@@ -58,6 +58,6 @@ extension MeetingController {
     }
 
     func language(of session: MeetingSession) -> SpokenLanguage {
-        SpokenLanguage.detect(in: session.assembler.segments.suffix(60).map(\.text), locale: settings().meetings.locale)
+        SpokenLanguage.detect(in: session.assembler.segments.suffix(60).map(\.text), locale: session.language)
     }
 }

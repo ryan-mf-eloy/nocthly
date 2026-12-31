@@ -55,8 +55,12 @@ nonisolated struct MeetingStarter: Sendable {
 
     init(control: any MeetingControlling) { self.control = control }
 
-    func start(_ told: ParticipantsTold, in project: UUID?) async throws -> UUID {
-        try await control.start(told.request.call, event: told.request.event, project: project)
+    /// - Parameter event: the one it belongs to, as the app thinks (`isSuggested`) or as the person said. The app still looks for
+    ///   one when it thinks of none, but not when the person said so.
+    func start(_ told: ParticipantsTold, event: CalendarEvent?, isSuggested: Bool = true, in project: UUID?) async throws -> UUID {
+        let id = try await control.start(told.request.call, event: event, project: project)
+        if !isSuggested { await control.link(to: event) }
+        return id
     }
 
     /// Listens again after the transcription failed. The participants were already told about this meeting.

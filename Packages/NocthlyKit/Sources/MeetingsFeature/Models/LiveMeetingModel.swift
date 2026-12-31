@@ -62,6 +62,7 @@ final class LiveMeetingModel {
     private(set) var endings: [UUID: String] = [:]
     private(set) var snapshots: LiveMeeting.Snapshots
     private(set) var warning: MeetingWarning?
+    private(set) var nextLanguage: LiveMeeting.NextLanguage?
     /// Bundle id of the app of the call, and the mark of its service.
     private(set) var app: String?
     private(set) var service: String?
@@ -111,6 +112,9 @@ final class LiveMeetingModel {
         await services.meetingControl.setProject(project)
     }
 
+    /// The name and the people come with it.
+    func link(to event: CalendarEvent?) async { await services.meetingControl.link(to: event) }
+
     // MARK: Stream
 
     func receive(_ live: LiveMeeting) {
@@ -118,6 +122,7 @@ final class LiveMeetingModel {
         if live.record.meeting != meeting { meeting = live.record.meeting }
         if live.status != status { status = live.status }
         if live.warning != warning { warning = live.warning }
+        if live.nextLanguage != nextLanguage { nextLanguage = live.nextLanguage }
         if live.unanswered != unanswered { unanswered = live.unanswered }
         if live.snapshots != snapshots { snapshots = live.snapshots }
         if live.app != app { app = live.app }

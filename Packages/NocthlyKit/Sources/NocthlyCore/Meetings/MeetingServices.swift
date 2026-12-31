@@ -66,6 +66,9 @@ public enum TranscriptionEngineID: String, Codable, CaseIterable, Sendable {
     /// Services on the internet, with the person's own key. The sound of the meeting goes to them.
     case deepgram, elevenLabs
 
+    /// It has to be told which one is spoken. The services on the internet take it for the main one, and understand the others.
+    public var asksLanguage: Bool { self != .multilingual }
+
     public var sendsAudio: Bool {
         switch self {
         case .apple, .multilingual: false
@@ -105,6 +108,11 @@ public protocol MeetingTranscribing: Sendable {
     /// Loads what the meeting will need, so that its first words come at once. Hears nothing, downloads nothing and
     /// talks to nobody. Lasts until the task is cancelled, and a moment longer: the meeting may be about to begin.
     func warmUp(_ request: TranscriptionRequest) async
+    /// Goes on in another language, for both sources, without losing what was said: the old one hears until the new one is
+    /// ready, and what it had not understood is heard again. Nothing happens when nobody is transcribing.
+    /// - Parameter progress: of the download, when there is one.
+    /// - Throws: when the new one cannot be used. The old one goes on.
+    func setLanguage(_ locale: String, progress: @escaping @Sendable (Double?) -> Void) async throws
 }
 
 extension MeetingTranscribing {

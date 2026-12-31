@@ -37,6 +37,12 @@ public struct NoteStore: MeetingNoteCreating {
         }
     }
 
+    public func link(_ id: UUID, to event: LinkedEvent?) async throws {
+        try await database.write([.notes]) { db in
+            try db.execute(sql: "UPDATE note SET event = ? WHERE id = ?", arguments: [try event.map(JSONColumn.encode), id])
+        }
+    }
+
     public func delete(id: UUID) async throws {
         try await database.write([.notes]) { try $0.execute(sql: "DELETE FROM note WHERE id = ?", arguments: [id]) }
         await database.forgetWords(in: "note_search")
@@ -91,7 +97,8 @@ extension Note {
         self.init(
             id: row["id"], body: row["body"], isPinned: row["isPinned"],
             createdAt: Date(stored: row["createdAt"]), updatedAt: Date(stored: row["updatedAt"]), meetingID: row["meetingID"],
-            projectID: row["projectID"]
+            // A label beside the text, which must come out even if this one cannot be read.
+            projectID: row["projectID"], event: (row["event"] as String?).flatMap { try? JSONColumn.decode(from: $0) }
         )
     }
 
@@ -103,14 +110,15 @@ extension Note {
         let plain = PlainText(markdown: body)
         let links = plain.links.filter { NoteAttachments.name(in: $0) == nil }.joined(separator: " ")
         try db.cachedStatement(sql: """
-            INSERT INTO note (id, isPinned, createdAt, updatedAt, meetingID, projectID, body, title, text, links)
-            VALUES (?, ?, ?, ?, ?, \(ProjectStore.existing), ?, ?, ?, ?)
+            INSERT INTO note (id, isPinned, createdAt, updatedAt, meetingID, projectID, event, body, title, text, links)
+            VALUES (?, ?, ?, ?, ?, \(ProjectStore.existing), ?, ?, ?, ?, ?)
             ON CONFLICT (id) DO UPDATE SET
                 isPinned = excluded.isPinned, createdAt = excluded.createdAt, updatedAt = excluded.updatedAt,
                 meetingID = excluded.meetingID, body = excluded.body,
                 title = excluded.title, text = excluded.text, links = excluded.links
             """).execute(arguments: [
-                id, isPinned, createdAt.stored, updatedAt.stored, meetingID, projectID, body, plain.title, plain.text, links,
+                id, isPinned, createdAt.stored, updatedAt.stored, meetingID, projectID,
+                try event.map(JSONColumn.encode), body, plain.title, plain.text, links,
             ])
     }
 }

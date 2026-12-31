@@ -23,8 +23,9 @@ actor TranscriptionSession {
         var capture: Task<Void, Never>?
     }
 
-    private let engine: any TranscriptionEngine
-    private let rescue: Rescue?
+    /// Both change with the language.
+    private var engine: any TranscriptionEngine
+    private var rescue: Rescue?
     private let vocabulary: [String]
     private let capture: any AudioCapturing
     /// The first one is opened first.
@@ -42,6 +43,13 @@ actor TranscriptionSession {
     private var failed: Set<AudioSource> = []
     private var engineError: (any Error)?
     private var installation: Task<Void, any Error>?
+    /// Grows with each change of language, so that only the last one counts, and with each engine that takes over.
+    private var changes = 0
+    private var turn = 0
+    private var preparation: Task<Void, Never>?
+    private var rescueInstallation: Task<Void, Never>?
+    /// What transcribes each source now.
+    private var listeners: [AudioSource: Task<Void, any Error>] = [:]
     private var isListening = false
     private var isStopping = false
     /// What is wrong now, oldest first. The last one is on screen.
@@ -83,10 +91,9 @@ actor TranscriptionSession {
             sources[id] = makeSource(id)
         }
         // Beside the capture: what is said meanwhile waits on the tape.
-        let preparation = Task { [engine] in _ = try? await engine.prepare() }
-        // While the connection still works. Nobody has to wait for it.
-        let rescueInstallation = Task { [rescue] in _ = try? await rescue?.engine.install { _ in } }
-        defer { rescueInstallation.cancel() }
+        preparation = Task { [engine] in _ = try? await engine.prepare() }
+        installRescue()
+        defer { rescueInstallation?.cancel() }
         try await withTaskCancellationHandler {
             defer { for source in sources.values { source.capture?.cancel() } }
             try await withThrowingTaskGroup(of: Void.self) { group in
@@ -97,7 +104,7 @@ actor TranscriptionSession {
                         for await chunk in pipeline.chunks { tape.add(chunk) }
                         tape.end()
                     }
-                    group.addTask { await self.transcribe(source.id, tape, after: preparation) }
+                    group.addTask { await self.transcribe(source.id, tape) }
                 }
                 await startCapture()
                 try await group.waitForAll()
@@ -105,8 +112,8 @@ actor TranscriptionSession {
         } onCancel: {
             Task { await self.stop() }
         }
-        Task { [engine] in
-            await preparation.value
+        Task { [engine, preparation] in
+            await preparation?.value
             await engine.release()
         }
         try Task.checkCancellation()
@@ -124,10 +131,65 @@ actor TranscriptionSession {
         }
     }
 
+    // MARK: - Language
+
+    /// Goes on with another engine, on both sources. The one before hears until this one is ready, and what it had not
+    /// understood is heard again. Before the capture there is nothing to hand over.
+    /// - Throws: when it cannot be used, or another change came after this one. The one before goes on.
+    func change(to engine: any TranscriptionEngine, rescue: Rescue?, progress: @escaping @Sendable (Double?) -> Void) async throws {
+        changes += 1
+        let change = changes
+        guard !sources.isEmpty else {
+            (self.engine, self.rescue) = (engine, rescue)
+            installation?.cancel()
+            return
+        }
+        do {
+            try await engine.install(progress: progress)
+            // Takes a moment, and everything works without it.
+            try? await engine.prepare()
+            guard change == changes, !isStopping else { throw CancellationError() }
+        } catch {
+            await engine.release()
+            throw error
+        }
+        let old = (engine: self.engine, preparation: preparation)
+        (self.engine, self.rescue, preparation) = (engine, rescue, nil)
+        turn += 1
+        installRescue()
+        let running = Array(listeners.values)
+        for listener in running { listener.cancel() }
+        Task {
+            for listener in running { _ = await listener.result }
+            await old.preparation?.value
+            await old.engine.release()
+        }
+    }
+
+    /// While the connection still works. Nobody has to wait for it.
+    private func installRescue() {
+        rescueInstallation?.cancel()
+        rescueInstallation = rescue.map { rescue in Task { _ = try? await rescue.engine.install { _ in } } }
+    }
+
     // MARK: - Preparation
 
     /// - Returns: `false` when the person ended the meeting meanwhile.
     private func install() async throws -> Bool {
+        while true {
+            let change = changes
+            do {
+                let isReady = try await installEngine()
+                // The language changed meanwhile, and its engine may have something to download.
+                if !isReady || change == changes { return isReady }
+            } catch {
+                try Task.checkCancellation()
+                if change == changes { throw error }
+            }
+        }
+    }
+
+    private func installEngine() async throws -> Bool {
         guard !isStopping else { return false }
         emit(.preparing(progress: nil))
         let task = Task { [engine, emit] in
@@ -248,8 +310,34 @@ actor TranscriptionSession {
 
     // MARK: - Transcription
 
-    private func transcribe(_ id: AudioSource, _ tape: SpeechTape, after preparation: Task<Void, Never>) async {
-        var run = SpeechRun(listener(engine, to: id, tape) { await preparation.value })
+    private func transcribe(_ id: AudioSource, _ tape: SpeechTape) async {
+        while true {
+            let turn = turn, run = speechRun(for: id, tape)
+            let listener = Task { try await run.transcribe(tape) }
+            listeners[id] = listener
+            // Until the end of the one before, whose last words are not to be heard twice.
+            let result = await withTaskCancellationHandler { await listener.result } onCancel: { listener.cancel() }
+            if turn != self.turn, listener.isCancelled, !Task.isCancelled { continue }
+            listeners[id] = nil
+            do {
+                return try result.get()
+            } catch {
+                guard !Task.isCancelled, !isStopping else { return }
+                engineError = error
+            }
+            break
+        }
+        let message = switch id {
+        case .me:
+            L("A transcrição da sua voz parou. Os outros continuam.", "Transcribing your voice stopped. The others go on.")
+        case .others:
+            L("A transcrição dos outros parou. A sua voz continua.", "Transcribing the others stopped. Your voice goes on.")
+        }
+        await fail(id, MeetingWarning(message))
+    }
+
+    private func speechRun(for id: AudioSource, _ tape: SpeechTape) -> SpeechRun {
+        var run = SpeechRun(listener(engine, to: id, tape) { [preparation] in await preparation?.value })
         if let rescue {
             run = SpeechRun(
                 listener(engine, to: id, tape) {},
@@ -259,19 +347,7 @@ actor TranscriptionSession {
             }
         }
         run.retryDelay = retryDelay
-        do {
-            return try await run.transcribe(tape)
-        } catch {
-            guard !Task.isCancelled, !isStopping else { return }
-            engineError = error
-        }
-        let message = switch id {
-        case .me:
-            L("A transcrição da sua voz parou. Os outros continuam.", "Transcribing your voice stopped. The others go on.")
-        case .others:
-            L("A transcrição dos outros parou. A sua voz continua.", "Transcribing the others stopped. Your voice goes on.")
-        }
-        await fail(id, MeetingWarning(message))
+        return run
     }
 
     private func listener(

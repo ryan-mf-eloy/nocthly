@@ -36,11 +36,24 @@ public struct LiveMeeting: Hashable, Sendable {
     public var unanswered: Set<UUID>
     /// Bundle id of the app the call is in. `nil` when no call was noticed.
     public var app: String?
+    /// The language it is changing to. What is said meanwhile is still heard in the one of `record.meeting`.
+    public var nextLanguage: NextLanguage?
+
+    public struct NextLanguage: Hashable, Sendable {
+        public var locale: String
+        /// Of a download. `nil` when there is none, or before it begins.
+        public var progress: Double?
+        public init(locale: String, progress: Double? = nil) {
+            self.locale = locale
+            self.progress = progress
+        }
+    }
 
     public init(
         record: MeetingRecord, status: Status, volatile: [AudioSource: String] = [:],
         levels: [AudioSource: Float] = [:], warning: MeetingWarning? = nil, unanswered: Set<UUID> = [],
-        snapshots: Snapshots = .off, continued: [AudioSource: UUID] = [:], app: String? = nil
+        snapshots: Snapshots = .off, continued: [AudioSource: UUID] = [:], app: String? = nil,
+        nextLanguage: NextLanguage? = nil
     ) {
         self.record = record
         self.status = status
@@ -51,6 +64,7 @@ public struct LiveMeeting: Hashable, Sendable {
         self.unanswered = unanswered
         self.snapshots = snapshots
         self.app = app
+        self.nextLanguage = nextLanguage
     }
 }
 
@@ -89,6 +103,9 @@ public protocol MeetingControlling: Sendable {
     /// The same for a whole list. What nobody can place is left out, and `nil` when the meetings before them cannot be
     /// read: then any of the events may be of another project.
     func suggestedProjects(for events: [CalendarEvent]) async -> [CalendarEvent.ID: UUID]?
+    /// The event of the calendar that a call, or a meeting that begins now without one, seems to belong to. `nil` when there
+    /// is none, or nobody can tell which.
+    func suggestedEvent(for meeting: DetectedMeeting?) async -> CalendarEvent?
     /// Gets ready while the person is still being asked, so that the first words come at once. Hears nothing. For
     /// `.task` of the screen that asks: it ends with the task.
     func prepareToListen() async
@@ -97,6 +114,11 @@ public protocol MeetingControlling: Sendable {
     func start(_ meeting: DetectedMeeting?, event: CalendarEvent?, project: UUID?) async throws -> UUID
     /// Moves the running meeting to another project, at once also for the answers it suggests.
     func setProject(_ id: UUID?) async
+    /// The person says which event the running meeting is, or that it is none. From here on the app does not look for one.
+    func link(to event: CalendarEvent?) async
+    /// Goes on in another language, for both sides of the running meeting. What was not understood yet is heard again in it.
+    /// The engines that hear any language do not change.
+    func setLanguage(_ locale: String) async
     func stop() async
     /// Saves an image of the meeting window, or of the user's own shared screen.
     func takeShot() async throws
@@ -117,6 +139,9 @@ extension MeetingControlling {
         return projects
     }
     public func setProject(_ id: UUID?) async {}
+    public func suggestedEvent(for meeting: DetectedMeeting?) async -> CalendarEvent? { nil }
+    public func link(to event: CalendarEvent?) async {}
+    public func setLanguage(_ locale: String) async {}
     public func prepareToListen() async {}
 
     /// Leaves out the events of other projects, as the meetings before them tell. One that nobody can place stays: it

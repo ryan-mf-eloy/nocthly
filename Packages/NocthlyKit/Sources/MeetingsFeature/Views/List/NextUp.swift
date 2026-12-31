@@ -127,6 +127,7 @@ private struct EventLead: View {
                 Text(failure).foregroundStyle(NTheme.warning).nTooltip(failure)
             } else if !event.attendees.isEmpty { NAvatarStack(event.attendees, side: 16, limit: 5) }
         } actions: {
+            NEventTrail(event, in: model.services, notch: model.notch, calendar: model.clock.calendar)
             if event.isInvitation { NReply(event, in: model.services).id(event.id).padding(.trailing, NTheme.Space.s) }
             if isClose, event.isMeeting {
                 NButton(L("Acompanhar", "Assist"), symbol: "waveform", kind: event.joinURL == nil ? .primary : .secondary) {

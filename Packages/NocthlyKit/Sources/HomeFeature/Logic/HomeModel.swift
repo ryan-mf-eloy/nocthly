@@ -334,6 +334,13 @@ final class HomeModel {
         let body = question.trimmingCharacters(in: .whitespacesAndNewlines)
         let note = Note(body: body, createdAt: now(), updatedAt: now(), projectID: projectID)
         try await services.notes.save(note)
+        // The note does not wait for the calendar.
+        Task { [services] in
+            guard await services.calendarAccess() == .granted, let event = await services.calendar.meetingNow(note.createdAt),
+                  let stored = try? await services.notes.note(id: note.id), stored.event == nil
+            else { return }
+            try? await services.notes.link(note.id, to: LinkedEvent(event))
+        }
         clear()
         notch.write(in: .notes(note: note.id))
         return note.id

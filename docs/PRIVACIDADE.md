@@ -24,6 +24,7 @@ Tudo fica no seu Mac, na sua pasta de usuário.
 - O assistente pergunta antes de guardar uma memória, a não ser que você o deixe guardar sozinho em Ajustes > Assistente. Mesmo assim ele pergunta quando algo veio de fora da conversa ou parece íntimo, o que não é uma garantia.
 - O que você copia só é guardado se você ligar. Some depois de 30 dias, ou do prazo que escolher, a não ser que você fixe. Senhas ficam de fora até onde dá para reconhecê-las, o que não é uma garantia.
 - Em uma tela sem notch, o macOS avisa o Nocthly quando algo é rolado, para abri-lo puxando o topo. Ele olha só o movimento e o ponteiro, e não guarda nada. Ajustes > Geral desliga.
+- Cada reunião guarda o idioma e, quando é de um evento da agenda, uma cópia do identificador, nome, horário, agenda e cor dele. As notas escritas durante um evento também. Somem com a reunião e a nota.
 - As reuniões ficam até você apagar, ou por 30 dias, 90 dias ou 1 ano, se escolher assim em Ajustes > Reuniões.
 - Os arquivos que você anexa saem junto com a conversa. Arquivos e pastas dados como conhecimento ficam onde estão: o Nocthly guarda só o texto que leu neles.
 - O que você fala em um campo não é gravado. O que está tocando não é guardado.

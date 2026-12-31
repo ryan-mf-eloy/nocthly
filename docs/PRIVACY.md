@@ -24,6 +24,7 @@ Everything is on your Mac, in your user folder.
 - The assistant asks before it keeps a memory, unless you let it keep them by itself in Settings > Assistant. Even then it asks when something came from outside the conversation or looks private, which is not a guarantee.
 - What you copied is only kept if you turn it on. It goes away after 30 days, or the time you choose, unless you pin it. Passwords are left out as far as they can be recognized, which is not a guarantee.
 - On a screen without a notch, macOS tells Nocthly when something is scrolled, to open it by pulling at the top. It looks only at the movement and the pointer, and keeps nothing. Settings > General turns it off.
+- Each meeting keeps its language and, when it belongs to a calendar event, a copy of the identifier, name, time, calendar and colour of the event. So do notes written during an event. They go away with the meeting and the note.
 - Meetings stay until you erase them, or for 30 days, 90 days or a year if you choose so in Settings > Meetings.
 - Files you attach go when the conversation goes. Files and folders given as knowledge stay where they are: Nocthly keeps only the text it read in them.
 - What you say into a field is not recorded. What is playing is not stored.

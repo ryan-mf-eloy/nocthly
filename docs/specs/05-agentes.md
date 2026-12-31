@@ -129,7 +129,7 @@ A ficha diz só o que falta: "só o texto", "só a fala", "fala e quadros" ou "s
 - Nada é guardado no servidor do provedor: não usamos as APIs de arquivos deles.
 - Um CLI nunca recebe o caminho de um arquivo.
 - Imagem vai como imagem. O modelo da Apple, que não vê, recebe o texto reconhecido nela.
-- Áudio e vídeo, para quem não ouve: a fala transcrita neste Mac (`FileTranscriber`), com a hora de cada trecho, e até 8 quadros do vídeo. O idioma é o das reuniões. O motor multilíngue só é usado se já estiver baixado, e a transcrição na nuvem nunca é usada com arquivos.
+- Áudio e vídeo, para quem não ouve: a fala transcrita neste Mac (`FileTranscriber`), com a hora de cada trecho, e até 8 quadros do vídeo. O idioma é o do ditado. O motor multilíngue só é usado se já estiver baixado, e a transcrição na nuvem nunca é usada com arquivos.
 - Página de PDF ou slide que é só imagem: o texto é reconhecido no Mac; sem texto, vai a imagem.
 
 ### Conversa longa
@@ -169,7 +169,7 @@ Um microfone ao lado de enviar, no assistente e na linha do início. Um clique c
 - Termina sozinho depois de um tempo sem ninguém falar. Fechar o painel, dormir, perder o microfone ou começar uma chamada também terminam, e o texto fica.
 - Não precisa do teclado: o painel continua sem tomar o foco.
 - **Permissão** pelo guia do `PermissionCenter`. O painel sai da frente enquanto o macOS pergunta, e o ditado começa quando ele volta.
-- **Idioma:** o das reuniões; sem ele, o do app. A Apple baixa o idioma uma vez, com o progresso no botão.
+- **Idioma:** o do ditado, em Ajustes, Geral; sem ele, o do app. O das reuniões é outro, escolhido em cada uma (spec 07). A Apple baixa o idioma uma vez, com o progresso no botão.
 - **Só neste Mac.** `VoiceDictation` usa o motor da Apple mesmo que as reuniões usem a nuvem. Nada é gravado.
 - Funciona durante uma reunião transcrita, com um motor e uma entrada de microfone próprios. O que a pessoa dita também é ouvido pela reunião, como qualquer coisa dita em voz alta.
 

@@ -67,6 +67,11 @@ extension MeetingController {
         enqueue(in: session, isMove: true) { [projects] in try await projects.assign(.meeting(id), to: project) }
     }
 
+    func link(_ session: MeetingSession, to event: CalendarEvent?) {
+        let id = session.id
+        enqueue(in: session) { [meetings] in try await meetings.link(id, to: event) }
+    }
+
     func save(_ insight: MeetingInsight, of session: MeetingSession) {
         let id = session.id
         enqueue(in: session, insight: insight.id) { [meetings] in try await meetings.save(insight, in: id) }
@@ -82,6 +87,7 @@ extension MeetingController {
         in session: MeetingSession, insight: UUID? = nil, isMove: Bool = false, _ write: @escaping @Sendable () async throws -> Void
     ) {
         session.pendingSaves += 1
+        session.saves += 1
         let previous = session.saving
         session.saving = Task {
             await previous?.value

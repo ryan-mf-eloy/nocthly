@@ -80,8 +80,12 @@ private struct LiveHeader: View {
                 CallMark(service: live.service, app: live.app, name: live.meeting.appName, size: 15)
             }
             EditableTitle(title: MeetingText.title(of: live.meeting), style: .label) { title in Task { await live.rename(title) } }
-                // The pencil that shows under the pointer uses the space around the sign of the project.
-                .padding(.trailing, model.projects.hasProjects ? -14 : 0)
+                // The pencil that shows under the pointer uses the space around the sign that comes next.
+                .padding(.trailing, -14)
+            NEventChip(
+                live.meeting.event, beside: MeetingText.title(of: live.meeting), at: live.meeting.startedAt, in: model.services,
+                calendar: model.clock.calendar, isCompact: true
+            ) { event in Task { await live.link(to: event) } }
             NProjectChip(model.projects, selected: live.meeting.projectID, isCompact: true) { project in Task { await live.move(to: project) } }
         } trailing: {
             if live.status == .finishing {
@@ -105,6 +109,11 @@ private struct LiveHeader: View {
 
     private var controls: some View {
         HStack(spacing: NTheme.Space.s + 2) {
+            if live.isRunning, live.meeting.language != nil {
+                LanguageChip(
+                    selected: live.meeting.language, next: live.nextLanguage, isMain: model.settings.settings.meetings.engine.sendsAudio, isCompact: true
+                ) { model.speak($0) }
+            }
             SourceWaveforms(levels: live.levels, isActive: live.isListening)
             ElapsedTime(meeting: live.meeting, isRunning: live.isRunning, clock: model.clock).foregroundStyle(NTheme.textSecondary)
             if live.isRunning {

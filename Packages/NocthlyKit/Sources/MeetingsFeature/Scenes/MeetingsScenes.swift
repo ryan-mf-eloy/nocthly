@@ -16,6 +16,14 @@ public enum MeetingsScenes {
             scene("meetings-list-later", Stage(events: Array(MeetingSamples.events.dropFirst()))),
             scene("meetings-list-invitation", Stage(events: MeetingSamples.invitations)),
             scene("meetings-list-picked", Stage()) { model in if let event = MeetingSamples.events.last { model.list.pick(event) } },
+            // The meetings before it, in the same series, a click away.
+            scene("meetings-list-series", Stage(records: MeetingSamples.series.records, events: MeetingSamples.series.events)),
+            // Nothing came from a calendar, so nothing says so.
+            scene("meetings-list-loose", Stage(records: MeetingSamples.history.map { record in
+                var record = record
+                record.meeting.event = nil
+                return record
+            }, events: [])),
             scene("meetings-list-detected", Stage(control: SampleMeetingControl(call: MeetingSamples.call))),
             scene("meetings-list-detected-app", Stage(control: SampleMeetingControl(call: MeetingSamples.appCall))),
             scene("meetings-list-live", Stage(control: SampleMeetingControl(current: MeetingSamples.live()))),
@@ -60,6 +68,23 @@ public enum MeetingsScenes {
             // A service turns the audio into text, and it is also kept here.
             consent("meetings-consent-cloud", Stage(engine: .deepgram)),
             consent("meetings-consent-cloud-kept", Stage(engine: .elevenLabs, keepsAudio: true)),
+            SnapshotScene("meetings-event-menu", size: CGSize(width: 420, height: 270)) {
+                var services = AppServices.demo()
+                services.calendar = DemoCalendar(MeetingSamples.events)
+                return VStack(alignment: .leading, spacing: NTheme.Space.s) {
+                    NEventChip(
+                        LinkedEvent(MeetingSamples.events[0]), beside: "", at: MeetingSamples.clock.now(), in: services,
+                        calendar: MeetingSamples.clock.calendar, isOpen: true
+                    ) { _ in }
+                    Spacer()
+                }
+                .padding(NTheme.Space.l)
+                .nocthlyEnvironment()
+            },
+            // It is an event of the calendar, and in the language of the last meeting.
+            consent("meetings-consent-event", Stage(control: SampleMeetingControl(event: MeetingSamples.events[0]), lastLanguage: "en-US")),
+            // The engine understands any language, and there is no calendar to be in.
+            consent("meetings-consent-any-language", Stage(events: [], engine: .multilingual)),
         ]
     }
 
@@ -135,6 +160,10 @@ public enum MeetingsScenes {
             live("meetings-live-starting", empty(.preparing(progress: nil))),
             live("meetings-live-downloading", empty(.preparing(progress: 0.42))),
             live("meetings-live-silent", empty(.listening)),
+            live("meetings-live-loose", MeetingSamples.live { $0.record.meeting.event = nil }),
+            // Another language, while the one before it is still heard.
+            live("meetings-live-changing-language", MeetingSamples.live { $0.nextLanguage = .init(locale: "en-US") }),
+            live("meetings-live-downloading-language", MeetingSamples.live { $0.nextLanguage = .init(locale: "es-ES", progress: 0.42) }),
             live("meetings-live-warning", MeetingSamples.live { $0.warning = microphoneWarning }),
             live("meetings-live-failed", MeetingSamples.live(status: .failed(message: L("O som do sistema parou de chegar", "The system sound stopped coming in")))),
             live("meetings-live-finishing", MeetingSamples.live(status: .finishing) { $0.record.meeting.endedAt = DemoData.now }),
@@ -201,6 +230,8 @@ public enum MeetingsScenes {
                     past.tab = .summary
                 }
             },
+            // In no calendar, although there were events that day.
+            scene("meetings-past-loose", Stage(route: .meetings(meeting: MeetingSamples.silentID))) { $0.receive(nil) },
             scene("meetings-past-missing", Stage(route: .meetings(meeting: UUID()))),
         ]
     }
@@ -282,6 +313,7 @@ public enum MeetingsScenes {
         var projects = Projects.none
         var engine = TranscriptionEngineID.apple
         var keepsAudio = false
+        var lastLanguage: String? = "pt-BR"
     }
 
     private static func scene(_ name: String, _ stage: Stage, prepare: (MeetingsModel) -> Void = { _ in }) -> SnapshotScene {
@@ -299,6 +331,7 @@ public enum MeetingsScenes {
         settings.settings.ai.models[.assistant] = stage.model
         settings.settings.meetings.engine = stage.engine
         settings.settings.meetings.keepsAudio = stage.keepsAudio
+        settings.settings.meetings.lastLocale = stage.lastLanguage
 
         let desk = services.projectDesk
         if case .one(let id) = stage.projects { desk.use(id) }

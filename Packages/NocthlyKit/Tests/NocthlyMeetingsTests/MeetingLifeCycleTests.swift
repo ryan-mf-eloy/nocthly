@@ -54,7 +54,7 @@ struct MeetingLifeCycleTests {
         let meeting = try #require(await studio.live?.record.meeting)
         #expect(meeting.title == "Planejamento do trimestre")
         #expect(meeting.attendees == ["Marina Alves", "Raiane Lima"])
-        #expect(meeting.calendarEventID == "e1")
+        #expect(meeting.event?.id == "e1")
         #expect(studio.transcriber.requests.first?.vocabulary.contains("Raiane Lima") == true)
         await eventually("the title to be stored") { studio.meetings[id]?.meeting.title == "Planejamento do trimestre" }
         await studio.control.stop()
