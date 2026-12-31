@@ -53,9 +53,11 @@ final class LiveServices {
         let notes = NoteStore(database: database), conversations = ConversationStore(database: database)
         let projects = ProjectStore(database: database)
         let meetingStore = MeetingStore(database: database)
-        let secrets = KeychainSecretStore(), calendar = AppleCalendar(), approvals = ApprovalQueue()
+        let secrets = KeychainSecretStore(), approvals = ApprovalQueue()
         let attachments = NoteAttachments(database: database)
         let systemAudio = SystemAudioPermission(), permissions = SystemPermissions(systemAudio: systemAudio)
+        let permissionCenter = PermissionCenter(permissions)
+        let calendar = AppleCalendar { await permissionCenter.ask(.reminders) }
 
         // What is also kept as files in the person's own folder. `useFolders` says where the mirror writes.
         let reader = settings.reader
@@ -154,6 +156,7 @@ final class LiveServices {
             updates: GitHubUpdates(repository: "ryan-mf-eloy/nocthly", currentVersion: version),
             handoff: AssistantHandoff()
         )
+        services.permissionCenter = permissionCenter
         services.storageMover = StorageMover(database: database, exporter: exporter, mirror: mirror, settings: reader)
         self.services = services
         self.settings = settings

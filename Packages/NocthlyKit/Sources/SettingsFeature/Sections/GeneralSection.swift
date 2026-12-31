@@ -69,6 +69,8 @@ struct GeneralSection: View {
             }
             if !Hotkey.allCases.allSatisfy(model.hotkeys.isDefault) {
                 NButton(L("Restaurar padrões", "Restore defaults"), kind: .ghost, size: .small) { model.hotkeys.resetAll() }
+                    // Its words end where the keys above do.
+                    .padding(.trailing, -NTheme.Space.s)
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .settingsLine()
             }

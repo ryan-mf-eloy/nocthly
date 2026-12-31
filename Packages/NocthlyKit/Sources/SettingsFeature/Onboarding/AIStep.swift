@@ -98,7 +98,7 @@ private struct MakerMark: View {
         case .looking: L("procurando", "looking")
         case .ready(let way):
             // Who pays for it, which is worth knowing before choosing.
-            if maker == .mac { L("sem internet", "works offline") } else if way == maker.key { L("sua chave", "your key") } else { L("sua assinatura", "your plan") }
+            if maker == .mac { L("sem internet", "works offline") } else if way == maker.key { L("sua chave", "your key") } else { L("sua assinatura", "your subscription") }
         case .needsKey: L("colar chave", "paste a key")
         case .unavailable: L("indisponível", "unavailable")
         }
@@ -164,7 +164,7 @@ struct KeyLine: View {
 
     private var placeholder: String {
         ai.opened.map { L("Cole sua chave do \($0.name)", "Paste your \($0.name) key") }
-            ?? L("Cole uma chave do Claude, ChatGPT ou Gemini", "Paste a Claude, ChatGPT or Gemini key")
+            ?? L("Cole uma chave de API", "Paste an API key")
     }
 
     /// Only by this click. The clipboard is never looked at before it.
@@ -193,12 +193,15 @@ private struct KeyHelp: View {
                 HStack(spacing: 0) {
                     if let page = opened.key?.keyPage {
                         NButton(L("Criar uma chave", "Create a key"), symbol: "arrow.up.right", kind: .ghost, size: .small) { system.open(page) }
+                            .fixedSize()
                     }
                     if let login = ai.login {
-                        NButton(L("Usar minha assinatura", "Use my plan"), symbol: "terminal", kind: .ghost, size: .small) {
+                        NButton(L("Usar minha assinatura", "Use my subscription"), symbol: "terminal", kind: .ghost, size: .small) {
                             system.copyToClipboard(login)
+                            system.open(SettingsModel.terminal)
                             ai.startSignIn()
                         }
+                        .fixedSize()
                     }
                 }
                 .transition(.opacity)

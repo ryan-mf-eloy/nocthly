@@ -120,7 +120,7 @@ nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
         case .closesInCalls: Words("Fechar quando uma chamada começar", "Close when a call starts", "recolher reunião collapse meeting")
         case .dataFlow: Words("O que sai deste Mac", "What leaves this Mac", "dados local nuvem envia data cloud sends")
         case .permissions: Words("Permissões", "Permissions", "microfone tela calendário acesso microphone screen calendar access")
-        case .allowedTools: Words("Sem perguntar", "Without asking", "ferramentas aprovação sempre permitir ações tools approval always allow actions")
+        case .allowedTools: Words("O que roda sem perguntar", "What runs without asking", "ferramentas aprovação sempre permitir ações tools approval always allow actions")
         case .erasure: Words("Apagar dados", "Erase data", "excluir limpar histórico delete clear history remove")
         case .updates: Words("Procurar atualização", "Check for update", "versão nova version new")
         case .licences: Words("Licenças", "Licences", "código aberto créditos terceiros open source credits third party licenses")

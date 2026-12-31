@@ -9,8 +9,8 @@ import ScreenCaptureKit
 /// Reads and asks for permissions. Every answer is the one of now: macOS keeps old ones for as long as the app runs.
 public struct SystemPermissions: PermissionsService {
     private let systemAudio: any SystemAudioAccess
-    /// System Settings was opened by the app and not by the person, who then would not want it to close.
-    private let didOpenSettings = MutexBox(false)
+    /// When the app opened System Settings. One that the person opened is not the app's to close.
+    private let openedSettings = MutexBox<Date?>(nil)
 
     /// - Parameter systemAudio: whoever records the sound of other apps, the only way to ask for it and to check it.
     public init(systemAudio: any SystemAudioAccess) { self.systemAudio = systemAudio }
@@ -62,6 +62,8 @@ public struct SystemPermissions: PermissionsService {
         guard let sign = await firstSign(after: before, wasInFront: wasInFront) else {
             // Nothing came up: it was asked before, or this Mac does not let apps ask.
             await openSettings(for: .screenRecording)
+            // Whoever asked looks for it as soon as this returns, and it may still be starting.
+            for _ in 0..<15 where Self.settings == nil { try? await Task.sleep(for: .milliseconds(200)) }
             return .notDetermined
         }
         guard case .question(let window) = sign else { return .notDetermined }
@@ -134,7 +136,8 @@ public struct SystemPermissions: PermissionsService {
 
     public func openSettings(for kind: PermissionKind) async {
         let wasOpen = Self.settings != nil
-        didOpenSettings.withLock { $0 = !wasOpen }
+        // Going back to the one that is open does not change who opened it.
+        if !wasOpen { openedSettings.withLock { $0 = .now } }
         let anchor = switch kind {
         case .microphone: "Privacy_Microphone"
         case .systemAudio: "Privacy_AudioCapture"
@@ -161,8 +164,10 @@ public struct SystemPermissions: PermissionsService {
     }
 
     public func closeSettings() async {
-        guard didOpenSettings.withLock({ $0 }), let settings = Self.settings else { return }
-        didOpenSettings.withLock { $0 = false }
+        // The person may have closed that one and opened another.
+        guard let settings = Self.settings, let launch = settings.launchDate, let opened = openedSettings.withLock({ $0 }),
+              abs(launch.timeIntervalSince(opened)) < 10
+        else { return }
         // With a sheet open it refuses, and then it is not in the way of anything.
         settings.terminate()
     }

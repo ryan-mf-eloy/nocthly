@@ -51,8 +51,9 @@ final class FakeSystem: SystemActions {
     func quit() {}
 }
 
-/// Ready once it has a key; lists its models only when the key is the right one.
+/// Ready once it has a key; lists its models only when the key is a right one.
 struct KeyBackend: AgentBackend {
+    static let goodKeys = ["right", "sk-ant-right"]
     let id: BackendID
     let secrets: any SecretStore
     var runsToolLoop: Bool { false }
@@ -61,7 +62,7 @@ struct KeyBackend: AgentBackend {
         ((try? secrets.secret(for: id.rawValue)) ?? nil) == nil ? .needsKey : .ready(detail: nil)
     }
     func models() throws -> [ModelInfo] {
-        guard try secrets.secret(for: id.rawValue) == "right" else { throw AgentError.unauthorized(id) }
+        guard let key = try secrets.secret(for: id.rawValue), Self.goodKeys.contains(key) else { throw AgentError.unauthorized(id) }
         return [ModelInfo(ref: ModelRef(backend: id, model: "m1"), name: "Model One")]
     }
     func stream(_ request: AgentRequest) -> AsyncThrowingStream<AgentEvent, any Error> { AsyncThrowingStream { $0.finish() } }

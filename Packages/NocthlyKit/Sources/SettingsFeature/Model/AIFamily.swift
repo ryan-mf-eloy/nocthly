@@ -141,6 +141,12 @@ nonisolated struct FamilyPresentation: Equatable, Sendable {
         }
     }
 
+    /// What to type in the Terminal to sign in, whether that is the next step or only one more way, in the menu.
+    var signInCommand: String? {
+        if case .signIn(_, let command) = action { return command }
+        return extras.lazy.compactMap { if case .signIn(_, let command) = $0 { command } else { nil } }.first
+    }
+
     private init(tone: Tone, status: String?, action: Action? = nil) {
         self.tone = tone
         self.status = status

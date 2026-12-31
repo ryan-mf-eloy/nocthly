@@ -8,8 +8,10 @@ public actor AppleCalendar: CalendarService {
     /// Made when first allowed: one made before the person gives access can keep answering with nothing.
     private lazy var store = EKEventStore()
     private lazy var reminders = EKEventStore()
+    private let askForReminders: @Sendable () async -> Bool
 
-    public init() {}
+    /// - Parameter askForReminders: asks through `PermissionCenter`, which takes the panel out of the way of macOS's question.
+    public init(askForReminders: @escaping @Sendable () async -> Bool) { self.askForReminders = askForReminders }
 
     public func events(from start: Date, to end: Date) throws -> [CalendarEvent] {
         guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else { return [] }
@@ -35,7 +37,12 @@ public actor AppleCalendar: CalendarService {
     }
 
     public func addReminder(title: String, notes: String?, due: Date?) async throws {
-        guard try await reminders.requestFullAccessToReminders() else { throw CalendarError.remindersDenied }
+        switch EKEventStore.authorizationStatus(for: .reminder) {
+        case .fullAccess: break
+        case .notDetermined, .writeOnly: guard await askForReminders() else { throw CalendarError.remindersDenied }
+        // Asking after a no leads to System Settings, where nobody is taken without wanting to.
+        default: throw CalendarError.remindersDenied
+        }
         let reminder = EKReminder(eventStore: reminders)
         reminder.title = title
         reminder.notes = notes

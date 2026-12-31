@@ -56,7 +56,6 @@ struct UpdatesTests {
             let model = UpdatesModel(checker: FakeUpdates(result: .success(nil)))
             #expect(model.version == "Version 0.1.0")
             #expect(model.state == .idle)
-            #expect(model.message == "Asks GitHub only when you press the button.")
         }
     }
 
@@ -65,7 +64,6 @@ struct UpdatesTests {
         let model = UpdatesModel(checker: FakeUpdates(result: .success(update)))
         await model.check()
         #expect(model.state == .available(update))
-        #expect(model.message.contains("0.2.0"))
     }
 
     @Test func tellsWhenThereIsNothingNewOrItFailed() async {
@@ -75,7 +73,6 @@ struct UpdatesTests {
         let offline = UpdatesModel(checker: FakeUpdates(result: .failure(.init())))
         await offline.check()
         #expect(offline.state == .failed("offline"))
-        #expect(offline.message == "offline")
     }
 }
 

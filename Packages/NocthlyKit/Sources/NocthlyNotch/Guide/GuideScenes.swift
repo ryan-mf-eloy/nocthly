@@ -29,8 +29,9 @@ enum GuideScenes {
         ]
     }
 
-    private static let desktop = CGSize(width: 1040, height: 560)
-    private static let window = CGSize(width: 660, height: 380)
+    /// As wide as the display that takes the pictures lets it be.
+    private static let desktop = CGSize(width: 976, height: 560)
+    private static let window = CGSize(width: 600, height: 340)
 
     private static func scene(
         _ name: String, side: GuideGeometry.Side = .right, isListed: Bool = true, isOn: Bool = false, prepare: (GuideCardModel) -> Void
@@ -60,9 +61,9 @@ enum GuideScenes {
     /// Where the window leaves room only at that side.
     private static func origin(_ side: GuideGeometry.Side) -> CGPoint {
         switch side {
-        case .right: CGPoint(x: 60, y: 110)
-        case .left: CGPoint(x: desktop.width - window.width - 60, y: 110)
-        case .below, .over: CGPoint(x: (desktop.width - window.width) / 2, y: 180)
+        case .right: CGPoint(x: 40, y: 110)
+        case .left: CGPoint(x: desktop.width - window.width - 40, y: 110)
+        case .below, .over: CGPoint(x: (desktop.width - window.width) / 2, y: 192)
         }
     }
 }

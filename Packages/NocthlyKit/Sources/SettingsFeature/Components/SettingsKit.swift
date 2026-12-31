@@ -59,28 +59,20 @@ struct SettingsLines<Content: View>: View {
     }
 }
 
-/// Settings that belong together, with a small caption when it says something the lines do not.
-struct SettingsGroup<Content: View, Trailing: View>: View {
-    let title: String?
-    let footer: String?
+/// Settings that belong together.
+struct SettingsGroup<Content: View>: View {
+    private let title: String
     private let content: Content
-    private let trailing: Trailing
 
-    init(
-        _ title: String? = nil, footer: String? = nil,
-        @ViewBuilder content: () -> Content, @ViewBuilder trailing: () -> Trailing = { EmptyView() }
-    ) {
+    init(_ title: String, @ViewBuilder content: () -> Content) {
         self.title = title
-        self.footer = footer
         self.content = content()
-        self.trailing = trailing()
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: NTheme.Space.xs) {
-            if let title { NSectionHeader(title) { trailing } }
+            NSectionHeader(title)
             SettingsLines { content }
-            if let footer { CaptionText(footer) }
         }
     }
 }
@@ -93,30 +85,24 @@ extension View {
 }
 
 /// A setting: what it is on the left and its control on the right.
-struct SettingsRow<Leading: View, Trailing: View>: View {
+struct SettingsRow<Trailing: View>: View {
     private let title: String
     private let detail: String?
     private let isWarning: Bool
-    private let leading: Leading
     private let trailing: Trailing
 
     /// - Parameters:
     ///   - detail: only for a consequence the person could not guess, or the state of something.
     ///   - isWarning: the detail is a problem.
-    init(
-        _ title: String, detail: String? = nil, isWarning: Bool = false,
-        @ViewBuilder trailing: () -> Trailing, @ViewBuilder leading: () -> Leading = { EmptyView() }
-    ) {
+    init(_ title: String, detail: String? = nil, isWarning: Bool = false, @ViewBuilder trailing: () -> Trailing) {
         self.title = title
         self.detail = detail
         self.isWarning = isWarning
-        self.leading = leading()
         self.trailing = trailing()
     }
 
     var body: some View {
         HStack(spacing: NTheme.Space.m) {
-            leading
             SettingsText(title, detail: detail, isWarning: isWarning)
             Spacer(minLength: NTheme.Space.s)
             trailing.layoutPriority(1)

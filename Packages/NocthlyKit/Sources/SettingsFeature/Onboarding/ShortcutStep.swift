@@ -17,8 +17,8 @@ struct ShortcutStep: View {
                 .nAnimation(.control, value: model.shortcutCaption)
                 .padding(.top, 2)
             keys.padding(.top, NTheme.Space.m)
-            Spacer(minLength: 0)
-            CursorStays()
+            // Beside the keys it is about, and clear of the button below.
+            CursorStays().padding(.top, NTheme.Space.s)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .task { await model.rehearse() }

@@ -35,7 +35,7 @@ final class OnboardingAI {
             case .claude: "Claude"
             case .chatGPT: "ChatGPT"
             case .gemini: "Gemini"
-            case .mac: L("Neste Mac", "This Mac")
+            case .mac: L("Neste Mac", "On this Mac")
             }
         }
 
@@ -233,7 +233,8 @@ final class OnboardingAI {
 
     /// Something was typed or pasted.
     func keyChanged(from old: String) {
-        guard saving == nil, key != old else { return }
+        // A refusal empties the field, and its reason has to stay.
+        guard saving == nil, key != old, !key.isEmpty else { return }
         problem = nil
         isAskingWhose = false
         if PastedKey.isPasted(from: old, to: key) { Task { await submit() } }
@@ -266,6 +267,8 @@ final class OnboardingAI {
         if answer == .refusedKey {
             // A key that does not work must not stay in the way of one that does.
             _ = await Self.store(previous, for: id, in: secrets)
+            // Empty again, or the next one would be pasted after it.
+            key = ""
             problem = L("O \(maker.name) não aceitou esta chave.", "\(maker.name) did not accept this key.")
             return
         }

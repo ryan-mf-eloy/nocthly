@@ -60,7 +60,7 @@ struct ProviderRow: View {
     }
 
     private func status(_ state: FamilyPresentation) -> AttributedString? {
-        guard isSigningIn, case .signIn(_, let command) = state.action else { return state.status.map { AttributedString($0) } }
+        guard isSigningIn, let command = state.signInCommand else { return state.status.map { AttributedString($0) } }
         var code = AttributedString(command)
         code.font = NTheme.Fonts.code
         code.foregroundColor = NTheme.textPrimary
@@ -175,7 +175,7 @@ private struct KeyEntry: View {
         }
         .padding(.vertical, NTheme.Space.xs)
         .onChange(of: providers.draft) { old, new in
-            if KeyCheck.isPasted(old, new) { save() }
+            if PastedKey.isPasted(from: old, to: new) { save() }
         }
         // Nobody comes back to a key half typed.
         .onDisappear {

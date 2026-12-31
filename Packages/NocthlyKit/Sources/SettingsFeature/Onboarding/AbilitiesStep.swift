@@ -30,7 +30,7 @@ struct AbilitiesStep: View {
                 phase: phase, subject: ability.name, onAllow: { model.allow(ability) }, onReopen: { model.shared.services.system.reopen() }
             )
             .padding(.top, 10)
-            note(ability, phase).padding(.top, NTheme.Space.s)
+            note(ability, phase).padding(.top, 2)
         }
         .frame(width: 172)
         .nAnimation(.control, value: phase)
@@ -48,7 +48,10 @@ struct AbilitiesStep: View {
                 .transition(.opacity)
         } else if ability == .see, phase.isGranted {
             // Or the question that comes back after some weeks looks like something went wrong.
-            Text(L("O macOS confirma às vezes", "macOS checks now and then")).nText(.caption, NTheme.textSecondary).transition(.opacity)
+            Text(L("O macOS pergunta de novo às vezes", "macOS asks again now and then"))
+                .nText(.caption, NTheme.textSecondary)
+                .fixedSize()
+                .transition(.opacity)
         }
     }
 }
