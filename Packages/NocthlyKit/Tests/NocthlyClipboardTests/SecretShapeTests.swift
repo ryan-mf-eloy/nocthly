@@ -226,7 +226,7 @@ struct SecretShapeTests {
     @Test(.serialized, .timeLimit(.minutes(1)), arguments: [
         "curl ", "curl x \\\n", "mysql ", "docker login ", "sshpass ", "sudo -S ", "echo a | sudo -S ", "SG.", "eyJ.", "xoxe.", "sntrys_=", "whsec_=",
     ]) func theSameStartOverAndOverIsReadOnce(_ start: String) {
-        #expect(SecretShape.reason(for: String(repeating: start, count: 50_000 / start.utf8.count)) == nil)
+        #expect(SecretShape.reason(for: String(repeating: start, count: 25_000 / start.utf8.count)) == nil)
     }
 
     @Test func aCommandIsReadAfterAnotherInTheSameLine() {

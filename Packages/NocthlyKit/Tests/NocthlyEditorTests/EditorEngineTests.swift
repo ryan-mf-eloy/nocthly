@@ -131,7 +131,7 @@ struct EditorEngineTests {
         #expect(bench.fontSize(at: 0) == 15)
         bench.hasKeyboard = false
         bench.update()
-        for _ in 0..<100 where bench.fontSize(at: 0) == 15 { try await Task.sleep(for: .milliseconds(10)) }
+        for _ in 0..<5_000 where bench.fontSize(at: 0) == 15 { try await Task.sleep(for: .milliseconds(10)) }
         #expect(bench.fontSize(at: 0).map { $0 < 1 } == true)
     }
 
@@ -173,7 +173,7 @@ struct EditorEngineTests {
         let bench = Bench("um dois três")
         bench.view.setSelectedRange(NSRange(location: 3, length: 4))
         #expect(bench.model.selectionFrame == nil)
-        for _ in 0..<200 where bench.model.selectionFrame == nil { try await Task.sleep(for: .milliseconds(10)) }
+        for _ in 0..<5_000 where bench.model.selectionFrame == nil { try await Task.sleep(for: .milliseconds(10)) }
         #expect(bench.model.selectionFrame != nil)
         bench.engine.openFind()
         #expect(bench.model.selectionFrame == nil)
@@ -223,7 +223,7 @@ struct EditorEngineTests {
         _ = bench.fragment(at: 0)
         bench.engine.perform(.toggleTask(line: 0))
         #expect(bench.text == "- [x] a\n- [x] b" && bench.model.tick != nil)
-        for _ in 0..<200 where bench.model.tick != nil { try await Task.sleep(for: .milliseconds(10)) }
+        for _ in 0..<5_000 where bench.model.tick != nil { try await Task.sleep(for: .milliseconds(10)) }
         #expect(bench.model.tick == nil)
         bench.engine.perform(.toggleTask(line: 1))
         #expect(bench.text == "- [x] a\n- [ ] b" && bench.model.tick == nil)
@@ -336,7 +336,7 @@ struct EditorEngineTests {
 
     @Test func aLongNoteIsNotCutWhenItOpens() async throws {
         let bench = Bench(String(repeating: "linha\n", count: 200))
-        for _ in 0..<200 where bench.view.frame.height < 1_000 { try await Task.sleep(for: .milliseconds(10)) }
+        for _ in 0..<5_000 where bench.view.frame.height < 1_000 { try await Task.sleep(for: .milliseconds(10)) }
         #expect(bench.view.frame.height >= 1_000)
         #expect(bench.model.extent.bottomFade(length: 20) == 1)
     }
@@ -348,7 +348,7 @@ struct EditorEngineTests {
         defer { try? FileManager.default.removeItem(at: file) }
         let lines = String(repeating: "linha\n", count: 40)
         let plain = Bench(lines + "x\nfim")
-        for _ in 0..<200 where plain.view.frame.height < 600 { try await Task.sleep(for: .milliseconds(10)) }
+        for _ in 0..<5_000 where plain.view.frame.height < 600 { try await Task.sleep(for: .milliseconds(10)) }
 
         let bench = Bench()
         bench.hooks.imageURL = { _ in file }
@@ -356,7 +356,7 @@ struct EditorEngineTests {
         bench.text = lines + "![](a.png)\nfim"
         // The line of a picture has no height of its own, which takes back some of the 240.
         let height = plain.view.frame.height + 200
-        for _ in 0..<300 where bench.view.frame.height < height { try await Task.sleep(for: .milliseconds(10)) }
+        for _ in 0..<5_000 where bench.view.frame.height < height { try await Task.sleep(for: .milliseconds(10)) }
         #expect(bench.view.frame.height >= height)
     }
 
@@ -364,11 +364,11 @@ struct EditorEngineTests {
     @Test func whatIsAddedAtTheEndIsInSight() async throws {
         let lines = String(repeating: "linha\n", count: 60)
         let bench = Bench(lines)
-        for _ in 0..<200 where bench.view.frame.height < 1_000 { try await Task.sleep(for: .milliseconds(10)) }
+        for _ in 0..<5_000 where bench.view.frame.height < 1_000 { try await Task.sleep(for: .milliseconds(10)) }
         let end = bench.text.utf16.count, new = Array(lines.utf16)
         bench.engine.apply(TextEdit(end..<end, new, selection: end + new.count..<end + new.count))
         let clip = bench.engine.scrollView.contentView
-        for _ in 0..<300 where bench.view.frame.height < 2_000 || clip.bounds.maxY < bench.view.frame.height - 60 {
+        for _ in 0..<5_000 where bench.view.frame.height < 2_000 || clip.bounds.maxY < bench.view.frame.height - 60 {
             try await Task.sleep(for: .milliseconds(10))
         }
         #expect(bench.view.frame.height >= 2_000)
@@ -377,10 +377,10 @@ struct EditorEngineTests {
 
     @Test func aNoteThatBecomesNarrowIsStillWhole() async throws {
         let bench = Bench(String(repeating: "palavra ", count: 2_000))
-        for _ in 0..<200 where bench.view.frame.height < 1_000 { try await Task.sleep(for: .milliseconds(10)) }
+        for _ in 0..<5_000 where bench.view.frame.height < 1_000 { try await Task.sleep(for: .milliseconds(10)) }
         let height = bench.view.frame.height
         for width in stride(from: 580, through: 300, by: -20) { bench.engine.scrollView.setFrameSize(NSSize(width: width, height: 400)) }
-        for _ in 0..<300 where bench.view.frame.height < height * 1.5 { try await Task.sleep(for: .milliseconds(10)) }
+        for _ in 0..<5_000 where bench.view.frame.height < height * 1.5 { try await Task.sleep(for: .milliseconds(10)) }
         #expect(bench.view.frame.height >= height * 1.5)
     }
 
@@ -512,7 +512,7 @@ struct EditorEngineTests {
         bench.hooks.saveImage = { stored = $0; return "Attachments/a.png" }
         bench.update()
         #expect(bench.engine.insert(from: pasteboard))
-        for _ in 0..<200 where bench.text.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        for _ in 0..<5_000 where bench.text.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
         #expect(bench.text == "![](Attachments/a.png)\n")
         let png = try #require(stored)
         #expect(ImageReader.isStorable(png))

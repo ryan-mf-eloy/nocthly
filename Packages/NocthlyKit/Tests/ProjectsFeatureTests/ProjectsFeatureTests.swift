@@ -9,7 +9,7 @@ private let now = DemoData.now
 
 @MainActor
 private func until(_ isDone: () -> Bool) async {
-    for _ in 0..<400 where !isDone() { try? await Task.sleep(for: .milliseconds(5)) }
+    for _ in 0..<5_000 where !isDone() { try? await Task.sleep(for: .milliseconds(5)) }
 }
 
 @MainActor

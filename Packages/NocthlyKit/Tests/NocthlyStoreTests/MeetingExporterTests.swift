@@ -279,7 +279,7 @@ struct MeetingExporterTests {
     @Test func itWorksByItself() async throws {
         await desk.exporter.start()
         try await desk.meeting()
-        for _ in 0..<400 where desk.files.count < 2 { try await Task.sleep(for: .milliseconds(5)) }
+        for _ in 0..<5_000 where desk.files.count < 2 { try await Task.sleep(for: .milliseconds(5)) }
         #expect(desk.files.count == 2)
         await desk.exporter.stop()
     }

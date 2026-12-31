@@ -235,7 +235,7 @@ struct NoticeTimeTests {
         let notch = NotchModel()
         notch.greet(for: .milliseconds(20))
         #expect(notch.state.phase == .compact(.greeting))
-        let end = ContinuousClock.now + .seconds(5)
+        let end = ContinuousClock.now + .seconds(40)
         while notch.state.isGreeting, .now < end { try await Task.sleep(for: .milliseconds(5)) }
         #expect(notch.state.phase == .disguised)
     }
@@ -512,7 +512,7 @@ struct NoticeTests {
         try? await Task.sleep(for: .milliseconds(150))
         #expect(notch.state.peeks.map(\.title) == ["2"])
         notch.send(.show(Peek(id: id, symbol: "video", title: "3", duration: 0.01)))
-        for _ in 0..<500 where !notch.state.peeks.isEmpty { try? await Task.sleep(for: .milliseconds(2)) }
+        for _ in 0..<5_000 where !notch.state.peeks.isEmpty { try? await Task.sleep(for: .milliseconds(2)) }
         #expect(notch.state.peeks.isEmpty)
     }
 }

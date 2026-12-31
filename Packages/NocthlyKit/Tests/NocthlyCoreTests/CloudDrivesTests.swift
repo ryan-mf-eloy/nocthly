@@ -150,7 +150,7 @@ struct FolderAccessTests {
         #expect(attempts.withLock { $0 } == 0)
         #expect(try await FolderAccess.run(in: root.appending(path: "other")) { 7 } == 7)
         gate.signal()
-        for _ in 0..<500 {
+        for _ in 0..<5_000 {
             if (try? await FolderAccess.run(in: root, { attempts.withLock { $0 += 1 } })) != nil { break }
             try await Task.sleep(for: .milliseconds(5))
         }

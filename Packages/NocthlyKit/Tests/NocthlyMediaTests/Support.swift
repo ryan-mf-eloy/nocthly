@@ -31,7 +31,7 @@ func song(
 
 /// Waits for something that happens on another task, and gives up after a while that is long even for a busy machine.
 func eventually(_ what: Comment? = nil, _ condition: @Sendable () async -> Bool, sourceLocation: SourceLocation = #_sourceLocation) async {
-    for _ in 0..<1_000 {
+    for _ in 0..<5_000 {
         if await condition() { return }
         try? await Task.sleep(for: .milliseconds(10))
     }

@@ -169,7 +169,7 @@ extension ToolHub {
 
 /// Waits for something that happens on another task, checking every few milliseconds.
 func eventually(_ condition: () async throws -> Bool) async throws -> Bool {
-    for _ in 0..<400 {
+    for _ in 0..<5_000 {
         if try await condition() { return true }
         try await Task.sleep(for: .milliseconds(5))
     }

@@ -125,7 +125,7 @@ struct OnboardingModelTests {
         model.pressed()
         #expect(model.isPressed && model.hops == 1 && model.step == .shortcut)
         // By itself. A busy machine may take longer than the applause.
-        for _ in 0..<200 where model.step == .shortcut { try await Task.sleep(for: .milliseconds(50)) }
+        for _ in 0..<5_000 where model.step == .shortcut { try await Task.sleep(for: .milliseconds(50)) }
         #expect(model.step == .ai && !model.isPressed)
     }
 

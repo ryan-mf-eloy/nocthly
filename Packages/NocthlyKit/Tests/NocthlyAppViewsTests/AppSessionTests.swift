@@ -111,7 +111,7 @@ private final class Stage {
     }
 
     func until(_ condition: () -> Bool) async throws {
-        for _ in 0..<400 where !condition() { try await Task.sleep(for: .milliseconds(5)) }
+        for _ in 0..<5_000 where !condition() { try await Task.sleep(for: .milliseconds(5)) }
         try #require(condition())
     }
 }

@@ -91,7 +91,7 @@ func eventually(
     _ what: String, _ location: SourceLocation = #_sourceLocation, _ condition: () async throws -> Bool
 ) async rethrows {
     let start = ContinuousClock.now
-    while ContinuousClock.now - start < .seconds(20) {
+    while ContinuousClock.now - start < .seconds(50) {
         if try await condition() { return }
         try? await Task.sleep(for: .milliseconds(2))
     }

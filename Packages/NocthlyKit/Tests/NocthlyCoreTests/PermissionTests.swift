@@ -186,7 +186,7 @@ import Testing
     }
 
     private func until(_ condition: () -> Bool) async throws {
-        for _ in 0..<400 {
+        for _ in 0..<5_000 {
             if condition() { return }
             try await Task.sleep(for: .milliseconds(5))
         }

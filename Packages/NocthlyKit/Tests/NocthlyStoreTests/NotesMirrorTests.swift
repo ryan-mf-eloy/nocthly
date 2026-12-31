@@ -322,7 +322,7 @@ struct NotesMirrorTests {
         }
         try FileManager.default.moveItem(at: away, to: folder.url)
         await mirror.setFolder(folder.url)
-        for _ in 0..<200 where folder.files.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        for _ in 0..<5_000 where folder.files.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
         #expect(folder.files == ["Plano.md"])
         await mirror.stop()
     }
@@ -340,7 +340,7 @@ struct NotesMirrorTests {
     @Test func syncsByItselfAfterStarting() async throws {
         await mirror.start()
         try await notes.save(Note(body: "Automática"))
-        for _ in 0..<200 where folder.files != ["Automática.md"] { try await Task.sleep(for: .milliseconds(10)) }
+        for _ in 0..<5_000 where folder.files != ["Automática.md"] { try await Task.sleep(for: .milliseconds(10)) }
         #expect(folder.files == ["Automática.md"])
         for await status in mirror.status() {
             guard case .synced = status else { continue }

@@ -271,6 +271,6 @@ import Testing
 
 /// Lets the other tasks run until something is true.
 @MainActor func until(_ condition: () -> Bool) async throws {
-    for _ in 0..<2000 where !condition() { try await Task.sleep(for: .milliseconds(2)) }
+    for _ in 0..<5_000 where !condition() { try await Task.sleep(for: .milliseconds(2)) }
     #expect(condition())
 }

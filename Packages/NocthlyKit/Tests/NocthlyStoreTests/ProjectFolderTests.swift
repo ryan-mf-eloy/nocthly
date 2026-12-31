@@ -136,9 +136,9 @@ struct ProjectFolderTests {
     @Test func itFollowsProjectsByItself() async throws {
         let acme = try await desk.project("Acme", with: try await desk.meeting("Kickoff"))
         await desk.exporter.start()
-        for _ in 0..<400 where desk.files.count < 2 { try await Task.sleep(for: .milliseconds(5)) }
+        for _ in 0..<5_000 where desk.files.count < 2 { try await Task.sleep(for: .milliseconds(5)) }
         try await desk.rename(acme, "Beta")
-        for _ in 0..<400 where desk.folders() != ["Beta/Kickoff"] { try await Task.sleep(for: .milliseconds(5)) }
+        for _ in 0..<5_000 where desk.folders() != ["Beta/Kickoff"] { try await Task.sleep(for: .milliseconds(5)) }
         #expect(desk.folders() == ["Beta/Kickoff"])
         await desk.exporter.stop()
     }

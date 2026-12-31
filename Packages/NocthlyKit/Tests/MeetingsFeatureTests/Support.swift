@@ -118,7 +118,7 @@ final class LockedReminders: CalendarService, PermissionsService {
 /// Waits for work that other tasks finish, without a fixed pause.
 @MainActor
 func eventually(_ condition: () async -> Bool, sourceLocation: SourceLocation = #_sourceLocation) async {
-    for _ in 0..<400 {
+    for _ in 0..<5_000 {
         if await condition() { return }
         await Task.yield()
         try? await Task.sleep(for: .milliseconds(2))

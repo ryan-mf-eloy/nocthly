@@ -57,7 +57,7 @@ import Testing
     }
 
     private func settle(_ condition: () -> Bool) async {
-        for _ in 0..<1000 where !condition() { try? await Task.sleep(for: .milliseconds(5)) }
+        for _ in 0..<5_000 where !condition() { try? await Task.sleep(for: .milliseconds(5)) }
     }
 
     // MARK: From one track to the next

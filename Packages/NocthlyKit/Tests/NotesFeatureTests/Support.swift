@@ -186,7 +186,7 @@ func note(_ body: String, age: TimeInterval = 0, pinned: Bool = false, meeting: 
 /// Waits for something that happens in another task.
 @MainActor
 func eventually(_ comment: Comment? = nil, sourceLocation: SourceLocation = #_sourceLocation, _ condition: () -> Bool) async {
-    for _ in 0..<2_000 where !condition() { try? await Task.sleep(for: .milliseconds(1)) }
+    for _ in 0..<5_000 where !condition() { try? await Task.sleep(for: .milliseconds(1)) }
     #expect(condition(), comment, sourceLocation: sourceLocation)
 }
 

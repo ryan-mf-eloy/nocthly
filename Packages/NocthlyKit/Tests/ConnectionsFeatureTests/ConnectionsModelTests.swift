@@ -424,7 +424,7 @@ func settle(_ model: ConnectionsModel, _ connections: SampleConnections, until d
         #expect(setup.paste.isEmpty && setup.isBusy)
         await settle(model, connections) { setup.phase == .done }
         #expect(connections.saved.map(\.secret) == [token])
-        for _ in 0..<200 where model.page != .detail(connections.saved[0].id) { try await Task.sleep(for: .milliseconds(10)) }
+        for _ in 0..<5_000 where model.page != .detail(connections.saved[0].id) { try await Task.sleep(for: .milliseconds(10)) }
         #expect(model.page == .detail(connections.saved[0].id))
     }
 

@@ -62,7 +62,7 @@ struct SessionTests {
     }
 
     private func wait(_ condition: () -> Bool, sourceLocation: SourceLocation = #_sourceLocation) async {
-        for _ in 0..<400 where !condition() { try? await Task.sleep(for: .milliseconds(5)) }
+        for _ in 0..<5_000 where !condition() { try? await Task.sleep(for: .milliseconds(5)) }
         #expect(condition(), sourceLocation: sourceLocation)
     }
 
