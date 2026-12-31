@@ -98,7 +98,7 @@ nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
         case .otherModels: Words("Outras tarefas", "Other tasks", "modelo resumo título rápidas model summary titles quick")
         case .instructions: Words("Instruções", "Instructions", "personalizar tom prompt sistema custom tone system")
         case .place: Words("Onde guardar", "Where to save", "pasta nuvem drive dropbox google icloud onedrive box obsidian folder cloud storage location")
-        case .meetingImages: Words("Imagens das reuniões", "Meeting images", "fotos slides telas photos screenshots")
+        case .meetingImages: Words("Arquivos das reuniões", "Meeting files", "imagens fotos slides telas transcrição images photos screenshots transcript")
         case .captureFiles: Words("Capturas e gravações", "Captures and recordings", "arquivos pasta files folder")
         case .noteFiles: Words("Notas em Markdown", "Notes as Markdown", "md arquivos exportar obsidian files export")
         case .name: Words("Como chamam você", "What people call you", "nome apelido name nickname alias")

@@ -28,7 +28,9 @@ struct StorageSection: View {
             SettingsLines {
                 NToggle(
                     SettingID.meetingImages.title,
-                    detail: settings.settings.storage.keepsMeetings ? nil : L("Ao ligar, as antigas também vão", "Turning it on saves the older ones too"),
+                    detail: settings.settings.storage.keepsMeetings
+                        ? L("Imagens, notas e transcrição", "Images, notes and transcript")
+                        : L("Ao ligar, as antigas também vão", "Turning it on saves the older ones too"),
                     isOn: $settings.settings.storage.keepsMeetings
                 )
                 .settingsLine().setting(.meetingImages)

@@ -11,6 +11,7 @@ failures=0
 
 tool() { { echo '#!/bin/bash'; echo "echo \"$1 \$*\" >> \"\$CALLS\""; cat; } > "$bin/$1"; chmod +x "$bin/$1"; }
 tool xcodebuild <<'T'
+[ -z "${SIGNING_CERT_P12:-}${SIGNING_CERT_PASSWORD:-}${NOTARY_KEY_P8:-}${NOTARY_KEY_ID:-}${NOTARY_ISSUER:-}" ] || { echo "the build sees the secrets"; exit 1; }
 app=build/Release/Build/Products/Release/Nocthly.app/Contents
 mkdir -p "$app/MacOS" "$app/Resources" "$app/Frameworks/MediaRemoteAdapter.framework/Versions/A"
 touch "$app/MacOS/Nocthly" "$app/MacOS/nocthly-bridge" "$app/Resources/mediaremote-adapter.pl" ${EXTRA_CODE:+"$app/Resources/$EXTRA_CODE"}

@@ -85,7 +85,7 @@ Cada fala vai para o banco assim que fica pronta, e o que ainda não é final fi
 
 ## Pasta e projeto
 
-Ao terminar, cada reunião ganha uma pasta com imagens, notas e transcrição. As que já tinham terminado quando o app começou a escrever só vão se a pessoa pedir: escolhendo uma pasta, ou desligando e ligando "Reuniões" em Onde guardar. Ver "Onde guardar" na spec 10. O projeto da reunião, e como ele é escolhido sem perguntar, está na spec 14.
+Ao terminar, cada reunião ganha uma pasta com imagens, notas e transcrição. As que já tinham terminado quando o app começou a escrever só vão se a pessoa pedir: escolhendo uma pasta, ou desligando e ligando "Arquivos das reuniões" em Onde guardar. Ver "Onde guardar" na spec 10. O projeto da reunião, e como ele é escolhido sem perguntar, está na spec 14.
 
 ## Perguntar à reunião
 
