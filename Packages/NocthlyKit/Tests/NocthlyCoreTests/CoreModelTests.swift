@@ -104,6 +104,31 @@ struct SettingsTests {
         #expect(store.reader().appearance.background == .gradient)
         #expect(SettingsStore(fileURL: url).settings.appearance.background == .gradient)
     }
+
+    @MainActor @Test func aFileThatCannotBeReadIsKept() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "nocthly-\(UUID())")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appending(path: "settings.json"), broken = #"{"general":{"userName":"Ana",}"#
+        try Data(broken.utf8).write(to: url)
+        let store = SettingsStore(fileURL: url)
+        store.settings.general.userName = "Bia"
+        #expect(try String(contentsOf: folder.appending(path: "settings.damaged.json"), encoding: .utf8) == broken)
+        #expect(SettingsStore(fileURL: url).settings.general.userName == "Bia")
+    }
+
+    @MainActor @Test func aChangeThatCannotBeSavedSaysSo() throws {
+        let blocker = FileManager.default.temporaryDirectory.appending(path: "nocthly-\(UUID())")
+        try Data().write(to: blocker)
+        defer { try? FileManager.default.removeItem(at: blocker) }
+        let store = SettingsStore(fileURL: blocker.appending(path: "settings.json"))
+        store.settings.general.userName = "Ana"
+        #expect(store.saveProblem != nil)
+        #expect(store.reader().general.userName == "Ana")
+        try FileManager.default.removeItem(at: blocker)
+        store.settings.general.userName = "Bia"
+        #expect(store.saveProblem == nil)
+    }
 }
 
 @Suite("Values")
@@ -131,6 +156,43 @@ struct ValueTests {
         #expect(AppLanguage.preferred(from: []) == .english)
     }
 
+    @Test(arguments: [(40, "40 s"), (3_000, "50 min"), (4 * 3_600, "4 h"), (.infinity, nil), (.nan, nil), (1e300, nil), (0, nil)] as [(TimeInterval, String?)])
+    func waitsAreInUnitsPeopleUse(wait: TimeInterval, expected: String?) throws {
+        let text = try #require(AgentError.rateLimited(retryAfter: wait).errorDescription)
+        let hasNumber = text.contains { $0.isNumber }
+        if let expected { #expect(text.contains(" \(expected).")) } else { #expect(!hasNumber) }
+    }
+
+    @Test func aConflictCopyKeepsTheTextAndSaysWhatItIs() {
+        let mark = L("(conflito)", "(conflict)")
+        #expect(Note.conflictCopy(of: "\n# Plano\num", updatedAt: .now).body == "\n# Plano \(mark)\num")
+        #expect(Note.conflictCopy(of: "```\nx\n```", updatedAt: .now).body == "\(mark)\n\n```\nx\n```")
+        #expect(Note.conflictCopy(of: "", updatedAt: .now).body == mark)
+    }
+
+    /// 2 is announced by another thread while 1 is still being read.
+    @Test(arguments: [true, false]) func aNewerValueIsNeverHiddenByAnOlderOne(isJoining: Bool) async {
+        let broadcaster = ChangeBroadcaster<Int>(), (announced, continuation) = AsyncStream.makeStream(of: Void.self)
+        let older = { () -> Int in
+            Thread.detachNewThread {
+                broadcaster.send(2)
+                continuation.finish()
+            }
+            Thread.sleep(forTimeInterval: 0.05)
+            return 1
+        }
+        let stream: AsyncStream<Int>
+        if isJoining {
+            stream = broadcaster.stream(startingWith: older())
+        } else {
+            stream = broadcaster.stream()
+            broadcaster.send(older())
+        }
+        for await _ in announced {}
+        var values = stream.makeAsyncIterator()
+        #expect(await values.next() == 2)
+    }
+
     @Test func broadcasterReachesEveryListener() async {
         let broadcaster = ChangeBroadcaster<Int>()
         var first = broadcaster.stream().makeAsyncIterator()
@@ -138,5 +200,20 @@ struct ValueTests {
         broadcaster.send(7)
         #expect(await first.next() == 7)
         #expect(await second.next() == 7)
+    }
+}
+
+@Suite("Notices")
+@MainActor
+struct NoticeTests {
+    @Test func aNoticeShownAgainGetsItsWholeTime() async {
+        let notch = NotchModel(), id = UUID()
+        notch.send(.show(Peek(id: id, symbol: "video", title: "1", duration: 0.05)))
+        notch.send(.show(Peek(id: id, symbol: "video", title: "2", duration: 60)))
+        try? await Task.sleep(for: .milliseconds(150))
+        #expect(notch.state.peeks.map(\.title) == ["2"])
+        notch.send(.show(Peek(id: id, symbol: "video", title: "3", duration: 0.01)))
+        for _ in 0..<500 where !notch.state.peeks.isEmpty { try? await Task.sleep(for: .milliseconds(2)) }
+        #expect(notch.state.peeks.isEmpty)
     }
 }

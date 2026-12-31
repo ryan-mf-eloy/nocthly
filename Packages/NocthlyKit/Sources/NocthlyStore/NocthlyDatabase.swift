@@ -7,6 +7,7 @@ public final class NocthlyDatabase: Sendable {
     enum Area: CaseIterable, Sendable { case notes, conversations, meetings, captures }
 
     public static let fileName = "nocthly.sqlite"
+    private static let damagedPrefix = "damaged-"
 
     /// Holds the database, `Meetings/` and `Attachments/`.
     public let folder: URL
@@ -32,14 +33,22 @@ public final class NocthlyDatabase: Sendable {
         do {
             return (try NocthlyDatabase(folder: folder), nil)
         } catch let error as DatabaseError where [.SQLITE_CORRUPT, .SQLITE_NOTADB].contains(error.resultCode) {
-            let name = "damaged-\(Int(Date().timeIntervalSince1970))-\(fileName)"
+            let name = "\(damagedPrefix)\(Int(Date().timeIntervalSince1970))-\(fileName)"
             for suffix in ["", "-wal", "-shm"] {
                 let source = folder.appending(path: fileName + suffix)
                 guard FileManager.default.fileExists(atPath: source.path) else { continue }
                 try FileManager.default.moveItem(at: source, to: folder.appending(path: name + suffix))
             }
             return (try NocthlyDatabase(folder: folder), folder.appending(path: name))
+        } catch let error as DatabaseError {
+            throw StoreError(error)
         }
+    }
+
+    /// Files put aside by `openReplacingDamaged`, with their logs.
+    var damagedFiles: [URL] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        return names.filter { $0.hasPrefix(Self.damagedPrefix) && $0.contains(Self.fileName) }.map { folder.appending(path: $0) }
     }
 
     private init(writer: any DatabaseWriter, folder: URL) throws {
@@ -65,7 +74,7 @@ public final class NocthlyDatabase: Sendable {
     // MARK: Access
 
     func read<T: Sendable>(_ value: @escaping @Sendable (Database) throws -> T) async throws -> T {
-        try await writer.read(value)
+        do { return try await writer.read(value) } catch let error as DatabaseError { throw StoreError(error) }
     }
 
     /// Runs one transaction and tells listeners when it changed something.
@@ -73,10 +82,14 @@ public final class NocthlyDatabase: Sendable {
     @discardableResult
     func write<T: Sendable>(_ areas: Set<Area>, _ updates: @escaping @Sendable (Database) throws -> T) async throws -> T {
         let (value, changed) = try await Task { [writer] in
-            try await writer.write { db in
-                let before = db.totalChangesCount
-                let value = try updates(db)
-                return (value, db.totalChangesCount != before)
+            do {
+                return try await writer.write { db in
+                    let before = db.totalChangesCount
+                    let value = try updates(db)
+                    return (value, db.totalChangesCount != before)
+                }
+            } catch let error as DatabaseError {
+                throw StoreError(error)
             }
         }.value
         if changed {
@@ -101,7 +114,7 @@ public final class NocthlyDatabase: Sendable {
 
     /// Removes attachments and meeting folders that no record refers to. Meant to run once per launch.
     /// - Parameter age: younger files are kept, because what refers to them may not be saved yet, or may be restored by undo.
-    /// - Returns: how many were removed.
+    /// - Returns: how many were removed. None while a damaged database is kept: its records may still need them.
     @discardableResult
     public func removeOrphanedFiles(olderThan age: TimeInterval = 86_400) async throws -> Int {
         try await NoteAttachments(database: self).removeOrphans(olderThan: age)

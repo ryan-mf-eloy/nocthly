@@ -5,7 +5,12 @@ import Security
 public struct KeychainError: LocalizedError {
     public let status: OSStatus
     public var errorDescription: String? {
-        SecCopyErrorMessageString(status, nil) as String? ?? "Keychain error \(status)"
+        switch status {
+        case errSecInteractionNotAllowed, errSecAuthFailed, errSecUserCanceled:
+            L("O Mac não liberou as Chaves. Desbloqueie-as e tente de novo.", "The Mac did not unlock the Keychain. Unlock it and try again.")
+        default:
+            L("As Chaves do Mac deram um erro (código \(status)).", "The Mac's Keychain returned an error (code \(status)).")
+        }
     }
 }
 

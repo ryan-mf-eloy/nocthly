@@ -220,6 +220,40 @@ import Testing
         screen.close()
     }
 
+    @Test func anOutsideChangeWhileWritingIsKeptInACopy() async {
+        let first = note("v1"), screen = Screen([first])
+        await screen.load()
+        screen.model.document?.edit("v1 e o que escrevi")
+        screen.repository.changeOutside { $0[first.id]?.body = "v1 de outro app" }
+        let copy = "v1 de outro app " + L("(conflito)", "(conflict)")
+        await eventually { Set(screen.titles) == ["v1 e o que escrevi", copy] }
+        #expect(screen.repository.log == ["save \(copy)", "save v1 e o que escrevi"])
+        #expect(screen.model.document?.text == "v1 e o que escrevi")
+        #expect(screen.model.toast != nil)
+        // What was just written is the version known from now on.
+        screen.model.document?.edit("v2")
+        await eventually { screen.repository.stored(first.id)?.body == "v2" }
+        #expect(screen.repository.state.withLock { $0.notes.count } == 2)
+        screen.close()
+    }
+
+    @Test func aFailedSaveTriedAgainIsNotAConflict() async {
+        let first = note("v1"), screen = Screen([first])
+        await screen.load()
+        screen.repository.state.withLock { $0.failsToWrite = true }
+        for text in ["v2", "v3"] {
+            screen.model.document?.edit(text)
+            screen.model.saveNow()
+            await screen.model.session.saver.finish()
+        }
+        await screen.reopen()
+        screen.repository.state.withLock { $0.failsToWrite = false }
+        screen.model.document?.retrySaving()
+        await screen.model.session.saver.finish()
+        #expect(screen.repository.log == ["save v3"])
+        screen.close()
+    }
+
     @Test func anOldReadingNeverUndoesWhatWasWritten() async {
         let first = note("v1"), gate = Gate(), screen = Screen([first])
         await screen.load()

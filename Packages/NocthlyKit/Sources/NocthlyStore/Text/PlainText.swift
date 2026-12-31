@@ -57,7 +57,15 @@ struct PlainText {
 
     // MARK: Inline
 
+    /// Labels inside labels. Deeper ones are not links that anybody wrote, and following them would exhaust the stack.
+    private static let maximumDepth = 8
+
     private mutating func appendInline(_ line: ArraySlice<UInt8>, to output: inout [UInt8]) {
+        let hasLinks = line.contains(.init(ascii: "["))
+        appendInline(line, brackets: hasLinks ? Brackets(line) : Brackets(), depth: 0, to: &output)
+    }
+
+    private mutating func appendInline(_ line: ArraySlice<UInt8>, brackets: Brackets, depth: Int, to output: inout [UInt8]) {
         var index = line.startIndex
         while index < line.endIndex {
             let byte = line[index]
@@ -82,10 +90,11 @@ struct PlainText {
             case .init(ascii: "!") where line[(index + 1)...].first == .init(ascii: "["):
                 index += 1
             case .init(ascii: "["):
-                index = appendLink(in: line, at: index, to: &output)
+                index = appendLink(in: line, at: index, brackets: brackets, depth: depth, to: &output)
             case .init(ascii: "<"):
-                let content = line[(index + 1)...].prefix { $0 != .init(ascii: ">") }
-                let isLink = content.contains(.init(ascii: ":")) && !content.contains(.space) && content.endIndex < line.endIndex
+                let content = line[(index + 1)...].prefix { $0 != .init(ascii: ">") && $0 != byte && $0 != .space }
+                let isClosed = line[content.endIndex...].first == .init(ascii: ">")
+                let isLink = isClosed && content.contains(.init(ascii: ":"))
                 if isLink {
                     output.append(contentsOf: content)
                     index = content.endIndex + 1
@@ -101,25 +110,28 @@ struct PlainText {
     }
 
     /// Handles `[label](destination "title")` and `[[Note|label]]`. Returns the index after what was consumed.
-    private mutating func appendLink(in line: ArraySlice<UInt8>, at start: Int, to output: inout [UInt8]) -> Int {
-        guard let close = Self.closing(.init(ascii: "["), .init(ascii: "]"), in: line, from: start) else {
+    private mutating func appendLink(
+        in line: ArraySlice<UInt8>, at start: Int, brackets: Brackets, depth: Int, to output: inout [UInt8]
+    ) -> Int {
+        guard depth < Self.maximumDepth, let close = brackets.closing[start], close < line.endIndex else {
             output.append(line[start])
             return start + 1
         }
         let label = line[(start + 1)..<close]
         if label.first == .init(ascii: "["), label.last == .init(ascii: "]") {
             let target = label.dropFirst().dropLast()
-            appendInline(target.lastIndex(of: .init(ascii: "|")).map { target[($0 + 1)...] } ?? target, to: &output)
+            let label = target.lastIndex(of: .init(ascii: "|")).map { target[($0 + 1)...] } ?? target
+            appendInline(label, brackets: brackets, depth: depth + 1, to: &output)
             return close + 1
         }
         let next = close + 1
         guard next < line.endIndex, line[next] == .init(ascii: "("),
-              let end = Self.closing(.init(ascii: "("), .init(ascii: ")"), in: line, from: next)
+              let end = brackets.closing[next], end < line.endIndex
         else {
             output.append(contentsOf: line[start...close])
             return next
         }
-        appendInline(label, to: &output)
+        appendInline(label, brackets: brackets, depth: depth + 1, to: &output)
         var destination = Self.trimmed(line[(next + 1)..<end])
         if destination.first == .init(ascii: "<") {
             destination = destination.dropFirst().prefix { $0 != .init(ascii: ">") }
@@ -131,16 +143,24 @@ struct PlainText {
         return end + 1
     }
 
-    private static func closing(_ open: UInt8, _ close: UInt8, in line: ArraySlice<UInt8>, from start: Int) -> Int? {
-        var depth = 0
-        for index in line[start...].indices {
-            if line[index] == open { depth += 1 }
-            if line[index] == close {
-                depth -= 1
-                if depth == 0 { return index }
+    /// Where each "[" and "(" of a line ends, found in one pass: a line can be a whole file of data.
+    private struct Brackets {
+        private(set) var closing: [Int: Int] = [:]
+
+        init() {}
+
+        init(_ line: ArraySlice<UInt8>) {
+            var squares: [Int] = [], rounds: [Int] = []
+            for index in line.indices {
+                switch line[index] {
+                case .init(ascii: "["): squares.append(index)
+                case .init(ascii: "("): rounds.append(index)
+                case .init(ascii: "]"): if let start = squares.popLast() { closing[start] = index }
+                case .init(ascii: ")"): if let start = rounds.popLast() { closing[start] = index }
+                default: break
+                }
             }
         }
-        return nil
     }
 
     private static func trimmed(_ bytes: ArraySlice<UInt8>) -> ArraySlice<UInt8> {

@@ -16,6 +16,7 @@ public enum NotesScenes {
             scene("notes-deleted") { model in
                 if let id = model.document?.id { model.delete(id) }
             },
+            scene("notes-conflict") { $0.conflictKept() },
             scene("notes-ai-ask") { $0.document?.assist.open() },
             scene("notes-ai-writing", route: NotesSamples.meetingNoteID, text: NotesSamples.Writer(NotesSamples.summary, stopsAt: 150)) {
                 $0.document?.assist.run(.summarize)

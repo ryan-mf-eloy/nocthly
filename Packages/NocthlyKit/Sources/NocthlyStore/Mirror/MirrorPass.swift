@@ -94,11 +94,12 @@ struct MirrorPass: Sendable {
         // A copied file has the same id. The known one counts and the others are left alone.
         let file = try files.first { $0.path == entry?.path } ?? files.first ?? overlookedFile(for: entry)
 
+        if file == nil, let entry, isOnItsWay(entry.path) { return }
+
         switch (note, file) {
         case (nil, nil):
             try await forget(id)
         case (let note?, nil):
-            if let entry, isEmptyFile(entry.path) { return }
             if entry != nil || !note.isBlank { try await createFile(for: id) }
         case (nil, let file?):
             guard let entry, entry.fingerprint == file.fingerprint else { return try await importNote(id, from: file) }
@@ -211,7 +212,7 @@ struct MirrorPass: Sendable {
     /// Keeps the file's version as a new note, then writes the app's version to the file.
     private mutating func resolveConflict(_ id: UUID, with file: File) async throws {
         guard let document = try load(file) else { return }
-        let copy = Note(body: Self.markedAsConflict(document.body), updatedAt: file.modified)
+        let copy = Note.conflictCopy(of: document.body, updatedAt: file.modified)
         var entry = entries[id] ?? entryForForeignFile(file, id: id, body: document.body)
         entry.path = file.path
         // Saved with the copy: if writing the file fails below, the next pass only writes it and does not make another copy.
@@ -224,15 +225,6 @@ struct MirrorPass: Sendable {
         conflictCopies.append(copy.id)
         report.conflicts += 1
         try await updateFile(file, of: id)
-    }
-
-    private static func markedAsConflict(_ body: String) -> String {
-        let mark = L("(conflito)", "(conflict)")
-        guard let start = body.firstIndex(where: { !$0.isWhitespace }) else { return mark }
-        let end = body[start...].firstIndex(where: \.isNewline) ?? body.endIndex
-        // Text added to these lines would break them.
-        if ["```", "~~~", "|", "!["].contains(where: body[start...].hasPrefix) { return "\(mark)\n\n\(body)" }
-        return "\(body[..<end]) \(mark)\(body[end...])"
     }
 
     // MARK: Agreement
@@ -318,21 +310,27 @@ struct MirrorPass: Sendable {
         var seen: [String: SeenFile] = [:]
         var files: [UUID: [File]] = [:]
         while let path = enumerator.nextObject() as? String {
+            let isHidden = (path as NSString).lastPathComponent.hasPrefix(".")
+            // The folder can hold many thousands of other files, and attributes are the slow part.
+            guard isHidden || (path as NSString).pathExtension.lowercased() == "md" else { continue }
             let attributes = enumerator.fileAttributes ?? [:]
             let type = attributes[.type] as? FileAttributeType
-            if (path as NSString).lastPathComponent.hasPrefix(".") {
+            if isHidden {
                 if type == .typeDirectory { enumerator.skipDescendants() }
                 continue
             }
-            guard type == .typeRegular, (path as NSString).pathExtension.lowercased() == "md",
-                  let modified = attributes[.modificationDate] as? Date
-            else { continue }
+            guard type == .typeRegular, let modified = attributes[.modificationDate] as? Date else { continue }
             let size = (attributes[.size] as? NSNumber)?.uint64Value ?? 0
             var file = SeenFile(modified: modified, size: size)
             if let known = seenFiles[path], known.modified == modified, known.size == size {
                 file.note = known.note
-            } else if let document = try? readDocument(at: path) {
-                file.note = (document.id, MirrorDocument.fingerprint(of: document.body))
+            } else {
+                do {
+                    file.note = try readDocument(at: path).map { ($0.id, MirrorDocument.fingerprint(of: $0.body)) }
+                } catch {
+                    // A cloud service may not have it here yet. Its date will not change when it arrives.
+                    continue
+                }
             }
             seen[path] = file
             if let note = file.note {
@@ -367,10 +365,13 @@ struct MirrorPass: Sendable {
         return File(path: entry.path, modified: modified ?? Date(), fingerprint: MirrorDocument.fingerprint(of: document.body))
     }
 
-    /// Another app may be about to write it, or a cloud service to download it.
-    private func isEmptyFile(_ path: String) -> Bool {
+    /// Another app may be about to write it, or a cloud service to download it. Some services leave
+    /// ".Plan.md.icloud" in the place of "Plan.md" until then.
+    private func isOnItsWay(_ path: String) -> Bool {
         let attributes = try? FileManager.default.attributesOfItem(atPath: url(for: path).path)
-        return (attributes?[.size] as? NSNumber)?.uint64Value == 0
+        if (attributes?[.size] as? NSNumber)?.uint64Value == 0 { return true }
+        let placeholder = Self.join(Self.directory(of: path), ".\((path as NSString).lastPathComponent).icloud")
+        return FileManager.default.fileExists(atPath: url(for: placeholder).path)
     }
 
     private func isRegularFile(_ url: URL) -> Bool {

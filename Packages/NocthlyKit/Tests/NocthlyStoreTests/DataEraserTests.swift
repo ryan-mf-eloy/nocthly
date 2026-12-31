@@ -108,13 +108,51 @@ extension DataEraserTests {
     }
 }
 
+extension DataEraserTests {
+    @Test func aFileEditedSinceTheLastSyncDoesNotBringItsNoteBack() async throws {
+        let folder = try TemporaryFolder(), mirror = NotesMirror(database: database, folder: folder.url)
+        try await mirror.sync()
+        let note = try #require(try await NoteStore(database: database).notes().first { $0.title == "segredonota 0" })
+        #expect(folder.exists("segredonota 0.md"))
+        try folder.write("---\nnocthly_id: \(note.id)\n---\neditada fora\n", to: "segredonota 0.md")
+        try await DataEraser(database: database, mirror: mirror).erase(.notes)
+        try await mirror.sync()
+        #expect(try await NoteStore(database: database).notes().isEmpty)
+        #expect(folder.files.isEmpty)
+    }
+
+    @Test func oneConnectionThatResistsDoesNotKeepTheRest() async throws {
+        let connections = try await FakeConnections(ConnectionStore(database: database).connections(), fails: true)
+        await #expect(throws: CocoaError.self) { try await DataEraser(database: database, connections: connections).erase(.everything) }
+        #expect(try await DataEraser(database: database).count() == StoredDataCount(connections: 1), "it can be tried again")
+        #expect(!app.exists("Attachments") && !app.exists("Meetings"))
+    }
+
+    @Test func everythingIncludesADatabasePutAside() async throws {
+        let kept = "damaged-1-\(NocthlyDatabase.fileName)"
+        for name in [kept, kept + "-wal"] { try app.write("segredo", to: name) }
+        try await DataEraser(database: database).erase(.conversations)
+        #expect(app.exists(kept), "its notes and meetings may still be recovered")
+        try await DataEraser(database: database).erase(.everything)
+        #expect(!app.exists(kept) && !app.exists(kept + "-wal"))
+        #expect(app.exists(NocthlyDatabase.fileName))
+    }
+}
+
 private final class FakeConnections: ConnectionManaging {
     let items: MutexBox<[ConnectionConfig]>
-    init(_ items: [ConnectionConfig]) { self.items = MutexBox(items) }
+    private let fails: Bool
+    init(_ items: [ConnectionConfig], fails: Bool = false) {
+        self.items = MutexBox(items)
+        self.fails = fails
+    }
     func states() -> AsyncStream<[ConnectionState]> { AsyncStream { $0.finish() } }
     func currentStates() -> [ConnectionState] { items.withLock { $0 }.map { ConnectionState(config: $0, status: .disconnected) } }
     func save(_ config: ConnectionConfig, secret: String?) {}
-    func remove(id: UUID) { items.withLock { $0.removeAll { $0.id == id } } }
+    func remove(id: UUID) throws {
+        if fails { throw CocoaError(.userCancelled) }
+        items.withLock { $0.removeAll { $0.id == id } }
+    }
     func connect(id: UUID) {}
     func disconnect(id: UUID) {}
     func appResource(uri: String, connectionID: UUID) -> AppResource { AppResource(html: "") }

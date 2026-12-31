@@ -10,8 +10,9 @@ extension AgentError: LocalizedError {
             backend.usesSubscription
                 ? L("Entre de novo em \(backend.displayName).", "Sign in to \(backend.displayName) again.")
                 : L("A chave de \(backend.displayName) não foi aceita. Confira nos Ajustes.", "The \(backend.displayName) key was not accepted. Check it in Settings.")
-        case .rateLimited(let wait?) where wait >= 1:
-            L("Limite de uso atingido. Tente de novo em \(Int(wait.rounded(.up))) s.", "Usage limit reached. Try again in \(Int(wait.rounded(.up))) s.")
+        // Subscriptions can ask for hours. Whatever does not look like a wait comes from a broken header.
+        case .rateLimited(let wait?) where (1..<8 * 86_400).contains(wait):
+            L("Limite de uso atingido. Tente de novo em \(Self.text(for: wait)).", "Usage limit reached. Try again in \(Self.text(for: wait)).")
         case .rateLimited:
             L("Limite de uso atingido. Tente de novo daqui a pouco.", "Usage limit reached. Try again in a moment.")
         case .overloaded:
@@ -22,6 +23,14 @@ extension AgentError: LocalizedError {
             message.isEmpty ? L("O agente parou com o código \(code).", "The agent stopped with code \(code).") : message
         case .invalidResponse(let message), .unavailable(let message):
             message
+        }
+    }
+
+    private static func text(for wait: TimeInterval) -> String {
+        switch wait {
+        case ..<100: "\(Int(wait.rounded(.up))) s"
+        case ..<5_400: "\(Int((wait / 60).rounded(.up))) min"
+        default: "\(Int((wait / 3_600).rounded(.up))) h"
         }
     }
 }

@@ -185,6 +185,29 @@ struct NotesMirrorTests {
         #expect(try await notes.note(id: note.id)?.body == "Plano salvo")
     }
 
+    @Test func waitsForAFileThatIsStillInTheCloud() async throws {
+        let note = try await mirrored("Plano")
+        try FileManager.default.moveItem(at: folder.url.appending(path: "Plano.md"), to: folder.url.appending(path: ".Plano.md.icloud"))
+        #expect(try await mirror.sync() == NotesMirror.Report())
+        #expect(folder.files == [".Plano.md.icloud"], "another file would become a duplicate once it arrives")
+        try FileManager.default.moveItem(at: folder.url.appending(path: ".Plano.md.icloud"), to: folder.url.appending(path: "Plano.md"))
+        try folder.write(document(note.id, "Plano de outro Mac"), to: "Plano.md")
+        try await mirror.sync()
+        #expect(try await notes.note(id: note.id)?.body == "Plano de outro Mac")
+    }
+
+    @Test func aNoteDeletedWhileItsFileIsInTheCloudDoesNotComeBack() async throws {
+        let note = try await mirrored("Plano")
+        let file = folder.url.appending(path: "Plano.md"), placeholder = folder.url.appending(path: ".Plano.md.icloud")
+        try FileManager.default.moveItem(at: file, to: placeholder)
+        try await notes.delete(id: note.id)
+        try await mirror.sync()
+        try FileManager.default.moveItem(at: placeholder, to: file)
+        try await mirror.sync()
+        #expect(try await notes.notes().isEmpty)
+        #expect(folder.files.isEmpty)
+    }
+
     // MARK: Conflicts
 
     @Test func keepsBothVersionsWhenBothSidesChanged() async throws {

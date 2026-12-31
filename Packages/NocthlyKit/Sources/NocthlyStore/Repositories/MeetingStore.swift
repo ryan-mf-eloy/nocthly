@@ -146,7 +146,7 @@ public struct MeetingStore: MeetingsRepository {
     /// An image saved while its meeting was being deleted leaves a folder nobody can see.
     func removeOrphanedFolders(olderThan age: TimeInterval) async throws -> Int {
         let folders = FileManager.default.items(in: database.meetingsFolder, olderThan: age)
-        guard !folders.isEmpty else { return 0 }
+        guard !folders.isEmpty, database.damagedFiles.isEmpty else { return 0 }
         let known = try await database.read { try Set(UUID.fetchAll($0, sql: "SELECT id FROM meeting")) }
         let orphans = folders.filter { folder in UUID(uuidString: folder.lastPathComponent).map { !known.contains($0) } ?? false }
         for folder in orphans { try FileManager.default.removeItemIfPresent(at: folder) }
