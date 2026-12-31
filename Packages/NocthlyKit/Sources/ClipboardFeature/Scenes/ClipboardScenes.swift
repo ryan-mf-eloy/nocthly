@@ -1,0 +1,107 @@
+import NocthlyCore
+import NocthlyDemo
+import NocthlyDesign
+import SwiftUI
+
+/// Every state of the clipboard history.
+public enum ClipboardScenes {
+    public static func all() -> [SnapshotScene] { grid + large + states }
+
+    // MARK: The grid
+
+    private static var grid: [SnapshotScene] {
+        [
+            scene("clipboard") { _ in },
+            scene("clipboard-hover") { $0.hoveredID = ClipSamples.mailText },
+            scene("clipboard-hover-image") { $0.hoveredID = ClipSamples.picture },
+            scene("clipboard-copied") { model in
+                guard let clip = model.plan[ClipSamples.link]?.clip else { return }
+                await model.copy(clip)
+            },
+            scene("clipboard-keyboard", isWriting: true) { model in (0..<5).forEach { _ in model.move(.right) } },
+            scene("clipboard-search", isWriting: true) { $0.query = L("marina", "marina") },
+            scene("clipboard-no-results", height: 250, isWriting: true) { $0.query = L("passaporte", "passport") },
+            scene("clipboard-links", height: 300) { $0.kind = .link },
+            scene("clipboard-few", ClipSamples.some([ClipSamples.link, ClipSamples.color, ClipSamples.picture, ClipSamples.mailText]), height: 280) { _ in },
+            scene("clipboard-undo") { model in
+                guard let clip = model.plan[ClipSamples.color]?.clip else { return }
+                await model.delete(clip)
+            },
+        ]
+    }
+
+    // MARK: One of them, large
+
+    private static var large: [SnapshotScene] {
+        [
+            ("clipboard-large-text", ClipSamples.article), ("clipboard-large-image", ClipSamples.picture), ("clipboard-large-code", ClipSamples.code),
+            ("clipboard-large-color", ClipSamples.color), ("clipboard-large-link", ClipSamples.link), ("clipboard-large-files", ClipSamples.files),
+        ].map { name, id in
+            scene(name) { model in if let clip = model.plan[id]?.clip { model.look(at: clip) } }
+        }
+    }
+
+    // MARK: When things are not as usual
+
+    private static var states: [SnapshotScene] {
+        let now = DemoData.now
+        func refused(_ reason: ClipRefusal.Reason, _ app: String? = nil) -> ClipboardStatus {
+            ClipboardStatus(state: .watching, refusal: ClipRefusal(reason: reason, date: now.addingTimeInterval(-20), appName: app))
+        }
+        return [
+            scene("clipboard-first-use", [], status: .init(state: .off), height: 268) { _ in },
+            scene("clipboard-empty", [], height: 250) { _ in },
+            scene("clipboard-refused", status: refused(.concealed, "1Password")) { _ in },
+            scene("clipboard-refused-guess", status: refused(.looksLikePassword)) { _ in },
+            scene("clipboard-paused", status: .init(state: .paused(until: now.addingTimeInterval(3_600)))) { _ in },
+            scene("clipboard-paused-empty", [], status: .init(state: .paused(until: nil)), height: 250) { _ in },
+            scene("clipboard-blocked", status: .init(state: .blocked)) { _ in },
+            scene("clipboard-blocked-empty", [], status: .init(state: .blocked), height: 268) { _ in },
+            scene("clipboard-off", status: .init(state: .off)) { _ in },
+            scene("clipboard-error", clips: BrokenClips()) { _ in },
+        ]
+    }
+
+    // MARK: -
+
+    private static let panel = NotchLayout.size(for: .clipboard)
+
+    private static func scene(
+        _ name: String, _ samples: [ClipSamples.Sample]? = nil, clips: (any ClipsRepository)? = nil, status: ClipboardStatus = .init(state: .watching),
+        height: CGFloat = panel.height, isWriting: Bool = false, prepare: @escaping @MainActor (ClipboardModel) async -> Void
+    ) -> SnapshotScene {
+        var services = AppServices.demo()
+        services.clips = clips ?? DemoClips(samples ?? ClipSamples.all)
+        services.clipboard = DemoClipboard(status)
+        let notch = NotchModel()
+        if isWriting { notch.write(in: .clipboard) } else { notch.send(.open(.clipboard)) }
+        let model = ClipboardModel(
+            services: services, notch: notch, settings: SettingsStore(fileURL: nil), pictures: ClipPictures(), memory: RefusalMemory(),
+            signTime: .seconds(3_600), now: { DemoData.now }
+        )
+        Task {
+            await model.load()
+            await prepare(model)
+        }
+        return SnapshotScene(name, size: CGSize(width: panel.width, height: height)) {
+            ClipboardRootView(model: model)
+                .environment(\.nHasKeyboard, isWriting)
+                .nocthlyEnvironment()
+        }
+    }
+}
+
+/// A database that does not open.
+private struct BrokenClips: ClipsRepository {
+    private struct Broken: Error {}
+    func clips(matching query: String, kind: Clip.Kind?, limit: Int) throws -> [Clip] { throw Broken() }
+    func clip(id: UUID) throws -> Clip? { throw Broken() }
+    func kinds() throws -> Set<Clip.Kind> { throw Broken() }
+    func save(_ clip: Clip, payload: ClipPayload) throws -> Clip { throw Broken() }
+    func payload(of id: UUID) throws -> ClipPayload? { throw Broken() }
+    func imageURL(for id: UUID) -> URL? { nil }
+    func setPinned(_ isPinned: Bool, id: UUID) throws { throw Broken() }
+    func delete(id: UUID) throws { throw Broken() }
+    func prune(copiedBefore date: Date?, keeping limit: Int) throws { throw Broken() }
+    func changes() -> AsyncStream<Void> { AsyncStream { $0.finish() } }
+}
