@@ -15,4 +15,11 @@ struct SceneTests {
         #expect(Set(clips.map(\.id)).count == clips.count)
         #expect(Set(clips.map(\.kind)).count == 5)
     }
+
+    @Test func theLinksHaveASiteOfEveryKind() {
+        let ids = Set(ClipSamples.links.map(\.clip.id))
+        #expect(ids.isSuperset(of: ClipSamples.sites.keys))
+        #expect(ClipSamples.sites.values.contains { $0.imageURL == nil })
+        #expect(ClipSamples.sites.values.allSatisfy { !$0.isEmpty })
+    }
 }

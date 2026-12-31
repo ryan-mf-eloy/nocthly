@@ -46,6 +46,7 @@ extension AppServices {
             handoff: AssistantHandoff()
         )
         services.exporter = DemoExporter()
+        services.linkPreviews = DemoLinkPreviews(isEmpty ? [:] : DemoData.sites)
         return services
     }
 }

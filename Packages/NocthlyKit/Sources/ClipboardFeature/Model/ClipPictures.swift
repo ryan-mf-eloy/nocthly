@@ -26,6 +26,7 @@ final class ClipPictures {
     private var free: Int
     private var waiting: [CheckedContinuation<Void, Never>] = []
     private var entries: [Key: Entry] = [:]
+    private var covers: [UUID: LinkCover] = [:]
     private var uses = 0
 
     /// - Parameters:
@@ -64,11 +65,34 @@ final class ClipPictures {
         return image
     }
 
+    // MARK: Pictures of sites
+
+    /// The picture that a site has for a link, and how it is shown.
+    struct Site {
+        var image: CGImage
+        var cover: LinkCover
+    }
+
+    func readySite(of id: UUID, side: Int) -> Site? {
+        guard let cover = covers[id], let image = ready(id, side: side) else { return nil }
+        return Site(image: image, cover: cover)
+    }
+
+    func site(of id: UUID, side: Int, url: URL) async -> Site? {
+        guard let image = await image(of: id, side: side, url: { url }) else { return nil }
+        if covers[id] == nil { covers[id] = await LinkCover.of(image) }
+        return covers[id].map { Site(image: image, cover: $0) }
+    }
+
+    // MARK: Forgetting
+
     func forget(_ id: UUID) {
+        covers[id] = nil
         for key in entries.keys where key.id == id { drop(key) }
     }
 
     func forgetAll() {
+        covers = [:]
         entries = [:]
         cost = 0
     }

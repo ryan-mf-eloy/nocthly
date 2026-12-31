@@ -168,6 +168,7 @@ final class LiveServices {
             updates: GitHubUpdates(repository: "ryan-mf-eloy/nocthly", currentVersion: version),
             handoff: AssistantHandoff()
         )
+        services.linkPreviews = LinkPreviewer(previews: clips, settings: settings)
         services.permissionCenter = permissionCenter
         services.exporter = DataExporter(database: database, settings: reader)
         services.storageMover = StorageMover(database: database, exporter: exporter, mirror: mirror, settings: reader)

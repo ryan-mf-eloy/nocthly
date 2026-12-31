@@ -20,6 +20,7 @@ enum ClipSamples {
 
     // The ones that scenes point at.
     static let link = id(1), mailText = id(4), code = id(6), picture = id(3), color = id(2), files = id(10), chart = id(12), article = id(13)
+    static let bread = id(8), museum = id(30), climb = id(31), radio = id(32), sun = id(33), story = id(34)
 
     static var all: [Sample] {
         [
@@ -54,6 +55,51 @@ enum ClipSamples {
             text(17, "{\"theme\": \"dark\", \"compact\": true, \"tabs\": [\"home\", \"clipboard\"]}", terminal, minutes: 1_700),
             link(18, "https://www.figma.com/design/k3/Painel", L("Painel, terceira versão", "Panel, third version"), safari, minutes: 4_400),
             text(19, L("Obrigado pela conversa de hoje!", "Thanks for the talk today!"), mail, minutes: 4_420),
+        ]
+    }
+
+    /// Links whose sites have pictures of every kind, and one without any.
+    static var links: [Sample] {
+        [
+            link(30, "https://museudaluz.example/agora/cidade-de-papel", L("Cidade de papel", "Paper city"), safari, minutes: 2),
+            link(8, "https://exemplo.com.br/receitas/pao-de-fermentacao-natural", L("Pão de fermentação natural, do começo ao fim", "Sourdough bread, start to finish"), safari, minutes: 14),
+            link(31, "https://doispicos.example/rotas", L("Rotas para o fim de semana", "Routes for the weekend"), safari, minutes: 22),
+            link(34, "https://cadernoaberto.example/ensaios/o-que-fica-de-uma-conversa", L("O que fica de uma conversa", "What stays from a talk"), safari, minutes: 28),
+            link(32, "https://radiomare.example/ao-vivo", L("Rádio Maré ao vivo", "Radio Maré live"), safari, minutes: 35),
+            link(33, "https://solcalendario.example", "Sol", safari, minutes: 47),
+            link(16, "https://github.com/nocthly/nocthly/pull/84", L("Copiados: o histórico do que foi copiado", "Clipboard: a history of what was copied"), safari, minutes: 58),
+        ]
+    }
+
+    /// What the sites say, for the links that have one that answered.
+    static var sites: [UUID: LinkPreview] {
+        [
+            bread: LinkPreview(
+                title: L("Pão de fermentação natural, do começo ao fim", "Sourdough bread, start to finish"),
+                summary: L(
+                    "Farinha, água, sal e dois dias de paciência. Com as fotos de cada etapa e o que fazer quando a massa não cresce.",
+                    "Flour, water, salt and two days of patience. With photos of every step, and what to do when the dough does not rise."
+                ), imageURL: DemoPicture.loaf.file
+            ),
+            museum: LinkPreview(
+                title: L("Cidade de papel", "Paper city"), summary: L("Até 30 de agosto, no Museu da Luz", "Until August 30, at the Museum of Light"), imageURL: DemoPicture.poster.file
+            ),
+            climb: LinkPreview(
+                title: L("Rotas para o fim de semana", "Routes for the weekend"),
+                summary: L("Doze trilhas perto da cidade, da mais leve à mais longa.", "Twelve trails near the city, from the easiest to the longest."), imageURL: DemoPicture.peaks.file
+            ),
+            radio: LinkPreview(title: L("Rádio Maré ao vivo", "Radio Maré live"), summary: L("Música o dia inteiro", "Music all day long"), imageURL: DemoPicture.wave.file),
+            sun: LinkPreview(title: L("Sol, um calendário calmo", "Sol, a calm calendar"), summary: L("Para Mac e iPhone", "For Mac and iPhone"), imageURL: DemoPicture.sun.file),
+            id(16): LinkPreview(
+                title: L("Copiados: o histórico do que foi copiado, pull request 84", "Clipboard: a history of what was copied, pull request 84"), imageURL: DemoPicture.card.file
+            ),
+            story: LinkPreview(
+                title: L("O que fica de uma conversa", "What stays from a talk"),
+                summary: L(
+                    "Um ensaio sobre as três frases que a gente leva de uma reunião de uma hora, e por que quase nunca são as que alguém anotou.",
+                    "An essay on the three sentences we take from an hour of meeting, and why they are almost never the ones somebody wrote down."
+                )
+            ),
         ]
     }
 

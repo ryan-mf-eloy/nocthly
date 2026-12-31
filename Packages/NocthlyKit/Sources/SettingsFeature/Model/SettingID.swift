@@ -23,7 +23,7 @@ nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
     // Notas
     case textSize, notesFolder
     // Copiados
-    case clipboardHistory, clipboardPause, clipboardDays, clipboardSecrets, clipboardApps, clipboardErasure
+    case clipboardHistory, clipboardPause, clipboardDays, clipboardPreviews, clipboardSecrets, clipboardApps, clipboardErasure
     // Tocando agora
     case player, playerWhenClosed, playerTracks, playerOfficial, playerSource
     // Privacidade
@@ -39,7 +39,7 @@ nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
         case .imageFormat, .opensEditor, .copies, .screenshotPointer, .quality, .systemSound, .microphone, .frameRate, .recordingPointer,
              .captureFolder: .capture
         case .textSize, .notesFolder: .notes
-        case .clipboardHistory, .clipboardPause, .clipboardDays, .clipboardSecrets, .clipboardApps, .clipboardErasure: .clipboard
+        case .clipboardHistory, .clipboardPause, .clipboardDays, .clipboardPreviews, .clipboardSecrets, .clipboardApps, .clipboardErasure: .clipboard
         case .player, .playerWhenClosed, .playerTracks, .playerOfficial, .playerSource: .player
         case .hiding, .closesInCalls, .dataFlow, .permissions, .allowedTools, .export, .erasure, .updates, .licences, .introduction: .privacy
         }
@@ -126,6 +126,7 @@ nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
         case .clipboardHistory: Words("Guardar o que eu copio", "Keep what I copy", "histórico área de transferência colar ligar desligar clipboard history paste turn on off")
         case .clipboardPause: Words("Pausar", "Pause", "parar copiados suspender hora stop hour hold")
         case .clipboardDays: Words("Apagar depois de", "Erase after", "dias prazo guardar por tempo limite itens days keep for limit items")
+        case .clipboardPreviews: Words("Prévia dos links", "Link previews", "site página imagem título internet rede open graph website page picture title network")
         case .clipboardSecrets: Words("O que parece segredo", "What looks like a secret", "senha chave token cartão password key card")
         case .clipboardApps: Words("Apps que ficam de fora", "Apps left out", "excluir ignorar senhas 1password bitwarden aplicativos exclude ignore passwords applications")
         case .clipboardErasure: Words("Apagar o histórico", "Erase the history", "limpar excluir copiados clear delete remove")
