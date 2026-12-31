@@ -1,0 +1,280 @@
+import CoreGraphics
+import Foundation
+import NocthlyCore
+import NocthlyDemo
+import Testing
+@testable import AssistantFeature
+
+private let now = DemoData.now
+
+struct ScrollFollowTests {
+    private func position(_ offset: CGFloat, _ content: CGFloat, _ container: CGFloat = 200) -> ScrollFollow.Position {
+        ScrollFollow.Position(offset: offset, content: content, container: container)
+    }
+
+    @Test func goesToTheEndAsTextArrives() {
+        var follow = ScrollFollow()
+        let moves1 = follow.update(position(0, 500))
+        #expect(moves1)
+        let moves2 = follow.update(position(300, 500))
+        #expect(!moves2)
+        let moves3 = follow.update(position(300, 540))
+        #expect(moves3)
+    }
+
+    @Test func stopsWhenThePersonScrollsUp() {
+        var follow = ScrollFollow()
+        _ = follow.update(position(300, 500))
+        // Even a little, and even while text arrives.
+        _ = follow.update(position(290, 510))
+        #expect(!follow.isFollowing)
+        let moves4 = follow.update(position(290, 900))
+        #expect(!moves4)
+    }
+
+    @Test func followsAgainNearTheEndOrOnRequest() {
+        var follow = ScrollFollow()
+        _ = follow.update(position(300, 500))
+        _ = follow.update(position(100, 500))
+        #expect(!follow.isFollowing)
+        _ = follow.update(position(280, 500))
+        #expect(follow.isFollowing)
+        _ = follow.update(position(100, 500))
+        follow.jump()
+        #expect(follow.isFollowing)
+    }
+
+    @Test func ignoresBouncesAndLayoutChanges() {
+        var follow = ScrollFollow()
+        _ = follow.update(position(300, 500))
+        _ = follow.update(position(330, 500))
+        _ = follow.update(position(300, 500))
+        #expect(follow.isFollowing)
+        // A card folded: the content got shorter and the offset with it.
+        _ = follow.update(position(200, 400))
+        #expect(follow.isFollowing)
+        // The field grew.
+        let moves5 = follow.update(position(200, 400, 150))
+        #expect(moves5)
+    }
+}
+
+struct TurnTests {
+    @Test func splitsAConversationInTurns() {
+        let catalog = ToolCatalog(states: DemoData.connections)
+        let call = DemoData.messages.flatMap(\.toolCalls)[0]
+        let turns = Turn.turns(DemoData.messages + [.user("And now?")], tools: [call.id: catalog.activity(for: call)].compactMapValues(\.self))
+        #expect(turns.count == 2)
+        #expect(turns[0].blocks.count == 2)
+        #expect(turns[0].tools.map(\.title) == [DemoData.notionTool.title])
+        #expect(turns[0].answer == DemoData.messages.last?.text)
+        #expect(turns[1].question == "And now?")
+        #expect(turns[1].blocks.isEmpty)
+    }
+
+    @Test func blankReasoningIsNotShown() {
+        let message = ChatMessage(role: .assistant, parts: [.reasoning(text: "  ", signature: "x"), .text("Hi"), .text(" there")])
+        let turn = Turn([.user("Hello"), message], tools: [:])
+        #expect(turn?.blocks.map(\.content) == [.answer("Hi there")])
+    }
+
+    @Test func blocksKeepTheirPlaceWhileTextGrows() {
+        let question = ChatMessage.user("Hello")
+        var answer = ChatMessage(role: .assistant, parts: [.reasoning(text: "Hmm", signature: nil)])
+        let before = Turn([question, answer], tools: [:])
+        answer.parts.append(.text("One"))
+        let after = Turn([question, answer], tools: [:])
+        #expect(before?.id == after?.id)
+        #expect(before?.blocks.map(\.id) == [0])
+        #expect(after?.blocks.map(\.id) == [0, 1])
+    }
+}
+
+struct ToolTests {
+    private let catalog = ToolCatalog(states: DemoData.connections)
+
+    @Test func namesNativeAndConnectedTools() {
+        let native = catalog.activity(for: ToolCall(id: "1", name: "notes_search", arguments: ["query": "launch"]))
+        #expect(native?.title == L("Buscar notas", "Search notes"))
+        #expect(native?.service.iconID == "notes")
+        #expect(native?.detail == "launch")
+        let connected = catalog.activity(for: ToolCall(id: "2", name: "notion_search", arguments: [:]))
+        #expect(connected?.service == ToolService(name: "Notion", iconID: "notion"))
+    }
+
+    @Test func showsTheToolBehindTheWrapperAndHidesTheMachinery() {
+        let wrapped = ToolCall(id: "1", name: "use_tool", arguments: ["name": "notion_search", "arguments": ["query": "beta"]])
+        let activity = catalog.activity(for: wrapped)
+        #expect(activity?.name == "notion_search")
+        #expect(activity?.detail == "beta")
+        #expect(catalog.activity(for: ToolCall(id: "2", name: "find_tools", arguments: [:])) == nil)
+    }
+
+    @Test func readsHowAToolEnded() {
+        #expect(ToolActivity.state(of: .text("ok", callID: "1")) == .done)
+        #expect(ToolActivity.state(of: .text("Server error", callID: "1", isError: true)) == .failed)
+        #expect(ToolActivity.state(of: .text("The person did not allow this action. Do not", callID: "1", isError: true)) == .denied)
+        #expect(ToolActivity.state(of: .text("Cancelled.", callID: "1", isError: true)) == .cancelled)
+    }
+
+    @Test func humanizesNames() {
+        #expect(ToolText.humanized("send_message") == "Send message")
+        #expect(ToolText.humanized("createPullRequest") == "Create pull request")
+        #expect(ToolText.humanized("get-URL") == "Get URL")
+    }
+
+    @Test func showsEveryArgumentRequiredFirst() {
+        let fields = ToolText.fields(
+            of: ["text": "Hi", "channel": "#general", "silent": true, "tags": ["a", "b"], "nothing": nil, "extra": ["deep": 1]],
+            schema: ["required": ["channel", "text"]]
+        )
+        #expect(fields.map(\.label).prefix(2) == [L("Canal", "Channel"), L("Mensagem", "Message")])
+        #expect(fields.map(\.value).contains(L("Sim", "Yes")))
+        #expect(fields.map(\.value).contains("a, b"))
+        #expect(fields.contains { $0.label == "Extra" && $0.value.contains("deep") })
+        #expect(fields.count == 5)
+    }
+
+    @Test func asksInPlainWords() {
+        #expect(ApprovalText.question(for: DemoData.approval) == L("Enviar mensagem no Slack?", "Send message in Slack?"))
+        var request = DemoData.approval
+        request.tool = DemoData.notionTool
+        request.destination = "Notion"
+        #expect(ApprovalText.question(for: request) == L("Buscar no Notion?", "Search Notion?"))
+        request.tool = ToolDescriptor(name: "notes_create", title: "", description: "", inputSchema: nil, access: .write)
+        request.destination = "Notes"
+        #expect(ApprovalText.question(for: request) == "Notes create?")
+    }
+}
+
+struct DraftTests {
+    @Test func addingKeepsWhatWasWritten() {
+        var draft = ComposerDraft(text: "Mine", notes: ["a"])
+        draft.add(ComposerDraft(text: "Theirs", notes: ["a", "b"], purpose: .meetingAnswer))
+        #expect(draft.text == "Mine\nTheirs")
+        #expect(draft.notes == ["a", "b"])
+        #expect(draft.purpose == .meetingAnswer)
+    }
+
+    @Test func contextAloneIsNotAQuestion() {
+        #expect(!ComposerDraft(text: " \n", notes: ["a"]).canSend)
+        #expect(ComposerDraft(images: [AttachedImage(ImageAttachment(data: Data(), mimeType: "image/png"))]).canSend)
+    }
+
+    @Test func chipShowsTheFirstLine() {
+        #expect(ComposerDraft.chipTitle(of: "\n  Meeting: Launch\nTranscript") == "Meeting: Launch")
+        #expect(ComposerDraft.chipTitle(of: String(repeating: "a", count: 90)).count == 48)
+    }
+
+    @Test func previewHasNoMarkdown() {
+        #expect(PlainText.preview(of: "## **Two items** are [left](https://x.com):\n1. a") == "Two items are left:")
+        #expect(PlainText.preview(of: "").isEmpty)
+    }
+}
+
+struct SuggestionTests {
+    private var facts: Suggestion.Facts {
+        Suggestion.Facts(
+            live: DemoData.live, events: DemoData.events, meetings: [DemoData.meeting, DemoData.pastMeeting], notes: DemoData.notes,
+            connections: DemoData.connections
+        )
+    }
+
+    @Test func comeFromWhatIsAtHand() {
+        let made = Suggestion.make(from: facts, now: now)
+        #expect(made.map(\.id) == ["live", "event", "meeting", "note"])
+        var quiet = facts
+        quiet.live = nil
+        quiet.meetings = []
+        // The running event is not worth preparing for, and only Notion is connected.
+        #expect(Suggestion.make(from: quiet, now: now).map(\.id) == ["event", "note", "service-\(DemoData.notionID)"])
+        #expect(Suggestion.make(from: Suggestion.Facts(), now: now).isEmpty)
+    }
+
+    @Test func otherPeoplesWordsAreOnlyContext() {
+        for suggestion in Suggestion.make(from: facts, now: now) {
+            #expect(!suggestion.question.contains(DemoData.pastMeeting.title))
+            #expect(!suggestion.question.contains(DemoData.events[2].title))
+        }
+    }
+}
+
+@MainActor
+struct HistoryTests {
+    private func conversation(_ title: String, daysAgo: Double) -> Conversation {
+        let date = now.addingTimeInterval(-daysAgo * 86_400)
+        return Conversation(title: title, createdAt: date, updatedAt: date)
+    }
+
+    @Test func groupsByDay() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "America/Sao_Paulo"))
+        let groups = HistoryGroup.groups(
+            [conversation("d", daysAgo: 60), conversation("a", daysAgo: 0), conversation("b", daysAgo: 1), conversation("c", daysAgo: 5)],
+            now: now, calendar: calendar, locale: Locale(identifier: "en_US")
+        )
+        #expect(groups.map(\.title) == [L("Hoje", "Today"), L("Ontem", "Yesterday"), L("Últimos 7 dias", "Last 7 days"), "November 2026"])
+        #expect(groups.flatMap(\.conversations).map(\.title) == ["a", "b", "c", "d"])
+    }
+
+    @Test func searchesAndMovesTheSelection() async {
+        let repository = DemoConversations(isEmpty: true)
+        for (index, title) in ["Café da manhã", "Preços", "Cafeteira"].enumerated() { repository.save(conversation(title, daysAgo: Double(index))) }
+        let model = HistoryModel(repository: repository, now: { now })
+        await model.load()
+        #expect(model.selection == nil)
+        model.query = "cafe"
+        #expect(model.groups.flatMap(\.conversations).map(\.title) == ["Café da manhã", "Cafeteira"])
+        let first = model.selection
+        model.moveSelection(by: 1)
+        #expect(model.selection != first)
+        model.moveSelection(by: 5)
+        #expect(model.selection == model.groups.flatMap(\.conversations).last?.id)
+    }
+
+    @Test func renamesWithoutTouchingTheRest() async throws {
+        let repository = DemoConversations(isEmpty: false)
+        let model = HistoryModel(repository: repository, now: { now })
+        await model.load()
+        model.beginRenaming(DemoData.conversation)
+        model.newTitle = "  New \n name "
+        try await model.finishRenaming()
+        #expect(repository.conversation(id: DemoData.conversationID)?.title == "New name")
+        #expect(repository.conversation(id: DemoData.conversationID)?.updatedAt == DemoData.conversation.updatedAt)
+        model.beginRenaming(DemoData.conversation)
+        model.newTitle = "  "
+        try await model.finishRenaming()
+        #expect(repository.conversation(id: DemoData.conversationID)?.title == "New name")
+    }
+
+    @Test func deletingCanBeUndone() async throws {
+        let repository = DemoConversations(isEmpty: false)
+        let model = HistoryModel(repository: repository, now: { now })
+        let undo = try await model.delete(DemoData.conversation)
+        #expect(repository.conversations(limit: 9).isEmpty)
+        try await undo()
+        #expect(repository.conversations(limit: 9) == [DemoData.conversation])
+        #expect(repository.messages(in: DemoData.conversationID) == DemoData.messages)
+    }
+}
+
+struct RewindTests {
+    @Test func forgetsTheEndOfAConversation() async throws {
+        let repository = DemoConversations(isEmpty: false)
+        var conversation = DemoData.conversation
+        conversation.backendSessionID = "session"
+        repository.save(conversation)
+        let late = ChatMessage.user("Later")
+        repository.save(late, in: conversation.id)
+        try await (repository as any ConversationsRepository).rewind(conversation.id, before: late.id)
+        #expect(repository.messages(in: conversation.id) == DemoData.messages)
+        #expect(repository.conversation(id: conversation.id)?.title == conversation.title)
+        #expect(repository.conversation(id: conversation.id)?.backendSessionID == nil)
+    }
+
+    @Test func leavesAnUnknownMessageAlone() async throws {
+        let repository = DemoConversations(isEmpty: false)
+        try await (repository as any ConversationsRepository).rewind(DemoData.conversationID, before: UUID())
+        #expect(repository.messages(in: DemoData.conversationID) == DemoData.messages)
+    }
+}
