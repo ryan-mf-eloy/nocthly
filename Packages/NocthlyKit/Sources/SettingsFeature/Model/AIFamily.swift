@@ -156,7 +156,7 @@ nonisolated struct FamilyPresentation: Equatable, Sendable {
     private static func mac(_ state: BackendAvailability?) -> FamilyPresentation {
         switch state {
         case nil: .init(tone: .working, status: L("Verificando", "Checking"))
-        case .ready: .init(tone: .ready, status: L("Sem internet", "Works offline"))
+        case .ready: .init(tone: .ready, status: L("Funciona sem internet", "Works offline"))
         case .unavailable(let reason): .init(tone: .attention, status: reason, action: .checkAgain(.appleOnDevice))
         default: .init(tone: .off, status: L("Indisponível", "Unavailable"), action: .checkAgain(.appleOnDevice))
         }

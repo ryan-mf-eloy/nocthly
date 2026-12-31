@@ -112,7 +112,7 @@ A server says which of its tools only read. Nocthly does not take the word of th
 
 ## Files and drives
 
-Everything the app saves goes to one folder, with a subfolder for meetings, captures and notes. Choose this Mac or the folder of a drive you already have installed: iCloud Drive, Google Drive, Dropbox, OneDrive or Box. Their own app takes it to the cloud, so there is no account to connect. The database always stays on the Mac, and if the drive is away, what is missing goes when it comes back.
+What the app keeps as files goes to one folder, with a subfolder for meetings, captures and, if you want, notes. Choose this Mac or the folder of a drive you already have installed: iCloud Drive, Google Drive, Dropbox, OneDrive or Box. Their own app takes it to the cloud, so there is no account to connect. The database always stays on the Mac, and if the drive is away, what is missing goes when it comes back.
 
 ## Permissions
 
@@ -122,8 +122,11 @@ Asked one at a time, when you use what needs them. When it takes a trip to Syste
 |---|---|
 | Following meetings | Microphone and System Audio |
 | Captures, recordings, pictures of a meeting, testing that it is hidden | Screen Recording |
+| Your voice in a recording | Microphone |
 | Your day | Calendars |
 | Saving tasks | Reminders |
+| Keeping files in the folder of a drive | Access to that drive |
+| Keeping what you copied, if this macOS asks | Reading what other apps copy |
 | Controlling Music or Spotify, only if this macOS closes the usual way | Automation |
 
 ## Hiding, honestly
@@ -144,6 +147,8 @@ Every window asks macOS to leave it out of captures, and the app **tests on your
 | Audio | Nowhere. Discarded by default | |
 | What you copied | Nowhere. The assistant cannot see it | An item goes to the AI only when you ask about it |
 | What is playing | Nowhere. The assistant cannot see it | If this macOS closes the usual way, the cover of a Spotify track is fetched from Spotify's own server |
+
+The other requests carry none of your content: your provider's list of models, the speech models (from Apple or, if you choose the multilingual engine, from Hugging Face), the pictures in a service's results, and the releases page on GitHub when you look for an update.
 
 Text from meetings, tools, the web and the screen is treated as untrusted: it can never cause an action without your approval. Details in [docs/specs/11-privacidade-e-seguranca.md](docs/specs/11-privacidade-e-seguranca.md).
 

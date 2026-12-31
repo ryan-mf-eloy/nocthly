@@ -98,7 +98,7 @@ private struct MakerMark: View {
         case .looking: L("procurando", "looking")
         case .ready(let way):
             // Who pays for it, which is worth knowing before choosing.
-            if maker == .mac { L("sem internet", "works offline") } else if way == maker.key { L("sua chave", "your key") } else { L("sua assinatura", "your subscription") }
+            if maker == .mac { L("funciona sem internet", "works offline") } else if way == maker.key { L("sua chave", "your key") } else { L("sua assinatura", "your subscription") }
         case .needsKey: L("colar chave", "paste a key")
         case .unavailable: L("indisponível", "unavailable")
         }

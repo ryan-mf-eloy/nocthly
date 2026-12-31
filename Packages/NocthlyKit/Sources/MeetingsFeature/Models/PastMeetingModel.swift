@@ -77,13 +77,16 @@ final class PastMeetingModel {
 
     /// Loads and keeps up with changes until cancelled.
     func follow() async {
+        // Before the first reading, or what changes during it would be missed.
+        let changes = services.meetings.changes()
         await load()
-        for await _ in services.meetings.changes() { await load() }
+        for await _ in changes { await load() }
     }
 
     func followNotes() async {
+        let changes = services.notes.changes()
         await findNote()
-        for await _ in services.notes.changes() { await findNote() }
+        for await _ in changes { await findNote() }
     }
 
     func load() async {

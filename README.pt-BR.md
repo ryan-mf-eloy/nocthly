@@ -112,7 +112,7 @@ O servidor diz quais das suas ferramentas só leem. O Nocthly não acredita na p
 
 ## Arquivos e drives
 
-Tudo o que o app salva vai para uma pasta só, com uma subpasta para reuniões, capturas e notas. Escolha este Mac ou a pasta de um drive que você já tem instalado: iCloud Drive, Google Drive, Dropbox, OneDrive ou Box. O app do próprio drive leva para a nuvem, então não há conta para conectar. O banco de dados fica sempre no Mac e, se o drive estiver fora do ar, o que falta vai quando ele voltar.
+O que o app guarda como arquivo vai para uma pasta só, com uma subpasta para reuniões, capturas e, se você quiser, notas. Escolha este Mac ou a pasta de um drive que você já tem instalado: iCloud Drive, Google Drive, Dropbox, OneDrive ou Box. O app do próprio drive leva para a nuvem, então não há conta para conectar. O banco de dados fica sempre no Mac e, se o drive estiver fora do ar, o que falta vai quando ele voltar.
 
 ## Permissões
 
@@ -122,8 +122,11 @@ Pedidas uma por vez, quando você usa o que precisa delas. Quando é preciso ir 
 |---|---|
 | Acompanhar reuniões | Microfone e Áudio do Sistema |
 | Capturas, gravações, imagens da reunião, testar a ocultação | Gravação de Tela |
+| A sua voz em uma gravação | Microfone |
 | O seu dia | Calendários |
 | Guardar tarefas | Lembretes |
+| Guardar arquivos na pasta de um drive | Acesso a esse drive |
+| Guardar o que você copia, se este macOS perguntar | Ler o que outros apps copiam |
 | Controlar o Música ou o Spotify, só se este macOS fechar o caminho de sempre | Automação |
 
 ## Ocultação, sem exagero
@@ -144,6 +147,8 @@ Toda janela pede ao macOS para ficar fora das capturas, e o app **testa no seu M
 | Áudio | Nenhum lugar. É descartado por padrão | |
 | O que você copiou | Nenhum lugar. O assistente não enxerga | Um item só vai para a IA quando você pergunta sobre ele |
 | O que está tocando | Nenhum lugar. O assistente não enxerga | Se este macOS fechar o caminho de sempre, a capa de uma faixa do Spotify é buscada no servidor do próprio Spotify |
+
+Os outros pedidos não levam conteúdo seu: a lista de modelos do seu provedor, os modelos de fala (da Apple ou, se você escolher o motor multilíngue, da Hugging Face), as imagens nos resultados de um serviço e a página de versões no GitHub, quando você procura uma atualização.
 
 Texto de reuniões, ferramentas, web e tela é tratado como não confiável: nunca causa uma ação sem a sua aprovação. Detalhes em [docs/specs/11-privacidade-e-seguranca.md](docs/specs/11-privacidade-e-seguranca.md).
 
