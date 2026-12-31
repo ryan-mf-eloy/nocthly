@@ -216,6 +216,18 @@ struct ClipboardWatcherTests {
         #expect(desk.refusal == .tooLarge)
     }
 
+    @Test func whatTheDiskDoesNotTakeIsTold() async {
+        let desk = Desk()
+        await desk.start()
+        desk.clips.isFull = true
+        await desk.copy("um")
+        #expect(desk.refusal == .notWritten)
+        #expect(desk.status.state == .watching)
+        desk.clips.isFull = false
+        await desk.copy("dois")
+        #expect(desk.clips.texts == ["dois"])
+    }
+
     @Test func thousandsOfFilesAreNotReadToFindOutThatTheyAreMany() async {
         let desk = Desk()
         await desk.start()

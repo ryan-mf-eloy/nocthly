@@ -61,9 +61,12 @@ enum PasswordWord {
         let word = text.trimmingCharacters(in: around)
         guard (8...256).contains(word.utf8.count), word.utf8.allSatisfy({ $0 > 0x20 && $0 < 0x7F }) else { return false }
         if isFromApple(word) { return true }
-        let shape = WordShape(word), length = word.utf8.count
-        guard !isOrdinary(word, shape) else { return false }
-        if isFromPerson(word) { return true }
+        // What is ordinary takes the longest to find out, so it is asked last.
+        let shape = WordShape(word)
+        return (isFromPerson(word) || isMixed(shape, length: word.utf8.count)) && !isOrdinary(word, shape)
+    }
+
+    private static func isMixed(_ shape: WordShape, length: Int) -> Bool {
         let signs = shape.symbols.count { "!@#$%^&*?~|".utf8.contains($0) }
         let kinds = [shape.hasLower, shape.hasUpper, shape.hasDigit, signs > 0].count { $0 }
         return switch length {
@@ -93,9 +96,11 @@ enum PasswordWord {
     private static func isFromPerson(_ word: String) -> Bool {
         let bytes = Array(word.utf8)
         let name = bytes.prefix(while: \.isLetter), rest = bytes[name.endIndex...]
-        if ["senha", "mudar", "admin", "qwerty", "password"].contains(String(decoding: name, as: UTF8.self).lowercased()) {
-            let digits = rest.prefix(while: \.isDigit)
-            if digits.count >= 3, rest[digits.endIndex...].allSatisfy({ "!@#$%&*".utf8.contains($0) }) { return true }
+        if ["senha", "mudar", "admin", "qwerty", "password", "welcome", "changeme", "trocar"].contains(String(decoding: name, as: UTF8.self).lowercased()) {
+            let digits = rest.prefix(while: \.isDigit), end = rest[digits.endIndex...]
+            if digits.count >= 3 || !digits.isEmpty && end.first.map({ "!@#$".utf8.contains($0) }) == true, end.allSatisfy({ "!@#$%&*".utf8.contains($0) }) {
+                return true
+            }
         }
         if name.count >= 3, name.dropFirst().allSatisfy(\.isLower) {
             let signs = rest.prefix { "!@$*&".utf8.contains($0) }, digits = rest[signs.endIndex...].prefix(while: \.isDigit)
@@ -107,11 +112,28 @@ enum PasswordWord {
             let year = rest.prefix(while: \.isDigit), end = rest[year.endIndex...]
             if name[0].isUpper, year.count >= 2, (1...2).contains(end.count), end.allSatisfy({ "!@#$%&*".utf8.contains($0) }) { return true }
         }
-        guard bytes.contains(where: { "@$!".utf8.contains($0) }) else { return false }
+        guard bytes.contains(where: { "@$!".utf8.contains($0) }) || word.prefix(8).lowercased() == "passw0rd" else { return false }
         let plain = String(word.lowercased().map { ["@": "a", "0": "o", "1": "i", "3": "e", "$": "s", "5": "s", "!": "i"][$0] ?? $0 })
         return ["password", "passw", "senha", "qwerty", "admin", "letmein"].contains(where: plain.contains)
             && !word.lowercased().contains("password") && !word.lowercased().contains("senha")
     }
+
+    /// "gato2024", "Mudar@123", "tangerine42": a word and what the site asked for besides. People call classes, rooms and
+    /// campaigns that too, so this only counts with something around it that says password.
+    static func isMadeUp(_ word: Substring) -> Bool {
+        let bytes = word.utf8, name = bytes.prefix(while: \.isLetter), rest = bytes[name.endIndex...]
+        let signs = rest.prefix { "!@$%&*".utf8.contains($0) }, digits = rest[signs.endIndex...].prefix(while: \.isDigit), end = rest[digits.endIndex...]
+        guard name.count >= 3, name.dropFirst().allSatisfy(\.isLower), (6...40).contains(bytes.count), signs.count <= 2, digits.count >= 2, end.count <= 2,
+              end.allSatisfy({ "!@#$%&*".utf8.contains($0) })
+        else { return looksRight(String(word)) }
+        return !things.contains(word[..<name.endIndex].lowercased())
+    }
+
+    /// What is called by a word and a number, and is found near the word "password".
+    private static let things: Set<String> = [
+        "sha", "base", "hash", "aes", "rsa", "utf", "int", "uint", "float", "argon", "bcrypt", "oauth", "http", "python", "office", "microsoft", "windows",
+        "iphone", "ipad", "ios", "macos", "android", "galaxy",
+    ]
 
     // MARK: What is not a password
 

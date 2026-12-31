@@ -10,17 +10,21 @@ enum LabelledSecret {
             var start = 0
             while let found = lowercased.firstRange(of: label.name, from: start) {
                 start = found.upperBound
-                guard label.kind.isAllowed(at: found, in: bytes), let value = value(after: found, in: bytes, label.kind) else { continue }
+                guard label.kind.isAllowed(at: found, in: bytes) else { continue }
+                let value = value(after: found, in: bytes, label.kind)
                 switch label.kind {
                 case .people, .short:
-                    if isPassword(value), value.count > 11 || !isOfMeeting(found, in: lowercased) { return .looksLikePassword }
-                case .program: if isKey(value) { return .token }
-                case .variable: if isKeyOfEnvironment(value) { return .token }
-                case .anything: if PasswordWord.looksRight(String(value)), isLiteral(value) { return .token }
+                    let said = value.flatMap { isPassword($0) || isFourDigits($0) && SentPassword.isOfSomebody(found, in: bytes) ? $0 : nil }
+                    if let password = said ?? SentPassword.value(after: found, in: bytes), password.count > 11 || !isOfMeeting(found, in: lowercased) {
+                        return .looksLikePassword
+                    }
+                case .program: if let value, isKey(value) { return .token }
+                case .variable: if let value, isKeyOfEnvironment(value) { return .token }
+                case .anything: if let value, PasswordWord.looksRight(String(value)), isLiteral(value) { return .token }
                 }
             }
         }
-        if hasPasswordInAddress(bytes) || hasPasswordInCommand(bytes) { return .looksLikePassword }
+        if SentPassword.isPresent(in: bytes, lowercased) || hasPasswordInAddress(bytes) || hasPasswordInCommand(bytes) { return .looksLikePassword }
         return nil
     }
 
@@ -52,17 +56,20 @@ enum LabelledSecret {
             switch self {
             case .people, .program: return true
             case .short, .anything:
-                let isShouted = bytes[range].allSatisfy(\.isUpper)
-                return !before.isAlphanumeric && !"?&".utf8.contains(before) && (!isShouted || after == UInt8(ascii: "="))
-                    && (self == .anything || !isTicket(bytes[..<range.lowerBound]))
+                guard !before.isAlphanumeric, !"?&".utf8.contains(before) else { return false }
+                // "PASS: TestParseV2" and "KEY: value" are of programs, "PW:" is of people.
+                if bytes[range].allSatisfy(\.isUpper), after != UInt8(ascii: "="), !bytes[range].starts(with: "PW".utf8) {
+                    return self == .short && SentPassword.isAfterLogin(range.lowerBound, in: bytes, needsSign: true)
+                }
+                return self == .anything || !isTicket(bytes[..<range.lowerBound])
             case .variable: return "=:".utf8.contains(after) && bytes[range].allSatisfy { !$0.isLower }
             }
         }
 
-        /// "Boarding pass: LA8084", "Season pass: 2026A1", "First pass: 1024x768"
+        /// "Boarding pass: LA8084", "First pass: 1024x768", "Low pass: 12000Hz"
         private func isTicket(_ before: ArraySlice<UInt8>) -> Bool {
             let words = String(decoding: before.suffix(9), as: UTF8.self).lowercased()
-            return ["boarding ", "season ", "day ", "first ", "second ", "1st ", "2nd "].contains(where: words.hasSuffix)
+            return ["boarding ", "season ", "day ", "low ", "high ", "first ", "second ", "1st ", "2nd "].contains(where: words.hasSuffix)
         }
     }
 
@@ -119,12 +126,14 @@ enum LabelledSecret {
         return value.isEmpty ? nil : value
     }
 
-    private static func isPassword(_ value: Substring) -> Bool {
+    static func isPassword(_ value: Substring) -> Bool {
         guard value.count >= 6, isLiteral(value) else { return false }
         let bytes = value.utf8, hasLetter = bytes.contains(where: \.isLetter), hasDigit = bytes.contains(where: \.isDigit)
         if hasLetter { return hasDigit || bytes.dropLast().contains { "@#$%&!".utf8.contains($0) } }
         return bytes.allSatisfy(\.isDigit)
     }
+
+    static func isFourDigits(_ value: Substring) -> Bool { (4...5).contains(value.utf8.count) && value.utf8.allSatisfy(\.isDigit) }
 
     private static func isKeyOfEnvironment(_ value: Substring) -> Bool {
         let key = value.hasPrefix("base64:") ? value.dropFirst(7) : value
@@ -135,7 +144,7 @@ enum LabelledSecret {
     }
 
     private static func isKey(_ value: Substring) -> Bool {
-        guard value.utf8.count >= 12, isLiteral(value), value.utf8.contains(where: \.isLetter), value.utf8.contains(where: \.isDigit) else {
+        guard value.utf8.count >= 12, value.utf8.contains(where: \.isLetter), value.utf8.contains(where: \.isDigit), isLiteral(value) else {
             return false
         }
         return WordShape(value).averageRun < 3.4
@@ -232,14 +241,15 @@ enum LabelledSecret {
 }
 
 private extension Substring {
-    /// "do wifi", "da Netflix", "for the guests": what a password is of, up to six words.
+    /// "do wifi", "da Netflix", "for ana@example.com", "5GHz": what a password is of, up to six words.
     func droppingConnectors() -> Substring {
         var rest = self
         for turn in 0..<6 {
             let trimmed = rest.drop { $0 == " " }
-            let word = trimmed.prefix { $0.isLetter || $0 == "-" }
-            guard !word.isEmpty, trimmed.startIndex != rest.startIndex, !Self.verbs.contains(word.lowercased()),
-                  turn > 0 || Self.connectors.contains(word.lowercased())
+            let word = trimmed.prefix { !$0.isWhitespace && !":=".contains($0) }
+            guard let last = word.last, last.isLetter || last.isNumber || "-+".contains(last), trimmed.startIndex != rest.startIndex,
+                  word.allSatisfy({ $0.isLetter || $0.isNumber || "-+.,@_".contains($0) }), !Self.verbs.contains(word.lowercased()),
+                  turn > 0 || Self.connectors.contains(word.lowercased()) || word.isBand
             else { return rest }
             rest = trimmed[word.endIndex...]
         }
@@ -250,6 +260,12 @@ private extension Substring {
         "do", "da", "de", "dos", "das", "for", "of", "to", "para", "no", "na", "wifi", "wi-fi", "nova", "atual", "inicial", "mestra", "mestre",
         "padr\u{e3}o", "provis\u{f3}ria", "tempor\u{e1}ria",
     ]
+
+    /// "5G", "2.4GHz": a network says it, and its password too.
+    private var isBand: Bool {
+        let number = prefix { $0.isNumber || ".,".contains($0) }
+        return (1...3).contains(number.count) && ["g", "ghz"].contains(self[number.endIndex...].lowercased())
+    }
 
     /// " (wifi)", " [temporary]"
     func droppingAside() -> Substring {
@@ -279,7 +295,9 @@ private extension Substring {
     }
 
     private static let verbs: Set<String> = ["\u{e9}", "is", "eh", "ist", "es"]
+}
 
+extension Substring {
     func trimmingEnd(while isUnwanted: (Character) -> Bool) -> Substring {
         var rest = self
         while let last = rest.last, isUnwanted(last) { rest.removeLast() }

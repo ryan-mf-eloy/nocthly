@@ -54,6 +54,7 @@ public enum ClipboardScenes {
             scene("clipboard-empty", [], height: 250) { _ in },
             scene("clipboard-refused", status: refused(.concealed, "1Password")) { _ in },
             scene("clipboard-refused-guess", status: refused(.looksLikePassword)) { _ in },
+            scene("clipboard-refused-disk", status: refused(.notWritten)) { _ in },
             scene("clipboard-paused", status: .init(state: .paused(until: now.addingTimeInterval(3_600)))) { _ in },
             scene("clipboard-paused-empty", [], status: .init(state: .paused(until: nil)), height: 250) { _ in },
             scene("clipboard-blocked", status: .init(state: .blocked)) { _ in },

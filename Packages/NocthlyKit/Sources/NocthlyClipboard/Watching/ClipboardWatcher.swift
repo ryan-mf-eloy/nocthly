@@ -386,7 +386,11 @@ public final class ClipboardWatcher: ClipboardService {
         case .refused(let reason): refuse(ClipRefusal(reason: reason, date: now))
         case .kept(let result):
             // Switched off, or paused, while it was being looked at.
-            guard isOn, let saved = try? await clips.save(result.clip, payload: result.payload) else { return }
+            guard isOn else { return }
+            guard let saved = try? await clips.save(result.clip, payload: result.payload) else {
+                if isOn { refuse(ClipRefusal(reason: .notWritten, date: now)) }
+                return
+            }
             copiesSincePruning += 1
             let isBrowser = source.map { ClipGuard.isBrowser($0.bundleID) } ?? false
             if seen == count { newest = (saved.id, now + (isBrowser ? Pace.clearingOfBrowser : Pace.clearing)) }

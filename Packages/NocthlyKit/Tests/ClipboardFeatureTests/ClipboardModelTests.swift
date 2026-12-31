@@ -2,9 +2,9 @@ import AppKit
 import Foundation
 import NocthlyCore
 import NocthlyDemo
-import NocthlyDesign
 import Testing
 @testable import ClipboardFeature
+@testable import NocthlyDesign
 
 @MainActor
 struct ClipboardModelTests {
@@ -156,6 +156,26 @@ struct ClipboardModelTests {
         _ = desk.clips.save(one, payload: payload("one"))
         await desk.model.load()
         #expect(desk.model.plan.tiles.first?.clip == one, "with its pin and its time")
+    }
+
+    @Test func theWayBackSaysWhenItFails() async throws {
+        let one = clip("one")
+        let desk = Desk([one])
+        let broken = Broken(desk.clips)
+        broken.isBroken.withLock { $0 = false }
+        var services = desk.services
+        services.clips = broken
+        let model = ClipboardModel(services: services, notch: desk.notch, settings: desk.settings, pictures: ClipPictures(), memory: RefusalMemory())
+        await model.load()
+        await model.delete(one)
+        let deleted = try #require(model.toast)
+        broken.isBroken.withLock { $0 = true }
+        deleted.action?()
+        #expect(await eventually { model.toast?.id != deleted.id })
+        #expect(model.toast?.symbol == "exclamationmark.triangle")
+        broken.isBroken.withLock { $0 = false }
+        deleted.action?()
+        #expect(await eventually { desk.clips.clip(id: one.id) == one })
     }
 
     @Test func deletingWhatIsSeenLargeGoesBack() async {

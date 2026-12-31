@@ -82,7 +82,8 @@ struct RefusalLine: View {
     var body: some View {
         let words = ClipWords.refusal(refusal), canAllow = ClipWords.canBeAllowed(refusal.reason)
         ClipLine(
-            symbol: "lock.shield", text: words.what, detail: words.why, actionTitle: canAllow ? L("Ajustar", "Adjust") : nil, action: onSettings
+            symbol: refusal.reason == .notWritten ? "exclamationmark.triangle" : "lock.shield", text: words.what, detail: words.why,
+            actionTitle: canAllow ? L("Ajustar", "Adjust") : nil, action: onSettings
         )
         .onHover { isHovered = $0 }
         .task(id: Countdown(refusal: refusal, isHovered: isHovered)) {

@@ -154,6 +154,9 @@ final class MemoryClips: ClipsRepository {
     private var entries: [Entry] = []
     private(set) var prunings: [(before: Date?, limit: Int)] = []
     var onSave: (() -> Void)?
+    /// A disk with no room left.
+    var isFull = false
+    private struct Full: Error {}
 
     var all: [Clip] { entries.map(\.clip).sorted { $0.copiedAt > $1.copiedAt } }
     var texts: [String] { all.map(\.text) }
@@ -162,7 +165,8 @@ final class MemoryClips: ClipsRepository {
     func clip(id: UUID) -> Clip? { all.first { $0.id == id } }
     func kinds() -> Set<Clip.Kind> { Set(all.map(\.kind)) }
 
-    func save(_ clip: Clip, payload: ClipPayload) -> Clip {
+    func save(_ clip: Clip, payload: ClipPayload) throws -> Clip {
+        guard !isFull else { throw Full() }
         onSave?()
         var clip = clip
         let same = entries.firstIndex { $0.clip.kind == clip.kind && $0.clip.text == clip.text && (!clip.text.isEmpty || $0.payload == payload) }
