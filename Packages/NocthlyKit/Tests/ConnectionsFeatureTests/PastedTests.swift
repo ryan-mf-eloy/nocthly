@@ -47,6 +47,8 @@ import Testing
         "claude mcp add files -e TOKEN=a -- npx -y @acme/files --root /tmp", "codex mcp add files --env TOKEN=a -- npx -y @acme/files --root /tmp",
         "claude mcp add-json files '{\"command\": \"npx\", \"args\": [\"-y\", \"@acme/files\", \"--root\", \"/tmp\"], \"env\": {\"TOKEN\": \"a\"}}'",
         "claude mcp add --scope user -e TOKEN=a files npx -y @acme/files --root /tmp",
+        "codex mcp add files --env=TOKEN=a -- npx -y @acme/files --root /tmp",
+        "claude mcp add --scope=user files --env=TOKEN=a -- npx -y @acme/files --root /tmp",
     ])
     func readsTheCommandsOfOtherApps(_ text: String) throws {
         let connection = try #require(servers(text)?.connections.first)
@@ -54,11 +56,22 @@ import Testing
         #expect(connection.config.transport == .stdio(command: "npx", arguments: ["-y", "@acme/files", "--root", "/tmp"], environment: ["TOKEN": "a"]))
     }
 
+    @Test func aProgramInAFolderWithSpacesStaysWhole() throws {
+        let text = #"claude mcp add files -- "/Applications/My App.app/Contents/MacOS/server" --root "/tmp/a b""#
+        #expect(try #require(servers(text)?.connections.first).config.transport == .stdio(
+            command: "/Applications/My App.app/Contents/MacOS/server", arguments: ["--root", "/tmp/a b"], environment: [:]
+        ))
+    }
+
     @Test func readsAKeyInAHeader() throws {
         let form = try #require(address(#"claude mcp add --transport http acme https://api.acme.test/mcp --header "Authorization: Bearer abc""#))
         #expect((form.name, form.signIn, form.header, form.prefix, form.key) == ("acme", .key, "Authorization", "Bearer ", "abc"))
         let empty = try #require(address(#"claude mcp add -t http acme https://api.acme.test/mcp -H "X-Api-Key: <your-key>""#))
         #expect(empty.key.isEmpty && empty.signIn == .key && empty.header == "X-Api-Key" && empty.prefix.isEmpty)
+        let several = try #require(address(
+            #"codex mcp add acme --url=https://api.acme.test/mcp --header "X-Team: 7" --header="Authorization: Bearer abc""#
+        ))
+        #expect((several.url?.host, several.header, several.key) == ("api.acme.test", "Authorization", "abc"))
     }
 
     @Test func talksToTheServerInsteadOfAPassThrough() throws {

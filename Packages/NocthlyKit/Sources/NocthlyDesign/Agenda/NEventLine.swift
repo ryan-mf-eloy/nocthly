@@ -6,6 +6,7 @@ import SwiftUI
 /// The next event hangs the longest. Pointing at one, or clicking it, makes it drop further and shows the rest.
 public struct NEventLine: View {
     private let events: [NEvent]
+    private let day: Date?
     private let fixedNow: Date?
     private let onOpen: (URL) -> Void
     @Environment(\.nFixedNow) private var sceneNow
@@ -25,12 +26,15 @@ public struct NEventLine: View {
     ///   - now: a fixed present. Without it the face moves with the clock while the line can be seen.
     ///   - onOpen: receives the address of the call or of the event. Only web and mail addresses arrive here.
     public init(_ events: [NEvent], now: Date? = nil, onOpen: @escaping (URL) -> Void) {
-        self.init(events, now: now, chosen: nil, onOpen: onOpen)
+        self.init(events, day: nil, now: now, onOpen: onOpen)
     }
 
-    /// - Parameter chosen: an event that is open from the start.
-    init(_ events: [NEvent], now: Date? = nil, chosen: Int?, onOpen: @escaping (URL) -> Void) {
+    /// - Parameters:
+    ///   - day: which one, for events that also go on in others.
+    ///   - chosen: an event that is open from the start.
+    init(_ events: [NEvent], day: Date? = nil, now: Date? = nil, chosen: Int? = nil, onOpen: @escaping (URL) -> Void) {
         self.events = events
+        self.day = day
         fixedNow = now
         self.onOpen = onOpen
         _chosen = State(initialValue: chosen)
@@ -38,7 +42,7 @@ public struct NEventLine: View {
 
     public var body: some View {
         let format = WidgetFormat(now: now)
-        let layout = EventLineLayout(events, now: now, width: width, calendar: format.calendar)
+        let layout = EventLineLayout(events, day: day, now: now, width: width, calendar: format.calendar)
         VStack(alignment: .leading, spacing: NTheme.Space.s) {
             if !layout.allDay.isEmpty { AllDayNames(events: layout.allDay.map { events[$0] }) }
             if layout.width > width + 1 {
@@ -386,9 +390,10 @@ private struct PeopleOnColor: View {
 
     var body: some View {
         let shown = names.count > limit ? Array(names.prefix(limit - 1)) : names
+        let colors = PeopleColors(names)
         HStack(spacing: -5) {
             ForEach(Array(shown.enumerated()), id: \.offset) { index, name in
-                NAvatar(name: name, side: 20)
+                NAvatar(name: name, side: 20, colors: colors)
                     .overlay { Circle().stroke(ring, lineWidth: 1.5).padding(-0.75) }
                     .zIndex(Double(names.count - index))
             }

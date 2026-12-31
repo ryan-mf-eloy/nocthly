@@ -44,10 +44,16 @@ public struct WidgetView: View {
         // The thing itself is named below.
         if widget.about != nil || (widget.figure != nil && widget.figure?.label == widget.title) { return nil }
         guard case .events(let events) = widget.content else { return widget.title == widget.serviceName ? nil : widget.title }
-        let days = format.days(events + (widget.freeTimes ?? []).map { NEvent.free($0).asCalendarEvent })
+        let days = days(of: all(events))
         guard let first = days.first else { return widget.title }
-        if days.count == 1 { return format.heading(ofDay: first.id) }
-        return first.id >= format.calendar.startOfDay(for: format.now) ? L("próximos dias", "next days") : nil
+        if days.count == 1 { return format.heading(ofDay: first.date) }
+        return first.date >= format.calendar.startOfDay(for: format.now) ? L("próximos dias", "next days") : nil
+    }
+
+    private func all(_ events: [CalendarEvent]) -> [NEvent] { events.map(NEvent.init) + (widget.freeTimes ?? []).map(NEvent.free) }
+
+    private func days(of events: [NEvent]) -> [DayLinesLayout.Day] {
+        DayLinesLayout(events, now: format.now, calendar: format.calendar).days
     }
 
     private var headAction: (@MainActor () -> Void)? {
@@ -84,11 +90,11 @@ public struct WidgetView: View {
             MailList(rows: rows, onOpen: open)
         } else {
             let format = format
-            let hasTimes = rows.allSatisfy { $0.meeting != nil && ($0.date != nil || $0.trailing != nil) }
+            let timeWidth = rows.allSatisfy { $0.meeting != nil } ? MeetingRow.timeWidth(rows, format) : nil
             GrowingList(rows) { row, _, isFollowed in
                 if let meeting = row.meeting {
                     LinkRow(url: row.url, label: MeetingRow.spoken(row, meeting, format), showsDivider: isFollowed, onOpen: open) {
-                        MeetingRow(row: row, meeting: meeting, format: format, hasTimes: hasTimes)
+                        MeetingRow(row: row, meeting: meeting, format: format, timeWidth: timeWidth)
                     }
                 } else if let page = row.page {
                     LinkRow(url: row.url, label: PageRow.spoken(row, page, format), onOpen: open) {
@@ -112,9 +118,10 @@ public struct WidgetView: View {
 
     @ViewBuilder
     private func agenda(_ events: [CalendarEvent]) -> some View {
-        let all = events.map(NEvent.init) + (widget.freeTimes ?? []).map(NEvent.free)
-        if all.isEmpty { empty } else if format.days(all.map(\.asCalendarEvent)).count == 1 {
-            NEventLine(all, onOpen: open)
+        let all = all(events)
+        let days = days(of: all)
+        if all.isEmpty { empty } else if days.count == 1 {
+            NEventLine(all, day: days[0].date, onOpen: open)
         } else {
             NDayLines(all, onOpen: open)
         }
@@ -184,13 +191,6 @@ public struct WidgetView: View {
     /// Addresses come from the service, so anything that is not web or mail is ignored.
     private func open(_ url: URL) {
         if LinkPolicy.allows(url) { onOpen(url) }
-    }
-}
-
-extension NEvent {
-    /// Only for grouping by day.
-    nonisolated var asCalendarEvent: CalendarEvent {
-        CalendarEvent(id: id, title: title, start: start, end: end, isAllDay: isAllDay, colorHex: colorHex)
     }
 }
 

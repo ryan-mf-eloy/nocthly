@@ -132,7 +132,7 @@ private struct IssueRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             if !issue.labels.isEmpty { LabelDots(labels: issue.labels) }
             if let due = issue.due, !isOver {
-                Text(format.ago(due)).nText(.caption, due < format.now ? NTheme.danger : NTheme.textTertiary).fixedSize()
+                Text(format.ago(due)).nText(.caption, format.isOverdue(due) ? NTheme.danger : NTheme.textTertiary).fixedSize()
             }
             if let checks = issue.checks {
                 let look = IssueStyle.checks(checks)

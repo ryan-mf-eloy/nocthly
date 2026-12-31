@@ -226,6 +226,23 @@ func settle(_ model: ConnectionsModel, _ connections: SampleConnections, until d
         #expect(environment == ["LOG_LEVEL": "debug"])
     }
 
+    /// Such a service has no guide, and what it turns out to need has to be asked for all the same.
+    @Test func aOneClickServiceThatNeedsMoreGetsTheFieldsOfAServer() async {
+        let notion = SampleStates.notion
+        let connections = SampleConnections([notion])
+        let model = makeModel(connections)
+        #expect(!model.canEdit(notion.config))
+        model.edit(notion, signIn: .key)
+        #expect(model.page == .server(notion.id) && model.setup == nil && model.server.signIn == .key)
+        model.edit(notion, signIn: .browser)
+        #expect(model.page == .server(notion.id) && model.server.needsClient)
+        model.server.clientID = "mine"
+        model.submitServer()
+        await settle(model, connections) { model.page == .detail(notion.id) }
+        #expect(connections.saved.last?.config.auth == .oauthClient(clientID: "mine", scopes: []))
+        #expect(connections.saved.last?.config.catalogID == "notion")
+    }
+
     @Test func aFailureKeepsWhatWasTyped() async {
         let connections = SampleConnections([SampleStates.files], refusal: "sem espaço")
         let model = makeModel(connections)

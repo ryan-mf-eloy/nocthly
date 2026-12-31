@@ -12,6 +12,10 @@ nonisolated struct ShellWords: Equatable {
     var command: String
     var arguments: [String]
 
+    init(command: String, arguments: [String], variables: [Variable] = []) {
+        (self.command, self.arguments, self.variables) = (command, arguments, variables)
+    }
+
     /// `nil` when there is no command or a quote never ends.
     init?(_ line: String) {
         guard var words = Self.split(line) else { return nil }

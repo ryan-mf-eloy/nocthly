@@ -272,14 +272,14 @@ enum Markup {
             .reduce(text) { $0.replacingOccurrences(of: $1.0, with: $1.1) }
     }
 
-    /// Markdown without the tags mixed into it. Code blocks stay as they are.
+    /// Markdown without the tags mixed into it. Code stays as it is.
     static func plainMarkdown(_ text: String) -> String {
         let blocks = text.prefix(WidgetContext.documentLimit * 2).components(separatedBy: "```").enumerated().map { index, block in
             guard index.isMultiple(of: 2) else { return block }
             let linked = block.replacing(/<(mention-[a-z-]+|page|database)\b[^<>]*?\burl="([^"]+)"[^<>]*>([^<]+)<\/\1>/) {
                 "[\($0.3)](\($0.2))"
             }
-            return decoded(linked.replacing(/<\/?[a-zA-Z][a-zA-Z0-9_-]*(?:\s[^<>]*)?\/?>/, with: ""))
+            return decoded(linked.replacing(/(`[^`\n]+`)|<\/?[a-zA-Z][a-zA-Z0-9_-]*(?:\s[^<>]*)?\/?>/) { $0.1.map(String.init) ?? "" })
         }
         let lines = blocks.joined(separator: "```").replacing(/\n[ \t]*\n(?:[ \t]*\n)+/, with: "\n\n")
         return lines.trimmingCharacters(in: .whitespacesAndNewlines)

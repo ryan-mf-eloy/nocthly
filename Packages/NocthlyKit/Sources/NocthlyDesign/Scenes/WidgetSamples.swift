@@ -328,7 +328,7 @@ enum WidgetSamples {
         WidgetModel(title: title, serviceName: name, serviceID: id, content: .table(columns: [], rows: []), openURL: link("number"), figure: figure)
     }
 
-    private static var days: [String] { (0..<14).map { "\($0 + 2) \(L("jan", "Jan"))" } }
+    private static var days: [String] { (0..<14).map { L("\($0 + 2) jan", "Jan \($0 + 2)") } }
 
     static var number: WidgetModel {
         let title = L("Receita de janeiro", "Revenue in January")
@@ -357,7 +357,7 @@ enum WidgetSamples {
 
     static var table: WidgetModel {
         WidgetModel(title: L("Clientes", "Customers"), serviceName: "Airtable", serviceID: "airtable", content: .table(
-            columns: [L("Cliente", "Customer"), L("Plano", "Plan"), L("Pessoas", "People"), L("Por mês", "By month"), L("Desde", "Since")],
+            columns: [L("Cliente", "Customer"), L("Plano", "Plan"), L("Pessoas", "People"), L("Por mês", "Per month"), L("Desde", "Since")],
             rows: [
                 ["Atlas", L("Anual", "Yearly"), "24", L("R$ 1.176", "$216"), L("12 mar", "Mar 12")],
                 ["Bistrô Lia", L("Mensal", "Monthly"), "3", L("R$ 147", "$27"), L("2 nov", "Nov 2")],
@@ -368,7 +368,7 @@ enum WidgetSamples {
     }
 
     static var fields: WidgetModel {
-        WidgetModel(title: "api-producao", serviceName: "Vercel", serviceID: "vercel", content: .fields([
+        WidgetModel(title: L("api-producao", "api-production"), serviceName: "Vercel", serviceID: "vercel", content: .fields([
             .init(label: L("Estado", "Status"), value: L("Pronto", "Ready")), .init(label: L("Ramo", "Branch"), value: "main"),
             .init(label: L("Duração", "Duration"), value: "1 min 12 s"), .init(label: L("Endereço", "Address"), value: "https://example.com/deploy"),
             .init(label: L("Autor", "Author"), value: "Theo Brandt"),

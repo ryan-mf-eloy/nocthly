@@ -152,13 +152,14 @@ struct MeetingRow: View {
     let row: WidgetModel.Row
     let meeting: WidgetModel.Meeting
     let format: WidgetFormat
-    /// When every row has one, the times form a column at the left.
-    let hasTimes: Bool
+    /// When every row has one, the times form a column at the left, as wide as the longest.
+    let timeWidth: CGFloat?
 
     var body: some View {
         HStack(spacing: NTheme.Space.m) {
-            if hasTimes {
-                Text(when ?? "").nText(.caption, NTheme.textTertiary).monospacedDigit().lineLimit(1).frame(width: 46, alignment: .leading)
+            if let timeWidth {
+                Text(Self.when(row, format) ?? "").nText(.caption, NTheme.textTertiary).monospacedDigit().lineLimit(1)
+                    .frame(width: timeWidth, alignment: .leading)
             }
             Text(row.title).nText(.body, NTheme.textPrimary).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
             if !meeting.people.isEmpty { NAvatarStack(meeting.people, side: 20, limit: 3).accessibilityHidden(true) }
@@ -168,7 +169,14 @@ struct MeetingRow: View {
         }
     }
 
-    private var when: String? { row.date.map(format.moment) ?? row.trailing }
+    private static func when(_ row: WidgetModel.Row, _ format: WidgetFormat) -> String? { row.date.map(format.moment) ?? row.trailing }
+
+    /// About the width of the longest time, or nil when one is missing: "ontem" needs half of what "yesterday" does.
+    static func timeWidth(_ rows: [WidgetModel.Row], _ format: WidgetFormat) -> CGFloat? {
+        let times = rows.compactMap { when($0, format) }
+        guard times.count == rows.count, let longest = times.map(\.count).max() else { return nil }
+        return min(max(CGFloat(longest) * 6.2, 36), 78)
+    }
 
     /// The most useful of what is known.
     private var outcome: String? {
@@ -179,7 +187,7 @@ struct MeetingRow: View {
 
     static func spoken(_ row: WidgetModel.Row, _ meeting: WidgetModel.Meeting, _ format: WidgetFormat) -> String {
         var parts = [row.title]
-        if let when = row.date.map(format.moment) ?? row.trailing { parts.append(when) }
+        if let when = when(row, format) { parts.append(when) }
         if !meeting.people.isEmpty { parts.append(L("com ", "with ") + WidgetFormat.people(meeting.people, limit: 4)) }
         if let decisions = meeting.decisions, decisions > 0 { parts.append(MeetingWords.decisions(decisions)) }
         if let tasks = meeting.tasks, tasks > 0 { parts.append(MeetingWords.tasks(tasks)) }

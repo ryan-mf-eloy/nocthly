@@ -11,7 +11,9 @@ extension View {
     }
 
     /// Starts with the keyboard, when the panel has it, so the arrows and Return work before anything is clicked.
-    func takesKeys() -> some View { modifier(KeyTarget()) }
+    ///
+    /// - Parameter isWanted: `false` while a field inside has it. It comes back afterwards.
+    func takesKeys(_ isWanted: Bool = true) -> some View { modifier(KeyTarget(isWanted: isWanted)) }
 }
 
 enum PanelFit {
@@ -20,6 +22,7 @@ enum PanelFit {
 }
 
 private struct KeyTarget: ViewModifier {
+    let isWanted: Bool
     @FocusState private var isFocused: Bool
 
     func body(content: Content) -> some View {
@@ -27,7 +30,7 @@ private struct KeyTarget: ViewModifier {
             .focusable()
             .focused($isFocused)
             .focusEffectDisabled()
-            .task { isFocused = true }
+            .task(id: isWanted) { if isWanted { isFocused = true } }
     }
 }
 

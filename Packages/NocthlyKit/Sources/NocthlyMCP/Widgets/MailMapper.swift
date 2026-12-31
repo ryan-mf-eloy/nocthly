@@ -28,6 +28,7 @@ enum MailMapper {
     }
 
     private static func conversation(_ messages: [JSONValue], _ json: JSONValue, _ context: WidgetContext) -> WidgetModel? {
+        let messages = messages.suffix(WidgetContext.rowLimit)
         // Together they are as long as one document.
         let limit = max(400, min(6000, WidgetContext.documentLimit / max(messages.count, 1)))
         let rows = messages.compactMap { item -> WidgetModel.Row? in

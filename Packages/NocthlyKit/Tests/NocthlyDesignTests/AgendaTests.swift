@@ -66,6 +66,17 @@ struct AgendaTests {
         #expect(layout([event(14, 15)], now: 12).width == 632)
     }
 
+    @Test func aLongNameTakesTheFreeTimeAfterIt() {
+        func named(_ start: Double, _ title: String) -> NEvent { NEvent(id: title, title: title, start: at(start), end: at(start + 0.5)) }
+        let line = layout([named(12.5, "Lunch with Julia"), named(15.5, "Launch review"), named(17, "Conversation with Atlas")], now: 14.6)
+        // It stays behind the present, and the line is no longer for it.
+        #expect(line.notches[0].width > 110 && line.now.map { line.notches[0].maxX < $0 } == true)
+        #expect(line.notches[2].width == EventLineLayout.nextWidth && line.width == 632)
+        // The next one keeps its place, and a short name takes no more than it needs.
+        let close = layout([named(15, "Review"), named(16, "Conversation with Atlas"), named(17, "Sales")], now: 14)
+        #expect(close.notches[1].maxX < close.notches[2].x && close.notches[2].width < 90)
+    }
+
     @Test func freeTimeIsOpenAndAWholeDayIsNotANotch() {
         let line = layout([event(0, 24, isAllDay: true), event(14, 15, kind: .free), event(16, 17, kind: .proposed)], now: 9)
         #expect(line.allDay == [0] && line.notches.map(\.index) == [1, 2] && line.notches.allSatisfy { $0.role == .open })
@@ -103,7 +114,47 @@ struct AgendaTests {
         #expect(open.minX >= 0 && open.maxX <= line.width && line.notch(at: CGPoint(x: 600, y: 400), open: 0) == nil)
     }
 
+    @Test func aNightShiftDoesNotTakeTheDay() {
+        let line = layout([event(22, 31, day: -1), event(10, 11), event(20, 21)], now: 14)
+        #expect(line.now != nil && line.notches.map(\.role) == [.past, .past, .next])
+        #expect(line.position(of: at(20)) + 1 == line.notches[2].x)
+        // The evening before can be asked for.
+        let before = EventLineLayout([event(22, 31, day: -1)], day: at(0, day: -1), now: at(14), width: 632, calendar: calendar)
+        #expect(before.now == nil && before.start < at(22, day: -1))
+    }
+
     // MARK: Days
+
+    private func days(_ events: [NEvent], now: Double = 12) -> [DayLinesLayout.Day] {
+        DayLinesLayout(events, now: at(now), calendar: calendar).days
+    }
+
+    private func numbers(_ days: [DayLinesLayout.Day]) -> [Int] { days.map { calendar.component(.day, from: $0.date) } }
+
+    @Test func aTripIsOnEveryDayOfIt() {
+        // Monday to Wednesday, as Google says it, as Apple says it, and at hours.
+        for trip in [event(0, 72, day: 3, isAllDay: true), event(0, 71.99, day: 3, isAllDay: true), event(8, 66, day: 3)] {
+            let days = days([event(10, 11), event(9, 10, day: 4), trip])
+            #expect(numbers(days) == [15, 18, 19, 20] && days.map(\.events) == [[0], [2], [2, 1], [2]])
+            #expect(days.dropFirst().allSatisfy { $0.marks.first == .init(index: 2, start: 0, end: 1) })
+        }
+        #expect(days([event(0, 24, isAllDay: true)]).map(\.events) == [[0]] && days([event(0, 0, isAllDay: true)]).map(\.events) == [[0]])
+    }
+
+    @Test func aLongLeaveIsOnlyOnTheDaysThatMatter() {
+        let leave = event(0, 24 * 200, day: -60, isAllDay: true)
+        #expect(numbers(days([leave])) == [15])
+        let week = days([leave, event(10, 11, day: 3)])
+        #expect(numbers(week) == [15, 18] && week.map(\.events) == [[0], [0, 1]])
+        #expect(days([event(0, 24 * 200, day: 3, isAllDay: true)]).map(\.events) == [[0]])
+    }
+
+    @Test func freeTimesAreNotEvents() {
+        let events = [event(9, 10, kind: .free), event(11, 12, kind: .free), event(14, 15)]
+        func summary(_ indices: [Int]) -> String? { DayLinesLayout(indices.map { events[$0] }, now: day, calendar: calendar).days.first?.summary(of: indices.map { events[$0] }) }
+        #expect(summary([0]) == L("1 horário livre", "1 free slot") && summary([0, 1]) == L("2 horários livres", "2 free slots"))
+        #expect(summary([0, 1, 2]) == "14.0" && summary([2, 2]) == L("2 eventos", "2 events"))
+    }
 
     @Test func daysShowTheFreeOnesBetween() {
         // Friday, Monday and Wednesday: Tuesday is free, and nobody asks about the weekend.

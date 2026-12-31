@@ -237,11 +237,17 @@ nonisolated enum ActionKind: Equatable {
             self = .issue(isPullRequest: true)
         } else if !words.isDisjoint(with: ["issue", "task", "ticket", "todo"]) {
             self = .issue(isPullRequest: false)
-        } else if !words.isDisjoint(with: ["page", "note", "document", "doc", "file"]) {
+        } else if !words.isDisjoint(with: ["page", "note", "document", "doc"]) || words.contains("file") && Self.isMarkdown(values) {
             self = .page
         } else {
             return nil
         }
+    }
+
+    /// Drawn as a page, any other file would lose its asterisks, its indentation and its lines.
+    private static func isMarkdown(_ values: [(name: String, value: JSONValue)]) -> Bool {
+        let names = values.filter { ["path", "filepath", "filename", "name", "title"].contains($0.name) }.compactMap(\.value.stringValue)
+        return names.contains { [".md", ".markdown"].contains { [name = $0.lowercased()] in name.hasSuffix($0) } }
     }
 
     /// "chat_postMessages" is chat, post, message.
@@ -480,7 +486,8 @@ nonisolated struct ActionArguments {
         gregorian.timeZone = match.4 == nil ? calendar.timeZone : match.7.flatMap { offset($0) } ?? zone
         parts.calendar = gregorian
         guard parts.isValidDate, let date = gregorian.date(from: parts) else { return nil }
-        return (Moment(date: date, hasTime: match.4 != nil), true)
+        // Seconds are not on the screen.
+        return (Moment(date: date, hasTime: match.4 != nil), (parts.second ?? 0) == 0)
     }
 
     private static func offset(_ text: Substring) -> TimeZone? {

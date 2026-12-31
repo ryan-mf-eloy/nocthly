@@ -18,13 +18,13 @@ public enum ConnectionsScenes {
 
     private static var field: [SnapshotScene] {
         [
-            pasted("offer", "", clipboard: "https://mcp.linear.com/mcp", height: 330),
-            pasted("pasted-service", "https://mcp.linear.com/mcp", height: 376),
-            pasted("pasted-address", "https://mcp.exemplo.com.br/mcp", height: 376),
-            pasted("pasted-key", "https://mcp.exemplo.com.br/mcp", height: 420) { $0.usesKey = true },
-            pasted("pasted-command", "npx -y @modelcontextprotocol/server-filesystem ~/Documents", height: 376),
-            pasted("pasted-many", SampleStates.configuration, height: 432),
-            pasted("pasted-unclear", "github.com/acme/mcp-server", height: 366),
+            pasted("offer", "", clipboard: "https://mcp.linear.com/mcp", height: 290),
+            pasted("pasted-service", "https://mcp.linear.com/mcp", height: 334),
+            pasted("pasted-address", "https://mcp.exemplo.com.br/mcp", height: 334),
+            pasted("pasted-key", "https://mcp.exemplo.com.br/mcp", height: 370) { $0.usesKey = true },
+            pasted("pasted-command", "npx -y @modelcontextprotocol/server-filesystem ~/Documents", height: 334),
+            pasted("pasted-many", SampleStates.configuration, height: 388),
+            pasted("pasted-unclear", "github.com/acme/mcp-server", height: 326),
         ]
     }
 
@@ -35,7 +35,7 @@ public enum ConnectionsScenes {
 
     private static func connecting(_ moment: Int, _ status: ConnectionStatus?) -> SnapshotScene {
         scene(
-            "connecting-\(moment)", SampleConnections([SampleStates.granola], answer: status ?? .connecting), height: 330,
+            "connecting-\(moment)", SampleConnections([SampleStates.granola], answer: status ?? .connecting), height: moment == 1 ? 330 : 290,
             // The tick is only there for a moment, so it starts when the scene does.
             onAppear: { if status != nil { $0.open(SampleCatalog.entry("notion")) } },
             prepare: { $0.apply([SampleStates.granola]) }
@@ -70,7 +70,7 @@ public enum ConnectionsScenes {
         [
             detail("detail", SampleStates.notion, height: 340),
             detail("detail-open", SampleStates.allowing[0], height: 508, open: [.write]),
-            detail("detail-custom", SampleStates.files, height: 364),
+            detail("detail-custom", SampleStates.files, height: 388),
             detail("detail-key", SampleStates.github, height: 190),
             detail("detail-sign-in", SampleStates.gmail, height: 190),
             detail("detail-closed-app", SampleStates.obsidian, height: 190),
@@ -83,7 +83,7 @@ public enum ConnectionsScenes {
 
     private static var questions: [SnapshotScene] {
         [
-            scene("review", SampleConnections(), height: 300) { model in
+            scene("review", SampleConnections(), height: 330) { model in
                 model.paste = "API_KEY=sk-123 REGION= npx -y @modelcontextprotocol/server-filesystem '/Users/ana/Meus documentos' --read-only"
                 model.submitPaste()
             },
@@ -96,11 +96,11 @@ public enum ConnectionsScenes {
                 model.paste = SampleStates.configuration
                 model.submitPaste()
             },
-            scene("server-web", SampleConnections([web]), height: 330) { model in
+            scene("server-web", SampleConnections([web]), height: 303) { model in
                 model.apply([web])
                 model.edit(web, signIn: .browser)
             },
-            scene("server-command", SampleConnections([SampleStates.files]), height: 300) { model in
+            scene("server-command", SampleConnections([SampleStates.files]), height: 254) { model in
                 model.apply([SampleStates.files])
                 model.edit(SampleStates.files)
             },

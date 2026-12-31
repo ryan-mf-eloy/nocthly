@@ -70,6 +70,13 @@ struct ActionPreviewTests {
         #expect(missing("notes_create", ["body": "# A", "pinned": true]) == ["pinned"])
     }
 
+    /// Drawn as Markdown, a script would lose asterisks, indentation and lines.
+    @Test func onlyMarkdownFilesAreDrawn() {
+        func file(_ path: JSONValue) -> ActionDraft? { draft("create_or_update_file", ["path": path, "content": "rm -rf *old*\n  x", "branch": "main"], service: "github") }
+        #expect(file("docs/Plan.MD")?.missingKeys == ["branch"] && file("run.sh") == nil && file("Makefile") == nil && file(1) == nil)
+        #expect(draft("write_file", ["content": "x"]) == nil)
+    }
+
     @Test func reminder() throws {
         let made = try #require(draft("reminder_create", ["title": "Pay", "due": "2027-01-20", "notes": "rent"]))
         guard case .reminder(let reminder) = made.content else { return #expect(Bool(false)) }
@@ -129,6 +136,7 @@ struct ActionPreviewTests {
         #expect(missing("create_event", ["title": "T", "start": ["dateTime": "2027-01-15T10:00:00Z", "note": "x"]]) == ["start"])
         #expect(missing("create_event", ["title": "T", "start": "2027-01-15", "end": "2027-01-17"]) == ["end"])
         #expect(missing("create_event", ["title": "T", "start": "2027-01-15T10:00:00", "timeZone": "America/Sao_Paulo", "allDay": false]) == [])
+        #expect(missing("create_event", ["title": "T", "start": "2027-01-15T10:00:30-03:00", "end": "2027-01-15T11:00:00.000-03:00"]) == ["start"])
     }
 
     /// What is read together with something else stays in the list when the other half is not understood.

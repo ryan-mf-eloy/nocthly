@@ -39,7 +39,8 @@ struct ConnectionDetailPage: View {
         }
         .nAnimation(.control, value: open)
         .nAnimation(.control, value: state.status)
-        .takesKeys()
+        // The field of the new name has them until it is done.
+        .takesKeys(model.renaming == nil)
         .onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow, .return]) { press in handle(press.key, groups) }
     }
 
@@ -63,7 +64,7 @@ struct ConnectionDetailPage: View {
             Text(L("Nada com esse nome", "Nothing with that name")).nText(.body, NTheme.textSecondary)
         } else if model.service(of: state.config) == nil {
             // Nobody but the server itself says what a tool does.
-            Text(L("Quem diz o que cada ferramenta faz é o próprio servidor.", "What each tool does is only what the server itself says."))
+            Text(L("Quem diz o que cada ferramenta faz é o próprio servidor.", "The server itself says what each tool does."))
                 .nText(.caption, NTheme.textSecondary).padding(.top, NTheme.Space.s)
         }
     }
@@ -179,7 +180,7 @@ private struct Notice: View {
 
     private func working(_ text: String) -> some View {
         HStack(spacing: NTheme.Space.m) {
-            NSpinner(size: 14, color: NTheme.textSecondary)
+            NSpinner(size: 14, color: NTheme.textSecondary).frame(width: 20)
             Text(text).nText(.body, NTheme.textPrimary).nShimmer()
             Spacer(minLength: NTheme.Space.s)
             NButton(L("Cancelar", "Cancel")) { model.stop(state.id) }

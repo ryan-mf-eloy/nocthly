@@ -88,6 +88,7 @@ enum IssueMapper {
         let name = value?.displayText ?? value?.text("status")
         guard let word = name?.lowercased() else {
             if let done = item.find("completed", "isCompleted", "checked", "done")?.boolValue { return (done ? .done : .todo, nil, nil) }
+            if item.find("completedAt") != nil { return (.done, nil, nil) }
             return item.has("completedAt", "isCompleted", "completed") ? (.todo, nil, nil) : nil
         }
         if isPullRequest(item), let state: Issue.State = ["open": .open, "opened": .open, "closed": .cancelled, "merged": .merged][word] {
