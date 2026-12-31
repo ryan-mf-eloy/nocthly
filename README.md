@@ -85,6 +85,8 @@ All the global ones can be changed or removed in Settings.
 
 ## AI
 
+<p align="center"><img src="docs/assets/screenshots/settings.webp" width="640" alt="Settings: the services that answer, and which model each kind of work uses"></p>
+
 Use one or several, and pick the model for each kind of work. Without a choice, your subscription answers; without one, your key.
 
 | Provider | With an API key | With your subscription |
@@ -224,7 +226,7 @@ flowchart TB
 | [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md) | Dependencies, fonts, logos and their licenses |
 | [CLAUDE.md](CLAUDE.md) | The rules of the code, for people and agents |
 
-Every push builds and tests on Linux and on two versions of macOS, opens the real app in demo mode and saves the pictures, a video and the `.app`.
+Every change to the code is built and tested on Linux and on two versions of macOS. CI also opens the real app in demo mode and saves the pictures, a video and the `.app`.
 
 ## Contribute
 

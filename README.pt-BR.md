@@ -85,6 +85,8 @@ Todos os globais podem ser trocados ou removidos em Ajustes.
 
 ## IA
 
+<p align="center"><img src="docs/assets/screenshots/settings.webp" width="640" alt="Ajustes: os serviços que respondem e o modelo de cada tipo de trabalho"></p>
+
 Use um ou vários e escolha o modelo para cada tipo de trabalho. Sem escolha, responde a sua assinatura; sem ela, a sua chave.
 
 | Provedor | Com chave de API | Com a sua assinatura |
@@ -224,7 +226,7 @@ flowchart TB
 | [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md) | Dependências, fontes, logos e suas licenças |
 | [CLAUDE.md](CLAUDE.md) | As regras do código, para pessoas e agentes |
 
-Cada envio compila e testa no Linux e em duas versões do macOS, abre o app de verdade em modo demonstração e guarda as imagens, um vídeo e o `.app`.
+Cada mudança no código é compilada e testada no Linux e em duas versões do macOS. O CI também abre o app de verdade em modo demonstração e guarda as imagens, um vídeo e o `.app`.
 
 ## Contribuir
 
