@@ -94,7 +94,7 @@ public struct NProjectHeading: View {
     public var body: some View {
         HStack(spacing: NTheme.Space.xs) {
             Text(title).nText(.title, NTheme.textPrimary).lineLimit(1).fixedSize()
-                .padding(.leading, isFirst ? NTheme.Space.xs : 0)
+                .padding(.leading, isFirst ? headerOverhang : 0)
                 .accessibilityAddTraits(.isHeader)
             NProjectSwitcher(desk, notch: notch, onRoom: onRoom)
         }

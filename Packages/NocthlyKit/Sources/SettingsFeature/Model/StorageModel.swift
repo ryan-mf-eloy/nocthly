@@ -59,7 +59,7 @@ final class StorageModel {
     var problem: String? {
         guard isAvailable == false else { return nil }
         guard let drive = drive(of: folder) else { return L("A pasta não está disponível", "The folder is not available") }
-        return L("\(drive.name) fora do ar", "\(drive.name) is offline")
+        return L("\(drive.name) indisponível", "\(drive.name) is offline")
     }
 
     // MARK: - Reading

@@ -47,7 +47,7 @@ public struct WidgetView: View {
         let days = days(of: all(events))
         guard let first = days.first else { return widget.title }
         if days.count == 1 { return format.heading(ofDay: first.date) }
-        return first.date >= format.calendar.startOfDay(for: format.now) ? L("próximos dias", "next days") : nil
+        return first.date >= format.calendar.startOfDay(for: format.now) ? L("próximos dias", "coming days") : nil
     }
 
     private func all(_ events: [CalendarEvent]) -> [NEvent] { events.map(NEvent.init) + (widget.freeTimes ?? []).map(NEvent.free) }

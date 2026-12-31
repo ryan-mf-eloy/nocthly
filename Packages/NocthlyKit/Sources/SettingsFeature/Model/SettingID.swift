@@ -103,7 +103,7 @@ nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
         case .noteFiles: Words("Notas em Markdown", "Notes as Markdown", "md arquivos exportar obsidian files export")
         case .name: Words("Como chamam você", "What people call you", "nome apelido name nickname alias")
         case .meetingLanguage: Words("Idioma falado", "Spoken language", "língua transcrição reunião transcription meeting")
-        case .calledByName: Words("Avisar quando chamarem você", "Tell me when I am called", "nome alerta resposta name alert answer")
+        case .calledByName: Words("Avisar quando chamarem você", "Tell me when my name comes up", "nome alerta resposta name alert answer")
         case .automaticImages: Words("Imagens automáticas", "Automatic images", "fotos captura tela compartilhada slides photos screenshots shared screen")
         case .audio: Words("Guardar o áudio", "Keep the audio", "som gravação voz sound recording voice")
         case .noticesMeetings: Words("Perceber reuniões", "Notice meetings", "detectar chamada automático detect call zoom meet teams")
@@ -115,7 +115,7 @@ nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
         case .copies: Words("Copiar na hora", "Copy right away", "área de transferência clipboard")
         case .screenshotPointer: Words("Ponteiro nas capturas", "Pointer in screenshots", "cursor mouse seta arrow")
         case .quality: Words("Qualidade", "Quality", "vídeo tamanho gravação video size recording")
-        case .systemSound: Words("Som do Mac", "Mac's sound", "áudio sistema audio system")
+        case .systemSound: Words("Som do Mac", "Mac audio", "áudio sistema audio system")
         case .microphone: Words("Microfone", "Microphone", "voz som mic voice sound")
         case .frameRate: Words("Quadros por segundo", "Frames per second", "fps vídeo fluidez video smooth")
         case .recordingPointer: Words("Ponteiro nas gravações", "Pointer in recordings", "cursor mouse seta arrow")
@@ -138,8 +138,8 @@ nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
         case .permissions: Words("Permissões", "Permissions", "microfone tela calendário acesso microphone screen calendar access")
         case .allowedTools: Words("O que roda sem perguntar", "What runs without asking", "ferramentas aprovação sempre permitir ações tools approval always allow actions")
         case .erasure: Words("Apagar dados", "Erase data", "excluir limpar histórico delete clear history remove")
-        case .updates: Words("Procurar atualização", "Check for update", "versão nova version new")
-        case .licences: Words("Licenças", "Licences", "código aberto créditos terceiros open source credits third party licenses")
+        case .updates: Words("Procurar atualização", "Check for updates", "versão nova version new")
+        case .licences: Words("Licenças", "Licenses", "código aberto créditos terceiros open source credits third party licences")
         case .introduction: Words("Rever a apresentação", "See the introduction again", "começo tutorial início start onboarding welcome")
         }
     }

@@ -78,13 +78,16 @@ private struct LiveHeader: View {
                 .keyboardShortcut("[", modifiers: .command)
             if let service = CallService.id(of: live.meeting) { ServiceIcon(id: service, name: live.meeting.appName, size: 15) }
             EditableTitle(title: MeetingText.title(of: live.meeting), style: .label) { title in Task { await live.rename(title) } }
+                // The pencil that shows under the pointer uses the space around the sign of the project.
+                .padding(.trailing, model.projects.hasProjects ? -14 : 0)
             NProjectChip(model.projects, selected: live.meeting.projectID, isCompact: true) { project in Task { await live.move(to: project) } }
         } trailing: {
             if live.status == .finishing {
                 Text(L("Escrevendo o resumo", "Writing the summary")).nText(.label, NTheme.textSecondary).lineLimit(1).nShimmer()
+                    .nHeaderEdge()
                     .transition(.opacity)
             } else {
-                controls.transition(.opacity)
+                controls.nHeaderEdge().transition(.opacity)
             }
         }
         .padding(.horizontal, NTheme.Space.inset - 6)

@@ -27,7 +27,7 @@ enum WidgetScenes {
             widget("agenda-free", WidgetSamples.free, 190),
             widget("agenda-week", WidgetSamples.agenda(WidgetSamples.week), 290),
             scene("agenda-week-open", 440) {
-                NServiceHead(id: "google-calendar", name: "Google Calendar", place: L("próximos dias", "next days"))
+                NServiceHead(id: "google-calendar", name: "Google Calendar", place: L("próximos dias", "coming days"))
                 NDayLines(WidgetSamples.week.map(NEvent.init), openDay: WidgetSamples.at(0, 0)) { _ in }
             },
         ]

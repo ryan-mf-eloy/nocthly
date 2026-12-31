@@ -34,8 +34,8 @@ private struct SampleWindow<Content: View>: View {
 struct SampleInvoice: View {
     private var lines: [(String, String)] {
         [
-            (L("Identidade visual", "Brand identity"), "4.200"), (L("Site, 6 páginas", "Website, 6 pages"), "7.800"),
-            (L("Fotografia de produto", "Product photography"), "2.150"),
+            (L("Identidade visual", "Brand identity"), L("4.200", "4,200")), (L("Site, 6 páginas", "Website, 6 pages"), L("7.800", "7,800")),
+            (L("Fotografia de produto", "Product photography"), L("2.150", "2,150")),
         ]
     }
 
@@ -67,7 +67,7 @@ struct SampleInvoice: View {
                 HStack {
                     Text(L("Total", "Total"))
                     Spacer()
-                    Text(verbatim: "14.150").monospacedDigit()
+                    Text(verbatim: L("14.150", "14,150")).monospacedDigit()
                 }
                 .font(.system(size: 21, weight: .bold))
                 .padding(.top, 24)
@@ -143,8 +143,8 @@ struct SampleDashboard: View {
         SampleWindow(title: L("Painel", "Dashboard"), isDark: true) {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(spacing: 14) {
-                    card(L("Receita", "Revenue"), "48,2k")
-                    card(L("Clientes", "Customers"), "1.204")
+                    card(L("Receita", "Revenue"), L("48,2k", "48.2k"))
+                    card(L("Clientes", "Customers"), L("1.204", "1,204"))
                     card(L("Retorno", "Return"), "68%")
                 }
                 chart

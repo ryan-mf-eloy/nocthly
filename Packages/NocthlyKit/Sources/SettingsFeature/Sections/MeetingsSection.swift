@@ -54,6 +54,8 @@ struct MeetingsSection: View {
             }
             if hasName { AliasEditor(aliases: general.userAliases, name: general.wrappedValue.userName).transition(.opacity) }
         }
+        // The line of the last field stays apart from the one below the setting.
+        .padding(.bottom, NTheme.Space.xs)
         .settingsLine()
         .setting(.name)
     }

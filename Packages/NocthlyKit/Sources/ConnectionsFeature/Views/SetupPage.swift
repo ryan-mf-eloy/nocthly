@@ -44,7 +44,7 @@ struct SetupPage: View {
     @ViewBuilder
     private var shortcuts: some View {
         if !setup.isAtTheEnd {
-            NButton(L("Já tenho", "I have it"), kind: .ghost) { setup.advance(toEnd: true) }.transition(.opacity)
+            NButton(L("Já tenho", "I already have it"), kind: .ghost) { setup.advance(toEnd: true) }.transition(.opacity)
         }
     }
 }
@@ -113,13 +113,17 @@ private struct ValueField: View {
 
     var body: some View {
         VStack(spacing: NTheme.Space.m) {
-            HStack(alignment: .center, spacing: NTheme.Space.s) {
+            HStack(alignment: .top, spacing: NTheme.Space.s) {
                 NSecureField(
                     placeholder, text: $setup.paste, size: .large, error: problem, autofocus: true, isFocused: $isFocused,
                     onSubmit: accept
                 )
-                if setup.paste.isEmpty { PasteChip(model: model) }
-                if canContinue { NButton(L("Continuar", "Continue"), kind: .primary, action: accept).transition(.opacity) }
+                // Beside the line, whatever is said below it.
+                Group {
+                    if setup.paste.isEmpty { PasteChip(model: model) }
+                    if canContinue { NButton(L("Continuar", "Continue"), kind: .primary, action: accept).transition(.opacity) }
+                }
+                .frame(height: 38)
             }
             .frame(maxWidth: 440)
             HStack(spacing: NTheme.Space.l) {

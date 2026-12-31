@@ -15,7 +15,7 @@ struct LicencesPage: View {
             LazyVStack(alignment: .leading, spacing: 0) {
                 Text(SettingID.licences.title).nText(.heading, NTheme.textPrimary).accessibilityAddTraits(.isHeader)
                 HStack(spacing: NTheme.Space.m) {
-                    Text(L("O Nocthly é aberto, sob a licença MIT.", "Nocthly is open source, under the MIT licence."))
+                    Text(L("O Nocthly é aberto, sob a licença MIT.", "Nocthly is open source, under the MIT License."))
                         .nText(.body, NTheme.textSecondary)
                     if let page = AppLinks.license { LinkButton(L("Ler", "Read it")) { system.open(page) } }
                 }
@@ -67,6 +67,8 @@ private struct LicenceRow: View {
             Spacer(minLength: NTheme.Space.s)
             Text(licence.kind).nText(.caption, isHovered ? NTheme.textPrimary : NTheme.textSecondary)
         }
+        // The kinds stay in one column, with a page to open or not.
+        .padding(.trailing, licence.page == nil ? NTheme.minimumTarget : 0)
         .frame(maxWidth: .infinity, minHeight: NTheme.Space.row)
     }
 }

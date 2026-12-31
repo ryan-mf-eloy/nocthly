@@ -165,7 +165,7 @@ public struct CertificateCard: View {
 
     private var title: String {
         question.isChange
-            ? L("O certificado de \(question.connectionName) mudou", "The certificate of \(question.connectionName) changed")
+            ? L("\(question.connectionName) mudou de certificado", "\(question.connectionName) has a new certificate")
             : L("Confiar em \(question.connectionName)?", "Trust \(question.connectionName)?")
     }
 

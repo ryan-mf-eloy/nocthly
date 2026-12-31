@@ -41,7 +41,7 @@ public struct NToggle: View {
                 .frame(minWidth: NTheme.minimumTarget, minHeight: NTheme.minimumTarget)
                 .contentShape(Rectangle())
                 .environment(\.isPressingToggle, state.isPressed)
-                .focusRing(state.isFocused && showsTitle, in: RoundedRectangle(cornerRadius: NTheme.Radius.small))
+                .rowFocusRing(state.isFocused && showsTitle, in: RoundedRectangle(cornerRadius: NTheme.Radius.control, style: .continuous))
                 .focusRing(state.isFocused && !showsTitle, in: Capsule())
                 .opacity(isEnabled ? 1 : 0.4)
         }

@@ -55,6 +55,8 @@ public struct NToast: View {
                     action()
                     onDismiss()
                 }
+                // A short message beside it would get half of the room, and the button would be cut.
+                .fixedSize()
             }
         }
         .padding(.leading, NTheme.Space.l)

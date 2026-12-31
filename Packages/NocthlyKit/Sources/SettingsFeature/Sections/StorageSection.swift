@@ -164,14 +164,14 @@ private struct MoveOffer: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: NTheme.Space.xs) {
-                Text(offer.isMoving ? L("Levando os arquivos", "Moving the files") : L("Levar o que já existe?", "Bring what is already there?"))
+                Text(offer.isMoving ? L("Levando os arquivos", "Moving the files") : L("Levar o que já existe?", "Move your existing files here?"))
                     .nText(.body, NTheme.textPrimary)
                     .contentTransition(.opacity)
                     .nShimmer(offer.isMoving)
                 Spacer(minLength: NTheme.Space.s)
                 if !offer.isMoving {
-                    NButton(L("Deixar lá", "Leave it there"), kind: .ghost, size: .small, action: onDismiss)
-                    NButton(L("Levar", "Bring it"), kind: .primary, size: .small, action: onMove)
+                    NButton(L("Deixar lá", "Leave them"), kind: .ghost, size: .small, action: onDismiss)
+                    NButton(L("Levar", "Move"), kind: .primary, size: .small, action: onMove)
                 }
             }
             .frame(minHeight: NTheme.Space.row)

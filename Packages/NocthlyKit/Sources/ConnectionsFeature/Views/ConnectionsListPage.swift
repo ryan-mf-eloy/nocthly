@@ -101,7 +101,7 @@ private struct PasteBox: View {
         if model.paste.isEmpty {
             PasteChip(model: model)
         } else {
-            NIconButton("xmark", label: L("Limpar", "Clear")) { model.clearPaste() }
+            NIconButton("xmark", label: L("Limpar", "Clear")) { model.clearPaste() }.padding(.trailing, -8)
         }
     }
 

@@ -1,6 +1,7 @@
 import Foundation
 import NocthlyCapture
 import NocthlyCore
+import NocthlyDesign
 
 /// The notices of the capture flow.
 enum CapturePeeks {
@@ -98,7 +99,7 @@ enum CapturePeeks {
 
     static func screenPermission() -> Peek {
         Peek(
-            symbol: "record.circle", title: L("Permita a Gravação de Tela para capturar", "Allow Screen Recording to capture"),
+            symbol: PermissionKind.screenRecording.symbol, title: L("Permita a Gravação de Tela para capturar", "Allow Screen Recording to capture"),
             actions: [action(.allowScreen, L("Permitir", "Allow"), isPrimary: true)],
             duration: 20
         )

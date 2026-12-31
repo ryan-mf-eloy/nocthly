@@ -82,7 +82,7 @@ private struct WebFields: View {
                 NTextField("Authorization", text: $form.header, label: L("Cabeçalho", "Header"), error: problems[.header], onSubmit: onSubmit)
                 NTextField(L("Nada", "Nothing"), text: $form.prefix, label: L("Antes da chave", "Before the key"), onSubmit: onSubmit)
             } else {
-                NTextField(L("Do seu app OAuth", "Of your OAuth app"), text: $form.clientID, label: "Client ID", error: problems[.client], onSubmit: onSubmit)
+                NTextField(L("Do seu app OAuth", "From your OAuth app"), text: $form.clientID, label: "Client ID", error: problems[.client], onSubmit: onSubmit)
                 NSecureField(
                     form.keepsClientSecret ? L("Guardado", "Saved") : L("Opcional", "Optional"), text: $form.clientSecret,
                     label: "Client Secret", onSubmit: onSubmit
@@ -107,6 +107,7 @@ private struct CommandFields: View {
         VStack(alignment: .leading, spacing: NTheme.Space.s) {
             NSectionHeader(L("Variáveis", "Variables")) {
                 NIconButton("plus", label: L("Adicionar variável", "Add a variable")) { form.variables.append(.init()) }
+                    .padding(.trailing, -8)
             }
             ForEach($form.variables) { $variable in
                 HStack(alignment: .top, spacing: NTheme.Space.m) {
@@ -115,6 +116,7 @@ private struct CommandFields: View {
                     NIconButton("minus", label: L("Tirar \(variable.name)", "Remove \(variable.name)")) {
                         form.variables.removeAll { $0.id == variable.id }
                     }
+                    .padding(.trailing, -8)
                 }
                 .transition(.opacity)
             }

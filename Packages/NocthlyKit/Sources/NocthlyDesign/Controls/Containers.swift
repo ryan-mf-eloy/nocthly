@@ -86,7 +86,7 @@ public struct NRow<Leading: View, Trailing: View, Actions: View>: View {
                     label
                         .contentShape(Rectangle())
                         .opacity(state.isPressed ? 0.7 : 1)
-                        .focusRing(state.isFocused, in: shape)
+                        .rowFocusRing(state.isFocused, in: shape, trailing: !showsActions)
                 }
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             } else {
@@ -141,6 +141,17 @@ public struct NRow<Leading: View, Trailing: View, Actions: View>: View {
 nonisolated enum NRowMetrics {
     /// How far the highlight of a row goes beyond its text.
     static let bleed: CGFloat = 12
+}
+
+extension View {
+    /// The focus ring of a whole row, at the edge of where its highlight goes and not against its text.
+    /// - Parameter trailing: false when something else of the row follows.
+    func rowFocusRing(_ isVisible: Bool, in shape: some InsettableShape, trailing: Bool = true) -> some View {
+        // The ring itself goes a little further, and lists only have room for the highlight.
+        let reach = NRowMetrics.bleed - NTheme.Space.xs, end = trailing ? reach : 0
+        return padding(.leading, reach).padding(.trailing, end).focusRing(isVisible, in: shape)
+            .padding(.leading, -reach).padding(.trailing, -end)
+    }
 }
 
 /// A small caption above a group, with room for a control on the right.

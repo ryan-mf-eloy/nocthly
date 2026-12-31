@@ -158,7 +158,7 @@ struct SettingsModelTests {
         defer { watching.cancel() }
         await settle { model.allowedActions.count == 3 }
         #expect(model.allowedActions.map(\.source) == ["Nocthly", "Notion", "Slack"])
-        #expect(model.allowedActions.last?.title == "send_message")
+        #expect(model.allowedActions.last?.title == "Send message", "not the name it has for programs")
 
         model.stopAllowing(try #require(model.allowedActions.last))
         await settle { model.allowedActions.count == 2 }

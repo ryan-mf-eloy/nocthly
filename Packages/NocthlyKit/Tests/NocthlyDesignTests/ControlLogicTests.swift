@@ -239,4 +239,24 @@ struct AvatarTests {
     func initialsAreOfTheNameAndNotOfTheAddress(_ name: String, _ initials: String) {
         #expect(NAvatar.initials(of: name) == initials)
     }
+
+    /// In Geist Semibold two capitals take up to 1.6 times their size, but for a few pairs with an M or a W.
+    @Test(arguments: [16, 18, 20, 22, 32] as [CGFloat])
+    func aNeighbourNeverHidesPartOfTheInitials(_ side: CGFloat) {
+        let beforeInitials = (side - 1.6 * 0.4 * side) / 2
+        #expect(AvatarRow.overlap(side) > 0, "they still touch")
+        #expect(AvatarRow.overlap(side) + AvatarRow.gap < beforeInitials)
+    }
+
+    @Test func asManyPeopleAsFitAreDrawn() {
+        #expect(AvatarRow.shown(of: 3, side: 20, in: 200) == 3)
+        #expect(AvatarRow.shown(of: 5, side: 20, in: 200) == 3, "never a long row")
+        #expect(AvatarRow.shown(of: 4, side: 20, in: 60) == 2)
+        #expect(AvatarRow.shown(of: 1, side: 20, in: 20) == 1)
+        #expect(AvatarRow.shown(of: 2, side: 20, in: 10) == 0)
+        for room in stride(from: 20 as CGFloat, through: 120, by: 5) {
+            let shown = AvatarRow.shown(of: 4, side: 20, in: room)
+            #expect(AvatarRow.width(of: shown, side: 20) <= room || shown == 0)
+        }
+    }
 }

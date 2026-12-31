@@ -100,7 +100,7 @@ public enum CaptureScenes {
             editor("capture-editor-text", samples) { model in
                 model.text = .found(L(
                     "Fatura 2041\nVence em 15 de junho\nIdentidade visual  4.200\nSite, 6 páginas  7.800\nFotografia de produto  2.150\nTotal  14.150",
-                    "Invoice 2041\nDue on June 15\nBrand identity  4.200\nWebsite, 6 pages  7.800\nProduct photography  2.150\nTotal  14.150"
+                    "Invoice 2041\nDue on June 15\nBrand identity  4,200\nWebsite, 6 pages  7,800\nProduct photography  2,150\nTotal  14,150"
                 ))
             },
             editor("capture-editor-missing", samples, hasImage: false) { _ in },

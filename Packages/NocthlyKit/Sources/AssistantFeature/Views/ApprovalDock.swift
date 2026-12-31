@@ -63,7 +63,8 @@ struct ApprovalDock: View {
 
     private var header: some View {
         HStack(spacing: NTheme.Space.s) {
-            ServiceIcon(id: service.iconID, name: service.name, size: 18).accessibilityHidden(true)
+            // The drawing below begins with it.
+            if preview == nil { ServiceIcon(id: service.iconID, name: service.name, size: 18).accessibilityHidden(true) }
             Text(ApprovalText.question(for: request))
                 .nText(.title, NTheme.textPrimary)
                 .lineLimit(2)

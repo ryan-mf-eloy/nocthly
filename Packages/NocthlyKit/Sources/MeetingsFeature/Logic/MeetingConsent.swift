@@ -120,8 +120,8 @@ nonisolated struct MeetingDisclosure: Hashable, Sendable {
 
     /// Whose sound is heard besides the person's.
     var sound: String {
-        if isInBrowser { return L("todo o som do navegador", "all the sound of the browser") }
-        return appName.map { L("som do \($0)", "\($0) sound") } ?? L("todo o som deste Mac", "all the sound of this Mac")
+        if isInBrowser { return L("todo o som do navegador", "all the browser audio") }
+        return appName.map { L("som do \($0)", "\($0) audio") } ?? L("todo o som deste Mac", "all the audio on this Mac")
     }
 
     /// The way of the audio.
@@ -138,7 +138,7 @@ nonisolated struct MeetingDisclosure: Hashable, Sendable {
         }
         let name = providers.isEmpty
             ? L("a IA escolhida nos Ajustes", "the AI chosen in Settings")
-            : providers.map(\.name).joined(separator: L(" e ", " and "))
+            : providers.map { BackendID(rawValue: $0.id)?.nameInText ?? $0.name }.joined(separator: L(" e ", " and "))
         // Only models with tools look things up, and the one on this Mac has none.
         return keepsImages
             ? L("Trechos do texto e as imagens vão para \(name), que também pode consultar suas conexões",

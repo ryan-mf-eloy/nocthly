@@ -97,6 +97,8 @@ public struct NSlider: View {
         .frame(height: NTheme.minimumTarget)
         .onHover { isHovered = $0 }
         .animation(NMotion.hover, value: state)
+        // As one drawing, or the line shows through the knob.
+        .compositingGroup()
         .opacity(isEnabled ? 1 : 0.4)
         .focusable(isEnabled, interactions: .activate)
         .focused($isFocused)

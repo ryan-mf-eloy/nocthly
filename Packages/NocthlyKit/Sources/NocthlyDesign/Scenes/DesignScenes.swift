@@ -82,7 +82,6 @@ public enum DesignScenes {
                 NPill(tabs, selection: 1, label: "") { _ in }
                 NPill(tabs, selection: nil, label: "") { _ in }
                 HStack(spacing: NTheme.Space.xl) {
-                    NSegmented(views, selection: .constant(0), label: "")
                     NSegmented(views, selection: .constant(0), label: "").environment(\.nForcedState, ControlState(isFocused: true))
                     NSegmented(views, selection: .constant(0), label: "").disabled(true)
                 }
@@ -236,7 +235,7 @@ public enum DesignScenes {
                         MenuTrigger(title: L("Modelo", "Model"), symbol: "cpu", isOpen: isOpen, isIcon: false)
                     }
                     Spacer()
-                    NMenu(menuItems.reversed(), label: "", alignment: .trailing, startsOpen: true) { isOpen in
+                    NMenu(menuItems, label: "", alignment: .trailing, startsOpen: true) { isOpen in
                         MenuTrigger(title: "", symbol: "ellipsis", isOpen: isOpen, isIcon: true)
                     }
                 }
@@ -400,6 +399,8 @@ public enum DesignScenes {
         appearance.background = kind
         appearance.translucency = translucency
         return NotchBackground(appearance: appearance, topRadius: 14, bottomRadius: 26, notchHeight: 32)
+            // Something to see through it. What really lies behind the window is not in the picture.
+            .background { LinearGradient(colors: [.orange, .pink, .blue], startPoint: .leading, endPoint: .trailing) }
             .overlay(alignment: .bottom) { caption(name).padding(.bottom, NTheme.Space.l) }
     }
 

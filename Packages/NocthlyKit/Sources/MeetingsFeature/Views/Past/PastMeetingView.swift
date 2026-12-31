@@ -18,7 +18,9 @@ struct PastMeetingView: View {
                 .transition(.opacity)
             }
             if past.isEditing {
-                NButton(L("Concluir", "Done"), kind: .primary, size: .small) { Task { await past.finishEditing() } }.transition(.opacity)
+                NButton(L("Concluir", "Done"), kind: .primary, size: .small) { Task { await past.finishEditing() } }
+                    .nHeaderEdge()
+                    .transition(.opacity)
             } else if let meeting = past.meeting {
                 NMenu(icon: "ellipsis", label: L("Mais ações", "More actions"), items: items(for: meeting))
             }
@@ -55,7 +57,7 @@ struct PastMeetingView: View {
         case .loading: DelayedAppear { NSpinner(size: 20) }
         case .missing:
             NEmptyState(
-                L("Esta reunião não está mais aqui", "This meeting is not here any more"),
+                L("Esta reunião não existe mais", "This meeting no longer exists"),
                 actionTitle: L("Ver reuniões", "See meetings"), action: { model.back() }
             )
         case .failed(let message):
@@ -125,6 +127,7 @@ private struct PastTitle: View {
                     HStack(spacing: NTheme.Space.s) {
                         if let service = CallService.id(of: meeting) { ServiceIcon(id: service, name: meeting.appName, size: 12) }
                         Text(MeetingText.moment(of: meeting, clock: model.clock)).nText(.caption, NTheme.textSecondary).lineLimit(1)
+                            .layoutPriority(2)
                         if !past.people.isEmpty {
                             NAvatarStack(past.people, side: 16, limit: 5).nTooltip(past.people.joined(separator: ", "))
                         }
@@ -132,6 +135,8 @@ private struct PastTitle: View {
                             NProjectChip(model.projects, selected: meeting.projectID, maximum: 160) { model.move(meeting, to: $0) }
                                 // The line is lower than a button.
                                 .padding(.vertical, -4)
+                                // After the moment and before the people, or each would get an equal part of the line.
+                                .layoutPriority(1)
                                 .transition(.opacity)
                         }
                     }

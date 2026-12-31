@@ -37,7 +37,7 @@ struct SuggestedAnswer: View {
         .nAnimation(.press, value: isHovered)
         .copyFeedback(turn: copies, isCopied: $isCopied)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(L("Chamaram você", "You were called"))
+        .accessibilityLabel(L("Chamaram você", "Your name came up"))
     }
 
     private var header: some View {
@@ -61,7 +61,7 @@ struct SuggestedAnswer: View {
         switch call.answer {
         case .searching: L("Buscando uma resposta", "Looking for an answer")
         case .suggestion: isCopied ? L("Copiado", "Copied") : L("Diga assim", "Say this")
-        case .unavailable: L("Chamaram você", "You were called")
+        case .unavailable: L("Chamaram você", "Your name came up")
         }
     }
 

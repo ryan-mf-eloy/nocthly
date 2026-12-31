@@ -160,7 +160,7 @@ struct CapturePermission: View {
     var body: some View {
         if isAlone {
             VStack(spacing: NTheme.Space.l) {
-                Image(systemName: "record.circle").font(NTheme.Fonts.symbol(34, weight: .ultraLight))
+                Image(systemName: PermissionKind.screenRecording.symbol).font(NTheme.Fonts.symbol(34, weight: .ultraLight))
                     .foregroundStyle(NTheme.textSecondary).accessibilityHidden(true)
                 VStack(spacing: NTheme.Space.xs) {
                     Text(text).nText(.heading, NTheme.textPrimary)

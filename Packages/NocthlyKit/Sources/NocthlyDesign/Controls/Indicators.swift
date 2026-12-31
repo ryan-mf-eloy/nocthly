@@ -107,7 +107,8 @@ public struct NKeycaps: View {
     private func cap(_ key: String, isPressed: Bool) -> some View {
         let shape = RoundedRectangle(cornerRadius: side * 0.24, style: .continuous)
         return Text(key)
-            .font(NTheme.Fonts.symbol(side * 0.38))
+            // Never smaller than the smallest text.
+            .font(NTheme.Fonts.symbol(max(side * 0.38, NTextStyle.caption.size)))
             .foregroundStyle(isPressed ? NTheme.textOnLight : NTheme.textPrimary)
             .padding(.horizontal, side * 0.2)
             .frame(minWidth: side, minHeight: side)

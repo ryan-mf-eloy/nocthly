@@ -38,7 +38,7 @@ private struct FocusContent: View {
             RecordingFocus(start: start, model: model, onFailure: onFailure)
         case .working(let conversation, let label):
             FocusObject(title: L("Trabalhando", "Working"), action: { model.open(.assistant(conversation: conversation)) }) {
-                NSpinner(size: 26).frame(width: 40, height: 40)
+                NSpinner(size: 26).frame(height: 40)
             } detail: {
                 Text(label).nText(.body, NTheme.textSecondary).lineLimit(1).nShimmer()
             }
@@ -190,13 +190,13 @@ private struct MeetingFocus: View {
         switch live.status {
         case .listening:
             ElapsedNumber(start: live.record.meeting.startedAt, model: model) {
-                MeetingLevel(model: model).frame(width: 34, height: 14)
+                MeetingLevel(model: model).frame(height: 14)
             }
         case .preparing, .finishing:
-            NSpinner(size: 26, color: NTheme.accentText).frame(width: 40, height: 40)
+            NSpinner(size: 26, color: NTheme.accentText).frame(height: 40)
         case .failed:
             Image(systemName: "exclamationmark.triangle").font(NTheme.Fonts.symbol(24)).foregroundStyle(NTheme.danger)
-                .frame(width: 40, height: 40).accessibilityHidden(true)
+                .frame(height: 40).accessibilityHidden(true)
         }
     }
 
@@ -259,7 +259,7 @@ private struct ApprovalFocus: View {
 
     var body: some View {
         FocusObject(title: request.tool.title, action: onOpen) {
-            ServiceIcon(id: mark, name: request.destination, size: 32).frame(width: 40, height: 40)
+            ServiceIcon(id: mark, name: request.destination, size: 32).frame(height: 40)
         } detail: {
             // The mark goes with the name of its service.
             HStack(spacing: NTheme.Space.xs) {
@@ -288,7 +288,7 @@ private struct AgendaFocus: View {
             if let project = model.desk.current {
                 // Free would be a promise: what belongs to the other projects is not here.
                 HeroNumber(digits: L("Nada", "Nothing")) {
-                    Text(L("de \(project.name) até amanhã", "from \(project.name) until tomorrow")).lineLimit(1)
+                    Text(L("em \(project.name) hoje e amanhã", "in \(project.name) today or tomorrow")).lineLimit(1)
                 }
             } else {
                 HeroNumber(digits: L("Livre", "Free")) { Text(L("hoje e amanhã", "today and tomorrow")) }

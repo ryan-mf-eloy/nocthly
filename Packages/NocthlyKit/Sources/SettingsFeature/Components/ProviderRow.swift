@@ -194,7 +194,7 @@ struct KeyRemoval: ViewModifier {
         let id = providers.removing
         content.nConfirm(
             isPresented: $providers.isAskingToRemove,
-            title: L("Remover a chave de \(id?.displayName ?? "")?", "Remove the \(id?.displayName ?? "") key?"),
+            title: L("Remover a chave d\(id?.nameInText ?? "")?", "Remove the \(id?.displayName ?? "") key?"),
             message: L("Ela sai das Chaves do macOS. Para usar de novo, você vai precisar colar a chave.",
                        "It leaves the macOS Keychain. To use it again, you will need to paste the key."),
             confirmTitle: L("Remover", "Remove"), isDestructive: true

@@ -65,7 +65,9 @@ public struct AssistantRootView: View {
 
     private func conversation(_ thread: AssistantThread) -> some View {
         NScreen(notch, title: thread.title.isEmpty ? L("Nova conversa", "New conversation") : thread.title) {
-            NProjectSwitcher(services.projectDesk, notch: notch)
+            // A conversation that began keeps its own project, named beside where one writes. The one in use can be another,
+            // and only says where the next conversation begins.
+            if shown == nil { NProjectSwitcher(services.projectDesk, notch: notch) }
             let menu = menu(of: thread)
             if !menu.isEmpty { NMenu(icon: "ellipsis", label: L("Mais ações", "More actions"), items: menu) }
             if shown != nil { NIconButton("plus", label: L("Nova conversa", "New conversation"), action: startNew) }

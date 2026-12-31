@@ -56,6 +56,8 @@ public struct NStepSlider<Value: Hashable>: View {
         .nAnimation(.control, value: index)
         .nAnimation(.press, value: state)
         .sensoryFeedback(.alignment, trigger: index)
+        // As one drawing, or the line shows through the knob.
+        .compositingGroup()
         .opacity(isEnabled ? 1 : 0.38)
         .focusable(isEnabled, interactions: .activate)
         .focused($isFocused)

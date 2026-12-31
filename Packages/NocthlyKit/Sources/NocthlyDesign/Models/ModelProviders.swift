@@ -103,3 +103,16 @@ nonisolated extension ModelInfo {
         name.hasPrefix("Claude ") ? String(name.dropFirst(7)) : name
     }
 }
+
+extension BackendID {
+    /// Its name inside a sentence: "a API do Claude", "o Codex". After "de" the article joins it: "da API do Claude".
+    public var nameInText: String {
+        switch self {
+        case .anthropicAPI: L("a API do Claude", "the Claude API")
+        case .openAIAPI: L("a API da OpenAI", "the OpenAI API")
+        case .geminiAPI: L("a API do Gemini", "the Gemini API")
+        case .claudeCLI, .codexCLI, .antigravityCLI: L("o \(displayName)", displayName)
+        case .appleOnDevice: L("o modelo deste Mac", "the model on this Mac")
+        }
+    }
+}

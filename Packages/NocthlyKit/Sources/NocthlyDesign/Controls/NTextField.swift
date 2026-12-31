@@ -194,6 +194,8 @@ public struct NSearchField: View {
         .background(NTheme.textPrimary.opacity(isOpen ? 0.08 : 0), in: Capsule())
         .contentShape(Capsule())
         .onTapGesture { isFocused = true }
+        // In a header the glass lines up by its drawing, and the open field by its surface.
+        .padding(.trailing, collapses && isOpen ? headerOverhang : 0)
         .keyboardZone()
         .suppressesSystemMenu()
         .opacity(isEnabled ? 1 : 0.38)
