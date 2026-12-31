@@ -69,6 +69,19 @@ public struct ConversationStore: ConversationsRepository {
         }
     }
 
+    public func rewind(_ conversationID: UUID, before messageID: UUID) async throws {
+        try await database.write([.conversations]) { db in
+            try db.execute(
+                sql: """
+                    DELETE FROM message WHERE conversationID = ?1
+                        AND pk >= (SELECT pk FROM message WHERE conversationID = ?1 AND id = ?2)
+                    """, arguments: [conversationID, messageID]
+            )
+            guard db.changesCount > 0 else { return }
+            try db.execute(sql: "UPDATE conversation SET backendSessionID = NULL WHERE id = ?", arguments: [conversationID])
+        }
+    }
+
     public func changes() -> AsyncStream<Void> { database.changes(in: .conversations) }
 }
 

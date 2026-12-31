@@ -26,6 +26,7 @@ final class MemoryConversations: ConversationsRepository {
             all[conversationID] = list
         }
     }
+    func rewind(_ conversationID: UUID, before messageID: UUID) async throws {}
     func changes() -> AsyncStream<Void> { AsyncStream { _ in } }
 }
 

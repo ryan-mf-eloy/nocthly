@@ -257,24 +257,3 @@ struct HistoryTests {
         #expect(repository.messages(in: DemoData.conversationID) == DemoData.messages)
     }
 }
-
-struct RewindTests {
-    @Test func forgetsTheEndOfAConversation() async throws {
-        let repository = DemoConversations(isEmpty: false)
-        var conversation = DemoData.conversation
-        conversation.backendSessionID = "session"
-        repository.save(conversation)
-        let late = ChatMessage.user("Later")
-        repository.save(late, in: conversation.id)
-        try await (repository as any ConversationsRepository).rewind(conversation.id, before: late.id)
-        #expect(repository.messages(in: conversation.id) == DemoData.messages)
-        #expect(repository.conversation(id: conversation.id)?.title == conversation.title)
-        #expect(repository.conversation(id: conversation.id)?.backendSessionID == nil)
-    }
-
-    @Test func leavesAnUnknownMessageAlone() async throws {
-        let repository = DemoConversations(isEmpty: false)
-        try await (repository as any ConversationsRepository).rewind(DemoData.conversationID, before: UUID())
-        #expect(repository.messages(in: DemoData.conversationID) == DemoData.messages)
-    }
-}

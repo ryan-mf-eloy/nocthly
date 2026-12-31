@@ -82,6 +82,16 @@ public final class DemoConversations: ConversationsRepository {
         }
         broadcaster.send(())
     }
+    public func rewind(_ conversationID: UUID, before messageID: UUID) {
+        let didCut = stored.withLock { all in
+            guard let list = all[conversationID], let cut = list.firstIndex(where: { $0.id == messageID }) else { return false }
+            all[conversationID] = Array(list[..<cut])
+            return true
+        }
+        guard didCut else { return }
+        items.withLock { $0[conversationID]?.backendSessionID = nil }
+        broadcaster.send(())
+    }
     public func changes() -> AsyncStream<Void> { broadcaster.stream() }
 }
 

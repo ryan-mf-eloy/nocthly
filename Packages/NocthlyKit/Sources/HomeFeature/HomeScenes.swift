@@ -150,6 +150,7 @@ private struct BrokenConversations: ConversationsRepository {
     func delete(id: UUID) throws { throw Broken() }
     func messages(in conversationID: UUID) throws -> [ChatMessage] { throw Broken() }
     func save(_ message: ChatMessage, in conversationID: UUID) throws { throw Broken() }
+    func rewind(_ conversationID: UUID, before messageID: UUID) throws { throw Broken() }
     func changes() -> AsyncStream<Void> { AsyncStream { _ in } }
 }
 

@@ -8,7 +8,7 @@ public final class SettingsStore {
     public var settings: AppSettings {
         didSet {
             guard settings != oldValue else { return }
-            AppLanguage.current = settings.general.language ?? .systemPreferred
+            if settings.general.language != oldValue.general.language { applyLanguage() }
             shared.withLock { $0 = settings }
             broadcaster.send(settings)
             save()
@@ -26,8 +26,11 @@ public final class SettingsStore {
             .flatMap { try? JSONDecoder().decode(AppSettings.self, from: $0) } ?? AppSettings()
         settings = loaded
         shared = MutexBox(loaded)
-        AppLanguage.current = loaded.general.language ?? .systemPreferred
+        // A store in memory starts without a choice of its own, and several can exist at once.
+        if fileURL != nil { applyLanguage() }
     }
+
+    private func applyLanguage() { AppLanguage.current = settings.general.language ?? .systemPreferred }
 
     /// Thread-safe reader for code outside the main actor.
     public nonisolated var reader: @Sendable () -> AppSettings {

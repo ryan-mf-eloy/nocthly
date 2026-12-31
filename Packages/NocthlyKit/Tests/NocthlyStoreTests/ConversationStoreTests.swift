@@ -25,6 +25,28 @@ struct ConversationStoreTests {
         #expect(try await store.conversation(id: UUID()) == nil)
     }
 
+    @Test func rewindForgetsTheEndOfAConversation() async throws {
+        let conversation = Conversation(title: "Plano", updatedAt: .day(1), backendSessionID: "s1")
+        let other = Conversation(updatedAt: .day(1), backendSessionID: "s2")
+        try await store.save(conversation)
+        try await store.save(other)
+        // Saved out of the order of their dates: position is what counts.
+        let messages = [3, 1, 2].map { ChatMessage(role: .user, parts: [.text("\($0)")], createdAt: .day($0)) }
+        for message in messages { try await store.save(message, in: conversation.id) }
+        try await store.save(messages[1], in: other.id)
+
+        try await store.rewind(conversation.id, before: UUID())
+        #expect(try await store.messages(in: conversation.id) == messages)
+        #expect(try await store.conversation(id: conversation.id)?.backendSessionID == "s1")
+
+        try await store.rewind(conversation.id, before: messages[1].id)
+        #expect(try await store.messages(in: conversation.id) == [messages[0]])
+        #expect(try await store.conversation(id: conversation.id)?.backendSessionID == nil)
+        #expect(try await store.conversation(id: conversation.id)?.title == "Plano")
+        #expect(try await store.messages(in: other.id) == [messages[1]])
+        #expect(try await store.conversation(id: other.id)?.backendSessionID == "s2")
+    }
+
     @Test func messagesKeepEveryPartAndTheirPosition() async throws {
         let conversation = Conversation(updatedAt: .day(5))
         try await store.save(conversation)

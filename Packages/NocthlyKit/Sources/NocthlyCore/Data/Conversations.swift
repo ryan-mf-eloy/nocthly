@@ -31,5 +31,8 @@ public protocol ConversationsRepository: Sendable {
     func messages(in conversationID: UUID) async throws -> [ChatMessage]
     /// Inserts the message or replaces the one with the same id, keeping its position.
     func save(_ message: ChatMessage, in conversationID: UUID) async throws
+    /// Forgets a message and everything after it, so its question can be asked again or rewritten. A command-line
+    /// agent's session still remembers them, so the conversation lets go of it too. Unknown ids change nothing.
+    func rewind(_ conversationID: UUID, before messageID: UUID) async throws
     func changes() -> AsyncStream<Void>
 }

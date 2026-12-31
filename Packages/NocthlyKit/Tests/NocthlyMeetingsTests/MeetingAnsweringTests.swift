@@ -11,6 +11,7 @@ private final class FakeConversations: ConversationsRepository {
     func delete(id: UUID) { titles.withLock { $0[id] = nil } }
     func messages(in conversationID: UUID) -> [ChatMessage] { [] }
     func save(_ message: ChatMessage, in conversationID: UUID) {}
+    func rewind(_ conversationID: UUID, before messageID: UUID) {}
     func changes() -> AsyncStream<Void> { AsyncStream { $0.finish() } }
 }
 
