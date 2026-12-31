@@ -42,7 +42,7 @@ Everything is on your Mac, in your user folder.
 | Parts of your notes, other meetings and tools that help to answer | The AI service you chose | During a meeting, when somebody calls you by name, without you asking, while "Tell me when my name comes up" is on |
 | Requests to tools | The service you connected | When the assistant uses it, or when you use a button of a card and confirm. For a suggested answer in a meeting it only reads |
 | Meeting audio of both sides, its language, and up to 100 names and terms to spell right | Deepgram or ElevenLabs | Only if you choose one of them in Settings > Meetings, with your own key. The confirmation of every meeting names it |
-| Requests for your events, and your answers to invitations | Google or Microsoft | Only for the calendars you signed in to in Connections > Calendars. Answers only when you press them, and the organizer is told, as those services do |
+| Requests for your events, the ones you have created and your answers to invitations | Google or Microsoft | Only for the calendars you signed in to in Connections > Calendars. Creating and answering only with your approval, and guests and the organizer are told, as those services do |
 | Files | The cloud of a drive, through its own app | Only if you choose a folder in a drive |
 | A copied item | The AI service you chose | Only when you ask about that item |
 | The address of a link you copied, without its tracking codes | The site of that link | When it shows up in the clipboard history, while the history and the link previews are on |

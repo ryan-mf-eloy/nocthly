@@ -39,6 +39,8 @@ The widgets have buttons too: approve or merge a pull request, close an issue, m
 
 It notices a call and asks whether to help. If you say yes, it transcribes on your Mac, with you and the others apart, and keeps pictures of what the others share. When someone says your name and expects an answer, it searches your notes and tools and suggests one that is shown only to you. Ask it something and close the panel: the answer goes on being written, and the notch tells you when it is ready. At the end: summary, decisions and tasks, which go to Reminders with a click.
 
+A little before a meeting, the closed notch grows a bit to say so, with no sound and no notification: 5, 10, 15 or 30 minutes ahead, or never. You pick the language in the meeting itself, and the next one starts with it. Meetings and notes find their own event in the calendar, or stay loose when there is none, and you can always change that.
+
 | During | After |
 |---|---|
 | ![A live meeting with a suggested answer](docs/assets/screenshots/meeting.webp) | ![Summary, decisions and tasks](docs/assets/screenshots/summary.webp) |
@@ -118,7 +120,7 @@ Settings > Assistant has four things: your **preferences** (name, tone, length o
 
 **Several accounts of the same service** live side by side: each one says whose it is, and approvals and widgets say which one is acting.
 
-**Your calendars** come from the accounts of the Mac (System Settings > Internet Accounts), or by signing in to Google or Outlook straight from the app. The second way needs whoever builds the app to register it once: [docs/AGENDAS.md](docs/AGENDAS.md#english). A meeting that is in both shows once.
+**Your calendars** come from the accounts of the Mac (System Settings > Internet Accounts), or by signing in to Google or Outlook straight from the app. The second way needs whoever builds the app to register it once: [docs/AGENDAS.md](docs/AGENDAS.md#english). A meeting that is in both shows once. Ask the assistant to schedule something and it shows the event, with guests and calendar, before creating it.
 
 **GitHub** takes a token or a sign-in in the browser: [docs/GITHUB.md](docs/GITHUB.md#english).
 

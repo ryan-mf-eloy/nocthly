@@ -39,6 +39,8 @@ Os componentes também têm botões: aprovar ou mesclar um pull request, fechar 
 
 Ele percebe a chamada e pergunta se deve ajudar. Se você aceitar, transcreve no seu Mac, com você e os outros separados, e guarda imagens do que os outros mostram. Quando dizem o seu nome e esperam uma resposta, ele procura nas suas notas e ferramentas e sugere uma, mostrada só para você. Pergunte algo e feche o painel: a resposta continua sendo escrita, e o notch avisa quando fica pronta. No fim: resumo, decisões e tarefas, que vão para os Lembretes com um clique.
 
+Um pouco antes de uma reunião, o notch fechado cresce de leve para avisar, sem som e sem notificação: 5, 10, 15 ou 30 minutos antes, ou nunca. O idioma você escolhe na própria reunião, e a próxima começa com ele. Reuniões e notas acham sozinhas o evento delas na agenda, ou ficam soltas quando não há um, e você sempre pode mudar.
+
 | Durante | Depois |
 |---|---|
 | ![Uma reunião ao vivo com uma resposta sugerida](docs/assets/screenshots/meeting.webp) | ![Resumo, decisões e tarefas](docs/assets/screenshots/summary.webp) |
@@ -112,13 +114,15 @@ Ajustes > Assistente tem quatro partes: as suas **preferências** (nome, tom, ta
 
 | Como | Serviços |
 |---|---|
-| Com um clique | Notion, Granola, Linear, Higgsfield, Atlassian, Todoist, ClickUp, Airtable, Sentry, Intercom, Stripe |
+| Com um clique | Notion, Granola, Linear, Higgsfield, Atlassian, Todoist, ClickUp, Airtable, GitLab, Sentry, PostHog, Intercom, Stripe, Superhuman, vidIQ |
 | Com credenciais que você cria | Slack, Gmail, Google Agenda, Google Drive, GitHub, Obsidian (plugin Local REST API) |
 | Qualquer outro servidor [MCP](https://modelcontextprotocol.io) | Por endereço, por comando ou colando o JSON que outros apps usam |
 
 **Várias contas do mesmo serviço** convivem sem se misturar: cada uma diz de quem é, e as aprovações e os componentes dizem qual está agindo.
 
-**As suas agendas** vêm das contas do Mac (Ajustes do Sistema > Contas de Internet) ou entrando no Google ou no Outlook direto pelo app. O segundo caminho pede que quem monta o app o registre uma vez: [docs/AGENDAS.md](docs/AGENDAS.md). Uma reunião que está nos dois aparece uma vez.
+**As suas agendas** vêm das contas do Mac (Ajustes do Sistema > Contas de Internet) ou entrando no Google ou no Outlook direto pelo app. O segundo caminho pede que quem monta o app o registre uma vez: [docs/AGENDAS.md](docs/AGENDAS.md). Uma reunião que está nos dois aparece uma vez. Peça ao assistente para marcar algo e ele mostra o evento, com convidados e agenda, antes de criar.
+
+**O GitHub** aceita um token ou a entrada pelo navegador: [docs/GITHUB.md](docs/GITHUB.md).
 
 O servidor diz quais das suas ferramentas só leem. O Nocthly não acredita na palavra dos que você adiciona à mão: neles, tudo começa perguntando. Ferramenta que apaga sempre pergunta.
 

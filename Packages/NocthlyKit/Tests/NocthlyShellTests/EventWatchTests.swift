@@ -192,6 +192,7 @@ import Testing
         defer { setup.stop() }
         try await until { setup.isWaiting(for: 40) }
         setup.tell(.away(.locked))
+        await pause()
         setup.move(to: 53)
         setup.tell(.timeMoved)
         await pause()

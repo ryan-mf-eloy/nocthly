@@ -42,7 +42,7 @@ Tudo fica no seu Mac, na sua pasta de usuário.
 | Trechos das suas notas, de outras reuniões e das ferramentas que ajudem a responder | O serviço de IA que você escolheu | Durante a reunião, quando alguém chama você pelo nome, sem você pedir, com "Avisar quando chamarem você" ligado |
 | Pedidos às ferramentas | O serviço que você conectou | Quando o assistente usa, ou quando você usa um botão de um cartão e confirma. Para sugerir uma resposta na reunião, ele só lê |
 | O áudio da reunião, dos dois lados, o idioma e até 100 nomes e termos para acertar a grafia | Deepgram ou ElevenLabs | Só se você escolher um deles em Ajustes > Reuniões, com a sua própria chave. A confirmação de cada reunião diz qual |
-| Pedidos dos seus eventos e as suas respostas a convites | Google ou Microsoft | Só para as agendas em que você entrou em Conexões > Agendas. As respostas, só quando você aperta, e quem convidou é avisado, como esses serviços fazem |
+| Pedidos dos seus eventos, os que você manda criar e as suas respostas a convites | Google ou Microsoft | Só para as agendas em que você entrou em Conexões > Agendas. Criar e responder, só com a sua aprovação, e convidados e quem convidou são avisados, como esses serviços fazem |
 | Arquivos | A nuvem de um drive, pelo app dele | Só se você escolher uma pasta em um drive |
 | Um item copiado | O serviço de IA que você escolheu | Só quando você pergunta sobre ele |
 | O endereço de um link que você copiou, sem os códigos de rastreio | O site daquele link | Quando ele aparece no histórico de copiados, com o histórico e a prévia dos links ligados |

@@ -7,13 +7,14 @@ nonisolated struct FitWidth: Layout {
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
         guard let subview = subviews.first else { return .zero }
-        let ideal = subview.sizeThatFits(.unspecified).width
+        // What comes after the first is not seen: it only tells a width that the first cannot tell when it scrolls.
+        let ideal = subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0
         let width = min(max(ideal, minimum), maximum, max(proposal.width ?? .infinity, minimum))
         return CGSize(width: width, height: subview.sizeThatFits(ProposedViewSize(width: width, height: proposal.height)).height)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
-        subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(bounds.size))
+        for subview in subviews { subview.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(bounds.size)) }
     }
 }
 

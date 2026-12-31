@@ -329,6 +329,15 @@ struct MenuList: View {
                     lines
                     NScroll { lines }
                 }
+                VStack(spacing: 0) {
+                    ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                        if item.kind == .item { MenuLine(item: item, isHighlighted: false) }
+                    }
+                }
+                .padding(5)
+                .hidden()
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
             }
             .onChange(of: keyboardTarget) { _, index in
                 if let index { scroller.scrollTo(index) }

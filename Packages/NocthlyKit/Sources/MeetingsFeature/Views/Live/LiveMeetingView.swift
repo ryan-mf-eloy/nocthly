@@ -114,12 +114,15 @@ private struct LiveHeader: View {
                     selected: live.meeting.language, next: live.nextLanguage, isMain: model.settings.settings.meetings.engine.sendsAudio, isCompact: true
                 ) { model.speak($0) }
             }
-            SourceWaveforms(levels: live.levels, isActive: live.isListening)
+            // Its room goes to the language that is getting ready.
+            if live.nextLanguage == nil { SourceWaveforms(levels: live.levels, isActive: live.isListening).transition(.opacity) }
             ElapsedTime(meeting: live.meeting, isRunning: live.isRunning, clock: model.clock).foregroundStyle(NTheme.textSecondary)
             if live.isRunning {
                 NButton(L("Encerrar", "End"), kind: .danger, size: .small, isLoading: live.isStopping) { Task { await live.stop() } }
+                    .fixedSize()
             }
         }
+        .nAnimation(.control, value: live.nextLanguage == nil)
     }
 }
 
