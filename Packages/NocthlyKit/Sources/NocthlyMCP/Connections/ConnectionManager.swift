@@ -671,9 +671,24 @@ public actor ConnectionManager: ConnectionManaging {
 
     /// The widget for a result, or `nil` when it has nothing worth showing.
     public nonisolated func widget(for call: ToolCall, tool: ToolDescriptor, result: ToolResult) -> WidgetModel? {
-        guard case .connection(let id, _) = tool.origin,
-            let config = snapshot.withLock({ states in states.first { $0.id == id }?.config })
-        else { return nil }
-        return WidgetMapper.widget(call: call, tool: tool, result: result, connection: config)
+        guard case .connection(let id, _) = tool.origin, let state = snapshot.withLock({ states in states.first { $0.id == id } }) else { return nil }
+        return WidgetMapper.widget(call: call, tool: tool, result: result, connection: state.config, tools: state.usableTools)
+    }
+
+    /// The action with what its question brought. See `WidgetActing.prepare`.
+    public nonisolated func completed(_ action: WidgetAction, with result: ToolResult) throws -> WidgetAction {
+        try ActionReplies.completed(action, with: result, service: state(of: action).config.name)
+    }
+
+    /// The thing after an action, when the service told. Throws when it did not do it.
+    public nonisolated func outcome(of action: WidgetAction, _ result: ToolResult) throws -> WidgetModel? {
+        let state = try state(of: action)
+        let tool = state.tools.first { $0.origin == .connection(id: action.connectionID, toolName: action.tool) }
+        return try ActionReplies.outcome(of: action, result, tool: tool, connection: state.config)
+    }
+
+    private nonisolated func state(of action: WidgetAction) throws -> ConnectionState {
+        guard let state = snapshot.withLock({ states in states.first { $0.id == action.connectionID } }) else { throw WidgetActionError.unavailable }
+        return state
     }
 }

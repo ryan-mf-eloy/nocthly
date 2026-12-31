@@ -92,6 +92,25 @@ public struct ConversationStore: ConversationsRepository {
     public func changes() -> AsyncStream<Void> { database.changes(in: .conversations) }
 }
 
+extension ConversationStore: WidgetDeedsRepository {
+    /// One that a newer version kept in a way this one cannot read is left out.
+    public func deeds(in conversationID: UUID) async throws -> [WidgetDeed] {
+        try await database.read { db in
+            try String.fetchAll(db, sql: "SELECT deed FROM deed WHERE conversationID = ? ORDER BY pk", arguments: [conversationID])
+                .compactMap { try? JSONColumn.decode(from: $0) }
+        }
+    }
+
+    /// No list of conversations changes with it.
+    public func save(_ deed: WidgetDeed, in conversationID: UUID) async throws {
+        try await database.write([]) { db in
+            try db.requiring(.conversationNotFound) {
+                try db.execute(sql: "INSERT INTO deed (conversationID, deed) VALUES (?, ?)", arguments: [conversationID, try JSONColumn.encode(deed)])
+            }
+        }
+    }
+}
+
 extension Database {
     /// Runs a statement whose only foreign key is its parent, and names the missing parent when it fails.
     func requiring(_ missingParent: StoreError, _ body: () throws -> Void) throws {

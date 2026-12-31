@@ -14,6 +14,7 @@ public final class AgentRuntime: AssistantService {
         var bridge: BridgeListener?
         var settings: @Sendable () -> AppSettings
         var widget: WidgetBuilder
+        var deeds: @Sendable (UUID) async -> [WidgetDeed]
         var retry: RetryPolicy
         var now: @Sendable () -> Date
         /// Context notes of earlier turns, by message. Sending them again unchanged keeps the provider's cache valid.
@@ -30,14 +31,15 @@ public final class AgentRuntime: AssistantService {
     /// - Parameters:
     ///   - bridge: how command-line backends reach the tools. While it cannot listen they answer without any.
     ///   - widget: draws a tool result natively. `nil` results show as plain text.
+    ///   - deeds: what the person did on the widgets of a conversation, which the model is told.
     public init(
         conversations: any ConversationsRepository, projects: any ProjectsRepository, router: ModelRouter, tools: ToolHub, bridge: BridgeListener? = nil,
         settings: @escaping @Sendable () -> AppSettings, widget: @escaping WidgetBuilder,
-        retry: RetryPolicy = RetryPolicy(), now: @escaping @Sendable () -> Date = { Date() }
+        deeds: @escaping @Sendable (UUID) async -> [WidgetDeed] = { _ in [] }, retry: RetryPolicy = RetryPolicy(), now: @escaping @Sendable () -> Date = { Date() }
     ) {
         dependencies = Dependencies(
             conversations: conversations, projects: projects, updates: ConversationUpdates(repository: conversations), router: router, tools: tools,
-            bridge: bridge, settings: settings, widget: widget, retry: retry, now: now
+            bridge: bridge, settings: settings, widget: widget, deeds: deeds, retry: retry, now: now
         )
     }
 

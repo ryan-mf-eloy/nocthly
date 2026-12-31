@@ -17,7 +17,9 @@ public struct WidgetModel: Codable, Hashable, Sendable {
         public var date: Date?
         /// What kind of thing it is, with what only that kind has. Everything else still says enough without it.
         public var detail: Detail?
-        /// What can be done to it from here.
+        /// What tells it from every other thing of its connection, for services with actions. `id` only does that in here.
+        public var thing: String?
+        /// What the connection can do to it. Its state may not leave all of them open: see `openActions`.
         public var actions: [WidgetAction]?
         /// Whether `imageURL` may only be loaded after a click.
         public var imageNeedsClick: Bool { imageURL.map(WidgetModel.needsClick) ?? false }
@@ -25,7 +27,7 @@ public struct WidgetModel: Codable, Hashable, Sendable {
         public init(
             id: String, title: String, subtitle: String? = nil, trailing: String? = nil, symbol: String? = nil,
             imageURL: URL? = nil, colorHex: String? = nil, url: URL? = nil, date: Date? = nil, detail: Detail? = nil,
-            actions: [WidgetAction]? = nil
+            thing: String? = nil, actions: [WidgetAction]? = nil
         ) {
             self.id = id
             self.title = title
@@ -37,6 +39,7 @@ public struct WidgetModel: Codable, Hashable, Sendable {
             self.url = url
             self.date = date
             self.detail = detail
+            self.thing = thing
             self.actions = actions
         }
     }

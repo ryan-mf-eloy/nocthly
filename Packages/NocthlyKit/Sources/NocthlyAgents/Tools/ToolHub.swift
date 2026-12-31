@@ -176,6 +176,33 @@ public final class ToolHub: ToolProvider {
         return await execute(inner, tool, in: scope, while: stillAllows)
     }
 
+    /// Runs what the person confirmed on a widget. Their click is the approval of a tool that writes; one that destroys, or that
+    /// they want to be asked about, still asks. In a scope that is read-only it may be called without them having confirmed.
+    /// - Parameter toolName: the server's own name for the tool.
+    /// - Throws: `WidgetActionError` when nothing ran. A service that said no answers with an error result.
+    func perform(
+        _ toolName: String, of connectionID: UUID, with arguments: JSONValue, in scope: ToolScope, while stillAllows: Check
+    ) async throws -> ToolResult {
+        let catalog = await catalog(for: scope)
+        let origin = ToolOrigin.connection(id: connectionID, toolName: toolName)
+        guard let tool = catalog.connected.first(where: { $0.origin == origin }) else { throw WidgetActionError.unavailable }
+        let call = ToolCall(id: UUID().uuidString, name: tool.name, arguments: arguments)
+        // The server changed what it takes since the widget was drawn.
+        guard ToolArguments.problem(in: arguments, schema: tool.inputSchema) == nil else { throw WidgetActionError.unavailable }
+        switch verdict(on: tool, in: catalog, scope: scope) {
+        case .refuse: throw WidgetActionError.blocked
+        case .ask where tool.access == .destructive || catalog.services[connectionID]?.policies[toolName] == .ask:
+            guard await isApproved(tool, call, in: catalog, scope: scope) else {
+                try Task.checkCancellation()
+                throw WidgetActionError.notApproved
+            }
+        case .ask, .run: break
+        }
+        guard await stillAllows(tool) else { throw WidgetActionError.unavailable }
+        try Task.checkCancellation()
+        return try await carryOut(call, tool, in: scope)
+    }
+
     /// The tool a call reaches and the call it receives, seeing through `use_tool`. `nil` when there is none.
     public func resolve(_ call: ToolCall) async -> (tool: ToolDescriptor, call: ToolCall)? {
         if call.name == ToolSearch.findName { return (ToolSearch.find, call) }
@@ -283,18 +310,22 @@ public final class ToolHub: ToolProvider {
                     callID: call.id, isError: true
                 )
             }
-            var result = if tool.origin != .native, let connections {
-                try await connections.call(call)
-            } else {
-                try await native.call(call, in: scope)
-            }
-            result.callID = call.id
-            return limited(result)
+            return try await carryOut(call, tool, in: scope)
         } catch is CancellationError {
             return .interrupted(.cancelled, "Cancelled.", callID: call.id)
         } catch {
             return .text("The tool failed: \(error.localizedDescription)", callID: call.id, isError: true)
         }
+    }
+
+    private func carryOut(_ call: ToolCall, _ tool: ToolDescriptor, in scope: ToolScope) async throws -> ToolResult {
+        var result = if tool.origin != .native, let connections {
+            try await connections.call(call)
+        } else {
+            try await native.call(call, in: scope)
+        }
+        result.callID = call.id
+        return limited(result)
     }
 
     private func limited(_ result: ToolResult) -> ToolResult {

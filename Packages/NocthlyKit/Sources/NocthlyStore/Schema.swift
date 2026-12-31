@@ -262,6 +262,14 @@ enum Schema {
             content TEXT
         );
 
+        -- What the person did on the widgets of a conversation: a `WidgetDeed`.
+        CREATE TABLE deed (
+            pk INTEGER PRIMARY KEY,
+            conversationID BLOB NOT NULL REFERENCES conversation(id) ON DELETE CASCADE,
+            deed TEXT NOT NULL
+        );
+        CREATE INDEX deed_order ON deed(conversationID);
+
         -- The picture is in `Clips/<id>/`, and leaves with the clip.
         CREATE TABLE link_preview (
             clipID BLOB PRIMARY KEY REFERENCES clip(id) ON DELETE CASCADE,

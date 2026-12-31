@@ -15,6 +15,8 @@ public struct DataExporter: DataExporting {
     private struct ConversationFile: Encodable {
         var conversation: Conversation
         var messages: [ChatMessage]
+        /// What the person did on the widgets of the answers.
+        var deeds: [WidgetDeed]?
     }
 
     /// Without its address and command, where people also put keys.
@@ -115,7 +117,10 @@ public struct DataExporter: DataExporting {
         for id in try await ids(of: "conversation") {
             guard let conversation = try await store.conversation(id: id) else { continue }
             let title = MirrorFileName.safe(conversation.title)
-            let data = try Self.json(ConversationFile(conversation: conversation, messages: try await store.messages(in: id)))
+            let deeds = try await store.deeds(in: id)
+            let data = try Self.json(ConversationFile(
+                conversation: conversation, messages: try await store.messages(in: id), deeds: deeds.isEmpty ? nil : deeds
+            ))
             try await work(in: folder) {
                 _ = try SafeFile.create(data, named: title.isEmpty ? L("Conversa", "Conversation") : title, extension: "json", in: folder)
             }
