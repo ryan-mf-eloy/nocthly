@@ -58,7 +58,7 @@ struct FileMark: View {
 
     var body: some View {
         Group {
-            if serviceID == "google-drive", kind == .text || kind == .sheet {
+            if serviceID == "google-drive", kind == .sheet || kind == .text {
                 ServiceIcon(id: kind == .text ? "google-docs" : "google-sheets", name: Self.name(of: kind) ?? "", size: side)
             } else {
                 let look = Self.look(of: kind)

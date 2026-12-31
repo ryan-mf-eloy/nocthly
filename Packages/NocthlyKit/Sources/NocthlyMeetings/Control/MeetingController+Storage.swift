@@ -93,6 +93,7 @@ extension MeetingController {
                 reportStorageProblem(in: session)
             }
             session.pendingSaves -= 1
+            if session.pendingSaves == 0, session.hasUnreadEdits, session.isRunning { await readEdits(of: session) }
         }
     }
 
