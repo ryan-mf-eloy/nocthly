@@ -48,6 +48,13 @@ kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
 # that notices two fingers, which nobody sees either way, so its window is asked too. Then with the panel open.
 "$bin" --tour --fake-notch 2> artifacts/logs/hidden.log & pid=$!
 sleep 4.5
+# The app checks its own hiding when it starts, with a small window that has to be seen (level 1001). A slow machine is still
+# at it now. If that window stays, the checks below fail.
+for _ in $(seq 1 20); do
+  windows=$(build/ci-screen windows "$pid" 28 || true)
+  grep -q 'level 1001,' <<< "$windows" || break
+  sleep 0.5
+done
 screencapture -x "$screens/hidden-closed.png"
 difference=$(build/ci-screen compare "$screens/backdrop.png" "$screens/hidden-closed.png")
 echo "pixels that differ with the hidden notch closed: $difference"

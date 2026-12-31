@@ -204,7 +204,7 @@ struct AppleTranscriber: TranscriptionEngine {
         }
         let reserved = await AssetInventory.reservedLocales
         guard !reserved.contains(where: { $0.identifier(.bcp47) == locale.identifier(.bcp47) }),
-              reserved.count >= AssetInventory.maximumReservedLocales, 
+              reserved.count >= AssetInventory.maximumReservedLocales,
               let oldest = reserved.first(where: { $0.identifier(.bcp47) != before }) ?? reserved.first
         else { return }
         await AssetInventory.release(reservedLocale: oldest)
