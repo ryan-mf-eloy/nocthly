@@ -37,16 +37,76 @@ public struct ModelRef: Codable, Hashable, Sendable {
     }
 }
 
+/// How much a model thinks before it answers, by the provider's own name for it.
+///
+/// An open set: every service has its own scale and adds to it, so a level saved today can be gone tomorrow.
+public struct ReasoningEffort: RawRepresentable, Codable, Hashable, Sendable {
+    public var rawValue: String
+    public init(rawValue: String) { self.rawValue = rawValue }
+
+    /// The provider's "none". Not called `none`, which an optional would read as nil.
+    public static let off = Self(rawValue: "none")
+    public static let minimal = Self(rawValue: "minimal")
+    public static let low = Self(rawValue: "low")
+    public static let medium = Self(rawValue: "medium")
+    public static let high = Self(rawValue: "high")
+    public static let xhigh = Self(rawValue: "xhigh")
+    public static let max = Self(rawValue: "max")
+
+    /// Lightest to heaviest. Levels outside it, such as Codex's "ultra", also change what the agent does, so they
+    /// are never offered.
+    public static let known: [Self] = [.off, .minimal, .low, .medium, .high, .xhigh, .max]
+
+    /// The name to show.
+    public var title: String {
+        switch self {
+        case .off: L("Sem raciocínio", "None")
+        case .minimal: L("Mínimo", "Minimal")
+        case .low: L("Baixo", "Low")
+        case .medium: L("Médio", "Medium")
+        case .high: L("Alto", "High")
+        case .xhigh: L("Muito alto", "Very high")
+        case .max: L("Máximo", "Max")
+        default: rawValue.capitalized
+        }
+    }
+}
+
 public struct ModelInfo: Codable, Hashable, Identifiable, Sendable {
     public var ref: ModelRef
     public var name: String
+    /// A few words on what sets the model apart, in the interface's language. Nil when Nocthly does not know it.
+    public var detail: String?
     public var supportsImages: Bool
+    /// The levels the model accepts, lightest first. Empty when there is nothing to choose.
+    public var efforts: [ReasoningEffort]
+    /// The level the service uses when none is chosen. Nil when it is not known.
+    public var defaultEffort: ReasoningEffort?
+    /// A newer model took its place. Pickers can fold these away.
+    public var isPrevious: Bool
     public var id: ModelRef { ref }
 
-    public init(ref: ModelRef, name: String, supportsImages: Bool = true) {
+    /// - Parameter defaultEffort: ignored when the model does not accept it.
+    public init(
+        ref: ModelRef, name: String, detail: String? = nil, supportsImages: Bool = true,
+        efforts: [ReasoningEffort] = [], defaultEffort: ReasoningEffort? = nil, isPrevious: Bool = false
+    ) {
         self.ref = ref
         self.name = name
+        self.detail = detail
         self.supportsImages = supportsImages
+        self.efforts = efforts
+        self.defaultEffort = defaultEffort.flatMap { efforts.contains($0) ? $0 : nil }
+        self.isPrevious = isPrevious
+    }
+
+    /// The level to use for a wish: the same one, or the heaviest below it, or the lightest there is.
+    /// Nil when the model has no levels.
+    public func effort(closestTo wish: ReasoningEffort) -> ReasoningEffort? {
+        if efforts.contains(wish) { return wish }
+        let scale = ReasoningEffort.known
+        guard let limit = scale.firstIndex(of: wish) else { return defaultEffort }
+        return efforts.last { scale.firstIndex(of: $0).map { $0 < limit } ?? false } ?? efforts.first
     }
 }
 
@@ -66,6 +126,8 @@ public struct AgentRequest: Sendable {
     public var messages: [ChatMessage]
     public var tools: [ToolDescriptor]
     public var maxOutputTokens: Int
+    /// How much to think. Nil leaves it to the service. Backends replace a level the model does not accept.
+    public var effort: ReasoningEffort?
     /// Continues a backend-side session (command-line backends only).
     public var sessionID: String?
     /// False when nothing will continue this request, so a command-line app should not save it to its own history.
@@ -73,13 +135,14 @@ public struct AgentRequest: Sendable {
 
     public init(
         model: String, system: String, messages: [ChatMessage], tools: [ToolDescriptor] = [],
-        maxOutputTokens: Int = 8192, sessionID: String? = nil, keepsSession: Bool = true
+        maxOutputTokens: Int = 8192, effort: ReasoningEffort? = nil, sessionID: String? = nil, keepsSession: Bool = true
     ) {
         self.model = model
         self.system = system
         self.messages = messages
         self.tools = tools
         self.maxOutputTokens = maxOutputTokens
+        self.effort = effort
         self.sessionID = sessionID
         self.keepsSession = keepsSession
     }
@@ -128,6 +191,7 @@ public protocol AgentBackend: Sendable {
     /// True when the backend runs its own tool loop and reaches Nocthly's tools through the bridge.
     var runsToolLoop: Bool { get }
     func availability() async -> BackendAvailability
+    /// The models to choose from: the newest and most capable first, the previous generations last.
     func models() async throws -> [ModelInfo]
     /// Ends with `.completed` or throws. Cancelling the consuming task stops the provider.
     func stream(_ request: AgentRequest) -> AsyncThrowingStream<AgentEvent, any Error>

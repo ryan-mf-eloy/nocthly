@@ -1,0 +1,2 @@
+> {"method":"session/prompt"}
+< {"jsonrpc":"2.0","id":{{id}},"result":{"stopReason":"end_turn"}}

@@ -10,6 +10,8 @@ public struct ModelRouter: Sendable {
     public struct Choice: Sendable {
         public var backend: any AgentBackend
         public var model: ModelRef
+        /// The level the person chose for this model. Nil leaves it to the service.
+        public var effort: ReasoningEffort?
     }
 
     static let order: [BackendID] = [.anthropicAPI, .openAIAPI, .geminiAPI, .claudeCLI, .codexCLI, .antigravityCLI, .appleOnDevice]
@@ -40,6 +42,13 @@ public struct ModelRouter: Sendable {
     public func choose(
         for purpose: ModelPurpose, override: ModelRef? = nil, needsImages: Bool = false, length: Int = 0
     ) async throws -> Choice {
+        var choice = try await model(for: purpose, override: override, needsImages: needsImages, length: length)
+        // Small tasks have a small limit of tokens, which a heavy level could use up before writing anything.
+        if purpose != .quick { choice.effort = settings().ai.efforts[choice.model] }
+        return choice
+    }
+
+    private func model(for purpose: ModelPurpose, override: ModelRef?, needsImages: Bool, length: Int) async throws -> Choice {
         let settings = settings()
         if let chosen = override ?? settings.ai.models[purpose] { return try await explicit(chosen) }
         if purpose == .quick, !needsImages, length <= OnDevicePrompt.limit, let local = await ready(.appleOnDevice) {

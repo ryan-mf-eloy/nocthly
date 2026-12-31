@@ -115,7 +115,20 @@ import Testing
     @Test func listsOnlyChatModels() async throws {
         let transport = ScriptedTransport(.json(try APIFixture.json("openai/models.json")))
         let models = try await OpenAIBackend(secrets: testSecrets, transport: transport).models()
-        #expect(models.map(\.ref.model) == ["gpt-6.3-astra", "gpt-6-luna"])
-        #expect(models.map(\.name) == ["GPT-6.3 Astra", "GPT-6 Luna"])
+        #expect(models.map(\.ref.model) == ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6-luna", "gpt-6.2-astra", "gpt-5.5", "gpt-4.1"])
+        #expect(models.map(\.name).prefix(3) == ["GPT-6.3 Astra", "GPT-6.2 Sol", "GPT-6 Luna"])
+        #expect(models.map(\.isPrevious) == [false, false, false, true, true, true])
+    }
+
+    @Test func aModelLeavesTheListOnTheDayItShutsDown() throws {
+        func ids(_ day: String) throws -> [String] {
+            let now = try Date(day + "T12:00:00Z", strategy: .iso8601)
+            return OpenAIResponses.models(["data": [
+                ["id": "gpt-4.1", "shutdown_date": "2027-01-14"], ["id": "gpt-4o", "shutdown_date": "2027-01-14T00:00:00Z"],
+                ["id": "gpt-6-luna", "shutdown_date": nil],
+            ]], now: now).map(\.ref.model)
+        }
+        #expect(try ids("2027-01-13") == ["gpt-6-luna", "gpt-4.1", "gpt-4o"])
+        #expect(try ids("2027-01-14") == ["gpt-6-luna"])
     }
 }

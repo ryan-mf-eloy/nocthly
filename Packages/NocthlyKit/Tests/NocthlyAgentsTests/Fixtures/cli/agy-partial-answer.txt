@@ -1,0 +1,8 @@
+> {"method":"session/new"}
+< {"jsonrpc":"2.0","id":{{id}},"result":{"sessionId":"sess_1","configOptions":[{"id":"mode","category":"mode","type":"select","currentValue":"auto","options":[{"value":"default","name":"Default"},{"value":"auto","name":"Auto"}]},{"id":"thought_level","category":"thought_level","type":"select","currentValue":"high","options":[{"value":"low","name":"Low"},{"value":"high","name":"High"}]}]}}
+> {"method":"session/set_config_option","params":{"configId":"thought_level","value":"low"}}
+< {"jsonrpc":"2.0","id":{{id}},"result":{"configOptions":[{"id":"thought_level","category":"thought_level","type":"select","currentValue":"low","options":[{"value":"low","name":"Low"},{"value":"high","name":"High"}]}]}}
+> {"method":"session/set_config_option","params":{"configId":"mode","value":"default"}}
+< {"jsonrpc":"2.0","id":{{id}},"result":{"configOptions":[{"id":"mode","category":"mode","type":"select","currentValue":"default","options":[{"value":"default","name":"Default"},{"value":"auto","name":"Auto"}]},{"id":"thought_level","category":"thought_level","type":"select","currentValue":"low","options":[{"value":"low","name":"Low"},{"value":"high","name":"High"}]}]}}
+> {"method":"session/prompt"}
+< {"jsonrpc":"2.0","id":{{id}},"result":{"stopReason":"end_turn"}}

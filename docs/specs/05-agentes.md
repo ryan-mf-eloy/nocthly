@@ -22,7 +22,9 @@ Todos implementam `AgentBackend` e emitem os mesmos `AgentEvent`.
 - Processos nascem em uma pasta de trabalho vazia do app, com ambiente mínimo e `PATH` do shell de login. São encerrados quando a tarefa é cancelada e quando o app fecha.
 - Procura do binário: `PATH` do shell de login, `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin`.
 
-Claude: `claude -p --input-format stream-json --output-format stream-json --verbose --include-partial-messages --strict-mcp-config --mcp-config <json> --tools "" --allowedTools "mcp__nocthly__*" --system-prompt <texto> [--model <id>] [--resume <id>]`. Login verificado com `claude auth status`. Nunca usar `--bare`, que ignora a assinatura.
+Claude: `claude -p --input-format stream-json --output-format stream-json --verbose --include-partial-messages --strict-mcp-config --mcp-config <json> --tools "" --allowedTools "mcp__nocthly__*" --system-prompt <texto> [--model <id>] [--effort <nível>] [--resume <id>]`. Login verificado com `claude auth status`. Nunca usar `--bare`, que ignora a assinatura.
+
+Antigravity: `agy --settings <json> acp`. O ajuste nega shell, escrita e web do próprio programa. Se a versão instalada não o aceita, o Nocthly não a executa e pede para atualizar.
 
 ## Laço do agente (`AgentRuntime`)
 
@@ -55,3 +57,32 @@ Texto vindo de reunião, MCP, tela ou web entra entre marcadores de dado não co
 ## Modelos por finalidade
 
 `assistant`, `meetingAnswer`, `summary`, `quick`. A pessoa escolhe; sem escolha, o app usa o primeiro backend pronto na ordem: APIs, CLIs, Apple. Para `quick`, prefere o modelo local quando disponível.
+
+## Modelos e nível de raciocínio
+
+A lista e os níveis são os que cada serviço oferece de verdade. `ModelCatalog` guarda só o que o serviço não informa.
+
+| Backend | Lista | Níveis | Nível padrão |
+|---|---|---|---|
+| Claude API | serviço | serviço | tabela |
+| OpenAI API | serviço | tabela | tabela |
+| Gemini API | serviço | tabela | tabela |
+| Claude Agent | pedido `initialize`, sem enviar mensagem | serviço | tabela |
+| Codex | `model/list` | serviço | serviço ou a configuração da pessoa |
+| Antigravity | opções da sessão | sessão, um modelo por vez | sessão |
+| Apple | um modelo | não tem | — |
+
+**Sem resposta do serviço**, as APIs e o Claude Agent mostram uma lista embutida. Codex e Antigravity ficam só com o padrão da conta. O Antigravity tem 10 segundos para dizer os níveis; os modelos que faltarem aparecem sem controle.
+
+**Ordem:** os modelos atuais primeiro, do mais capaz ao mais simples. Os de gerações anteriores vêm depois, com `isPrevious`.
+
+**Automático** é não ter nível salvo: o Nocthly não envia nada e o serviço usa o padrão do modelo. No Codex e no Antigravity o último nível fica na conversa, então voltar ao automático em uma conversa aberta envia o padrão.
+
+**Nível salvo:** um por modelo, em `ai.efforts`, porque as escalas não se comparam. Se o modelo não aceita mais o nível, vai o mais próximo abaixo, ou o mais leve. Modelo desconhecido não tem controle e não recebe nível. `quick` ignora o nível: o limite de texto é pequeno e o raciocínio poderia consumi-lo. Em `xhigh` e `max`, as APIs recebem limite de 64 mil tokens.
+
+**Não aparecem:**
+
+- modelos desligados, substituídos ou que não conversam (imagem, voz, busca);
+- modelos restritos a organizações aprovadas (`daybreak`, `rosalind`, `cyber`);
+- cópias com data e atalhos que repetem outro modelo da lista;
+- `ultra` e `persistent` do Codex e `ultracode` do Claude: além de pensar mais, mudam o que o agente faz, como abrir outros agentes.

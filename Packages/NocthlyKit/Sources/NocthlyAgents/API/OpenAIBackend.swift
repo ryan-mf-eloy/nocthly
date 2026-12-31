@@ -21,7 +21,7 @@ public struct OpenAIBackend: AgentBackend {
 
     public func availability() async -> BackendAvailability { client.availability() }
 
-    /// The account's chat models, newest first. Falls back to the built-in list when the service cannot be reached.
+    /// The account's chat models. Falls back to the built-in list when the service cannot be reached.
     public func models() async throws -> [ModelInfo] {
         do {
             let list = try await client.json(
@@ -29,14 +29,10 @@ public struct OpenAIBackend: AgentBackend {
                 mapping: OpenAIResponses.error
             )
             let models = OpenAIResponses.models(list)
-            return models.isEmpty ? Self.builtInModels : models
+            return models.isEmpty ? ModelCatalog.openAI.offlineModels : models
         } catch let error as AgentError where error.isTransient {
-            return Self.builtInModels
+            return ModelCatalog.openAI.offlineModels
         }
-    }
-
-    static let builtInModels = ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna"].map {
-        ModelInfo(ref: ModelRef(backend: .openAIAPI, model: $0), name: OpenAIResponses.displayName($0))
     }
 
     public func stream(_ request: AgentRequest) -> AsyncThrowingStream<AgentEvent, any Error> {
@@ -74,14 +70,17 @@ public struct OpenAIBackend: AgentBackend {
 enum OpenAIResponses {
     // MARK: Request
 
+    /// The level of reasoning goes in either way: it is the person's choice.
     /// - Parameter sharesReasoning: sends earlier reasoning back and asks for summaries of the new one.
     static func body(for request: AgentRequest, sharesReasoning: Bool = true) -> JSONValue {
         let model = request.model.isEmpty ? OpenAIBackend.defaultModel : request.model
         let reasons = isReasoningModel(model)
+        let effort = request.effort.flatMap { ModelCatalog.openAI.info(model)?.effort(closestTo: $0) }
+        let outputLimit = request.outputLimit(thinking: effort)
         var body: [String: JSONValue] = [
             "model": .string(model),
             "input": .array(request.messages.flatMap { items($0, reasons: reasons, sharesReasoning: sharesReasoning) }),
-            "max_output_tokens": .int(min(max(request.maxOutputTokens, 16), model.hasPrefix("gpt-4o") ? 16_384 : 128_000)),
+            "max_output_tokens": .int(min(max(outputLimit, 16), model.hasPrefix("gpt-4o") ? 16_384 : 128_000)),
             "store": false,
             "stream": true,
         ]
@@ -96,7 +95,10 @@ enum OpenAIResponses {
             body["parallel_tool_calls"] = true
         }
         if reasons {
-            if sharesReasoning { body["reasoning"] = ["summary": "auto"] }
+            var reasoning: [String: JSONValue] = [:]
+            if let effort { reasoning["effort"] = .string(effort.rawValue) }
+            if sharesReasoning { reasoning["summary"] = "auto" }
+            if !reasoning.isEmpty { body["reasoning"] = .object(reasoning) }
             body["include"] = ["reasoning.encrypted_content"]
         }
         return .object(body)
@@ -170,23 +172,23 @@ enum OpenAIResponses {
     static func models(_ list: JSONValue, now: Date = Date()) -> [ModelInfo] {
         let excluded = [
             "audio", "realtime", "live", "transcribe", "tts", "image", "search", "instruct", "embedding", "moderation",
-            "oss", "cyber",
+            "oss",
+            // Only for organisations OpenAI approved.
+            "cyber", "daybreak", "rosalind",
         ]
-        return (list["data"]?.arrayValue ?? [])
-            .filter { item in
-                guard let id = item["id"]?.stringValue, id.hasPrefix("gpt-"), !id.hasPrefix("gpt-3"), id != "gpt-4",
-                      !id.hasPrefix("gpt-4-"), !excluded.contains(where: id.contains), !isSnapshot(id) else { return false }
-                return item["shutdown_date"]?.doubleValue.map { $0 > now.timeIntervalSince1970 } ?? true
-            }
-            .sorted { ($0["created"]?.doubleValue ?? 0, $0["id"]?.stringValue ?? "") > ($1["created"]?.doubleValue ?? 0, $1["id"]?.stringValue ?? "") }
-            .compactMap { $0["id"]?.stringValue }
-            .map { ModelInfo(ref: ModelRef(backend: .openAIAPI, model: $0), name: displayName($0)) }
+        return ModelCatalog.openAI.arranged((list["data"]?.arrayValue ?? []).compactMap { item in
+            // Dated copies such as "gpt-6-luna-2026-04-02" only repeat the alias in the list.
+            guard let id = item["id"]?.stringValue, id.hasPrefix("gpt-"), !id.hasPrefix("gpt-3"), id != "gpt-4",
+                  !id.hasPrefix("gpt-4-"), !excluded.contains(where: id.contains), ModelCatalog.undated(id) == id,
+                  shutdownDate(item["shutdown_date"]).map({ $0 > now }) ?? true else { return nil }
+            return (id, ModelCatalog.openAI.info(id) ?? ModelInfo(ref: ModelRef(backend: .openAIAPI, model: id), name: displayName(id)))
+        })
     }
 
-    /// Dated copies such as "gpt-6-luna-2026-04-02" only repeat the alias in the list.
-    private static func isSnapshot(_ id: String) -> Bool {
-        let tail = id.suffix(10).split(separator: "-", omittingEmptySubsequences: false)
-        return tail.count == 3 && tail.map(\.count) == [4, 2, 2] && tail.allSatisfy { $0.allSatisfy(\.isNumber) }
+    /// A day such as "2027-01-14", with or without a time after it. A number is a time in seconds.
+    private static func shutdownDate(_ value: JSONValue?) -> Date? {
+        if let seconds = value?.doubleValue { return Date(timeIntervalSince1970: seconds) }
+        return value?.stringValue.flatMap { try? Date(String($0.prefix(10)), strategy: .iso8601.year().month().day()) }
     }
 
     /// "gpt-6.3-astra" → "GPT-6.3 Astra"

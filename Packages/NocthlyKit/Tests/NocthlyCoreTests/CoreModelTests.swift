@@ -159,6 +159,36 @@ struct NoticeTimeTests {
     }
 }
 
+@Suite("Reasoning effort")
+struct ReasoningEffortTests {
+    private func model(_ efforts: [ReasoningEffort], _ standard: ReasoningEffort? = nil) -> ModelInfo {
+        ModelInfo(ref: ModelRef(backend: .openAIAPI, model: "m"), name: "M", efforts: efforts, defaultEffort: standard)
+    }
+
+    @Test func aLevelTheModelLacksBecomesTheNearestBelow() {
+        let four = model([.low, .medium, .high, .max], .medium)
+        #expect(four.effort(closestTo: .medium) == .medium)
+        #expect(four.effort(closestTo: .xhigh) == .high)
+        #expect(four.effort(closestTo: .off) == .low)
+        #expect(model([.medium, .high]).effort(closestTo: .max) == .high)
+        #expect(four.effort(closestTo: ReasoningEffort(rawValue: "ultra")) == .medium)
+        #expect(model([]).effort(closestTo: .high) == nil)
+    }
+
+    @Test func aDefaultTheModelLacksIsNoDefault() {
+        #expect(model([.low, .high], .high).defaultEffort == .high)
+        #expect(model([.low, .high], .medium).defaultEffort == nil)
+        #expect(model([], .medium).defaultEffort == nil)
+    }
+
+    @Test func everyKnownLevelHasItsOwnName() {
+        #expect(Set(ReasoningEffort.known.map(\.title)).count == ReasoningEffort.known.count)
+        #expect(ReasoningEffort.xhigh.title == L("Muito alto", "Very high"))
+        #expect(ReasoningEffort.off.title == L("Sem raciocínio", "None"))
+        #expect(ReasoningEffort(rawValue: "ultra").title == "Ultra")
+    }
+}
+
 @Suite("Settings")
 struct SettingsTests {
     @Test func missingAndBrokenKeysTakeDefaults() throws {
@@ -178,6 +208,22 @@ struct SettingsTests {
         let data = try JSONEncoder().encode(settings)
         #expect(String(decoding: data, as: UTF8.self).contains(#""summary":{"#))
         #expect(try JSONDecoder().decode(AppSettings.self, from: data) == settings)
+    }
+
+    @Test func levelsOfModelsSurviveEvenWhenUnknown() throws {
+        var settings = AppSettings()
+        #expect(settings.ai.efforts.isEmpty)
+        let opus = ModelRef(backend: .anthropicAPI, model: "claude-opus-5-6"), codex = ModelRef(backend: .codexCLI, model: "")
+        settings.ai.efforts = [opus: .xhigh, codex: ReasoningEffort(rawValue: "from-the-future")]
+        let decoded = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings))
+        #expect(decoded == settings)
+        #expect(decoded.ai.efforts[codex]?.rawValue == "from-the-future")
+        // Files from before the setting, or damaged ones, lose nothing else.
+        for json in [#"{"ai":{"instructions":"Hi"}}"#, #"{"ai":{"instructions":"Hi","efforts":[{"backend":"gone","model":""},"high"]}}"#] {
+            let old = try JSONDecoder().decode(AppSettings.self, from: Data(json.utf8))
+            #expect(old.ai.efforts.isEmpty)
+            #expect(old.ai.instructions == "Hi")
+        }
     }
 
     @Test func purposesFallBackToTheAssistantModel() {

@@ -95,9 +95,9 @@ struct CLIClaudeTests {
     @Test func olderVersionsDoNotGetNewerFlags() {
         let file = URL(filePath: "/tmp/a")
         let old = ClaudeCLIBackend.arguments(
-            model: "", session: nil, systemFile: file, toolsFile: nil, version: CLIVersion(2, 1, 100)
+            model: "", effort: nil, session: nil, systemFile: file, toolsFile: nil, version: CLIVersion(2, 1, 100)
         )
-        for flag in ["--permission-prompts", "--system-prompt-snapshot", "--mcp-config", "--model", "--resume"] {
+        for flag in ["--permission-prompts", "--system-prompt-snapshot", "--mcp-config", "--model", "--effort", "--resume"] {
             #expect(!old.contains(flag))
         }
     }
@@ -226,8 +226,66 @@ struct CLIClaudeTests {
         await #expect(throws: AgentError.self) { try await collect(backend(fake).stream(FakeCLI.request())) }
     }
 
-    @Test func listsTheModelAliases() async throws {
-        let models = try await backend(FakeCLI()).models()
-        #expect(models.map(\.ref.model) == ["", "opus", "sonnet", "haiku", "fable"])
+    @Test func listsTheAccountsModels() async throws {
+        let fake = try FakeCLI()
+        try fake.install("claude", transcripts: [["claude-models.txt"]])
+        let models = try await backend(fake).models()
+        // Shortcuts, longer contexts and the second name of a model are left out.
+        #expect(models.map(\.ref.model) == ["", "opus", "sonnet", "haiku", "claude-opus-4-6", "claude-haiku-4-5"])
+        #expect(models.map(\.name).suffix(5) == [
+            "Claude Opus 5.6", "Claude Sonnet 5.6", "Claude Haiku 5.7", "Claude Opus 4.6", "Claude Haiku 4.5",
+        ])
+        #expect(models.map(\.isPrevious) == [false, false, false, false, true, true])
+        let all: [ReasoningEffort] = [.low, .medium, .high, .xhigh, .max]
+        #expect(models.map(\.efforts) == [all, all, all, all, [.low, .medium, .high, .max], []])
+        // A model Nocthly does not know has no default to tell.
+        #expect(models.map(\.defaultEffort) == [.medium, .medium, .medium, nil, .high, nil])
+        #expect(models.first?.detail == "Claude Opus 5.6")
+
+        // It asks in the locked-down conversation of a turn, but never sends a message.
+        #expect(try fake.recorded("input", "claude").count == 1)
+        let arguments = try #require(try fake.recorded("arguments", "claude").first?.arrayValue).compactMap(\.stringValue)
+        #expect(arguments.first == "-p" && arguments.contains("--strict-mcp-config") && !arguments.contains("--effort"))
+        let environment = try #require(try fake.recorded("environment", "claude").first?.objectValue)
+        #expect(environment["CLAUDE_CODE_SKIP_PROMPT_HISTORY"] == "1")
+    }
+
+    @Test(arguments: [nil, "claude-models-refused.txt", "claude-crash.txt", "silent.txt"])
+    func withoutAListTheFamiliesAreOffered(transcript: String?) async throws {
+        let fake = try FakeCLI()
+        if let transcript { try fake.install("claude", transcripts: [[transcript]]) }
+        let backend = ClaudeCLIBackend(runtime: fake.runtime, bridge: { _ in FakeCLI.bridge }, listLimit: .milliseconds(400))
+        let models = try await backend.models()
+        #expect(models.map(\.ref.model) == ["", "fable", "opus", "sonnet", "haiku"])
+        #expect(models.map(\.efforts.count) == [0, 5, 5, 5, 5])
+        #expect(models.map(\.defaultEffort) == [nil, .medium, .medium, .medium, .medium])
+    }
+
+    /// The level sent for a wish, or nil when the flag is left out.
+    private func sentEffort(_ model: String, _ wish: ReasoningEffort?, version: String = "2.1.358", listsFirst: Bool = false) async throws -> String? {
+        let fake = try FakeCLI()
+        try fake.install("claude", version: version, transcripts: (listsFirst ? [["claude-models.txt"]] : []) + [["claude-turn.txt"]])
+        let backend = backend(fake)
+        if listsFirst { _ = try await backend.models() }
+        var request = FakeCLI.request(model: model)
+        request.effort = wish
+        _ = try await collect(backend.stream(request))
+        let run = listsFirst ? "2" : "1"
+        let arguments = try #require(try fake.recorded("arguments", "claude", run: run).first?.arrayValue).compactMap(\.stringValue)
+        return arguments.firstIndex(of: "--effort").map { arguments[$0 + 1] }
+    }
+
+    @Test func sendsALevelTheModelHas() async throws {
+        #expect(try await sentEffort("opus", nil) == nil)
+        #expect(try await sentEffort("opus", .xhigh) == "xhigh")
+        #expect(try await sentEffort("opus", .off) == "low")
+        #expect(try await sentEffort("", .high) == "high")
+        #expect(try await sentEffort("claude-opus-4-6", .xhigh) == "high")
+        #expect(try await sentEffort("claude-haiku-4-5", .high) == nil)
+        #expect(try await sentEffort("claude-nova-9", .high) == nil)
+        #expect(try await sentEffort("claude-opus-4-6", .xhigh, listsFirst: true) == "high")
+        // Versions that do not know the level, or the flag.
+        #expect(try await sentEffort("opus", .xhigh, version: "2.1.100") == "high")
+        #expect(try await sentEffort("opus", .high, version: "2.1.40") == nil)
     }
 }

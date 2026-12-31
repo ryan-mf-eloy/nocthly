@@ -57,6 +57,21 @@ import Testing
         }
     }
 
+    @Test func theLevelIsTheOneOfTheModelInUse() async throws {
+        let opus = ModelRef(backend: .anthropicAPI, model: "claude-opus-5-6"), agent = ModelRef(backend: .claudeCLI, model: "")
+        let router = router([ScriptedBackend(.anthropicAPI), ScriptedBackend(.claudeCLI)]) {
+            $0.ai.efforts = [opus: .max, agent: .low]
+            $0.ai.models[.meetingAnswer] = agent
+        }
+        #expect(try await router.choose(for: .assistant).effort == .max)
+        #expect(try await router.choose(for: .meetingAnswer).effort == .low)
+        #expect(try await router.choose(for: .summary, override: ModelRef(backend: .anthropicAPI, model: "")).effort == .max)
+        #expect(try await router.choose(for: .assistant, override: ModelRef(backend: .anthropicAPI, model: "claude-sonnet-5-6")).effort == nil)
+        // Small tasks do not use it, even on the same model.
+        #expect(try await router.choose(for: .quick, override: opus).effort == nil)
+        #expect(await router.chooseForTitle(after: try router.choose(for: .assistant))?.effort == nil)
+    }
+
     @Test func titlesStayWithTheProviderThatAnswered() async throws {
         let backends = [ScriptedBackend(.anthropicAPI), ScriptedBackend(.geminiAPI), ScriptedBackend(.claudeCLI)]
         let router = router(backends)
@@ -92,6 +107,16 @@ import Testing
         #expect(backend.requests[0].system == "s")
         #expect(backend.requests[0].messages.map(\.text) == ["p"])
         #expect(backend.requests[0].tools.isEmpty)
+    }
+
+    @Test func sendsTheChosenLevelExceptForSmallTasks() async throws {
+        let backend = ScriptedBackend(.anthropicAPI)
+        let settings = SettingsBox { $0.ai.efforts[ModelRef(backend: .anthropicAPI, model: "claude-opus-5-6")] = .xhigh }
+        let generator = TextGenerator(router: ModelRouter(backends: [backend], settings: settings.reader))
+        for purpose in [ModelPurpose.summary, .meetingAnswer, .quick] {
+            _ = try await generator.generate(system: "", prompt: "p", images: [], purpose: purpose)
+        }
+        #expect(backend.requests.map(\.effort) == [.xhigh, .xhigh, nil])
     }
 
     @Test func retriesTemporaryErrorsWithGrowingWaits() async throws {

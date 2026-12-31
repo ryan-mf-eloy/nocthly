@@ -206,7 +206,7 @@ public enum DemoData {
             ChatMessage(id: id(300), role: .user, parts: [.text(L("O que ainda falta para o lançamento de quinta?", "What's still missing for Thursday's launch?"))], createdAt: now.addingTimeInterval(-120)),
             ChatMessage(id: id(301), role: .assistant, parts: [
                 .toolCall(ToolCall(id: "call_1", name: "notion_search", arguments: ["query": "launch"])),
-            ], createdAt: now.addingTimeInterval(-110), model: ModelRef(backend: .anthropicAPI, model: "smart")),
+            ], createdAt: now.addingTimeInterval(-110), model: DemoModels.standard),
             ChatMessage(id: id(302), role: .tool, parts: [.toolResult(searchResult)], createdAt: now.addingTimeInterval(-105)),
             ChatMessage(id: id(303), role: .assistant, parts: [.text(L(
                 """
@@ -225,7 +225,7 @@ public enum DemoData {
 
                 Everything else in the plan is done. Should I block time this afternoon for the recording?
                 """
-            ))], createdAt: now.addingTimeInterval(-100), model: ModelRef(backend: .anthropicAPI, model: "smart")),
+            ))], createdAt: now.addingTimeInterval(-100), model: DemoModels.standard),
         ]
     }
 

@@ -10,6 +10,8 @@ public struct AnthropicBackend: AgentBackend {
     public let runsToolLoop = false
     private let client: ProviderClient
     private let baseURL: URL
+    /// What the service last said about its models, by id.
+    private let listed = MutexBox<[String: ModelInfo]>([:])
 
     public init(
         secrets: any SecretStore, transport: any HTTPTransport,
@@ -24,7 +26,7 @@ public struct AnthropicBackend: AgentBackend {
     /// The account's models. Falls back to the built-in list when the service cannot be reached.
     public func models() async throws -> [ModelInfo] {
         do {
-            var models: [ModelInfo] = []
+            var models: [(id: String, info: ModelInfo)] = []
             var after: String?
             for _ in 0..<5 {
                 var query = ["limit": "100"]
@@ -33,27 +35,34 @@ public struct AnthropicBackend: AgentBackend {
                     HTTPTransportRequest(url: providerURL(baseURL, "v1/models", query: query), headers: try headers()),
                     mapping: AnthropicMessages.error
                 )
-                models += (page["data"]?.arrayValue ?? []).compactMap(AnthropicMessages.model)
+                models += (page["data"]?.arrayValue ?? []).compactMap(AnthropicMessages.model).map { ($0.ref.model, $0) }
                 guard page["has_more"]?.boolValue == true, let last = page["last_id"]?.stringValue else { break }
                 after = last
             }
-            return models.isEmpty ? Self.builtInModels : models
+            guard !models.isEmpty else { return ModelCatalog.anthropic.offlineModels }
+            listed.withLock { all in for (id, info) in models { all[id] = info } }
+            return ModelCatalog.anthropic.arranged(models)
         } catch let error as AgentError where error.isTransient {
-            return Self.builtInModels
+            return ModelCatalog.anthropic.offlineModels
         }
     }
 
-    static let builtInModels = [
-        ("claude-opus-5-6", "Claude Opus 5.6"), ("claude-sonnet-5-6", "Claude Sonnet 5.6"),
-        ("claude-haiku-5-5", "Claude Haiku 5.5"), ("claude-fable-5-2", "Claude Fable 5.2"),
-        ("claude-opus-5-5", "Claude Opus 5.5"),
-    ].map { ModelInfo(ref: ModelRef(backend: .anthropicAPI, model: $0.0), name: $0.1) }
+    /// The level to send for the one the person chose, or nil to leave it to the service.
+    private func effort(for request: AgentRequest) async -> ReasoningEffort? {
+        guard let wish = request.effort else { return nil }
+        let model = request.model.isEmpty ? Self.defaultModel : request.model
+        func known() -> ModelInfo? { listed.withLock { $0[model] } ?? ModelCatalog.anthropic.info(model) }
+        // The level of a model newer than this version of Nocthly was chosen from a list nobody asked for yet.
+        if known() == nil { _ = try? await models() }
+        return known()?.effort(closestTo: wish)
+    }
 
     public func stream(_ request: AgentRequest) -> AsyncThrowingStream<AgentEvent, any Error> {
         .agentEvents { emit in
+            let effort = await effort(for: request)
             var emitted = false
             func attempt(replaysReasoning: Bool) async throws {
-                let body = AnthropicMessages.body(for: request, replaysReasoning: replaysReasoning)
+                let body = AnthropicMessages.body(for: request, effort: effort, replaysReasoning: replaysReasoning)
                 try await client.stream(
                     HTTPTransportRequest(
                         method: "POST", url: providerURL(baseURL, "v1/messages"),
@@ -92,11 +101,12 @@ enum AnthropicMessages {
 
     // MARK: Request
 
-    static func body(for request: AgentRequest, replaysReasoning: Bool = true) -> JSONValue {
+    /// - Parameter effort: a level the model accepts. Nil sends none.
+    static func body(for request: AgentRequest, effort: ReasoningEffort? = nil, replaysReasoning: Bool = true) -> JSONValue {
         let model = request.model.isEmpty ? AnthropicBackend.defaultModel : request.model
         var body: [String: JSONValue] = [
             "model": .string(model),
-            "max_tokens": .int(min(max(request.maxOutputTokens, 1), 128_000)),
+            "max_tokens": .int(min(max(request.outputLimit(thinking: effort), 1), 128_000)),
             "messages": .array(messages(request.messages, replaysReasoning: replaysReasoning)),
             "stream": true,
             // Caches the longest prefix seen before: the tools, the system prompt and the earlier messages.
@@ -120,9 +130,7 @@ enum AnthropicMessages {
             }
             body["thinking"] = .object(thinking)
         }
-        if ["claude-opus-5", "claude-sonnet-5", "claude-haiku-5"].contains(where: model.hasPrefix) {
-            body["output_config"] = ["effort": "medium"]
-        }
+        if let effort { body["output_config"] = ["effort": .string(effort.rawValue)] }
         if modelID(model, isAnyOf: modelsWithFallback) { body["fallbacks"] = "default" }
         return .object(body)
     }
@@ -249,10 +257,19 @@ enum AnthropicMessages {
 
     static func model(_ item: JSONValue) -> ModelInfo? {
         guard let id = item["id"]?.stringValue, item["lifecycle"]?.stringValue != "retired" else { return nil }
+        let known = ModelCatalog.anthropic[id], capabilities = item["capabilities"]
         return ModelInfo(
-            ref: ModelRef(backend: .anthropicAPI, model: id), name: item["display_name"]?.stringValue ?? id,
-            supportsImages: item["capabilities"]?["image_input"]?["supported"]?.boolValue ?? true
+            ref: ModelRef(backend: .anthropicAPI, model: id), name: item["display_name"]?.stringValue ?? known?.name ?? id,
+            detail: known?.strength?.text, supportsImages: capabilities?["image_input"]?["supported"]?.boolValue ?? true,
+            efforts: efforts(capabilities?["effort"]) ?? known?.efforts ?? [], defaultEffort: known?.defaultEffort,
+            isPrevious: known?.isPrevious == true || item["lifecycle"]?.stringValue == "deprecated"
         )
+    }
+
+    /// Nil when the list does not say.
+    private static func efforts(_ capability: JSONValue?) -> [ReasoningEffort]? {
+        guard let supported = capability?["supported"]?.boolValue else { return nil }
+        return supported ? ReasoningEffort.known.filter { capability?[$0.rawValue]?["supported"]?.boolValue == true } : []
     }
 
     static func error(_ failure: ProviderFailure) -> AgentError {

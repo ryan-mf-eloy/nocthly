@@ -1,0 +1,2 @@
+> {"type":"control_request"}
+< {"type":"control_response","response":{"subtype":"error","request_id":"nocthly-models","error":"Unsupported control request"}}

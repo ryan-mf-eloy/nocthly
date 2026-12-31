@@ -88,8 +88,11 @@ import Testing
 
     @Test func listsOnlyChatModels() async throws {
         let transport = ScriptedTransport(.json(try APIFixture.json("gemini/models.json")))
-        #expect(try await GeminiBackend(secrets: testSecrets, transport: transport).models() == [
-            ModelInfo(ref: ModelRef(backend: .geminiAPI, model: "gemini-helium"), name: "Gemini Helium"),
+        let models = try await GeminiBackend(secrets: testSecrets, transport: transport).models()
+        #expect(models.map(\.ref.model) == [
+            "gemini-4-carbon", "gemini-helium", "gemini-3.5-flash-lite", "gemini-experimental", "gemini-3.8-flash",
         ])
+        #expect(models.map(\.isPrevious) == [false, false, false, false, true])
+        #expect(models.map(\.name).prefix(2) == ["Gemini Carbon", "Gemini Helium"])
     }
 }

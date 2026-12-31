@@ -24,7 +24,7 @@ public struct GeminiBackend: AgentBackend {
     /// The chat models the key can use. Falls back to the built-in list when the service cannot be reached.
     public func models() async throws -> [ModelInfo] {
         do {
-            var models: [ModelInfo] = []
+            var models: [(id: String, info: ModelInfo)] = []
             var pageToken: String?
             for _ in 0..<5 {
                 var query = ["pageSize": "200"]
@@ -33,21 +33,15 @@ public struct GeminiBackend: AgentBackend {
                     HTTPTransportRequest(url: providerURL(baseURL, "v1beta/models", query: query), headers: try headers()),
                     mapping: GeminiInteractions.error
                 )
-                models += (page["models"]?.arrayValue ?? []).compactMap(GeminiInteractions.model)
+                models += (page["models"]?.arrayValue ?? []).compactMap(GeminiInteractions.model).map { ($0.ref.model, $0) }
                 pageToken = page["nextPageToken"]?.stringValue
                 if pageToken?.isEmpty ?? true { break }
             }
-            return models.isEmpty ? Self.builtInModels : models
+            return models.isEmpty ? ModelCatalog.gemini.offlineModels : ModelCatalog.gemini.arranged(models)
         } catch let error as AgentError where error.isTransient {
-            return Self.builtInModels
+            return ModelCatalog.gemini.offlineModels
         }
     }
-
-    static let builtInModels = [
-        ("gemini-helium", "Gemini Helium"), ("gemini-4-carbon", "Gemini 4 Carbon"), ("gemini-4-neon", "Gemini 4 Neon"),
-        ("gemini-4-hydrogen", "Gemini 4 Hydrogen"), ("gemini-3.8-flash", "Gemini 3.8 Flash"),
-        ("gemini-3.5-flash-lite", "Gemini 3.5 Flash-Lite"),
-    ].map { ModelInfo(ref: ModelRef(backend: .geminiAPI, model: $0.0), name: $0.1) }
 
     public func stream(_ request: AgentRequest) -> AsyncThrowingStream<AgentEvent, any Error> {
         .agentEvents { emit in
@@ -71,10 +65,16 @@ enum GeminiInteractions {
     // MARK: Request
 
     static func body(for request: AgentRequest) -> JSONValue {
+        let model = request.model.isEmpty ? GeminiBackend.defaultModel : request.model
+        let effort = request.effort.flatMap { ModelCatalog.gemini.info(model)?.effort(closestTo: $0) }
+        var generation: [String: JSONValue] = [
+            "max_output_tokens": .int(max(request.outputLimit(thinking: effort), 1)), "thinking_summaries": "auto",
+        ]
+        if let effort { generation["thinking_level"] = .string(effort.rawValue) }
         var body: [String: JSONValue] = [
-            "model": .string(request.model.isEmpty ? GeminiBackend.defaultModel : request.model),
+            "model": .string(model),
             "input": .array(steps(request.messages)),
-            "generation_config": ["max_output_tokens": .int(max(request.maxOutputTokens, 1)), "thinking_summaries": "auto"],
+            "generation_config": .object(generation),
             "store": false,
             "stream": true,
         ]
@@ -163,10 +163,15 @@ enum GeminiInteractions {
         let id = name.hasPrefix("models/") ? String(name.dropFirst(7)) : name
         let excluded = [
             "image", "banana", "tts", "live", "audio", "transcribe", "omni", "embedding", "robotics", "computer-use", "translate",
+            "decision",
         ]
+        // On their way out, or already answered by another model.
+        let replaced = ["gemini-4-argon", "gemini-3.7-flash", "gemini-3.5-flash", "gemini-2.5-pro", "gemini-2.5-flash"]
         let methods = item["supportedGenerationMethods"]?.arrayValue ?? ["generateContent"]
-        guard id.hasPrefix("gemini-"), methods.contains("generateContent"), !excluded.contains(where: id.contains) else { return nil }
-        return ModelInfo(ref: ModelRef(backend: .geminiAPI, model: id), name: item["displayName"]?.stringValue ?? id)
+        guard id.hasPrefix("gemini-"), methods.contains("generateContent"), !excluded.contains(where: id.contains),
+              !replaced.contains(id) else { return nil }
+        let ref = ModelRef(backend: .geminiAPI, model: id)
+        return ModelCatalog.gemini.info(id) ?? ModelInfo(ref: ref, name: item["displayName"]?.stringValue ?? id)
     }
 
     static func error(_ failure: ProviderFailure) -> AgentError {

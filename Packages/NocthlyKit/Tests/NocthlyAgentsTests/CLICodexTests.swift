@@ -158,10 +158,65 @@ struct CLICodexTests {
 
     @Test func readyAndModels() async throws {
         let fake = try FakeCLI()
-        try fake.install("codex", transcripts: [["codex-initialize.inc", "codex-models.txt"], ["codex-start.inc"]])
+        try fake.install("codex", transcripts: [
+            ["codex-initialize.inc", "codex-config.inc", "codex-model-list.inc"], ["codex-start.inc"],
+        ])
         let models = try await backend(fake).models()
-        #expect(models.map(\.ref.model) == ["", "gpt-5.6", "gpt-5.6-mini"])
-        #expect(models.map(\.supportsImages) == [true, true, false])
+        #expect(models.map(\.ref.model) == ["", "gpt-6.3-astra", "gpt-6-luna", "gpt-6.2-astra", "gpt-5.5"])
+        #expect(models.map(\.name).suffix(4) == ["GPT-6.3 Astra", "GPT-6 Luna", "GPT-6.2 Astra", "GPT-5.5"])
+        #expect(models.map(\.isPrevious) == [false, false, false, true, true])
+        #expect(models.map(\.supportsImages) == [true, true, false, true, true])
+        // "ultra" and "persistent" would also change what Codex does.
+        let all: [ReasoningEffort] = [.low, .medium, .high, .xhigh, .max]
+        #expect(models.map(\.efforts) == [all, all, all, all, [.low, .medium, .high, .xhigh]])
+        #expect(models.map(\.defaultEffort) == [.low, .low, .medium, .low, .medium])
+        #expect(models.first?.detail == "GPT-6.3 Astra")
         #expect(await backend(fake).availability() == .ready(detail: "Plus"))
+    }
+
+    @Test func thePersonsOwnCodexDecidesTheDefaults() async throws {
+        let fake = try fake("codex-model-list.inc", start: ["codex-initialize.inc", "codex-config-own.inc"])
+        let models = try await backend(fake).models()
+        #expect(models.first?.detail == "GPT-6 Luna")
+        #expect(models.map(\.defaultEffort) == [.high, .high, .high, .high, .high])
+    }
+
+    @Test func withoutAListOnlyTheAccountsDefaultIsOffered() async throws {
+        let fake = try fake("codex-no-list.inc", start: ["codex-initialize.inc", "codex-config.inc"])
+        let models = try await backend(fake).models()
+        #expect(models.map(\.ref.model) == [""])
+        #expect(models.map(\.efforts) == [[]])
+    }
+
+    /// What a turn sends as its level. The transcript fails when Codex is asked for something else.
+    private func sentEffort(
+        _ wish: ReasoningEffort?, _ steps: String..., model: String = "gpt-6.3-astra", session: String? = nil
+    ) async throws -> JSONValue? {
+        let fake = try fake("codex-short-turn.txt", start: ["codex-start.inc"] + steps)
+        var request = FakeCLI.request(session: session, model: model)
+        request.effort = wish
+        #expect(try await collect(backend(fake).stream(request)).last == .completed(.endTurn))
+        return try #require(try fake.recorded("input", "codex").first { $0["method"] == "turn/start" })["params"]?["effort"]
+    }
+
+    @Test func sendsALevelTheModelHas() async throws {
+        let new = "codex-new-thread.inc", list = "codex-model-list.inc", config = "codex-config.inc"
+        #expect(try await sentEffort(.high, config, new, list) == "high")
+        #expect(try await sentEffort(.max, config, new, list, model: "gpt-5.5") == "xhigh")
+        #expect(try await sentEffort(.off, config, new, list) == "low")
+        #expect(try await sentEffort(.high, config, new, list, model: "gpt-9-nova") == nil)
+        #expect(try await sentEffort(.high, config, new, "codex-no-list.inc") == nil)
+        // The account's default is the model Codex says the thread has.
+        #expect(try await sentEffort(.max, config, new, list, model: "") == "max")
+    }
+
+    @Test func goingBackToAutomaticUndoesTheLevelOfTheThread() async throws {
+        let resumed = "codex-resumed-thread.inc", list = "codex-model-list.inc"
+        #expect(try await sentEffort(nil, "codex-config.inc", resumed, list, session: "thr_1") == "low")
+        #expect(try await sentEffort(nil, "codex-config-own.inc", resumed, list, session: "thr_1") == "high")
+        #expect(try await sentEffort(nil, "codex-config-ultra.inc", resumed, list, session: "thr_1") == "low")
+        // A new thread has nothing to undo, except a level that makes Codex do more than think.
+        #expect(try await sentEffort(nil, "codex-config-own.inc", "codex-new-thread.inc") == nil)
+        #expect(try await sentEffort(nil, "codex-config-ultra.inc", "codex-new-thread.inc", list) == "low")
     }
 }

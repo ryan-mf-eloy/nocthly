@@ -20,6 +20,31 @@
       "owned_by": "system"
     },
     {
+      "id": "gpt-6.2-sol",
+      "object": "model",
+      "created": 350,
+      "owned_by": "system"
+    },
+    {
+      "id": "gpt-6.2-astra",
+      "object": "model",
+      "created": 300,
+      "owned_by": "system"
+    },
+    {
+      "id": "gpt-5.5",
+      "object": "model",
+      "created": 80,
+      "owned_by": "system"
+    },
+    {
+      "id": "gpt-4.1",
+      "object": "model",
+      "created": 20,
+      "owned_by": "system",
+      "shutdown_date": "2027-01-14"
+    },
+    {
       "id": "gpt-image-2",
       "object": "model",
       "created": 300,
@@ -48,7 +73,32 @@
       "object": "model",
       "created": 60,
       "owned_by": "system",
+      "shutdown_date": "2026-12-11"
+    },
+    {
+      "id": "gpt-5-mini",
+      "object": "model",
+      "created": 60,
+      "owned_by": "system",
       "shutdown_date": 1000
+    },
+    {
+      "id": "gpt-daybreak-1",
+      "object": "model",
+      "created": 390,
+      "owned_by": "system"
+    },
+    {
+      "id": "gpt-rosalind-2",
+      "object": "model",
+      "created": 390,
+      "owned_by": "system"
+    },
+    {
+      "id": "gpt-6-cyber",
+      "object": "model",
+      "created": 390,
+      "owned_by": "system"
     }
   ]
 }

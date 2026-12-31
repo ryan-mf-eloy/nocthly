@@ -200,16 +200,19 @@ import Testing
     @Test func listsModels() async throws {
         let transport = ScriptedTransport(.json(try APIFixture.json("anthropic/models.json")))
         let models = try await AnthropicBackend(secrets: testSecrets, transport: transport).models()
-        #expect(models == [
-            ModelInfo(ref: ModelRef(backend: .anthropicAPI, model: "claude-opus-5-6"), name: "Claude Opus 5.6"),
-            ModelInfo(ref: ModelRef(backend: .anthropicAPI, model: "claude-text-1"), name: "Claude Text", supportsImages: false),
+        #expect(models.map(\.ref.model) == [
+            "claude-fable-5-2", "claude-opus-5-6", "claude-sonnet-5-6",
+            "claude-opus-5-5", "claude-opus-4-6", "claude-opus-4-5-20251101", "claude-haiku-4-5-20251001", "claude-text-1",
         ])
+        #expect(models.filter { !$0.isPrevious }.map(\.name) == ["Claude Fable 5.2", "Claude Opus 5.6", "Claude Sonnet 5.6"])
         #expect(transport.requests[0].url.absoluteString == "https://api.anthropic.com/v1/models?limit=100")
     }
 
     @Test func listsBuiltInModelsWhenTheServiceIsDown() async throws {
         let down = ScriptedTransport(.json(["error": ["type": "api_error", "message": "m"]], status: 500))
-        #expect(try await AnthropicBackend(secrets: testSecrets, transport: down).models().first?.ref.model == AnthropicBackend.defaultModel)
+        let models = try await AnthropicBackend(secrets: testSecrets, transport: down).models()
+        #expect(models.first { $0.ref.model == AnthropicBackend.defaultModel }?.efforts == [.low, .medium, .high, .xhigh, .max])
+        #expect(models.map(\.isPrevious) == [false, false, false, false, true])
         let refused = ScriptedTransport(.json(["error": ["type": "authentication_error", "message": "m"]], status: 401))
         await #expect(throws: AgentError.unauthorized(.anthropicAPI)) {
             try await AnthropicBackend(secrets: testSecrets, transport: refused).models()

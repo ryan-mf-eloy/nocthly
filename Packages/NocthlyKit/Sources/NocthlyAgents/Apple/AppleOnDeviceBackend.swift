@@ -31,7 +31,8 @@ public struct AppleOnDeviceBackend: AgentBackend {
 
     public func models() async throws -> [ModelInfo] {
         [ModelInfo(
-            ref: ModelRef(backend: .appleOnDevice, model: ""), name: L("Modelo da Apple", "Apple model"), supportsImages: false
+            ref: ModelRef(backend: .appleOnDevice, model: ""), name: L("Modelo da Apple", "Apple model"),
+            detail: L("roda neste Mac", "runs on this Mac"), supportsImages: false
         )]
     }
 
