@@ -32,11 +32,13 @@ public struct LiveMeeting: Hashable, Sendable {
     public var warning: MeetingWarning?
     /// Mentions, by insight, for which no answer could be prepared.
     public var unanswered: Set<UUID>
+    /// Bundle id of the app the call is in. `nil` when no call was noticed.
+    public var app: String?
 
     public init(
         record: MeetingRecord, status: Status, volatile: [AudioSource: String] = [:],
         levels: [AudioSource: Float] = [:], warning: MeetingWarning? = nil, unanswered: Set<UUID> = [],
-        snapshots: Snapshots = .off
+        snapshots: Snapshots = .off, app: String? = nil
     ) {
         self.record = record
         self.status = status
@@ -45,6 +47,7 @@ public struct LiveMeeting: Hashable, Sendable {
         self.warning = warning
         self.unanswered = unanswered
         self.snapshots = snapshots
+        self.app = app
     }
 }
 
@@ -73,6 +76,8 @@ public protocol MeetingControlling: Sendable {
     /// Calls the detector noticed and the user has not answered about yet; `nil` when the call ends. It also tells them
     /// when only `collapsesWhenCallStarts` is on: whoever offers to assist looks at `detectsMeetings` first.
     func detected() -> AsyncStream<DetectedMeeting?>
+    /// What else is known of the call that `detected()` tells of. It looks in the calendar, for a second at most.
+    func details(of call: DetectedMeeting) async -> CallDetails
     /// Whether somebody may be seeing this screen now: a meeting is being assisted or a call was noticed, whatever the
     /// user answered about it. Ask before opening a window of macOS, which screen sharing shows.
     func isInCall() async -> Bool
@@ -98,6 +103,7 @@ public protocol MeetingControlling: Sendable {
 }
 
 extension MeetingControlling {
+    public func details(of call: DetectedMeeting) async -> CallDetails { CallDetails(call: call) }
     public func suggestedProject(for meeting: DetectedMeeting?, event: CalendarEvent?) async -> UUID? { nil }
     public func suggestedProjects(for events: [CalendarEvent]) async -> [CalendarEvent.ID: UUID]? {
         var projects: [CalendarEvent.ID: UUID] = [:]

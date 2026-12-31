@@ -49,6 +49,8 @@ final class RecordingControl: MeetingControlling {
     let moves = MutexBox<[UUID?]>([])
     /// Where the meetings before it went, by the title of an event or a call.
     let places = MutexBox<[String: UUID]>([:])
+    /// What is known of a call, when it is more than the call.
+    let known = MutexBox<CallDetails?>(nil)
     let current: MutexBox<LiveMeeting?>
     private let startedID: UUID
     private let answers: @Sendable (String) -> AsyncThrowingStream<String, any Error>
@@ -65,6 +67,7 @@ final class RecordingControl: MeetingControlling {
     func live() -> AsyncStream<LiveMeeting?> { AsyncStream { $0.yield(current.withLock { $0 }) } }
     func mentions() -> AsyncStream<MeetingMention> { AsyncStream { $0.finish() } }
     func detected() -> AsyncStream<DetectedMeeting?> { AsyncStream { $0.finish() } }
+    func details(of call: DetectedMeeting) async -> CallDetails { known.withLock { $0 } ?? CallDetails(call: call) }
     func suggestedProject(for meeting: DetectedMeeting?, event: CalendarEvent?) -> UUID? {
         guard let title = event?.title ?? meeting?.title else { return nil }
         return places.withLock { $0[title] }
@@ -80,6 +83,25 @@ final class RecordingControl: MeetingControlling {
     func setSnapshots(_ isOn: Bool) { snapshots.withLock { $0.append(isOn) } }
     func ask(_ question: String, about meetingID: UUID) -> AsyncThrowingStream<String, any Error> { answers(question) }
     func summarize(meetingID: UUID) {}
+}
+
+/// An answer that a test writes word by word.
+final class HeldAnswer: Sendable {
+    let stream: AsyncThrowingStream<String, any Error>
+    private let continuation: AsyncThrowingStream<String, any Error>.Continuation
+    let isCancelled = MutexBox(false)
+
+    init() {
+        (stream, continuation) = AsyncThrowingStream<String, any Error>.makeStream()
+        continuation.onTermination = { [isCancelled] in if case .cancelled = $0 { isCancelled.withLock { $0 = true } } }
+    }
+
+    func write(_ text: String) { continuation.yield(text) }
+    func finish(_ text: String) {
+        continuation.yield(text)
+        continuation.finish()
+    }
+    func fail(_ error: any Error) { continuation.finish(throwing: error) }
 }
 
 /// Nothing was asked yet, and every question is written down.

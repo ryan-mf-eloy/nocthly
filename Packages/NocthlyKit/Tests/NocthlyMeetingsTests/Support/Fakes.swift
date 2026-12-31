@@ -375,8 +375,11 @@ struct FakePicture: Hashable, Sendable {
 struct FakeCalendar: CalendarService {
     var items: [CalendarEvent] = []
     var error: (any Error)?
+    /// Answers only when nobody waits any more.
+    var isStuck = false
     func events(from start: Date, to end: Date) async throws -> [CalendarEvent] {
         if let error { throw error }
+        if isStuck { try await Task.sleep(for: .seconds(3600)) }
         return items
     }
     func changes() -> AsyncStream<Void> { AsyncStream { _ in } }

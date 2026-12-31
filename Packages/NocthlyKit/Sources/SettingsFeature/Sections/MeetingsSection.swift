@@ -64,12 +64,7 @@ struct MeetingsSection: View {
 
     private func more(_ meetings: Binding<AppSettings.Meetings>) -> some View {
         SettingsFoldRow(title: L("Mais", "More"), isOpen: $model.unfolded[isOpen: .meetings]) {
-            NToggle(
-                SettingID.noticesMeetings.title, detail: L("E pergunta antes de acompanhar", "And asks before assisting"),
-                isOn: meetings.detectsMeetings
-            )
-            .settingsLine()
-            .setting(.noticesMeetings)
+            notices(meetings).setting(.noticesMeetings)
             NToggle(
                 SettingID.insights.title, detail: L("Envia trechos à sua IA", "Sends parts of the text to your AI"), isOn: meetings.liveInsights
             )
@@ -95,6 +90,34 @@ struct MeetingsSection: View {
         }
     }
 
+    /// How often a call is told about, and the apps whose calls are not.
+    private func notices(_ meetings: Binding<AppSettings.Meetings>) -> some View {
+        let muted = model.mutedApps, choice = meetings.wrappedValue.notices
+        return VStack(alignment: .leading, spacing: 0) {
+            SettingsRow(SettingID.noticesMeetings.title, detail: choice.consequence) {
+                NSegmented(
+                    MeetingNotices.allCases.map { NOption($0, $0.title) }, selection: meetings.notices, label: SettingID.noticesMeetings.title
+                )
+            }
+            if choice != .never, !muted.isEmpty {
+                WrapLayout(spacing: 6) {
+                    Text(L("Sem aviso", "Muted")).nText(.caption, NTheme.textSecondary).frame(minHeight: NTheme.minimumTarget)
+                    ForEach(muted) { app in
+                        Chip(title: app.name, label: L("\(app.name). Voltar a avisar", "\(app.name). Tell again")) { model.unmute(app) } icon: {
+                            NAppIcon(app.id, name: app.name, size: 16)
+                        }
+                        .transition(.scale(scale: 0.8).combined(with: .opacity))
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.bottom, NTheme.Space.s)
+                .transition(.opacity)
+            }
+        }
+        .nAnimation(.control, value: muted)
+        .nAnimation(.control, value: choice)
+    }
+
     /// The size is what nobody would guess.
     private func consequence(of engine: TranscriptionEngineID) -> String {
         switch engine {
@@ -114,6 +137,38 @@ private struct ShorteningMeetings: ViewModifier {
             isPresented: $model.isShortening, title: shortening.question, message: shortening.consequence,
             confirmTitle: L("Apagar", "Erase"), isDestructive: true
         ) { model.settings.settings.meetings.keepsDays = shortening.days }
+    }
+}
+
+/// How often a call that begins is told about.
+nonisolated enum MeetingNotices: CaseIterable {
+    case always, once, never
+
+    var title: String {
+        switch self {
+        case .always: L("Sempre", "Always")
+        case .once: L("Uma vez", "Once")
+        case .never: L("Nunca", "Never")
+        }
+    }
+
+    /// What the choice does to a call that drops. The last one says it all.
+    var consequence: String? {
+        switch self {
+        case .always: L("De novo quando a chamada cai e volta", "Again when the call drops and comes back")
+        case .once: L("Por reunião, mesmo se a chamada cair e voltar", "Per meeting, even if the call drops and comes back")
+        case .never: nil
+        }
+    }
+}
+
+nonisolated extension AppSettings.Meetings {
+    var notices: MeetingNotices {
+        get { !detectsMeetings ? .never : repeatsNotices ? .always : .once }
+        set {
+            detectsMeetings = newValue != .never
+            if newValue != .never { repeatsNotices = newValue == .always }
+        }
     }
 }
 

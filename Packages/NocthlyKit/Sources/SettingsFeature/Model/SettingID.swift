@@ -106,7 +106,7 @@ nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
         case .calledByName: Words("Avisar quando chamarem você", "Tell me when my name comes up", "nome alerta resposta name alert answer")
         case .automaticImages: Words("Imagens automáticas", "Automatic images", "fotos captura tela compartilhada slides photos screenshots shared screen")
         case .audio: Words("Guardar o áudio", "Keep the audio", "som gravação voz sound recording voice")
-        case .noticesMeetings: Words("Perceber reuniões", "Notice meetings", "detectar chamada automático detect call zoom meet teams")
+        case .noticesMeetings: Words("Avisar das reuniões", "Meeting notices", "perceber detectar chamada automático repetir silenciar sempre nunca notice detect call repeat mute always never zoom meet teams")
         case .insights: Words("Ideias ao vivo", "Live insights", "sugestões suggestions")
         case .meetingNote: Words("Criar nota com o resumo", "Create a note with the summary", "ata resumo minutes recap")
         case .meetingDays: Words("Apagar reuniões depois de", "Erase meetings after", "dias prazo guardar por tempo limite retenção days keep for limit retention")

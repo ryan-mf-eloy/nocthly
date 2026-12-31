@@ -50,4 +50,19 @@ import Testing
             #expect(lights(1) != lights(2.3), "\(pattern)")
         }
     }
+
+    /// The one of the chip, which stays under the name of the model and of the level.
+    @Test func theSmallDrawingMovesAndStaysQuiet() {
+        let size = CGSize(width: 170, height: 28)
+        for id in ["claude-opus-5-6", "gpt-6-luna", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6.3-astra", "gemini-neon"] {
+            let effect = EffortEffect(ModelRef(backend: .openAIAPI, model: id))
+            let moments = [4.0, 4.0625, 5, 60].map { effect.trace(in: size, at: $0) }
+            #expect(moments[0] != moments[1] && moments[0] != moments[2], "\(id)")
+            #expect(moments.allSatisfy { !$0.isEmpty && $0.count < 350 }, "\(id)")
+            // The glow is one soft light, and the others are made of small ones.
+            let limit = effect.pattern == .glow ? 0.7 : 0.45
+            #expect(moments.joined().allSatisfy { $0.color.opacity <= limit }, "\(id)")
+            #expect(effect.trace(in: .zero, at: 4).isEmpty)
+        }
+    }
 }

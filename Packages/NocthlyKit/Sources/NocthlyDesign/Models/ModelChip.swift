@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The model in use, in a line: mark, name and level. It opens an `NModelPicker`.
 ///
-/// While the model thinks as hard as it can, the chip keeps a still trace of the drawing of `NEffortSlider`.
+/// While the model thinks as hard as it can, the drawing of `NEffortSlider` goes on in the chip, small and quiet.
 public struct NModelChip: View {
     private let model: ModelInfo?
     private let effort: ReasoningEffort?
@@ -74,41 +74,71 @@ public struct NModelChip: View {
     }
 }
 
-/// The drawing of a maximum, small and still.
+/// The drawing of a maximum, small. It is only there while the panel is open and the level is the last one.
 struct EffortTrace: View {
+    @Environment(\.nocthlyReduceMotion) private var reduceMotion
+    @State private var start = Date.now
     let effect: EffortEffect
 
+    /// Half the pace of the band of the slider: this one stays for as long as the person writes.
+    static let interval: TimeInterval = 1 / 16
+
     var body: some View {
-        Canvas { graphics, size in draw(in: &graphics, size: size) }
-            .background { LinearGradient(colors: effect.colors.prefix(2).map(\.color), startPoint: .leading, endPoint: .trailing) }
-            .clipShape(Capsule())
-            .accessibilityHidden(true)
+        TimelineView(.animation(minimumInterval: Self.interval, paused: reduceMotion)) { context in
+            // Starts from the moment that stays without motion, in which the drawing is whole.
+            let time = 4 + (reduceMotion ? 0 : context.date.timeIntervalSince(start))
+            Canvas { graphics, size in
+                if effect.pattern == .glow { graphics.addFilter(.blur(radius: 8)) }
+                for mark in effect.trace(in: size, at: time) {
+                    graphics.fill(mark.isRound ? Path(ellipseIn: mark.frame) : Path(mark.frame), with: .color(mark.color.color))
+                }
+            }
+        }
+        .background { LinearGradient(colors: effect.colors.prefix(2).map(\.color), startPoint: .leading, endPoint: .trailing) }
+        .clipShape(Capsule())
+        .accessibilityHidden(true)
+    }
+}
+
+nonisolated extension EffortEffect {
+    struct Mark: Equatable {
+        var frame: CGRect
+        var isRound: Bool
+        var color: NColorValue
     }
 
-    private func draw(in graphics: inout GraphicsContext, size: CGSize) {
-        let light = effect.colors.count > 2 ? effect.colors[2] : NColorValue(white: 1)
-        if effect.pattern == .glow {
-            graphics.addFilter(.blur(radius: 8))
-            graphics.fill(
-                Path(ellipseIn: CGRect(x: size.width - 38, y: 2, width: 44, height: size.height - 4)), with: .color(light.withOpacity(0.7).color)
-            )
-            return
+    /// The same drawing in the space of a chip, quiet enough for the words over it.
+    func trace(in size: CGSize, at time: TimeInterval) -> [Mark] {
+        let light = colors.count > 2 ? colors[2] : NColorValue(white: 1)
+        guard size.width > 0, size.height > 0 else { return [] }
+        if pattern == .glow {
+            return (0..<2).map { index in
+                let phase = time * (0.8 + 0.3 * Double(index)) + Double(index) * 2.4
+                let place = CGPoint(x: size.width * (0.86 - 0.2 * Double(index) + 0.1 * sin(phase)), y: size.height * (0.5 + 0.3 * cos(phase * 1.3)))
+                let color = index == 0 ? light : colors[1].mixed(with: NColorValue(white: 1), by: 0.2)
+                return Mark(
+                    frame: CGRect(x: place.x - 22, y: place.y - 12, width: 44, height: 24), isRound: true, color: color.withOpacity(0.7)
+                )
+            }
         }
-        let step: CGFloat = 4
-        let center = CGPoint(x: size.width - 14, y: size.height / 2)
+        let step: CGFloat = 4, center = CGPoint(x: size.width - 14, y: size.height / 2)
+        var marks: [Mark] = []
         for column in 0...Int(size.width / step) {
             for row in 0...Int(size.height / step) {
                 let place = CGPoint(x: (CGFloat(column) + 0.5) * step, y: (CGFloat(row) + 0.5) * step)
                 let x = place.x / size.width
-                let value = effect.pattern == .mosaic
-                    ? max((x - 0.4) * 1.5, 0) * EffortEffect.chance(column, row)
-                    : EffortEffect.light(effect.pattern, x: x, point: CGPoint(x: place.x - center.x, y: place.y - center.y), time: 4)
+                var value = pattern == .mosaic
+                    ? min(max((x - 0.4) * 1.5, 0), 1) * Self.beat(column, row, time: time)
+                    : Self.light(pattern, x: x, point: CGPoint(x: place.x - center.x, y: place.y - center.y), time: time)
+                if pattern == .moon, value < 0.05 { value = max(value, Self.star(column, row, x: x, time: time)) }
                 guard value > 0.05 else { continue }
-                let side = effect.pattern == .mosaic ? step - 0.6 : (step - 0.6) * value
-                let cell = CGRect(x: place.x - side / 2, y: place.y - side / 2, width: side, height: side)
-                // Quiet enough for the words over it.
-                graphics.fill(effect.pattern == .mosaic ? Path(cell) : Path(ellipseIn: cell), with: .color(light.withOpacity(0.45 * value).color))
+                let side = pattern == .mosaic ? step - 0.6 : (step - 0.6) * value
+                marks.append(Mark(
+                    frame: CGRect(x: place.x - side / 2, y: place.y - side / 2, width: side, height: side),
+                    isRound: pattern != .mosaic, color: light.withOpacity(0.45 * value)
+                ))
             }
         }
+        return marks
     }
 }

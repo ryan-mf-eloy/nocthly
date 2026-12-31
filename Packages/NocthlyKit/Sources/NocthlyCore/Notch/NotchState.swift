@@ -71,6 +71,8 @@ public enum LiveActivity: Hashable, Sendable {
     case meeting(id: UUID, startedAt: Date)
     case recording(startedAt: Date)
     case agentWorking(conversation: UUID, label: String)
+    /// A question about a meeting is being answered.
+    case answering(meeting: UUID)
     /// Music or a video. What it is comes from `AppServices.media`, so that a new song is not a new activity.
     case playing
     /// macOS is asking the person something, or they are in System Settings. The panel is out of the way until then.
@@ -84,7 +86,7 @@ public enum LiveActivity: Hashable, Sendable {
         case .permission: 5
         case .recording: 4
         case .meeting: 3
-        case .agentWorking: 2
+        case .agentWorking, .answering: 2
         case .playing: 1
         case .greeting: 0
         }
@@ -96,7 +98,7 @@ public struct Peek: Hashable, Identifiable, Sendable {
     public struct Action: Hashable, Identifiable, Sendable {
         public var id: String
         public var title: String
-        /// Shown alone, with the title as its name, in a notice that leads with a picture.
+        /// Shown alone, with the title as its name.
         public var symbol: String?
         public var isPrimary: Bool
         public init(id: String, title: String, symbol: String? = nil, isPrimary: Bool = false) {
@@ -125,6 +127,8 @@ public struct Peek: Hashable, Identifiable, Sendable {
     public var symbol: String
     /// Catalog id or `BackendID` whose mark is shown instead of the symbol.
     public var service: String?
+    /// Bundle id of an app whose icon is shown instead of the symbol, when there is no mark.
+    public var app: String?
     /// Shown large instead of the symbol, with the actions beside it.
     public var picture: Picture?
     /// It is about what is playing. The cover, from `AppServices.media`, is shown instead of the symbol, on one line.
@@ -140,12 +144,13 @@ public struct Peek: Hashable, Identifiable, Sendable {
     public var duration: TimeInterval?
 
     public init(
-        id: UUID = UUID(), symbol: String, service: String? = nil, picture: Picture? = nil, isTrack: Bool = false, title: String,
-        message: String = "", leadsWithMessage: Bool = false, actions: [Action] = [], route: NotchRoute? = nil, duration: TimeInterval? = 6
+        id: UUID = UUID(), symbol: String, service: String? = nil, app: String? = nil, picture: Picture? = nil, isTrack: Bool = false,
+        title: String, message: String = "", leadsWithMessage: Bool = false, actions: [Action] = [], route: NotchRoute? = nil, duration: TimeInterval? = 6
     ) {
         self.id = id
         self.symbol = symbol
         self.service = service
+        self.app = app
         self.picture = picture
         self.isTrack = isTrack
         self.title = title

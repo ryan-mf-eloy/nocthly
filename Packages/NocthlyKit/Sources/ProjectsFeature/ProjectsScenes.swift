@@ -10,7 +10,19 @@ public enum ProjectsScenes {
             scene("projects-list", ProjectSamples.services(), nil, inUse: ProjectSamples.auroraID),
             scene("projects-list-archived", ProjectSamples.services(), nil) { $0.list.showsArchived = true },
             scene("projects-list-naming", ProjectSamples.services(), nil, hasKeyboard: true) { $0.list.name = L("Mudança de casa", "Moving house") },
+            scene("projects-list-keyboard", ProjectSamples.services(), nil, hasKeyboard: true),
             scene("projects-first", .demo(isEmpty: true), nil),
+            scene("projects-first-keyboard", .demo(isEmpty: true), nil, hasKeyboard: true),
+            // The empty name of a project over a written one, to compare where they stand.
+            SnapshotScene("projects-name-keyboard", size: CGSize(width: 360, height: 100)) {
+                VStack(alignment: .leading, spacing: NTheme.Space.s) {
+                    EditableName(name: "", showsField: true) { _ in }
+                    EditableName(name: L("Nome do projeto", "Project name")) { _ in }
+                }
+                .padding(NTheme.Space.l)
+                .keyboardInFirstField()
+                .nocthlyEnvironment()
+            },
             scene("projects-list-error", ProjectSamples.broken(), nil),
             // The page of one.
             scene("projects-page", ProjectSamples.services(), ProjectSamples.auroraID, inUse: ProjectSamples.auroraID),
@@ -41,7 +53,10 @@ public enum ProjectsScenes {
         let session = ProjectsSession(services: services, notch: notch, now: { DemoData.now })
         prepare(session)
         return SnapshotScene(name, size: NotchLayout.size(for: route)) {
-            ProjectsRootView(session: session).environment(\.nHasKeyboard, hasKeyboard).nocthlyEnvironment()
+            ZStack {
+                if hasKeyboard { ProjectsRootView(session: session).keyboardInFirstField() } else { ProjectsRootView(session: session) }
+            }
+            .environment(\.nHasKeyboard, hasKeyboard).nocthlyEnvironment()
                 // The app does it when it opens.
                 .task { await desk.reload() }
         }

@@ -220,6 +220,12 @@ public enum SettingsScenes {
             } prepare: {
                 $0.unfolded = [.meetings]
             },
+            scene("meetings-muted", .meetings, anchor: .bottom) { _ in } preferences: { settings in
+                named(&settings)
+                settings.meetings.mutedApps = ["com.apple.FaceTime", "com.apple.Safari"]
+            } prepare: {
+                $0.unfolded = [.meetings]
+            },
             scene("meetings-shorter", .meetings, anchor: .bottom) { _ in } prepare: {
                 $0.unfolded = [.meetings]
                 $0.shortening = MeetingShortening(days: 30, count: 12)

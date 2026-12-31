@@ -69,6 +69,8 @@ private struct PlainButtonLook: ButtonStyle {
 /// The name of the project, written over where it stands.
 struct EditableName: View {
     let name: String
+    /// A picture of the field, empty, which otherwise takes a click.
+    var showsField = false
     let onCommit: @MainActor (String) -> Void
     @State private var draft = ""
     @State private var isEditing = false
@@ -77,7 +79,7 @@ struct EditableName: View {
 
     var body: some View {
         ZStack(alignment: .leading) {
-            if isEditing { field } else { text }
+            if isEditing || showsField { field } else { text }
         }
         .frame(minHeight: NTheme.minimumTarget)
         // The click that starts the editing is also the one that asks for the keyboard.
@@ -85,10 +87,8 @@ struct EditableName: View {
     }
 
     private var field: some View {
-        TextField(L("Nome do projeto", "Project name"), text: $draft)
-            .textFieldStyle(.plain)
+        NLineField(L("Nome do projeto", "Project name"), text: $draft, focus: $isFocused)
             .nText(.heading, NTheme.textPrimary)
-            .focused($isFocused)
             .onSubmit {
                 commit()
                 returnKeyboard()

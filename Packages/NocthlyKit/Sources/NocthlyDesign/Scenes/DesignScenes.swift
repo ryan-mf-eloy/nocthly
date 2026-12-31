@@ -113,6 +113,14 @@ public enum DesignScenes {
                 // A still picture of the drawings, always the same one.
                 .environment(\.nocthlyReduceMotion, true)
             },
+            scene("design-effort-chips", 720, 150) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 4), alignment: .leading, spacing: NTheme.Space.m) {
+                    ForEach(DesignSamples.models) { model in NModelChip(model: model, effort: model.efforts.last, isOpen: false) {} }
+                    NModelChip(model: DesignSamples.models[0], effort: .medium, isOpen: false) {}
+                    NModelChip(model: nil, effort: nil, isOpen: false) {}
+                }
+                .environment(\.nocthlyReduceMotion, true)
+            },
             scene("design-keys", 720, 200) {
                 HStack(spacing: NTheme.Space.xxxl) {
                     NKeycaps("⌃⌥N")
@@ -148,6 +156,12 @@ public enum DesignScenes {
                     }
                 }
             },
+            // Each with the keyboard in the empty field, over the same words typed: both stand on the same line.
+            scene("design-field-keyboard", 420, 110) { emptyAndTyped { NTextField($0, text: $1) } },
+            scene("design-field-keyboard-large", 420, 130) { emptyAndTyped { NTextField($0, text: $1, size: .large) } },
+            scene("design-field-keyboard-display", 420, 130) { emptyAndTyped { NTextField($0, text: $1, size: .display) } },
+            scene("design-field-keyboard-secure", 420, 110) { emptyAndTyped { NSecureField($0, text: $1) } },
+            scene("design-field-keyboard-search", 420, 110) { emptyAndTyped { NSearchField($0, text: $1) } },
             scene("design-settings", 720, 430) {
                 HStack(alignment: .top, spacing: NTheme.Space.xxl) {
                     VStack(alignment: .leading, spacing: NTheme.Space.l) {
@@ -281,6 +295,12 @@ public enum DesignScenes {
                 $0.nToast(.constant(NToastItem(L("Nota apagada", "Note deleted"), symbol: "trash") {}))
             },
         ]
+    }
+
+    @ViewBuilder private static func emptyAndTyped(@ViewBuilder _ field: (String, Binding<String>) -> some View) -> some View {
+        let words = L("Nome de um projeto", "Name of a project")
+        field(words, .constant("")).environment(\.nForcedState, ControlState(isFocused: true)).keyboardInFirstField()
+        field("", .constant(words))
     }
 
     // MARK: - Lists, cards and text

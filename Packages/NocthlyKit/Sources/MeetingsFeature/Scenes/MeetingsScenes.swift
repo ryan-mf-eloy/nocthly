@@ -16,27 +16,43 @@ public enum MeetingsScenes {
             scene("meetings-list-later", Stage(events: Array(MeetingSamples.events.dropFirst()))),
             scene("meetings-list-picked", Stage()) { model in if let event = MeetingSamples.events.last { model.list.pick(event) } },
             scene("meetings-list-detected", Stage(control: SampleMeetingControl(call: MeetingSamples.call))),
+            scene("meetings-list-detected-app", Stage(control: SampleMeetingControl(call: MeetingSamples.appCall))),
             scene("meetings-list-live", Stage(control: SampleMeetingControl(current: MeetingSamples.live()))),
             scene("meetings-list-no-calendar", Stage(events: [], permissions: [.calendar: .notDetermined])),
             scene("meetings-search", Stage()) { $0.list.query = "beta" },
             scene("meetings-search-empty", Stage()) { $0.list.query = L("orçamento", "budget") },
             scene("meetings-empty", Stage(records: [], events: [], permissions: [.calendar: .notDetermined])),
             scene("meetings-error", Stage(isUnreadable: true)),
+            // The empty title of a meeting over a written one, to compare where they stand.
+            SnapshotScene("meetings-title-keyboard", size: CGSize(width: 360, height: 100)) {
+                VStack(alignment: .leading, spacing: NTheme.Space.s) {
+                    EditableTitle(title: "", showsField: true) { _ in }
+                    EditableTitle(title: L("Título da reunião", "Meeting title")) { _ in }
+                }
+                .padding(NTheme.Space.l)
+                .keyboardInFirstField()
+                .nocthlyEnvironment()
+            },
         ]
     }
 
     // MARK: Consent
 
     private static var consents: [SnapshotScene] {
-        func consent(_ name: String, _ stage: Stage = Stage(), prepare: @escaping (ConsentModel) -> Void = { _ in }) -> SnapshotScene {
+        func consent(
+            _ name: String, _ stage: Stage = Stage(), call: DetectedMeeting = MeetingSamples.call,
+            prepare: @escaping (ConsentModel) -> Void = { _ in }
+        ) -> SnapshotScene {
             scene(name, stage) { model in
                 model.receive(nil)
-                model.ask(MeetingStartRequest(call: MeetingSamples.call))
+                model.ask(MeetingStartRequest(call: call))
                 if case .consent(let consent) = model.screen { prepare(consent) }
             }
         }
         return [
             consent("meetings-consent"),
+            // No mark of a service, and the icon of an app every Mac has.
+            consent("meetings-consent-app", call: MeetingSamples.appCall),
             consent("meetings-consent-permissions", Stage(permissions: [.microphone: .denied, .systemAudio: .unknown])),
             // Nothing leaves the Mac, and this time without images.
             consent("meetings-consent-local", Stage(model: ModelRef(backend: .appleOnDevice, model: "apple"))) { $0.keepsImages = false },
@@ -208,12 +224,15 @@ public enum MeetingsScenes {
     // MARK: Closed notch
 
     private static var compacts: [SnapshotScene] {
-        func compact(_ name: String, _ meeting: LiveMeeting) -> SnapshotScene {
+        /// While a question is answered, when there is one.
+        func compact(_ name: String, _ meeting: LiveMeeting, asking question: String? = nil) -> SnapshotScene {
             var services = AppServices.demo()
-            services.meetingControl = SampleMeetingControl(current: meeting)
+            let control = SampleMeetingControl(current: meeting, finishesAnswer: false), desk = MeetingsDesk()
+            services.meetingControl = control
+            if let question { desk.ask(about: meeting.record.meeting.id, control: control).ask(question) }
             return SnapshotScene(name, size: CGSize(width: 318, height: 32)) { [services] in
                 HStack {
-                    MeetingCompactLeading(services: services)
+                    MeetingCompactLeading(services: services, desk: desk)
                     Spacer()
                     MeetingCompactTrailing(services: services, clock: MeetingSamples.clock)
                 }
@@ -223,6 +242,11 @@ public enum MeetingsScenes {
         }
         return [
             compact("meetings-compact", MeetingSamples.live()),
+            compact("meetings-compact-app", MeetingSamples.live { live in
+                live.record.meeting.appName = "FaceTime"
+                live.app = MeetingSamples.appCall.bundleID
+            }),
+            compact("meetings-compact-answering", MeetingSamples.live(), asking: L("O que perdi?", "What did I miss?")),
             compact("meetings-compact-warning", MeetingSamples.live { $0.warning = microphoneWarning }),
             compact("meetings-compact-stopped", MeetingSamples.live(status: .failed(message: ""))),
         ]

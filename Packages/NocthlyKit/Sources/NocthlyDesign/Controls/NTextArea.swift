@@ -75,6 +75,8 @@ public struct NTextArea: View {
                     .lineLimit(1)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
+                    // Gone with the first letter, whatever else is moving.
+                    .transition(.identity)
             }
         }
         .padding(.horizontal, isBordered ? NTheme.Space.m : 0)
@@ -232,6 +234,12 @@ private struct ComposerText: NSViewRepresentable {
         func textDidChange(_ notification: Notification) {
             parent.text = textView.string
             measure()
+        }
+
+        /// Some input methods only tell of a change once the word is done. The caret moves with the first key, and the
+        /// placeholder has to leave then.
+        func textViewDidChangeSelection(_ notification: Notification) {
+            if textView.hasMarkedText(), parent.text.isEmpty != textView.string.isEmpty { parent.text = textView.string }
         }
 
         /// The caret is at the end, and a text that does not fit would show its end to somebody who only wants to read it.

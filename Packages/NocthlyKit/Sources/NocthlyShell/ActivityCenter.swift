@@ -1,5 +1,6 @@
 import AssistantFeature
 import CaptureFeature
+import MeetingsFeature
 import NocthlyCore
 
 /// Keeps the closed notch in step with what runs in the background.
@@ -9,11 +10,13 @@ final class ActivityCenter {
     private let settings: SettingsStore
     private let assistant: AssistantSession
     private let captures: CaptureFlow
+    /// Another one in tests, where many run at once.
+    var desk = MeetingsDesk.shared
     private var player: PlayingWatch?
     private var tasks: [Task<Void, Never>] = []
     private var current: [Source: LiveActivity] = [:]
 
-    private enum Source: Hashable { case meeting, recording, assistant, player }
+    private enum Source: Hashable { case meeting, recording, assistant, answer, player }
 
     init(services: AppServices, notch: NotchModel, settings: SettingsStore, assistant: AssistantSession, captures: CaptureFlow) {
         self.services = services
@@ -35,6 +38,7 @@ final class ActivityCenter {
             },
             follow({ [captures] in captures.activity }) { [weak self] in self?.set($0, for: .recording) },
             follow({ [assistant] in assistant.activity }) { [weak self] in self?.set($0, for: .assistant) },
+            follow({ [desk] in desk.activity }) { [weak self] in self?.set($0, for: .answer) },
         ] + player.start()
     }
 

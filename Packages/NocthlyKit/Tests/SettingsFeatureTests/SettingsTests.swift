@@ -1,7 +1,7 @@
 import Foundation
 import NocthlyCore
 import NocthlyDemo
-import NocthlyDesign
+@testable import NocthlyDesign
 import Testing
 @testable import SettingsFeature
 
@@ -207,6 +207,32 @@ struct SettingsSearchTests {
         #expect(first("obsidian vault") == .notesFolder)
         #expect(SettingsSearch.results(for: "dropbox") == [.place])
         #expect(SettingsSearch.results(for: "zoom teams") == [.noticesMeetings])
+    }
+
+    @Test func theNoticesOfMeetingsAreThreeChoices() {
+        var meetings = AppSettings.Meetings()
+        #expect(meetings.notices == .once)
+        for choice in MeetingNotices.allCases {
+            meetings.notices = choice
+            #expect(meetings.notices == choice)
+        }
+        // Coming back from "never" is a choice too.
+        #expect(!meetings.detectsMeetings)
+        meetings.notices = .always
+        #expect(meetings.detectsMeetings && meetings.repeatsNotices)
+    }
+
+    @Test @MainActor func aMutedAppIsToldAboutAgainAndTheWayBack() throws {
+        let model = makeModel()
+        model.settings.settings.meetings.mutedApps = ["com.example.one", "com.example.two"]
+        let app = try #require(model.mutedApps.first)
+        // Not on this Mac, it still has something to be called.
+        #expect(app.name == "one")
+        model.unmute(app)
+        #expect(model.settings.settings.meetings.mutedApps == ["com.example.two"])
+        let undo = try #require(model.toast?.action)
+        undo()
+        #expect(model.settings.settings.meetings.mutedApps == ["com.example.one", "com.example.two"])
     }
 
     /// Someone who types the beginning of a name wants that one, not another that mentions it.

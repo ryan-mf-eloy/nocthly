@@ -126,7 +126,7 @@ final class MeetingSession {
             record: record, status: status, volatile: isRunning ? assembler.volatile : [:],
             levels: isRunning ? levels : [:],
             warning: (storageProblem ?? transcriberProblem ?? modelProblem ?? screenProblem)?.warning, unanswered: unanswered,
-            snapshots: isRunning ? snapshots : .off
+            snapshots: isRunning ? snapshots : .off, app: call?.bundleID
         )
     }
 

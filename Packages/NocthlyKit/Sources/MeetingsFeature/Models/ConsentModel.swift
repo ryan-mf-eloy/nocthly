@@ -19,6 +19,8 @@ final class ConsentModel {
 
     let form: ConsentForm
     let service: String?
+    /// Bundle id of the app of the call.
+    let app: String?
     private(set) var disclosure: MeetingDisclosure
     var noticeLanguage: AppLanguage { didSet { choices.noticeLanguage = noticeLanguage } }
     /// Whose sound is heard: the person's and everybody else's.
@@ -40,6 +42,7 @@ final class ConsentModel {
     ) {
         form = ConsentForm(request: request)
         service = CallService.id(of: request)
+        app = request.call?.bundleID
         disclosure = MeetingDisclosure(settings: settings, request: request)
         usuallyKeepsImages = settings.meetings.capturesSharedScreen
         noticeLanguage = choices.noticeLanguage

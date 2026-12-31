@@ -290,6 +290,18 @@ final class SettingsModel {
 
     // MARK: - Meetings
 
+    /// The apps whose calls are not told about, as the person said in a notice.
+    var mutedApps: [MacApp] { settings.settings.meetings.mutedApps.map { MacApps.named($0) } }
+
+    func unmute(_ app: MacApp) {
+        guard let index = settings.settings.meetings.mutedApps.firstIndex(of: app.id) else { return }
+        settings.settings.meetings.mutedApps.remove(at: index)
+        toast = NToastItem(L("As chamadas do \(app.name) voltam a ter aviso", "Calls on \(app.name) are told about again")) { [settings] in
+            guard !settings.settings.meetings.mutedApps.contains(app.id) else { return }
+            settings.settings.meetings.mutedApps.insert(app.id, at: min(index, settings.settings.meetings.mutedApps.count))
+        }
+    }
+
     /// How many days a meeting stays. What is already older goes at once, so that is asked first.
     func keepMeetings(for days: Int, now: Date = Date()) async {
         let current = settings.settings.meetings.keepsDays

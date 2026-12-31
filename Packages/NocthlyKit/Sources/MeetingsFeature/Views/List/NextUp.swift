@@ -28,9 +28,9 @@ struct NextUp: View {
         if let live = model.live {
             LiveLead(model: model, live: live).transition(.opacity)
         } else if let call = list.detected, !list.hasPicked {
-            CallLead(call: call) { model.ask(MeetingStartRequest(call: call)) }.transition(.opacity.combined(with: .offset(y: -8)))
+            CallLead(request: MeetingStartRequest(call), call: call.call) { model.ask(MeetingStartRequest(call)) }.transition(.opacity.combined(with: .offset(y: -8)))
         } else if let event {
-            EventLead(model: model, event: event, call: list.detected)
+            EventLead(model: model, event: event, call: list.detected?.call)
         } else if list.needsCalendar {
             CalendarOffer(list: list)
         }
@@ -95,13 +95,13 @@ private struct LiveLead: View {
 }
 
 private struct CallLead: View {
+    let request: MeetingStartRequest
     let call: DetectedMeeting
     let onAssist: @MainActor () -> Void
 
     var body: some View {
-        let request = MeetingStartRequest(call: call)
         Lead(title: request.title) {
-            CallMark(service: CallService.id(of: call), name: call.appName, size: 34)
+            CallMark(service: CallService.id(of: call), app: call.bundleID, name: call.appName, size: 34)
         } detail: {
             NStatusDot(NTheme.accent, isLive: true, label: L("Chamada em andamento", "Call going on"))
             Text(call.appName.isEmpty ? L("chamada aberta agora", "call open now") : L("no \(call.appName) agora", "on \(call.appName) now"))
@@ -156,15 +156,18 @@ private struct HeroTime: View {
     }
 }
 
-/// The mark of the service of a call, or a camera when it has none.
+/// The mark of the service of a call, or else the icon of the app it is in. A camera when neither is known.
 struct CallMark: View {
     let service: String?
+    let app: String?
     let name: String
     let size: CGFloat
 
     var body: some View {
         if let service {
             ServiceIcon(id: service, name: name, size: size)
+        } else if let app {
+            NAppIcon(app, name: name, size: size)
         } else {
             Image(systemName: "video.fill").font(NTheme.Fonts.symbol(size * 0.62)).foregroundStyle(NTheme.textSecondary)
                 .frame(width: size, height: size)

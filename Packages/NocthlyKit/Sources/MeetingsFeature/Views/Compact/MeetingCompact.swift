@@ -18,6 +18,9 @@ final class CompactModel {
     private(set) var trouble: Trouble?
     private(set) var level: Float = 0
     private(set) var meeting: Meeting?
+    /// The mark of the service of the call, and the bundle id of its app.
+    private(set) var service: String?
+    private(set) var app: String?
 
     private static let interval: Duration = .milliseconds(250)
 
@@ -37,6 +40,9 @@ final class CompactModel {
         if trouble != self.trouble { self.trouble = trouble }
         let level = isListening ? live?.levels.values.max() ?? 0 : 0
         if level != self.level { self.level = level }
+        let service = live.flatMap { CallService.id(of: $0) }
+        if service != self.service { self.service = service }
+        if live?.app != app { app = live?.app }
         guard let meeting = live?.record.meeting else {
             if self.meeting != nil { self.meeting = nil }
             return
@@ -55,17 +61,32 @@ final class CompactModel {
     }
 }
 
-/// Left ear: the sound of the meeting, and whether it needs the person.
+/// Left ear: where the meeting is, its sound, and whether it needs the person. While a question about a meeting is
+/// answered, the face thinks in place of the sound.
 public struct MeetingCompactLeading: View {
     @State private var model = CompactModel()
     private let services: AppServices
+    private let desk: MeetingsDesk
 
-    public init(services: AppServices) { self.services = services }
+    public init(services: AppServices) { self.init(services: services, desk: .shared) }
+
+    init(services: AppServices, desk: MeetingsDesk) {
+        self.services = services
+        self.desk = desk
+    }
+
+    private var isAnswering: Bool { !desk.answering.isEmpty }
 
     public var body: some View {
-        HStack(spacing: 6) {
-            if model.trouble != .stopped {
-                Waveform(level: model.level, bars: 5, color: NTheme.accent, barWidth: 2.5)
+        HStack(spacing: 5) {
+            if model.service != nil || model.app != nil {
+                CallMark(service: model.service, app: model.app, name: "", size: 16)
+            }
+            if isAnswering {
+                NocthlyFace(mood: .thinking).frame(width: 18, height: 18)
+            } else if model.trouble != .stopped {
+                // With a sign beside it, the ear has room for fewer.
+                Waveform(level: model.level, bars: model.trouble == nil ? 5 : 3, color: NTheme.accent, barWidth: 2.5)
                     .frame(height: 14)
                     .opacity(model.isListening ? 1 : 0.4)
             }
@@ -80,7 +101,8 @@ public struct MeetingCompactLeading: View {
     }
 
     private var label: String {
-        switch model.trouble {
+        if isAnswering, model.trouble == nil { return L("Respondendo sobre a reunião", "Answering about the meeting") }
+        return switch model.trouble {
         case .stopped: L("A escuta da reunião parou", "Listening to the meeting stopped")
         case .warning: L("Ouvindo a reunião, com um aviso", "Listening to the meeting, with a warning")
         case nil: model.isListening ? L("Ouvindo a reunião", "Listening to the meeting") : L("Reunião", "Meeting")

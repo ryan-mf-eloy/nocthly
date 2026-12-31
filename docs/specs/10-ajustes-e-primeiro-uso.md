@@ -10,7 +10,7 @@ Uma coluna de nomes à esquerda, sem ícones, e o conteúdo à direita, direto n
 | Aparência | Fundo por miniaturas, transparência com o painel mudando na hora, animações |
 | Inteligência | Provedores juntos, com estado e uma ação; quem responde (modelo e esforço) no assistente e nas reuniões; o resto e as instruções em linhas que abrem |
 | Onde guardar | Este Mac, iCloud Drive, Google Drive, Dropbox, OneDrive, Box ou outra pasta; o que vai para lá |
-| Reuniões | Como te chamam, idioma, o que fazer quando te chamam, imagens automáticas, áudio, depois de quanto tempo apagar |
+| Reuniões | Como te chamam, idioma, o que fazer quando te chamam, imagens automáticas, áudio, quanto avisar das chamadas e de quais apps não, depois de quanto tempo apagar |
 | Capturas | Ver spec 09 |
 | Notas | Tamanho da letra, pasta própria (um cofre do Obsidian, por exemplo) |
 | Copiados | Ligar, pausar, por quanto tempo guardar, deixar de fora o que parece segredo, apps que nunca entram (os de senhas já estão lá e não saem), apagar. Um prazo menor diz quantos itens vão embora e pergunta antes |

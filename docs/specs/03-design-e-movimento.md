@@ -81,7 +81,7 @@ O tempo é uma linha, e os eventos são pequenos notches pendurados nela: cantos
 
 ## Esforço máximo
 
-`NEffortSlider` mostra exatamente os níveis que o modelo aceita. No último, a linha se abre numa faixa com um desenho em movimento, um por fabricante e linha de modelos (`EffortEffect`): Claude em pixels com o rosto do Nocthly, OpenAI em pontos (ondas, sol, colinas, lua), Gemini em luz com faíscas. Só anima à vista, e fica parado com movimento reduzido.
+`NEffortSlider` mostra exatamente os níveis que o modelo aceita. No último, a linha se abre numa faixa com um desenho em movimento, um por fabricante e linha de modelos (`EffortEffect`): Claude em pixels com o rosto do Nocthly, OpenAI em pontos (ondas, sol, colinas, lua), Gemini em luz com faíscas. O `NModelChip` guarda o mesmo desenho, pequeno e discreto, atrás do nome do modelo, a no máximo 16 quadros por segundo. Só anima à vista: o chip some com o painel, um nível abaixo do último não tem desenho, e com movimento reduzido ele fica parado.
 
 ## Fundos
 
@@ -123,7 +123,7 @@ O rosto é vetorial, medido da imagem de referência: dois olhos arredondados, n
 |---|---|
 | Estrutura | `NScreen`, `NPanelHeader`, `NBack`, `NPages`, `NScroll`, `NDivider`, `NSectionHeader`, `NRow` |
 | Escolher | `NPill`, `NSegmented`, `NMenu`, `NPopover`, `NPicker`, `NChoice` (miniaturas), `NStepSlider` (níveis), `NEffortSlider` (esforço), `NModelPicker` e `NModelChip` (modelo e esforço), `NProjectSwitcher` (o projeto em uso), `NToggle`, `NSlider` |
-| Escrever | `NTextField` (`regular`, `large`, `display`), `NSecureField`, `NTextArea`, `NSearchField` |
+| Escrever | `NTextField` (`regular`, `large`, `display`), `NSecureField`, `NTextArea`, `NSearchField`, `NLineField` (uma linha sem moldura, base dos outros; o texto de exemplo é desenhado por ela, porque o do AppKit desce e é cortado quando o campo ganha o teclado) |
 | Agir | `NButton`, `NIconButton`, `NConfirm`, `NToast` |
 | Dizer | `NBanner`, `NEmptyState`, `NStatusDot`, `NStepDots`, `NCheckmark`, `NSpinner`, `nShimmer`, `NShortcutHint`, `NKeycaps` |
 | Pedir permissão | `NPermissionPrompt` (no lugar do conteúdo que falta), `NPermissionButton` (numa linha), `NPermissionSteps` ("Você" e "Os outros") |

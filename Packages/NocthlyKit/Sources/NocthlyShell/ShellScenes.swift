@@ -1,3 +1,4 @@
+import MeetingsFeature
 import NocthlyCore
 import NocthlyDemo
 import NocthlyDesign
@@ -18,10 +19,16 @@ public enum ShellScenes {
             scene("shell-meeting-compact", .compact(.meeting(id: DemoData.meetingID, startedAt: .now)), height: 120),
             scene("shell-permission-compact", .compact(.permission(.microphone)), height: 120),
             scene("shell-assistant-compact", .compact(.agentWorking(conversation: DemoData.conversationID, label: "")), height: 120),
+            scene("shell-answering-compact", .compact(.answering(meeting: DemoData.meetingID)), height: 120),
             scene("shell-settings", .expanded(.settings(.general)), height: 590),
             scene("shell-notice", .expanded(.notes(note: nil)), height: 590, notice: approval),
             scene("shell-peek-answer", .peek(called), height: 280),
             scene("shell-peek-approval", .peek(approval), height: 200),
+            scene("shell-peek-call", .peek(meeting("us.zoom.xos", "Zoom")), height: 200),
+            scene("shell-peek-call-app", .peek(meeting("com.apple.FaceTime", "FaceTime")), height: 200),
+            scene("shell-peek-call-browser", .peek(meeting("com.apple.Safari", "Google Meet")), height: 200),
+            scene("shell-peek-call-muted", .peek(MeetingPeeks.muted(meeting("com.apple.FaceTime", "FaceTime"))), height: 200),
+            scene("shell-peek-meeting-answer", .peek(answered), height: 280),
             scene("shell-certificate", .expanded(.connections), height: 640, question: LocalCertificateRequest(
                 connectionName: "Obsidian", address: "127.0.0.1:27124",
                 fingerprint: "3A:9F:41:C7:08:5D:E2:B6:77:10:AC:94:F3:2B:68:D1:5E:C0:87:39:1D:FA:44:B2:96:0E:7C:A5:DB:63:18:F0",
@@ -43,6 +50,22 @@ public enum ShellScenes {
                 .init(id: "open", title: L("Ver na reunião", "See in meeting")),
             ],
             duration: nil
+        )
+    }
+
+    private static func meeting(_ app: String, _ name: String) -> Peek {
+        MeetingPeeks.detected(CallDetails(call: DetectedMeeting(bundleID: app, appName: name, title: L("Alinhamento de design", "Design sync"))))
+    }
+
+    /// The answer to a question about a meeting that ended with the panel closed.
+    private static var answered: Peek {
+        Peek(
+            symbol: "text.bubble", title: L("O que perdi?", "What did I miss?"),
+            message: L(
+                "Vocês mantiveram o lançamento na quinta e deixaram o painel para a próxima versão. Falta decidir quem cobre o suporte no domingo.",
+                "You kept the launch on Thursday and moved the dashboard to the next version. Still open: who covers support on Sunday."
+            ),
+            leadsWithMessage: true, actions: [.init(id: "open", title: L("Ver na reunião", "See in meeting"), isPrimary: true)], duration: nil
         )
     }
 

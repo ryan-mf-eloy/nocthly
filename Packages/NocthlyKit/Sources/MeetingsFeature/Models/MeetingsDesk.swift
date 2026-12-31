@@ -2,8 +2,15 @@ import Foundation
 import NocthlyCore
 import Observation
 
+/// An answer about a meeting that is no longer being written.
+public struct EndedAnswer {
+    let meetingID: UUID
+    let exchange: AskModel.Exchange
+}
+
 /// What has to outlive the panel, which forgets its screens when it closes: a request to assist made elsewhere or not
-/// answered yet, the questions asked about each meeting and the reminders already created.
+/// answered yet, the questions asked about each meeting, with the answers still being written, and the reminders already
+/// created.
 @Observable
 public final class MeetingsDesk {
     /// Where to go inside a meeting that is about to open.
@@ -21,6 +28,10 @@ public final class MeetingsDesk {
     /// What was taken away. It is deleted, but a meeting going on takes a moment to notice.
     private(set) var dismissedInsights: Set<UUID> = []
     @ObservationIgnored private var asking: (request: MeetingStartRequest, choices: ConsentModel.Choices, since: Date)?
+    /// The meetings with an answer being written, the latest last.
+    private(set) var answering: [UUID] = []
+    /// Called with each answer that ended without being stopped, also with the panel closed.
+    @ObservationIgnored public var onAnswer: (EndedAnswer) -> Void = { _ in }
     @ObservationIgnored private var askModels: [UUID: AskModel] = [:]
     @ObservationIgnored private var askOrder: [UUID] = []
     /// Makes final what the notice on screen can still undo.
@@ -34,8 +45,13 @@ public final class MeetingsDesk {
 
     init() {}
 
-    /// Before the app quits: what was deleted is gone, even if it could still be undone. The person saw it go.
+    /// What to show beside the closed notch. A meeting going on shows it by itself.
+    public var activity: LiveActivity? { answering.last.map { .answering(meeting: $0) } }
+
+    /// Before the app quits: what was deleted is gone, even if it could still be undone. The person saw it go. Answers end
+    /// where they are.
     public func finishWork() async {
+        askModels.values.forEach { $0.stop() }
         settleNotice?()
         settleNotice = nil
         for task in work.values { await task.value }
@@ -100,17 +116,39 @@ public final class MeetingsDesk {
     func ask(about meetingID: UUID, control: any MeetingControlling) -> AskModel {
         askOrder.removeAll { $0 == meetingID }
         askOrder.append(meetingID)
-        if askOrder.count > Self.rememberedMeetings { askModels[askOrder.removeFirst()] = nil }
+        while askOrder.count > Self.rememberedMeetings,
+              // An answer on its way, or a question not sent yet, is not forgotten.
+              let index = askOrder.firstIndex(where: { id in
+                  id != meetingID && askModels[id].map { !$0.isWriting && $0.draft.isEmpty } ?? true
+              }) {
+            askModels[askOrder.remove(at: index)] = nil
+        }
         if let known = askModels[meetingID] { return known }
         let model = AskModel(meetingID: meetingID, control: control)
+        model.onStart = { [weak self] in self?.answering.append(meetingID) }
+        model.onEnd = { [weak self] exchange in
+            self?.answering.removeAll { $0 == meetingID }
+            if exchange.state != .stopped { self?.onAnswer(EndedAnswer(meetingID: meetingID, exchange: exchange)) }
+        }
         askModels[meetingID] = model
         return model
     }
 
-    /// Answers being written stop when nobody can read them. What was written stays.
-    func stopAnswers() { askModels.values.forEach { $0.stop() } }
+    /// The person took the meeting away. What was written stays, for the undo.
+    func stopAnswer(about meetingID: UUID) { askModels[meetingID]?.stop() }
+
+    /// Puts an answer in front, before its meeting opens.
+    func reveal(_ exchange: UUID, in meetingID: UUID) { askModels[meetingID]?.reveal(exchange) }
+
+    /// The meeting is on screen: the notices about its answers have nothing left to tell.
+    func saw(_ meetingID: UUID, in notch: NotchModel) {
+        for exchange in askModels[meetingID]?.exchanges ?? [] where notch.state.peeks.contains(where: { $0.id == exchange.id }) {
+            notch.send(.dismissPeek(id: exchange.id))
+        }
+    }
 
     func forget(_ meetingID: UUID) {
+        stopAnswer(about: meetingID)
         askModels[meetingID] = nil
         askOrder.removeAll { $0 == meetingID }
     }

@@ -43,6 +43,13 @@ nonisolated enum MacApps {
         }
     }
 
+    /// One app, from its bundle id. When it is no longer installed, the last word of the id is all there is.
+    @MainActor
+    static func named(_ id: String) -> MacApp {
+        let place = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id)
+        return MacApp(id: id, name: place.map(name) ?? id.split(separator: ".").last.map(String.init) ?? id)
+    }
+
     /// - Parameter depth: some keep theirs in a folder, as the utilities do.
     static func apps(in folder: URL, depth: Int = 1) -> [MacApp] {
         let contents = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey], options: .skipsHiddenFiles)

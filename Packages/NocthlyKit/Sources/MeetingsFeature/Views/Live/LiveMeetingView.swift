@@ -76,7 +76,9 @@ private struct LiveHeader: View {
         NPanelHeader(model.notch) {
             NIconButton("chevron.left", label: backLabel, action: back)
                 .keyboardShortcut("[", modifiers: .command)
-            if let service = CallService.id(of: live.meeting) { ServiceIcon(id: service, name: live.meeting.appName, size: 15) }
+            if live.service != nil || live.app != nil {
+                CallMark(service: live.service, app: live.app, name: live.meeting.appName, size: 15)
+            }
             EditableTitle(title: MeetingText.title(of: live.meeting), style: .label) { title in Task { await live.rename(title) } }
                 // The pencil that shows under the pointer uses the space around the sign of the project.
                 .padding(.trailing, model.projects.hasProjects ? -14 : 0)

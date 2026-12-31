@@ -2,11 +2,31 @@
 
 ## Fluxo
 
-1. **Detecção.** `MeetingDetector` dorme até um processo ou dispositivo começar ou parar de usar áudio, ou um app abrir. Só relê a cada 3 s, por causa das asserções de energia dos navegadores, enquanto há uma chamada ou um app com o microfone. Fica ligado com "perceber reuniões" ou com "fechar quando uma chamada começar". Ao começar uma chamada: aviso "Reunião no Zoom", com o título da chamada ou a pergunta "Quer que o Nocthly acompanhe?", e o botão "Acompanhar".
+1. **Detecção.** `MeetingDetector` dorme até um processo ou dispositivo começar ou parar de usar áudio, ou um app abrir. Só relê a cada 3 s, por causa das asserções de energia dos navegadores, enquanto há uma chamada ou um app com o microfone. Fica ligado com "Avisar das reuniões" ou com "fechar quando uma chamada começar". Ao começar uma chamada, um aviso (ver "Aviso de chamada").
 2. **Consentimento.** Em cada reunião, a pessoa confirma que avisou os participantes. O app nunca começa sozinho e nunca lembra da resposta (ver "Telas").
 3. **Escuta.** Microfone é `me`; o áudio do app da reunião é `others`.
-4. **Ao vivo.** Transcrição, insights e avisos de chamado. Fechado, o notch mostra onda e tempo.
+4. **Ao vivo.** Transcrição, insights e avisos de chamado. Fechado, o notch mostra a logo do serviço, a onda e o tempo.
 5. **Fim.** A pessoa encerra ou a chamada acaba. O app gera resumo, decisões e tarefas, e cria uma nota se ligado.
+
+## Aviso de chamada
+
+"Reunião no Zoom", com a logo do serviço, o título da chamada ou a pergunta "Quer que o Nocthly acompanhe?", e "Acompanhar". Sai sozinho em 20 s.
+
+**De quem é a chamada** (`MeetingControlling.details(of:)`, `CallMark`). A logo colorida do serviço, quando ele tem uma. Senão, o ícone do app instalado: FaceTime, Webex. No navegador o detector só sabe o serviço quando pode ler o nome das janelas (permissão de Gravação de Tela). Sem ela, o Calendário é consultado uma vez, por até 1 s: o link do evento daquela hora diz se é Meet, Zoom ou Teams. Sem evento com link de chamada, fica o ícone do navegador. A mesma marca vale no notch fechado, na lista, no consentimento e na reunião.
+
+**A mesma chamada** (`CallHistory`). O aviso que apareceu não volta, tenha sido lido, fechado, ignorado, respondido ou saído sozinho. De uma chamada se conhece sempre o app, às vezes o título (com Gravação de Tela) e às vezes o evento:
+
+| O que se sabe | É a mesma? |
+|---|---|
+| O mesmo evento da agenda | Sim, até trocando o navegador pelo app |
+| Outro app | Não |
+| Os dois títulos | Só se forem iguais, sem contar acento e maiúscula |
+| Falta um dos títulos | Sim, a não ser que agora haja um evento e ele seja outro |
+| Uma hora sem ela | Não: a memória acaba. A hora conta do fim da chamada |
+
+O que falta conta a favor de ser a mesma: repetir o aviso incomoda mais do que perder o de duas chamadas seguidas sem título e sem agenda no mesmo app. A lista de reuniões continua oferecendo a chamada, com aviso ou sem. A memória não vai para o disco: abrir o app no meio de uma chamada avisa de novo.
+
+**Quanto avisar** (Ajustes, Reuniões): Sempre, Uma vez por reunião (de fábrica) ou Nunca. O sino cortado do aviso cala os avisos daquele app (`mutedApps`), com desfazer na hora, e os ajustes mostram a lista e devolvem cada um. Nada disso muda o fechar do painel quando uma chamada começa.
 
 ## Áudio
 
@@ -91,9 +111,13 @@ Ao terminar, cada reunião ganha uma pasta com imagens, notas e transcrição. A
 
 Durante e depois: um campo responde com base na transcrição, imagens e conexões, sempre citando o minuto.
 
+**A resposta não depende da tela.** Ela continua com o painel fechado ou em outra tela, porque quem a guarda é o `MeetingsDesk`, e não a tela. Só o botão de parar, apagar a reunião ou fechar o app a interrompem, e o que já foi escrito fica. Enquanto isso o notch fechado mostra o rosto pensando: na atividade `answering`, ou no lugar da onda se há uma reunião em andamento. Quando termina longe dos olhos, um aviso traz o começo da resposta (até 320 letras, sem títulos nem listas) e "Ver na reunião" abre a reunião nela, mesmo que outra pergunta tenha vindo depois. Se falhou, o aviso diz por quê. Abrir a reunião por outro caminho também tira o aviso.
+
+As perguntas das 8 últimas reuniões abertas ficam na memória. Uma com resposta a caminho ou com um rascunho no campo nunca é a que sai.
+
 ## Telas
 
-- **Lista.** Um assunto em cima: a reunião em andamento, a chamada percebida ou o próximo evento, com a hora grande e quanto falta. "Entrar" abre o link com a logo do serviço. Os outros eventos do dia ficam pendurados em uma linha do tempo; clicar em um traz ele para cima. Depois do último evento de hoje, vale amanhã. Embaixo, as reuniões anteriores em uma linha cada: quando, título, pessoas e um número (tarefas abertas, senão decisões, senão duração). A busca olha títulos e transcrições e mostra o trecho. Sem acesso ao Calendário, o pedido aparece no lugar do evento.
+- **Lista.** Um assunto em cima: a reunião em andamento, a chamada percebida, com a marca do serviço, ou o próximo evento, com a hora grande e quanto falta. "Entrar" abre o link com a logo do serviço. Os outros eventos do dia ficam pendurados em uma linha do tempo; clicar em um traz ele para cima. Depois do último evento de hoje, vale amanhã. Embaixo, as reuniões anteriores em uma linha cada: quando, título, pessoas e um número (tarefas abertas, senão decisões, senão duração). A busca olha títulos e transcrições e mostra o trecho. Sem acesso ao Calendário, o pedido aparece no lugar do evento.
 - **Consentimento.** Uma tela: o som de quem é ouvido, com o estado real da permissão e o pedido do macOS no clique; para onde vão o áudio, o texto e as imagens; a mensagem para o chat, que se copia com um clique, em pt ou en; e um botão só, "Avisei a todos, começar". O clique nele é a confirmação: não há tecla nem botão padrão que o acione. A escolha das imagens vale só para aquela reunião, e a mensagem muda com ela.
 - **Ao vivo.** À esquerda, a transcrição por pessoa, com o nome de quem usa o app aceso quando é dito. À direita, o que chegou por último: "Diga assim", grande, com as fontes, ou a resposta ao que a pessoa perguntou. Dispensar guarda no histórico, atrás do relógio. Abaixo, tarefas, decisões e perguntas, da mais nova para a mais antiga. Preparar, baixar, falhar e encerrar são estados desta tela.
 - **Imagens.** As três últimas em pilha, quantas são e o estado. Um clique abre a tira; outro, a imagem inteira. Apagar espera o tempo de desfazer. Desligar vale só para a reunião; ligar depois de ter avisado sem elas oferece um segundo aviso para o chat. "Guardar imagem agora" fica no "…".

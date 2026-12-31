@@ -60,6 +60,9 @@ final class LiveMeetingModel {
     private(set) var drafts: [Draft] = []
     private(set) var snapshots: LiveMeeting.Snapshots
     private(set) var warning: MeetingWarning?
+    /// Bundle id of the app of the call, and the mark of its service.
+    private(set) var app: String?
+    private(set) var service: String?
     /// Grows whenever something is added at the end of the transcript.
     private(set) var tail = 0
     private(set) var isTakingShot = false
@@ -115,6 +118,9 @@ final class LiveMeetingModel {
         if live.warning != warning { warning = live.warning }
         if live.unanswered != unanswered { unanswered = live.unanswered }
         if live.snapshots != snapshots { snapshots = live.snapshots }
+        if live.app != app { app = live.app }
+        let service = CallService.id(of: live)
+        if service != self.service { self.service = service }
         levels.receive(live.levels)
         insights.receive(live.record.insights)
         if let latest = insights.calls.first?.id, latest != lastCall {

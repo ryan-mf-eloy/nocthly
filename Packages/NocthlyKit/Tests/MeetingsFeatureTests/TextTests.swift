@@ -160,6 +160,8 @@ extension MeetingsFeatureSuite {
             #expect(CallService.id(of: DetectedMeeting(bundleID: "com.google.Chrome", appName: "Google Meet")) == "google-meet")
             #expect(CallService.id(of: Sample.meeting(app: "Microsoft Teams")) == "teams")
             #expect(CallService.id(of: Sample.meeting(app: "FaceTime")) == nil)
+            let old = LiveMeeting(record: MeetingRecord(meeting: Sample.meeting(app: "")), status: .listening, app: "us.zoom.xos")
+            #expect(CallService.id(of: old) == "zoom")
         }
     }
 
