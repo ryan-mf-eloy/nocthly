@@ -80,7 +80,7 @@ public final class Shell {
         hotkeys.on(.quickNote) { [weak self] in self?.newNote() }
         hotkeys.on(.screenshot) { [foundation] in foundation.actions.beginScreenshot() }
         hotkeys.on(.record) { [foundation] in foundation.actions.beginRecording() }
-        if !settings.settings.general.didOnboard { notch.send(.open(.onboarding)) }
+        if settings.settings.general.didOnboard { notch.greet() } else { notch.send(.open(.onboarding)) }
         checkHiding()
     }
 

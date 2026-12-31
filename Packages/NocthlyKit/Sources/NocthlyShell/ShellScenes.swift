@@ -14,6 +14,7 @@ public enum ShellScenes {
                 $0.settings.appearance.background = .gradient
                 $0.settings.appearance.translucency = 0.8
             },
+            scene("shell-greeting", .compact(.greeting), height: 120),
             scene("shell-meeting-compact", .compact(.meeting(id: DemoData.meetingID, startedAt: .now)), height: 120),
             scene("shell-assistant-compact", .compact(.agentWorking(conversation: DemoData.conversationID, label: "")), height: 120),
             scene("shell-settings", .expanded(.settings(.general)), height: 590),

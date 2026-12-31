@@ -69,6 +69,24 @@ struct NotchStateTests {
         #expect(state.notice == nil)
     }
 
+    @Test func theGreetingGivesWayToEverything() {
+        var state = NotchState()
+        state.handle(.greet(true))
+        #expect(state.phase == .compact(.greeting))
+        let recording = LiveActivity.recording(startedAt: .now)
+        state.handle(.activities([recording]))
+        #expect(state.phase == .compact(recording))
+        state.handle(.activities([]))
+        state.handle(.open(.home))
+        state.handle(.close)
+        #expect(state.phase == .disguised)
+        state.handle(.greet(true))
+        state.handle(.panic)
+        #expect(state.phase == .disguised)
+        state.handle(.greet(true))
+        #expect(state.phase == .disguised)
+    }
+
     @Test func aPassingNoticeGoesBeforeOneThatWaitsForAnAnswer() {
         var state = NotchState()
         let approval = Peek(symbol: "hand.raised", title: "Allow?", duration: nil)
@@ -123,6 +141,15 @@ struct NoticeTimeTests {
         #expect(notch.state.phase == .peek(second))
         try await until { notch.state.peeks.isEmpty }
         #expect(ContinuousClock.now - start > .seconds(0.4))
+    }
+
+    @Test func theGreetingLeavesByItself() async throws {
+        let notch = NotchModel()
+        notch.greet(for: .milliseconds(20))
+        #expect(notch.state.phase == .compact(.greeting))
+        let end = ContinuousClock.now + .seconds(5)
+        while notch.state.isGreeting, .now < end { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(notch.state.phase == .disguised)
     }
 
     @Test func aNoticeShownAgainStartsOver() async throws {

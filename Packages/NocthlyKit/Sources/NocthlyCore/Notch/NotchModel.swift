@@ -23,6 +23,7 @@ public final class NotchModel {
     /// Called when the user picks a peek action.
     @ObservationIgnored public var onPeekAction: ((Peek, Peek.Action) -> Void)?
     @ObservationIgnored private var clock: (peek: Peek, task: Task<Void, Never>)?
+    @ObservationIgnored private var greeting: Task<Void, Never>?
 
     public init() {}
 
@@ -47,6 +48,17 @@ public final class NotchModel {
         guard new != panelHeight else { return }
         panelHeight = new
         onFit?()
+    }
+
+    /// The face looks out from beside the closed notch and goes back in: at launch, and when the first run ends. It
+    /// tells the person where the app went and which keys bring it back.
+    public func greet(for duration: Duration = .seconds(2.2)) {
+        greeting?.cancel()
+        send(.greet(true))
+        greeting = Task { [weak self] in
+            try? await Task.sleep(for: duration)
+            if !Task.isCancelled { self?.send(.greet(false)) }
+        }
     }
 
     private func change(_ body: (inout NotchState) -> Void) {

@@ -154,7 +154,7 @@ struct WaveformTests {
 }
 
 struct ServiceStyleTests {
-    @Test func everyMarkCanBeDrawn() throws {
+    @MainActor @Test func everyMarkCanBeDrawn() throws {
         for key in BrandArt.sources.keys {
             let art = try #require(BrandArt.named(key), "\(key)")
             #expect(!art.layers.isEmpty, "\(key)")

@@ -61,6 +61,8 @@ public enum LiveActivity: Hashable, Sendable {
     case meeting(id: UUID, startedAt: Date)
     case recording(startedAt: Date)
     case agentWorking(conversation: UUID, label: String)
+    /// The face wakes up beside the notch and shows the shortcut, for a moment. See `NotchModel.greet()`.
+    case greeting
 
     /// The most important one is shown when several run at once.
     public var priority: Int {
@@ -68,6 +70,7 @@ public enum LiveActivity: Hashable, Sendable {
         case .recording: 3
         case .meeting: 2
         case .agentWorking: 1
+        case .greeting: 0
         }
     }
 }
@@ -140,6 +143,8 @@ public struct NotchState: Hashable, Sendable {
         case show(Peek)
         case dismissPeek(id: UUID)
         case activities([LiveActivity])
+        /// Says where the app lives, or stops saying it.
+        case greet(Bool)
         /// Hides everything, live activities included, until the next explicit opening.
         case panic
     }
@@ -149,6 +154,7 @@ public struct NotchState: Hashable, Sendable {
     public private(set) var peeks: [Peek] = []
     public private(set) var activities: [LiveActivity] = []
     public private(set) var isPanicked = false
+    public private(set) var isGreeting = false
     /// The notice the pointer is over. Nothing takes its place, or a click would land on another one's button.
     public internal(set) var heldNotice: UUID?
     /// Keeps the panel open on outside clicks.
@@ -162,7 +168,7 @@ public struct NotchState: Hashable, Sendable {
         if isExpanded { return .expanded(route) }
         if let notice { return .peek(notice) }
         if let activity = activities.max(by: { $0.priority < $1.priority }) { return .compact(activity) }
-        return .disguised
+        return isGreeting ? .compact(.greeting) : .disguised
     }
 
     /// The notice in front, below the closed notch or inside the open panel. One that leaves by itself goes before
@@ -196,8 +202,11 @@ public struct NotchState: Hashable, Sendable {
             if heldNotice == id { heldNotice = nil }
         case .activities(let activities):
             self.activities = activities
+        case .greet(let isGreeting):
+            self.isGreeting = isGreeting && !isPanicked
         case .panic:
             isPanicked = true
+            isGreeting = false
             isExpanded = false
             isPinned = false
             peeks = []
@@ -209,6 +218,7 @@ public struct NotchState: Hashable, Sendable {
         // The notices move into the panel, away from the pointer.
         if !isExpanded { heldNotice = nil }
         isPanicked = false
+        isGreeting = false
         isExpanded = true
         self.route = route
     }

@@ -23,6 +23,8 @@ screencapture -x "$screens/backdrop.png"
 # One screen after the other, with sample data.
 log=artifacts/logs/tour.log
 "$bin" --tour --fake-notch --visible-to-capture 2> "$log" & pid=$!
+sleep 1.2
+screencapture -x "$screens/00-greeting.png"
 sleep 3
 screencapture -x "$screens/00-disguised.png"
 [ "$(build/ci-screen compare "$screens/backdrop.png" "$screens/00-disguised.png")" -gt 1000 ] || fail "the notch is not visible in a capture that should show it"
@@ -42,10 +44,9 @@ kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
 
 # The motion, at the speed people see it.
 "$bin" --tour --fake-notch --visible-to-capture 2>> "$log" & pid=$!
-sleep 3
-# It starts recording before the first step, so the opening is in the video.
-(sleep 2.5; for _ in $(seq 1 12); do kill -USR1 "$pid"; sleep 0.9; done) &
-screencapture -v -V 14 "$screens/motion.mov" 2>&1 | tail -1
+# From the launch on: the greeting and the first opening are in the video.
+(sleep 4.5; for _ in $(seq 1 12); do kill -USR1 "$pid"; sleep 0.9; done) &
+screencapture -v -V 16 "$screens/motion.mov" 2>&1 | tail -1
 kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
 
 # Hidden, as it ships. The panel is open and the capture has to be the same as without the app.

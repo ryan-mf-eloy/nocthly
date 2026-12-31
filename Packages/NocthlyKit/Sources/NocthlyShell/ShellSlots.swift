@@ -3,6 +3,7 @@ import MeetingsFeature
 import NocthlyCore
 import NocthlyDesign
 import NocthlyNotch
+import NocthlyShortcuts
 import SwiftUI
 
 extension ShellContext {
@@ -57,6 +58,7 @@ private struct CompactLeading: View {
         case .meeting: MeetingCompactLeading(services: context.services)
         case .recording(let startedAt): RecordingCompactLeading(startedAt: startedAt)
         case .agentWorking: NocthlyFace(mood: .thinking).frame(width: 20, height: 20).accessibilityHidden(true)
+        case .greeting: WakingFace()
         }
     }
 }
@@ -72,6 +74,26 @@ private struct CompactTrailing: View {
         case .recording:
             RecordingCompactTrailing(isFinishing: context.captures.isFinishingRecording) { context.captures.stopRecording() }
         case .agentWorking: NSpinner().accessibilityLabel(L("O assistente está trabalhando", "The assistant is working"))
+        case .greeting:
+            Text(HotkeyStore.shared.keys(for: .toggle).joined(separator: " "))
+                .nText(.captionStrong, NTheme.textSecondary)
+                .fixedSize()
+                .accessibilityLabel(L("Atalho para abrir o Nocthly", "Shortcut that opens Nocthly"))
         }
+    }
+}
+
+/// Opens its eyes a moment after it shows up.
+private struct WakingFace: View {
+    @State private var isAwake = false
+
+    var body: some View {
+        NocthlyFace(mood: isAwake ? .neutral : .sleeping)
+            .frame(width: 20, height: 20)
+            .foregroundStyle(NTheme.textPrimary)
+            .task {
+                try? await Task.sleep(for: .milliseconds(450))
+                isAwake = true
+            }
     }
 }
