@@ -39,6 +39,9 @@ final class StorageModel {
     /// The place the folder is in. Any other folder is on this Mac.
     var chosen: StorageLocation? { drive(of: folder) ?? places.first { $0.service == nil } }
 
+    /// A folder of the person on this Mac. Its place is already chosen, so clicking the place again does not leave it.
+    var isOwnFolderHere: Bool { drive(of: folder) == nil && folder != AppSettings.standardStorageFolder }
+
     /// The names of the drives that get files. Captures and notes can have a folder of their own, in another one.
     var drivesInUse: [String] {
         // Only the start of each path matters, so the disk is not asked anything.
