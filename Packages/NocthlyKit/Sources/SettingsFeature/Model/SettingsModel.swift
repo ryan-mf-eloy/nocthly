@@ -243,10 +243,8 @@ final class SettingsModel {
     func stopAllowing(_ action: AllowedAction) {
         let message = L("“\(action.title)” volta a pedir aprovação", "“\(action.title)” asks for approval again")
         if let tool = action.ofConnection {
-            Task {
-                guard await setPolicy(.ask, for: tool) else { return }
-                toast = NToastItem(message) { [weak self] in Task { await self?.setPolicy(.allow, for: tool) } }
-            }
+            let undo = NToastItem(message) { [weak self] in Task { await self?.setPolicy(.allow, for: tool) } }
+            Task { if await setPolicy(.ask, for: tool) { toast = undo } }
         } else if let index = settings.settings.ai.alwaysAllowedTools.firstIndex(of: action.id) {
             settings.settings.ai.alwaysAllowedTools.remove(at: index)
             toast = NToastItem(message) { [settings] in
