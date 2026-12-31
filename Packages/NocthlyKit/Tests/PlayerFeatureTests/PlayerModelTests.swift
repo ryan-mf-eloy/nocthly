@@ -154,7 +154,7 @@ import Testing
         model.toggle()
         model.change(by: 1)
         model.skip(15)
-        model.seek(to: 10)
+        model.seek(to: 10, in: "1")
         model.toggleShuffle()
         model.turnRepeat()
         await settle { !setup.media.sent.isEmpty }
@@ -182,8 +182,23 @@ import Testing
         let model = Self.setup().model
         model.take(Self.song("1", isPlaying: false))
         await settle { model.track != nil }
-        model.seek(to: 500)
+        model.seek(to: 500, in: "1")
         #expect(model.playing?.elapsed == 200)
+    }
+
+    @Test func aPlacePickedInATrackIsNotUsedInTheNext() async throws {
+        let setup = Self.setup(), model = setup.model
+        model.take(Self.song("1", isPlaying: false))
+        await settle { model.track != nil }
+        // It changed while the bar was held, first without a sign of it on the screen.
+        model.take(Self.song("2", cover: [40, 90], isPlaying: false))
+        #expect(model.track?.playing.id == "1")
+        model.seek(to: 150, in: "1")
+        await settle { model.track?.playing.id == "2" }
+        model.seek(to: 150, in: "1")
+        try await Task.sleep(for: .milliseconds(20))
+        #expect(model.playing?.elapsed == 40)
+        #expect(setup.media.sent.isEmpty)
     }
 
     @Test func repeatGoesAroundLikeEveryPlayer() async {

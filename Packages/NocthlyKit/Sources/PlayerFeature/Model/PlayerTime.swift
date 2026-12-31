@@ -47,16 +47,18 @@ nonisolated struct PlayerBeat: Hashable, Sendable {
     /// - Parameter pixels: how many the whole bar has.
     init?(_ playing: NowPlaying, pixels: Double) {
         guard playing.isPlaying, playing.rate > 0, let duration = playing.duration, duration > playing.elapsed else { return nil }
-        let perSecond = min(max((pixels / duration).rounded(.up), 1), Self.most)
-        interval = 1 / perSecond / playing.rate
+        // Of what plays, which passes faster at a higher speed. A whole number of them, so that none jumps over a second.
+        let perSecond = max(min((pixels / duration).rounded(.up), (Self.most / playing.rate).rounded(.down)), 1)
+        interval = max(1 / perSecond / playing.rate, 1 / Self.most)
         // A hair after the turn, so that rounding never shows the second before.
         start = playing.measuredAt.addingTimeInterval((playing.elapsed.rounded(.up) - playing.elapsed) / playing.rate + 0.004)
         end = playing.measuredAt.addingTimeInterval((duration - playing.elapsed) / playing.rate)
     }
 
-    /// The beats from a moment on, starting with the last one before it.
+    /// The beats from a moment on, starting with the last one before it. There is always one, or nothing would be drawn.
     func dates(from now: Date) -> some Sequence<Date> {
-        let passed = (now.timeIntervalSince(start) / interval).rounded(.down)
+        let last = (end.timeIntervalSince(start) / interval).rounded(.up)
+        let passed = min((now.timeIntervalSince(start) / interval).rounded(.down), last)
         return sequence(state: passed) { step -> Date? in
             let date = start.addingTimeInterval(step * interval)
             // One more after the end puts the bar in its last place.

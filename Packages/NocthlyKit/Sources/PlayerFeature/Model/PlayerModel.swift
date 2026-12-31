@@ -195,8 +195,10 @@ final class PlayerModel {
         send(accepts(.skip) ? .skip(seconds) : .seek(target))
     }
 
-    func seek(to position: TimeInterval) {
-        guard let duration = playing?.duration, accepts(.seek) else { return }
+    /// - Parameter track: the one the place was picked in. In the next one, which may have started meanwhile, it means nothing.
+    func seek(to position: TimeInterval, in track: String) {
+        // The next one plays before it is shown: it waits for its cover.
+        guard latest?.id == track, playing?.id == track, let duration = playing?.duration, accepts(.seek) else { return }
         let target = min(max(position, 0), duration)
         move(to: target)
         send(.seek(target))

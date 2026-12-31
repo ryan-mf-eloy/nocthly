@@ -15,8 +15,8 @@ public enum PlayerScenes {
             scene("player-scrubbing", Samples.song, drag: 0.62),
             // Covers of every kind, and none.
             scene("player-grey", Samples.grey),
-            scene("player-no-cover", DemoData.song),
-            scene("player-video-no-cover", DemoData.video),
+            scene("player-no-cover", Samples.bare),
+            scene("player-video-no-cover", Samples.bareVideo),
             scene("player-tall-video", Samples.tall),
             // Texts that do not fit, and an app that accepts little.
             scene("player-long", Samples.long),
@@ -33,7 +33,7 @@ public enum PlayerScenes {
             // The closed notch.
             compact("player-compact", Samples.song),
             compact("player-compact-paused", Samples.paused),
-            compact("player-compact-no-cover", DemoData.song),
+            compact("player-compact-no-cover", Samples.bare),
             notice("player-notice", Samples.song),
             notice("player-notice-long", Samples.long),
         ]
@@ -84,6 +84,10 @@ public enum PlayerScenes {
 private enum Samples {
     static var song: NowPlaying { with(DemoData.song) { $0.artwork = SampleCovers.night } }
     static var video: NowPlaying { with(DemoData.video) { $0.artwork = SampleCovers.film } }
+
+    // With names of their own: a track whose cover was seen once keeps it, also when it comes without one.
+    static var bare: NowPlaying { with(DemoData.song) { $0.id = "bare" } }
+    static var bareVideo: NowPlaying { with(DemoData.video) { $0.id = "bare-video" } }
 
     static var paused: NowPlaying {
         with(DemoData.song) {

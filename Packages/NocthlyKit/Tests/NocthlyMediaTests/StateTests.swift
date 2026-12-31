@@ -238,6 +238,9 @@ private let names = ["com.apple.Music": "Música", "com.spotify.client": "Spotif
         #expect(odd.artist == "")
         #expect(odd.duration == nil)
         #expect(odd.position == nil)
+        // The place on the line is counted in whole thousandths, and there is no number for so many.
+        #expect(PlayerAnnouncement(.music, ["Player State": "Playing", "Name": "x", "Total Time": 1e300])?.duration == nil)
+        #expect(PlayerAnnouncement(.spotify, ["Player State": "Playing", "Name": "x", "Duration": 1e300])?.duration == nil)
     }
 
     @Test func anAnswerThatIsNotOneIsNothing() {

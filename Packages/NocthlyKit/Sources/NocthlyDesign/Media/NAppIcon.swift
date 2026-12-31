@@ -23,7 +23,8 @@ public struct NAppIcon: View {
                 .accessibilityLabel(name)
                 .accessibilityAddTraits(.isImage)
         } else {
-            ServiceIcon(id: nil, name: name, size: size)
+            // The icon of an app has a margin inside, and a mark has none.
+            ServiceIcon(id: nil, name: name, size: size * 0.82).frame(width: size, height: size)
         }
     }
 }

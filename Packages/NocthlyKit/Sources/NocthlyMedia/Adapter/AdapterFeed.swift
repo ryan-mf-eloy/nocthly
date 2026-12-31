@@ -51,7 +51,7 @@ struct AdapterReading: Sendable {
     var app: String? { MediaApps.visible(bundleID: text("bundleIdentifier"), parentID: text("parentApplicationBundleIdentifier")) }
 
     func text(_ key: String) -> String? {
-        guard let text = values[key]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+        guard let text = values[key]?.stringValue.map(Metadata.line), !text.isEmpty else { return nil }
         return text
     }
 
