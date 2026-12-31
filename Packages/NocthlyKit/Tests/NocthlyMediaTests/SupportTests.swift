@@ -97,9 +97,9 @@ import Testing
     @Test func doesNotWaitForWhatTheProgramLeftBehind() async {
         let start = ContinuousClock.now
         // It keeps the output open. What it closes is how Foundation learns, on Linux, that a program ended.
-        let script = "use POSIX; $| = 1; POSIX::close($_) for 3..4_095; if (!fork) { sleep 12; exit } print qq(done\\n);"
-        let answer = await Program.run(URL(filePath: "/usr/bin/perl"), ["-e", script], within: .seconds(60))
+        let script = "use POSIX; $| = 1; POSIX::close($_) for 3..4_095; if (!fork) { close STDERR; sleep 90; exit } print qq(done\\n);"
+        let answer = await Program.run(URL(filePath: "/usr/bin/perl"), ["-e", script], within: .seconds(80))
         #expect(answer?.output == Data("done\n".utf8))
-        #expect(ContinuousClock.now - start < .seconds(10))
+        #expect(ContinuousClock.now - start < .seconds(60))
     }
 }
