@@ -43,15 +43,19 @@ public enum NotchScenes {
     public static let sampleNotch = CGSize(width: 185, height: 32)
 
     /// The notch at rest in one phase, over a fake desktop.
+    /// - Parameter model: of real screens, which ask it for the height of what they show.
     public static func scene(
         _ name: String, _ phase: NotchPhase, notch: CGSize = sampleNotch, isPhysical: Bool = true, height: CGFloat,
-        slots: NotchSlots
+        model: NotchModel? = nil, slots: NotchSlots
     ) -> SnapshotScene {
         let size = CGSize(width: NotchLayout.canvas.width, height: height)
+        let presentation = NotchPresentation(phase: phase, notchSize: notch, hasPhysicalNotch: isPhysical)
+        // The part of the window layer, which is not here.
+        model?.onFit = { [weak model] in _ = presentation.fit(model?.panelHeight) }
         return SnapshotScene(name, size: size) {
             ZStack(alignment: .top) {
                 SampleDesktop(menuBarHeight: notch.height, notch: isPhysical ? notch : nil)
-                NotchContainer(phase: phase, notchSize: notch, hasPhysicalNotch: isPhysical, slots: slots)
+                NotchContainer(presentation: presentation, slots: slots)
             }
             .frame(width: size.width, height: size.height, alignment: .top)
             .clipped()

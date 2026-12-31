@@ -34,18 +34,18 @@ Quem decide é `ClipGuard`, puro e testado. A ordem é do mais barato ao mais ca
 2. **Vindo de um app de senhas** (1Password, Bitwarden, Senhas da Apple, Acesso às Chaves e outros) ou de um app que a pessoa excluiu, e qualquer coisa copiada enquanto um campo de senha tem o teclado (`IsSecureEventInputEnabled`).
 3. **Com cara de segredo**: chave privada, token de serviço conhecido, número de cartão válido, ou uma palavra só, comprida e misturada, que não é link, caminho, e-mail, cor nem identificador comum.
 
-Alguns apps de senhas não marcam o que copiam (o Senhas da Apple e o Proton Pass, por exemplo), e o macOS nem sempre diz de qual app veio. Eles costumam esvaziar a área de transferência pouco depois. Por isso, quando ela é esvaziada até 90 s depois de uma cópia que foi guardada, esse item sai da história. É uma rede, não uma garantia, e os Ajustes dizem isso.
+Alguns apps de senhas não marcam o que copiam (o Senhas da Apple e o Proton Pass, por exemplo), e o macOS nem sempre diz de qual app veio. Eles costumam esvaziar a área de transferência pouco depois. Por isso, quando ela é esvaziada até 90 s depois de uma cópia que foi guardada, esse item sai do histórico. É uma rede, não uma garantia, e os Ajustes dizem isso.
 
 Quando algo é barrado, o conteúdo é descartado na hora e a tela mostra uma linha quieta: "Uma senha não foi guardada", com o motivo, uma vez só. Nada do conteúdo vai para a linha, o log ou o banco. A regra 3 pode ser desligada; as duas primeiras não.
 
-O que o próprio Nocthly copia entra na história, menos o que veio dela. O que chega do iPhone pela área de transferência universal não entra: ler busca pelo ar, e uma senha de lá chega sem marca.
+O que o próprio Nocthly copia entra no histórico, menos o que veio dele. O que chega do iPhone pela área de transferência universal não entra: ler busca pelo ar, e uma senha de lá chega sem marca.
 
 ## Como percebe
 
-O macOS não avisa quando algo é copiado. O app compara `changeCount`, um número, a cada 0,6 s com folga, só com a função ligada. Sem ninguém usando o Mac, passa a cada 3 s; com a tela apagada, bloqueada ou o Mac dormindo, para. É a única exceção à regra "parado é zero", e o CI mede.
+O macOS não avisa quando algo é copiado. O app compara `changeCount`, um número, a cada 0,6 s com folga, só com a função ligada. Sem ninguém usando o Mac, passa a cada 3 s; com a tela apagada, bloqueada ou o Mac dormindo, para. É a única exceção à regra "parado é zero". O CI mede o app parado sem a função; com ela ligada, quem mede é o roteiro no Mac.
 
 Se o macOS bloqueia a leitura (`accessBehavior`), a tela diz e leva ao ajuste certo.
 
 ## Assistente
 
-O assistente não enxerga a história e não tem ferramenta para ela. Um item só vai para a IA quando a pessoa escolhe "Perguntar sobre isto", como conteúdo não confiável.
+O assistente não enxerga o histórico e não tem ferramenta para ele. Um item só vai para a IA quando a pessoa escolhe "Perguntar sobre isto", como conteúdo não confiável.

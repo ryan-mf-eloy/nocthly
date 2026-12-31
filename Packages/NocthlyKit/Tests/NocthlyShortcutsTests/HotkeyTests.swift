@@ -44,6 +44,24 @@ struct HotkeyTests {
         #expect(!store.isDefault(.panic))
     }
 
+    @Test func aShortcutThePersonChoseSurvivesTheDefaultOfANewOne() {
+        // They had moved "Ask" to the keys that this version gives to the player.
+        var stored: [Hotkey: HotkeyStore.Shortcut] = [:]
+        for hotkey in Hotkey.allCases { stored[hotkey] = hotkey.name.initialShortcut }
+        let chosen = Hotkey.player.name.initialShortcut
+        stored[.ask] = chosen
+        var backend = HotkeyStore.Backend.memory()
+        backend.read = { stored[$0] }
+        backend.write = { stored[$1] = $0 }
+
+        let store = HotkeyStore(backend: backend)
+
+        #expect(store[.ask] == chosen)
+        #expect(store[.player] == nil)
+        #expect(stored[.player] == nil)
+        #expect(Hotkey.allCases.filter { stored[$0] == nil } == [.player])
+    }
+
     @Test func resettingAllRestoresEveryDefault() {
         let store = HotkeyStore.inMemory()
         for hotkey in Hotkey.allCases { store.set(nil, for: hotkey) }

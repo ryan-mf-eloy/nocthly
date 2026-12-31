@@ -137,18 +137,69 @@ struct DatabaseTests {
     }
 
     /// What people already have goes on in the version with projects and with what was copied.
-    @Test func anOlderFileKeepsWhatItHad() throws {
-        let queue = try DatabaseQueue()
-        try Schema.migrator.migrate(queue, upTo: "1")
-        let id = UUID()
-        try queue.write { db in
-            try db.execute(
-                sql: "INSERT INTO meeting (id, title, appName, startedAt, attendees, summary) VALUES (?, 'Antiga', '', 0, '[]', '')", arguments: [id]
-            )
+    @Test func aFileOfTheVersionBeforeKeepsWhatItHad() async throws {
+        let folder = try TemporaryFolder()
+        let noteID = UUID(), conversationID = UUID(), meetingID = UUID(), segmentID = UUID(), captureID = UUID()
+        do {
+            let queue = try DatabaseQueue(path: folder.url.appending(path: NocthlyDatabase.fileName).path)
+            try Schema.migrator.migrate(queue, upTo: "1")
+            let question = try JSONColumn.encode([MessagePart.text("O que falta?")])
+            try await queue.write { db in
+                try db.execute(sql: """
+                    INSERT INTO note (id, isPinned, createdAt, updatedAt, meetingID, body, title, text, links)
+                    VALUES (?, 1, 10, 20, ?, '# Plano' || char(10) || 'Orçamento', 'Plano', 'Orçamento', '')
+                    """, arguments: [noteID, meetingID])
+                try db.execute(sql: """
+                    INSERT INTO conversation (id, title, createdAt, updatedAt, model, backendSessionID)
+                    VALUES (?, 'Pendências', 10, 20, NULL, 'sessao')
+                    """, arguments: [conversationID])
+                try db.execute(sql: """
+                    INSERT INTO message (conversationID, id, role, createdAt, model, parts) VALUES (?, ?, 'user', 10, NULL, ?)
+                    """, arguments: [conversationID, UUID(), question])
+                try db.execute(sql: """
+                    INSERT INTO meeting (id, title, appName, startedAt, endedAt, attendees, calendarEventID, summary)
+                    VALUES (?, 'Trimestre', 'Zoom', 10, 70, '["Marina"]', 'evento', 'Tudo certo')
+                    """, arguments: [meetingID])
+                try db.execute(sql: """
+                    INSERT INTO segment (meetingID, id, source, speaker, start, end, text)
+                    VALUES (?, ?, 'others', 'Marina', 1, 2, 'O orçamento passou')
+                    """, arguments: [meetingID, segmentID])
+                try db.execute(sql: """
+                    INSERT INTO insight (meetingID, id, kind, text, detail, owner, time, sources, isDone)
+                    VALUES (?, ?, 'actionItem', 'Gravar o vídeo', NULL, NULL, 2, '[]', 0)
+                    """, arguments: [meetingID, UUID()])
+                try db.execute(sql: """
+                    INSERT INTO capture (id, kind, path, createdAt, pixelWidth, pixelHeight, duration, recognizedText)
+                    VALUES (?, 'screenshot', '/tmp/a.png', 10, 4, 3, NULL, 'Fatura')
+                    """, arguments: [captureID])
+            }
+            try queue.close()
         }
-        try Schema.migrator.migrate(queue)
-        let row = try queue.read { try Row.fetchOne($0, sql: "SELECT id, title, projectID FROM meeting") }
-        #expect(row?["title"] == "Antiga")
-        #expect(row?["projectID"] == UUID?.none)
+
+        let database = try NocthlyDatabase(folder: folder.url)
+        let notes = NoteStore(database: database), conversations = ConversationStore(database: database)
+        let meetings = MeetingStore(database: database), projects = ProjectStore(database: database)
+
+        let note = try #require(try await notes.note(id: noteID))
+        #expect(note.body == "# Plano\nOrçamento" && note.isPinned && note.meetingID == meetingID && note.projectID == nil)
+        #expect(try await notes.search("orcamento", limit: 5).map(\.note.id) == [noteID])
+        let conversation = try #require(try await conversations.conversation(id: conversationID))
+        #expect(conversation.title == "Pendências" && conversation.backendSessionID == "sessao" && conversation.projectID == nil)
+        #expect(try await conversations.messages(in: conversationID).map(\.parts) == [[.text("O que falta?")]])
+        let record = try #require(try await meetings.record(id: meetingID))
+        #expect(record.meeting.summary == "Tudo certo" && record.meeting.attendees == ["Marina"] && record.meeting.projectID == nil)
+        #expect(record.segments.map(\.id) == [segmentID] && record.insights.map(\.text) == ["Gravar o vídeo"])
+        #expect(try await meetings.search("orcamento", in: nil, limit: 5).map(\.segment.id) == [segmentID])
+        #expect(try await meetings.digests(of: [meetingID])[meetingID]?.openTasks == 1)
+        #expect(try await CaptureStore(database: database).captures(limit: 5).map(\.id) == [captureID])
+
+        // And it all takes part in what is new.
+        let project = Project(name: "Lançamento")
+        try await projects.save(project)
+        for item in [ProjectItemID.note(noteID), .meeting(meetingID), .conversation(conversationID)] {
+            try await projects.assign(item, to: project.id)
+        }
+        #expect(try await projects.items(in: project.id, limit: 10).count == 3)
+        #expect(try await notes.note(id: noteID)?.body == note.body)
     }
 }

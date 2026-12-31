@@ -9,8 +9,9 @@
 | Imagens | Provedor escolhido | Só se anexadas ou se a captura da reunião estiver ligada |
 | Reuniões, capturas e notas em arquivos | A nuvem do drive, pelo app dele | Só se a pessoa escolher uma pasta em um drive |
 | Chamadas de ferramentas | Servidor MCP | Quando o agente usa a ferramenta |
+| Pedido da capa da faixa | Servidor de imagens do Spotify (`i.scdn.co`) | Só no caminho alternativo do player, com o Spotify tocando. Ver spec 15 |
 
-Áudio nunca sai do Mac. O histórico do que foi copiado e o que está tocando também não: o assistente não tem ferramenta para nenhum dos dois, e um item copiado só vai para a IA quando a pessoa pede naquele item. Não há telemetria, contas nem servidor do Nocthly.
+Áudio nunca sai do Mac. O histórico do que foi copiado também não, e o que está tocando só no pedido da capa, acima. O assistente não tem ferramenta para nenhum dos dois: um item copiado só vai para a IA quando a pessoa pede naquele item. Não há telemetria, contas nem servidor do Nocthly.
 
 ## Segredos
 
@@ -34,9 +35,8 @@ As chaves ficam cifradas com a senha da conta, mas **não ficam presas a este Ma
 | Imagens automáticas | Guardar rostos ou a tela da própria pessoa | Só o que outra pessoa compartilha; na dúvida, nada. Ver spec 07 |
 | Histórico do que foi copiado | Guardar uma senha | Desligado de fábrica. Marcas de segredo, apps de senhas, campo de senha com o teclado e formato de segredo barram antes de guardar; o que o app de origem apaga em até 90 s sai. Não é uma garantia, e a tela diz. Ver spec 13 |
 | Pasta `Clips` e banco | Leitura por outros usuários, restos depois de apagar | Pasta 0700, arquivos 0600, `secure_delete`; apagar um copiado refaz o índice de busca e esvazia o log |
-| O que toca | Um processo que lê todos os players | Só com a função ligada; nada sai do Mac nem é guardado, e o assistente não vê. Ver spec 15 |
 | Assistente em um projeto | Misturar o que é de um cliente com outro | O alcance é barrado no `ToolHub`, também para os programas de linha de comando. Ver spec 14 |
-| O que está tocando | Um caminho que não é público | Um programa separado, só com a função ligada, que lê e não escreve nada; sem ele, Música e Spotify com a permissão de Automação |
+| O que está tocando | Um caminho que não é público e lê todos os players | Um programa separado, só com a função ligada (vem ligada, e se desliga em Ajustes), que não escreve nada; sem ele, Música e Spotify com a permissão de Automação. Nada é guardado, e o assistente não vê. Ver spec 15 |
 | Arquivos na pasta da pessoa | Texto de terceiros busca um endereço ao ser aberto | Imagens e HTML desse texto viram texto comum |
 
 ## Permissões do macOS
@@ -49,4 +49,4 @@ Confirmação por reunião, indicador visível para a pessoa, texto de aviso pro
 
 ## Apagar
 
-Ajustes > Privacidade apaga conversas, reuniões, notas, projetos, o que foi copiado ou tudo, com confirmação que diz quantos itens somem. Os arquivos de capturas e as pastas das reuniões que já estão na pasta da pessoa ficam, também ao apagar uma reunião só: são dela, e podem estar em um drive de outros. O app esquece o que escreveu ali. As cópias das notas saem junto, porque a pasta delas é um espelho.
+Ajustes > Privacidade apaga conversas, reuniões, notas, o que foi copiado ou tudo, com confirmação que diz quantos itens somem. Os projetos só saem em "tudo"; um só se apaga na página dele. Os arquivos de capturas e as pastas das reuniões que já estão na pasta da pessoa ficam, também ao apagar uma reunião só: são dela, e podem estar em um drive de outros. O app esquece o que escreveu ali. As cópias das notas saem junto, porque a pasta delas é um espelho.

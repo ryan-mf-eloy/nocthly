@@ -53,7 +53,7 @@ Return e Esc só respondem com o teclado no painel. Nada permite antes de 700 ms
 
 ## A conversa na tela
 
-- **Cabeçalho:** histórico, título da conversa e "+" para uma nova. O histórico é uma página da mesma tela, por dia, com busca.
+- **Cabeçalho:** histórico, título da conversa, o projeto em uso (spec 14), "…" para mover a conversa e "+" para uma nova. O histórico é uma página da mesma tela, por dia, com busca.
 - **Pergunta** em balão à direita. **Resposta** em texto direto sobre o painel, sem caixa. Widgets entram no meio do texto.
 - **Trabalho:** o que veio antes de um texto (raciocínio e ferramentas) é uma linha só. Enquanto acontece, diz o que é ("Buscando no Notion"); depois vira a linha de fontes ("Notion · Notas · 2 fontes") e diz se algo falhou ou não foi permitido. Um clique abre os passos, com o que entrou e o que saiu.
 - **Abaixo da última resposta:** copiar, responder de novo e, se ela termina com uma oferta clara ("Quer que eu…?"), um botão com o que foi oferecido. Gentilezas ("Posso ajudar com mais alguma coisa?") não contam. O botão só pergunta: qualquer ação que altere algo ainda passa pela aprovação.

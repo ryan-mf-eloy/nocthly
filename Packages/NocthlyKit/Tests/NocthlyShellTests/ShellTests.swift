@@ -139,6 +139,21 @@ import Testing
         #expect(notch.state.peeks.isEmpty == !detectsMeetings)
     }
 
+    /// The overlay of the choice covers the panel, which would open unseen and take the keyboard.
+    @Test func openingAScreenByShortcutEndsTheChoiceOfAnArea() {
+        let shell = shell { $0.general.didOnboard = true }, notch = shell.notch, captures = shell.context.captures
+        let shortcuts: [(NotchRoute, () -> Void)] = [(.clipboard, shell.openClipboard), (.player, shell.openPlayer), (.home, shell.write)]
+        for (route, press) in shortcuts {
+            shell.foundation.actions.beginScreenshot()
+            #expect(captures.phase == .preparing)
+            press()
+            #expect(captures.phase == .idle)
+            #expect(notch.state.isExpanded)
+            #expect(notch.state.route == route)
+            notch.send(.close)
+        }
+    }
+
     @Test func anUnknownActionIsHarmless() {
         let shell = shell()
         shell.alerts.start()

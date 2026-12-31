@@ -29,6 +29,15 @@ public final class HotkeyStore {
     init(backend: Backend) {
         self.backend = backend
         for hotkey in Hotkey.allCases { shortcuts[hotkey] = backend.read(hotkey) }
+        settleNewcomers()
+    }
+
+    /// The default of a shortcut that a new version brings may be what the person already uses for another one. They keep
+    /// theirs: with both, one press would do two things.
+    private func settleNewcomers() {
+        for hotkey in Hotkey.allCases where isDefault(hotkey) {
+            if let shortcut = shortcuts[hotkey], owner(of: shortcut, besides: hotkey) != nil { set(nil, for: hotkey) }
+        }
     }
 
     /// Starts from the default shortcuts and never touches the real ones. For snapshots and tests.

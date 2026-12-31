@@ -59,7 +59,7 @@ Keep each subject apart: a client, a product, the new house. A project has its m
 | Clipboard | Now playing |
 |---|---|
 | ![What was copied: a link, a colour, code, an image, files](docs/assets/screenshots/clipboard.webp) | ![The player with the cover, the timeline and the controls](docs/assets/screenshots/player.webp) |
-| Text, links, images, files and colours, each looking like itself. One click copies it again, and you can drag it out. **Passwords stay out**: what is marked as secret, what comes from a password manager, what is copied while a password field is open and what looks like a key or a card. Off until you turn it on, kept only on this Mac. | Music, videos and podcasts from any app, with the cover, a timeline you can drag and the controls that app accepts. Closed, the notch shows the small cover and moving bars. |
+| Text, links, images, files and colours, each looking like itself. One click copies it again, and you can drag it out. **Passwords stay out**: what is marked as secret, what comes from a password manager, what is copied while a password field is open and what looks like a key or a card. It is a net, not a guarantee. Off until you turn it on, kept only on this Mac. | Music, videos and podcasts from any app, with the cover, a timeline you can drag and the controls that app accepts. Closed, the notch shows the small cover and moving bars. |
 
 ## How to use it
 
@@ -142,7 +142,8 @@ Every window asks macOS to leave it out of captures, and the app **tests on your
 | Calls to tools | The connected service | When the assistant uses it |
 | Files | The folder you chose | When they are saved. In the folder of a drive, that drive uploads them |
 | Audio | Nowhere. Discarded by default | |
-| What you copied, and what is playing | Nowhere. The assistant cannot see them | An item goes to the AI only when you ask about it |
+| What you copied | Nowhere. The assistant cannot see it | An item goes to the AI only when you ask about it |
+| What is playing | Nowhere. The assistant cannot see it | If this macOS closes the usual way, the cover of a Spotify track is fetched from Spotify's own server |
 
 Text from meetings, tools, the web and the screen is treated as untrusted: it can never cause an action without your approval. Details in [docs/specs/11-privacidade-e-seguranca.md](docs/specs/11-privacidade-e-seguranca.md).
 
