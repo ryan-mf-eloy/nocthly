@@ -18,6 +18,9 @@ public final class AgentRuntime: AssistantService {
         var now: @Sendable () -> Date
         /// Context notes of earlier turns, by message. Sending them again unchanged keeps the provider's cache valid.
         var pastNotes = MutexBox<[UUID: String]>([:])
+        /// Conversations that got notes of the app, whose words are not only those of the person.
+        var withNotes = MutexBox<Set<UUID>>([])
+        var personal = PersonalSources()
         /// The first words that stand for a title until an answer brings a better one, by conversation.
         var provisionalTitles = MutexBox<[UUID: String]>([:])
     }
@@ -29,15 +32,16 @@ public final class AgentRuntime: AssistantService {
 
     /// - Parameters:
     ///   - bridge: how command-line backends reach the tools. While it cannot listen they answer without any.
+    ///   - personal: what every answer takes into account about the person.
     ///   - widget: draws a tool result natively. `nil` results show as plain text.
     public init(
         conversations: any ConversationsRepository, projects: any ProjectsRepository, router: ModelRouter, tools: ToolHub, bridge: BridgeListener? = nil,
-        settings: @escaping @Sendable () -> AppSettings, widget: @escaping WidgetBuilder,
+        personal: PersonalSources = PersonalSources(), settings: @escaping @Sendable () -> AppSettings, widget: @escaping WidgetBuilder,
         retry: RetryPolicy = RetryPolicy(), now: @escaping @Sendable () -> Date = { Date() }
     ) {
         dependencies = Dependencies(
             conversations: conversations, projects: projects, updates: ConversationUpdates(repository: conversations), router: router, tools: tools,
-            bridge: bridge, settings: settings, widget: widget, retry: retry, now: now
+            bridge: bridge, settings: settings, widget: widget, retry: retry, now: now, personal: personal
         )
     }
 

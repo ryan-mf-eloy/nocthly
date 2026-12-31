@@ -9,11 +9,14 @@ public struct ToolScope: Hashable, Sendable {
     public var isReadOnly: Bool
     /// `nil` reaches everything. Otherwise what is outside the project does not exist for the assistant.
     public var project: ToolProject?
+    /// All the model has seen in the conversation was written by the person. Only then may it keep a memory without asking.
+    public var hasOnlyTheirWords: Bool
 
-    public init(conversationID: UUID? = nil, isReadOnly: Bool = false, project: ToolProject? = nil) {
+    public init(conversationID: UUID? = nil, isReadOnly: Bool = false, project: ToolProject? = nil, hasOnlyTheirWords: Bool = false) {
         self.conversationID = conversationID
         self.isReadOnly = isReadOnly
         self.project = project
+        self.hasOnlyTheirWords = hasOnlyTheirWords
     }
 }
 
@@ -96,6 +99,8 @@ public final class ToolHub: ToolProvider {
     ) {
         self.init(native: native, connections: connections, approvals: approvals, settings: store.reader) { tool in
             await MainActor.run {
+                // It has a setting of its own, where the person finds it again.
+                if MemoryRules.tools.contains(tool.name) { return store.settings.assistant.memory = .automatic }
                 guard !store.settings.ai.alwaysAllowedTools.contains(tool.name) else { return }
                 store.settings.ai.alwaysAllowedTools.append(tool.name)
             }
@@ -129,6 +134,7 @@ public final class ToolHub: ToolProvider {
             serving.withLock { turns in
                 guard let served = turns[id]?.served else { return }
                 turns[id]?.served = served.suffix(31) + [(call, result)]
+                if !MemoryRules.tools.contains(Self.target(of: call).name) { turns[id]?.scope.hasOnlyTheirWords = false }
             }
         }
         var marked = UntrustedText.wrap(result, source: Self.target(of: call).name)
@@ -160,7 +166,7 @@ public final class ToolHub: ToolProvider {
         if let problem = ToolArguments.problem(in: inner.arguments, schema: tool.inputSchema) {
             return .text(problem, callID: call.id, isError: true)
         }
-        switch verdict(on: tool, in: catalog, scope: scope) {
+        switch verdict(on: tool, for: inner, in: catalog, scope: scope) {
         case .refuse(let reason):
             return .interrupted(.notAllowed, reason, callID: call.id)
         case .ask:
@@ -186,8 +192,8 @@ public final class ToolHub: ToolProvider {
     func runsUnattended(_ call: ToolCall, in scope: ToolScope) async -> Bool {
         if call.name == ToolSearch.findName { return true }
         let catalog = await catalog(for: scope)
-        guard let (tool, _) = resolve(call, in: catalog) else { return true }
-        if case .ask = verdict(on: tool, in: catalog, scope: scope) { return false }
+        guard let (tool, inner) = resolve(call, in: catalog) else { return true }
+        if case .ask = verdict(on: tool, for: inner, in: catalog, scope: scope) { return false }
         return tool.access == .read
     }
 
@@ -223,7 +229,16 @@ public final class ToolHub: ToolProvider {
 
     private enum Verdict { case run, ask, refuse(String) }
 
-    private func verdict(on tool: ToolDescriptor, in catalog: Catalog, scope: ToolScope) -> Verdict {
+    /// - Parameter call: `nil` while the tool is only being offered.
+    private func verdict(on tool: ToolDescriptor, for call: ToolCall? = nil, in catalog: Catalog, scope: ToolScope) -> Verdict {
+        if tool.origin == .native, MemoryRules.tools.contains(tool.name) {
+            if scope.isReadOnly { return .refuse("Only tools that read can be used here.") }
+            return switch settings().assistant.memory {
+            case .off: .refuse("The person turned memory off.")
+            case .asks: .ask
+            case .automatic: call.map { MemoryRules.runsAlone($0, in: scope) } ?? true ? .run : .ask
+            }
+        }
         let policy: ToolPolicy? = switch tool.origin {
         case .native: settings().ai.alwaysAllowedTools.contains(tool.name) ? .allow : nil
         case .connection(let id, let toolName): catalog.services[id]?.policies[toolName]

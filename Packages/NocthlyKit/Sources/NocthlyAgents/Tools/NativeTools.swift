@@ -12,7 +12,8 @@ public struct NativeTools: NativeToolProvider {
     /// Every name the app itself answers to, `find_tools` and `use_tool` included. No connected server may take one.
     public static let names: Set<String> = [
         "notes_search", "notes_read", "notes_create", "notes_update", "meetings_search", "meeting_current",
-        "calendar_events", "reminder_create", "screen_capture", ToolSearch.findName, ToolSearch.useName,
+        "calendar_events", "reminder_create", "screen_capture", "knowledge_search", MemoryRules.save, MemoryRules.forget,
+        ToolSearch.findName, ToolSearch.useName,
     ]
 
     private let notes: any NotesRepository
@@ -22,6 +23,8 @@ public struct NativeTools: NativeToolProvider {
     private let liveMeeting: @Sendable () async -> LiveMeeting?
     private let eventProjects: @Sendable ([CalendarEvent]) async -> [CalendarEvent.ID: UUID]?
     private let displayID: @Sendable () async -> UInt32?
+    private let knowledge: (any KnowledgeService)?
+    private let memories: (any MemoryRepository)?
     private let now: @Sendable () -> Date
     private let dates: ToolDates
 
@@ -29,11 +32,13 @@ public struct NativeTools: NativeToolProvider {
     ///   - liveMeeting: the meeting being assisted right now. See `currentMeeting(of:)`.
     ///   - eventProjects: the projects that events belong to, as far as anybody can tell. `nil` when they cannot be read.
     ///   - displayID: the display to capture when no window is asked for. `nil` uses the main one.
+    ///   - knowledge: what the person gave to look things up in. Its tool is only there when there is something.
     public init(
         notes: any NotesRepository, meetings: any MeetingsRepository, calendar: any CalendarService,
         capture: any CaptureService, liveMeeting: @escaping @Sendable () async -> LiveMeeting?,
         eventProjects: @escaping @Sendable ([CalendarEvent]) async -> [CalendarEvent.ID: UUID]? = { _ in [:] },
         displayID: @escaping @Sendable () async -> UInt32? = { nil },
+        knowledge: (any KnowledgeService)? = nil, memories: (any MemoryRepository)? = nil,
         now: @escaping @Sendable () -> Date = { Date() }, timeZone: TimeZone = .current
     ) {
         self.notes = notes
@@ -43,6 +48,8 @@ public struct NativeTools: NativeToolProvider {
         self.liveMeeting = liveMeeting
         self.eventProjects = eventProjects
         self.displayID = displayID
+        self.knowledge = knowledge
+        self.memories = memories
         self.now = now
         dates = ToolDates(timeZone: timeZone)
     }
@@ -59,11 +66,19 @@ public struct NativeTools: NativeToolProvider {
         case "reminder_create": L("Lembretes", "Reminders")
         case "screen_capture": L("Sua tela", "Your screen")
         case "notes_create", "notes_update": L("Notas", "Notes")
+        case MemoryRules.save, MemoryRules.forget: L("Memória", "Memory")
         default: "Nocthly"
         }
     }
 
     public func tools() async -> [ToolDescriptor] {
+        var tools = Self.standard
+        if let knowledge, let sources = try? await knowledge.sources(in: nil), !sources.isEmpty { tools.append(Self.knowledgeSearch) }
+        if memories != nil { tools += [Self.memorySave, Self.memoryForget] }
+        return tools
+    }
+
+    private static var standard: [ToolDescriptor] {
         [
             ToolDescriptor(
                 name: "notes_search", title: L("Buscar notas", "Search notes"),
@@ -133,6 +148,37 @@ public struct NativeTools: NativeToolProvider {
         ]
     }
 
+    private static var knowledgeSearch: ToolDescriptor {
+        ToolDescriptor(
+            name: "knowledge_search", title: L("Buscar no conhecimento", "Search knowledge"),
+            description: "Searches the documents, folders and texts the person gave you to look things up in. Returns passages with where each one is. Search again with other words when nothing fits.",
+            inputSchema: schema([
+                "query": string("The words the passage would have, in the language of the documents."), "limit": count("Most passages to return.", 12),
+            ], required: ["query"]), access: .read
+        )
+    }
+
+    private static var memorySave: ToolDescriptor {
+        ToolDescriptor(
+            name: MemoryRules.save, title: L("Lembrar", "Remember"),
+            description: "Keeps one lasting fact for every later conversation: who the person is, how they work, what they prefer or decided. Use it when they ask you to remember, or tell you something that will still matter in a month. Not for what only matters now, nor for what you already keep.",
+            inputSchema: schema([
+                "text": string("One short sentence about the person, in their language."),
+                "replaces": string("The memory this one corrects, exactly as it is written in what you keep."),
+                "everywhere": ["type": "boolean", "description": "In a project: true when it is about the person and not only about the project."],
+                "private": ["type": "boolean", "description": "True for a secret, health, money, or something about another person."],
+            ], required: ["text"]), access: .write
+        )
+    }
+
+    private static var memoryForget: ToolDescriptor {
+        ToolDescriptor(
+            name: MemoryRules.forget, title: L("Esquecer", "Forget"),
+            description: "Deletes one of the facts you keep, when the person asks or says it is no longer true.",
+            inputSchema: schema(["text": string("The memory, exactly as it is written in what you keep.")], required: ["text"]), access: .write
+        )
+    }
+
     public func call(_ call: ToolCall, in scope: ToolScope) async throws -> ToolResult {
         let project = scope.project?.id
         return switch call.name {
@@ -145,6 +191,9 @@ public struct NativeTools: NativeToolProvider {
         case "calendar_events": try await calendarEvents(call, in: project)
         case "reminder_create": try await createReminder(call)
         case "screen_capture": try await captureScreen(call)
+        case "knowledge_search": try await searchKnowledge(call, in: project)
+        case MemoryRules.save: try await saveMemory(call, in: scope)
+        case MemoryRules.forget: try await forgetMemory(call, in: project)
         default: .text("There is no tool named \"\(call.name)\".", callID: call.id, isError: true)
         }
     }
@@ -341,6 +390,78 @@ public struct NativeTools: NativeToolProvider {
 
     private func badDate(_ call: ToolCall) -> ToolResult {
         .text("Dates must be ISO 8601, e.g. 2026-12-30 or 2026-12-30T15:00.", callID: call.id, isError: true)
+    }
+
+    // MARK: Knowledge
+
+    private func searchKnowledge(_ call: ToolCall, in project: UUID?) async throws -> ToolResult {
+        guard let knowledge else { return .text("There is nothing to search.", callID: call.id, isError: true) }
+        let query = text(call, "query")
+        guard !query.isEmpty else { return .text("`query` cannot be empty.", callID: call.id, isError: true) }
+        let found = try await knowledge.search(query, in: project, limit: limit(call, default: 6, max: 12))
+        let passages = found.enumerated().map { index, passage in
+            "[\(index + 1)] \(([passage.sourceTitle] + (passage.place.map { [$0] } ?? [])).joined(separator: " › "))\n\(passage.text)"
+        }
+        // An answer that does not know this would say that there is nothing there.
+        let missing = try await knowledge.sources(in: project).compactMap { source -> String? in
+            switch source.state {
+            case .waiting, .reading: "\(source.title): still being read, so part of it may be missing here."
+            case .failed(let problem): "\(source.title): could not be read now. \(problem.localizedDescription)"
+            case .ready: nil
+            }
+        }
+        let answer = passages.isEmpty ? ["No passage has \"\(query)\"."] : passages
+        return ToolResult(callID: call.id, content: [.text((answer + missing.prefix(5)).joined(separator: "\n\n"))], structured: [
+            "passages": .array(found.map { ["source": .string($0.sourceTitle), "place": $0.place.map(JSONValue.string) ?? .null, "text": .string($0.text)] }),
+        ])
+    }
+
+    // MARK: Memory
+
+    private func saveMemory(_ call: ToolCall, in scope: ToolScope) async throws -> ToolResult {
+        guard let memories else { return .text("There is no memory here.", callID: call.id, isError: true) }
+        let written = text(call, "text").split(whereSeparator: \.isNewline).joined(separator: " ")
+        guard !written.isEmpty else { return .text("`text` cannot be empty.", callID: call.id, isError: true) }
+        guard written.count <= MemoryRules.longestText else {
+            return .text("Too long: keep one fact, in at most \(MemoryRules.longestText) characters.", callID: call.id, isError: true)
+        }
+        let kept = try await memories.memories(in: scope.project?.id)
+        if let same = kept.first(where: { Self.isSame($0.text, written) }) { return .text("Already kept: \(same.text)", callID: call.id) }
+        let date = now(), old = text(call, "replaces")
+        var memory = Memory(
+            text: written, projectID: call.arguments["everywhere"]?.boolValue == true ? nil : scope.project?.id, conversationID: scope.conversationID,
+            createdAt: date, updatedAt: date
+        )
+        var before: Memory?
+        if !old.isEmpty {
+            guard let found = kept.first(where: { Self.isSame($0.text, old) }) else { return noMemory(call, among: kept) }
+            before = found
+            (memory.id, memory.projectID, memory.createdAt) = (found.id, found.projectID, found.createdAt)
+        }
+        try await memories.save(memory)
+        return ToolResult(callID: call.id, content: [.text("Kept: \(written)")], structured: MemoryChange(before: before, after: memory).structured)
+    }
+
+    private func forgetMemory(_ call: ToolCall, in project: UUID?) async throws -> ToolResult {
+        guard let memories else { return .text("There is no memory here.", callID: call.id, isError: true) }
+        let kept = try await memories.memories(in: project), written = text(call, "text")
+        guard let found = kept.first(where: { Self.isSame($0.text, written) }) else { return noMemory(call, among: kept) }
+        try await memories.delete(id: found.id)
+        return ToolResult(callID: call.id, content: [.text("Forgotten: \(found.text)")], structured: MemoryChange(before: found).structured)
+    }
+
+    /// What the person was asked about has to be what is changed, so close is not enough.
+    private func noMemory(_ call: ToolCall, among kept: [Memory]) -> ToolResult {
+        guard !kept.isEmpty else { return .text("Nothing is kept yet.", callID: call.id, isError: true) }
+        let list = kept.prefix(60).map { "- \($0.text)" }.joined(separator: "\n")
+        return .text("No memory is written exactly like that. These are the ones kept:\n\(list)", callID: call.id, isError: true)
+    }
+
+    private static func isSame(_ first: String, _ second: String) -> Bool {
+        func plain(_ text: String) -> String {
+            text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).split { !$0.isLetter && !$0.isNumber }.joined(separator: " ")
+        }
+        return plain(first) == plain(second)
     }
 
     // MARK: Screen
