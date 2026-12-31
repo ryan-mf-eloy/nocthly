@@ -47,11 +47,7 @@ public struct NModelPicker: View {
         let maker = makers.first { $0.has(shown) }
         VStack(spacing: 0) {
             marks
-            if let maker, maker.readyWays.count > 1 {
-                NSegmented(maker.readyWays.map { NOption($0.id, Self.name(ofWay: $0.id)) }, selection: $shown.orElse(maker.ways[0].id), label: maker.name, fillsWidth: true)
-                    .padding(.top, NTheme.Space.s)
-                    .transition(.opacity)
-            }
+            if let maker { way(to: maker).transition(.opacity) }
             if let shown {
                 list(of: shown).padding(.top, NTheme.Space.s - 2)
                 if let model = current, model.efforts.count > 1 { level(of: model).transition(.opacity) }
@@ -72,10 +68,6 @@ public struct NModelPicker: View {
     private var current: ModelInfo? {
         guard let shown, let selection else { return nil }
         return loaded[shown]?.first { $0.ref == selection }
-    }
-
-    private static func name(ofWay backend: BackendID) -> String {
-        backend.usesSubscription ? L("Assinatura", "Subscription") : L("Chave de API", "API key")
     }
 
     // MARK: Companies
@@ -100,6 +92,24 @@ public struct NModelPicker: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(L("Quem responde", "Who answers"))
+    }
+
+    /// Which of the two ways is in use: a choice when both are ready, otherwise only its name.
+    @ViewBuilder
+    private func way(to maker: ModelMaker) -> some View {
+        if maker.readyWays.count > 1 {
+            NSegmented(
+                maker.readyWays.map { NOption($0.id, $0.id.usesSubscription ? L("Assinatura", "Subscription") : L("Chave de API", "API key")) },
+                selection: $shown.orElse(maker.ways[0].id), label: maker.name, fillsWidth: true
+            )
+            .padding(.top, NTheme.Space.s)
+        } else if maker.ways.count > 1, let way = maker.readyWays.first {
+            Text(way.name)
+                .nText(.caption, NTheme.textTertiary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 10)
+                .padding(.top, 10)
+        }
     }
 
     // MARK: Models

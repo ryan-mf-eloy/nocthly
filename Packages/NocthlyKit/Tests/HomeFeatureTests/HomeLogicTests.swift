@@ -27,10 +27,6 @@ struct HomeAgendaTests {
         #expect(HomeAgenda.next(in: [event("old", -40, 60), event("next", 20)], now: now)?.id == "next")
         #expect(HomeAgenda.next(in: [event("old", -40, 60), event("far", 120)], now: now)?.id == "old")
     }
-
-    @Test func leavesOutTheAssistedMeeting() {
-        #expect(HomeAgenda.next(in: [event("assisted", -5), event("next", 90)], now: now, assisted: "assisted")?.id == "next")
-    }
 }
 
 struct HomeTimeTests {
@@ -41,11 +37,28 @@ struct HomeTimeTests {
     }())
 
     @Test func saysHowLongUntilAnEvent() {
-        #expect(time.summary(of: event("a", 18)).hasSuffix(L("· em 18 min", "· in 18 min")))
-        #expect(time.summary(of: event("a", 0.2)).hasSuffix(L("· em 1 min", "· in 1 min")))
-        #expect(!time.summary(of: event("a", 200)).contains("·"))
-        #expect(time.summary(of: event("a", -10)).hasPrefix(L("Agora, até", "Now, until")))
-        #expect(time.summary(of: event("a", 24 * 60)).hasPrefix(L("Amanhã, ", "Tomorrow, ")))
+        #expect(time.wait(for: event("a", 18)) == L("em 18 min", "in 18 min"))
+        #expect(time.wait(for: event("a", 0.2)) == L("em 1 min", "in 1 min"))
+        #expect(time.wait(for: event("a", 60)) == L("em 1 h", "in 1 h"))
+        #expect(time.wait(for: event("a", 78)) == L("em 1 h 18", "in 1 h 18"))
+        #expect(time.wait(for: event("a", 200)) == L("em 3 h", "in 3 h"))
+        #expect(time.wait(for: event("a", -10)) == L("agora, até 11:02", "now, until 11:02"))
+        #expect(time.wait(for: event("a", 24 * 60)) == L("amanhã", "tomorrow"))
+        #expect(time.wait(for: event("a", 48 * 60)) == "Sunday")
+    }
+
+    @Test func theHourStandsAloneWhereTheClockHasTwelve() {
+        #expect(time.hour(of: now) == ("10:42", nil))
+        var american = time
+        american.locale = Locale(identifier: "en_US")
+        #expect(american.hour(of: now) == ("10:42", "AM"))
+        #expect(american.hour(of: now.addingTimeInterval(6 * 3600)) == ("4:42", "PM"))
+    }
+
+    @Test func theDayIsAsPeopleSayIt() {
+        var brazilian = time
+        brazilian.locale = Locale(identifier: "pt-BR")
+        #expect(brazilian.today == "sexta, 15 de janeiro")
     }
 
     @Test func joiningOpensTenMinutesBefore() {
@@ -72,27 +85,75 @@ struct HomeTimeTests {
     }
 }
 
-struct HomeCardTests {
-    private func cards(
+struct HomeFocusTests {
+    private func focus(
         approval: ApprovalRequest? = nil, live: LiveMeeting? = nil, recording: Date? = nil, activities: [LiveActivity] = [],
         agenda: HomeAgenda = .events(DemoData.events)
-    ) -> [String] {
-        HomeCard.cards(
-            approval: approval, live: live, recordingSince: recording, activities: activities, agenda: agenda, now: now
-        ).map(\.id)
+    ) -> String {
+        HomeFocus.now(approval: approval, live: live, recordingSince: recording, activities: activities, agenda: agenda, now: now).id
     }
 
-    @Test func mostUrgentFirstAndNeverMoreThanTwo() {
+    @Test func oneThingTheMostUrgent() {
         let working = LiveActivity.agentWorking(conversation: DemoData.conversationID, label: "x")
-        #expect(cards(approval: DemoData.approval, live: DemoData.live, recording: now, activities: [working]) == ["approval", "meeting"])
-        #expect(cards(live: DemoData.live, recording: now) == ["meeting", "recording"])
-        #expect(cards(live: DemoData.live) == ["meeting", "event-e2"])
-        #expect(cards() == ["event-e1"])
+        #expect(focus(approval: DemoData.approval, live: DemoData.live, recording: now, activities: [working]) == "approval")
+        #expect(focus(live: DemoData.live, recording: now, activities: [working]) == "meeting")
+        #expect(focus(recording: now, activities: [working]) == "recording")
+        #expect(focus(activities: [working]) == "working")
+        #expect(focus() == "event-e1")
+        #expect(focus(agenda: .events([])) == "agenda")
+        #expect(focus(live: DemoData.live, agenda: .needsPermission(canAsk: true)) == "meeting")
+    }
+}
+
+struct CallServiceTests {
+    @Test(arguments: [
+        ("https://us02web.zoom.us/j/1", "zoom"), ("https://meet.google.com/abc", "google-meet"), ("https://teams.microsoft.com/l/x", "teams"),
+        ("https://app.slack.com/huddle/T1/C1", "slack"),
+    ])
+    func isToldByTheLink(link: String, id: String) throws {
+        #expect(CallService(link: try #require(URL(string: link)))?.id == id)
     }
 
-    @Test func emptyAgendaOnlyShowsAlone() {
-        #expect(cards(agenda: .events([])) == ["agenda"])
-        #expect(cards(live: DemoData.live, agenda: .needsPermission(canAsk: true)) == ["meeting"])
+    @Test func aNameInsideAnotherHostIsNotIt() throws {
+        #expect(CallService(link: try #require(URL(string: "https://zoom.us.example.com/j/1"))) == nil)
+        #expect(CallService(link: try #require(URL(string: "https://notzoom.us/j/1"))) == nil)
+    }
+}
+
+struct HomeSearchTests {
+    private func item(_ title: String, age: Double = 0) -> RecentItem {
+        RecentItem(Note(body: "# \(title)", updatedAt: now.addingTimeInterval(-age)))
+    }
+
+    @Test func everyWordHasToBeSomewhere() {
+        let item = item("Checklist de lançamento")
+        #expect(HomeSearch.result(item, words: ["LANCA", "check"])?.excerpt == nil)
+        #expect(HomeSearch.result(item, words: ["LANCA", "check"]) != nil)
+        #expect(HomeSearch.result(item, words: ["lança", "vídeo"]) == nil)
+        #expect(HomeSearch.result(item, text: "Gravar o video na quinta", words: ["lança", "vídeo"])?.excerpt == "Gravar o video na quinta")
+        #expect(HomeSearch.result(item, words: []) == nil)
+    }
+
+    @Test func titlesComeFirstAndEachThingOnce() {
+        let old = item("a", age: 100), new = item("b", age: 10), text = item("c")
+        let found = HomeSearch.best([
+            HomeResult(item: text, excerpt: "x"), HomeResult(item: old), HomeResult(item: new), HomeResult(item: new, excerpt: "y"),
+        ])
+        #expect(found.map(\.id) == [new.id, old.id, text.id])
+        #expect(found[0].excerpt == nil)
+    }
+
+    @Test func theExcerptStartsNearTheWord() {
+        let text = String(repeating: "palavra ", count: 20) + "alvo e o resto"
+        let excerpt = HomeSearch.excerpt(of: text, around: "alvo")
+        #expect(excerpt.hasPrefix("…palavra"))
+        #expect(excerpt.contains("alvo e o resto"))
+        #expect(excerpt.count < 60)
+    }
+
+    @Test func whatStandsOutDoesNotOverlap() {
+        let text = "Lançamento do lança-perfume"
+        #expect(HomeSearch.ranges(of: ["lançamento", "lança", "perfume"], in: text).map { String(text[$0]) } == ["Lançamento", "perfume"])
     }
 }
 
@@ -117,6 +178,15 @@ struct HomeModelTests {
         #expect(services.handoff.draft == AssistantDraft(text: "What is next?", sendsNow: true))
         #expect(notch.state.phase == .expanded(.assistant(conversation: nil)))
         #expect(model.question.isEmpty)
+    }
+
+    @Test func askingGivesTheKeyboardBack() {
+        let model = model(.demo())
+        notch.write(in: .home)
+        #expect(notch.hasKeyboard)
+        model.question = "What is next?"
+        model.ask()
+        #expect(!notch.hasKeyboard)
     }
 
     @Test func doesNotAskNothing() {
@@ -178,6 +248,80 @@ struct HomeModelTests {
         await wait { model.live == nil }
         #expect(model.meetingLevel == 0)
         task.cancel()
+    }
+
+    @Test func findsAcrossEverything() async {
+        let services = AppServices.demo()
+        let model = model(services)
+        model.question = L("lança", "launch")
+        await model.search()
+        let kinds = Set(model.results.map(\.item.kindName))
+        #expect(kinds.isSuperset(of: [L("Nota", "Note"), L("Conversa", "Conversation"), L("Reunião", "Meeting")]))
+        #expect(model.results.count == Set(model.results.map(\.id)).count)
+        // The home-typing picture is made for three.
+        #expect(model.results.count == 3)
+        model.question = "x"
+        await model.search()
+        #expect(model.results.isEmpty)
+    }
+
+    @Test func theArrowsWalkTheLinesAndReturnDoesTheOneInUse() async throws {
+        let model = model(.demo())
+        model.question = L("lança", "launch")
+        await model.search()
+        #expect(model.choice == .ask)
+        model.moveChoice(by: -1)
+        #expect(model.choice == .ask)
+        model.moveChoice(by: 1)
+        #expect(model.choice == .open(model.results[0].id))
+        try await model.perform(model.choice)
+        #expect(notch.state.route == model.results[0].item.route)
+        model.moveChoice(by: 9)
+        #expect(model.choice == .note)
+        // What is typed next starts over.
+        model.question += "m"
+        await model.search()
+        #expect(model.choice == .ask)
+    }
+
+    @Test func withoutAnAIThereIsStillFindingAndTakingNotes() async throws {
+        var services = AppServices.demo()
+        services.backends = [DemoBackend(id: .anthropicAPI, state: .needsKey)]
+        let model = model(services)
+        let task = Task { await model.run() }
+        await wait { model.hasAI != nil }
+        task.cancel()
+        model.question = L("lança", "launch")
+        await model.search()
+        #expect(!model.choices.contains(.ask))
+        #expect(model.choice == .open(model.results[0].id))
+        model.question = "Buy milk"
+        await model.search()
+        try await model.perform(model.choice)
+        let route = notch.state.route
+        guard case .notes(let id?) = route else {
+            Issue.record("no note")
+            return
+        }
+        #expect(try await services.notes.note(id: id)?.body == "Buy milk")
+        #expect(model.question.isEmpty)
+        #expect(notch.hasKeyboard)
+    }
+
+    @Test func agentsAreOnlyAskedOnceThereIsAQuestion() async {
+        var services = AppServices.demo()
+        services.backends = [
+            DemoBackend(id: .openAIAPI, state: .needsKey), DemoBackend(id: .codexCLI, state: .ready(detail: nil)),
+            DemoBackend(id: .appleOnDevice, state: .ready(detail: nil)),
+        ]
+        let model = model(services)
+        let task = Task { await model.run() }
+        await wait { model.hasAI != nil }
+        task.cancel()
+        #expect(model.hasAI == true)
+        #expect(model.answerer == nil)
+        await model.findAnswerer()
+        #expect(model.answerer == .codexCLI)
     }
 
     @Test func noticesWhenNoAIIsReady() async {

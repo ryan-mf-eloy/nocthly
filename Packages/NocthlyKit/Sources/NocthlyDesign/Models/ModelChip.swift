@@ -67,7 +67,7 @@ public struct NModelChip: View {
 
     @ViewBuilder private var mark: some View {
         if let model {
-            ServiceIcon(id: model.ref.backend.rawValue, name: model.ref.backend.displayName, size: 14)
+            ServiceIcon(id: model.ref.backend.makerMark, name: model.ref.backend.makerName, size: 14)
         } else {
             NocthlyFace(isActive: false).frame(height: 11)
         }

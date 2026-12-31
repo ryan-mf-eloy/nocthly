@@ -39,8 +39,14 @@ nonisolated struct ModelMaker: Identifiable, Hashable, Sendable {
 
     func has(_ backend: BackendID?) -> Bool { ways.contains { $0.id == backend } }
 
-    var name: String {
-        switch id {
+    var name: String { ways[0].id.makerName }
+    var mark: String { ways[0].id.makerMark }
+}
+
+nonisolated extension BackendID {
+    /// What people call whoever answers, whatever the way to it.
+    public var makerName: String {
+        switch ModelMaker.ID(self) {
         case .anthropic: "Claude"
         case .openAI: "ChatGPT"
         case .google: "Gemini"
@@ -48,9 +54,9 @@ nonisolated struct ModelMaker: Identifiable, Hashable, Sendable {
         }
     }
 
-    /// Of the company, whatever the way.
-    var mark: String {
-        switch id {
+    /// The mark that goes with `makerName`, for `ServiceIcon`.
+    public var makerMark: String {
+        switch ModelMaker.ID(self) {
         case .anthropic: "claude"
         case .openAI: "openai"
         case .google: "gemini"

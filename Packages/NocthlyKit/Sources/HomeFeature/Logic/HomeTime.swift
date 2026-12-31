@@ -13,16 +13,33 @@ nonisolated struct HomeTime: Sendable {
         self.calendar = calendar
     }
 
-    /// "14:30 – 15:15 · em 18 min", or "até 11:00" once it has started.
-    func summary(of event: CalendarEvent) -> String {
-        if isRunning(event) { return L("Agora, até \(clock(event.end))", "Now, until \(clock(event.end))") }
-        let hours = event.end > event.start ? "\(clock(event.start)) – \(clock(event.end))" : clock(event.start)
-        if let wait = wait(until: event.start) { return "\(hours) · \(wait)" }
+    /// The hour in large digits. `half` is "AM" or "PM" where the clock has twelve hours.
+    func hour(of date: Date) -> (digits: String, half: String?) {
+        let parts = clock(date).split(whereSeparator: \.isWhitespace).map(String.init)
+        return (parts.first ?? "", parts.count > 1 ? parts[1] : nil)
+    }
+
+    /// How long until it, or until when it goes on.
+    func wait(for event: CalendarEvent) -> String {
+        if isRunning(event) { return L("agora, até \(clock(event.end))", "now, until \(clock(event.end))") }
+        let minutes = max(Int((event.start.timeIntervalSince(now) / 60).rounded(.up)), 1)
         switch days(to: event.start) {
-        case 0: return hours
-        case 1: return L("Amanhã, \(hours)", "Tomorrow, \(hours)")
-        default: return "\(event.start.formatted(style.weekday(.wide))), \(hours)"
+        case _ where minutes < 60: return L("em \(minutes) min", "in \(minutes) min")
+        case 0:
+            let (hours, rest) = minutes.quotientAndRemainder(dividingBy: 60)
+            // Far away, a quarter of an hour tells nothing.
+            if hours > 1 || rest == 0 { return L("em \(minutes / 60) h", "in \(minutes / 60) h") }
+            return L("em 1 h \(rest)", "in 1 h \(rest)")
+        case 1: return L("amanhã", "tomorrow")
+        default: return event.start.formatted(style.weekday(.wide))
         }
+    }
+
+    /// "quinta, 31 de dezembro"
+    var today: String {
+        let day = now.formatted(style.weekday(.wide).day().month(.wide))
+        // What people say, and half as long.
+        return day.replacingOccurrences(of: "-feira", with: "")
     }
 
     /// From ten minutes before the start until the end.
@@ -32,14 +49,7 @@ nonisolated struct HomeTime: Sendable {
 
     func isRunning(_ event: CalendarEvent) -> Bool { event.start <= now && now < event.end }
 
-    /// "em 18 min" within the next hour.
-    private func wait(until date: Date) -> String? {
-        let minutes = Int((date.timeIntervalSince(now) / 60).rounded(.up))
-        guard minutes <= 60 else { return nil }
-        return minutes <= 1 ? L("em 1 min", "in 1 min") : L("em \(minutes) min", "in \(minutes) min")
-    }
-
-    /// Short enough for the second line of a small card.
+    /// Short enough to go at the end of a row.
     func age(of date: Date) -> String {
         let seconds = now.timeIntervalSince(date)
         if seconds < 60 { return L("agora", "just now") }

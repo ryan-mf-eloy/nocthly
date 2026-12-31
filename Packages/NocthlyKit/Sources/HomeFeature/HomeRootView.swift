@@ -2,36 +2,70 @@ import NocthlyCore
 import NocthlyDesign
 import SwiftUI
 
-/// What matters now, and the fastest way to ask. Made for the area below the notch: 660 × 194 points or more.
+/// One line that asks, finds and takes notes. Below it, what is next and the last things that were touched or, while
+/// something is typed, what was found.
 public struct HomeRootView: View {
     @State private var model: HomeModel
     @State private var toast: NToastItem?
+    private let askShortcut: String
 
-    public init(services: AppServices, notch: NotchModel, settings: SettingsStore) {
-        self.init(model: HomeModel(services: services, notch: notch, settings: settings))
+    /// - Parameter askShortcut: the keys that bring the caret here from any app, e.g. "⌃⌥P". Empty when there are none.
+    public init(services: AppServices, notch: NotchModel, settings: SettingsStore, askShortcut: String = "") {
+        self.init(model: HomeModel(services: services, notch: notch, settings: settings), askShortcut: askShortcut)
     }
 
-    init(model: HomeModel) {
+    init(model: HomeModel, askShortcut: String = "") {
         _model = State(initialValue: model)
+        self.askShortcut = askShortcut
     }
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: NTheme.Space.s) {
-                AskBar(model: model)
-                QuickActions(model: model, onFailure: { report($0) })
+        NScreen(model.notch) {
+            HomeActions(model: model, onFailure: report)
+        } accessory: {
+            Text(HomeTime(now: model.now()).today)
+                .nText(.caption, NTheme.textSecondary)
+                .lineLimit(1)
+                .padding(.leading, 6)
+        } content: {
+            VStack(alignment: .leading, spacing: 0) {
+                AskLine(model: model, shortcut: askShortcut, onFailure: report)
+                if model.isTyping {
+                    ResultList(model: model, onFailure: report)
+                        .padding(.top, NTheme.Space.s)
+                        .transition(.opacity)
+                } else {
+                    HStack(alignment: .top, spacing: 40) {
+                        FocusView(model: model, onFailure: report)
+                        RecentList(model: model).frame(width: 252)
+                    }
+                    .frame(height: 96, alignment: .top)
+                    .padding(.top, NTheme.Space.m + 2)
+                    .transition(.opacity)
+                }
             }
-            // The bar grows over what is below it.
-            .zIndex(1)
-            CardRow(model: model, onFailure: { report($0) })
-            RecentRow(model: model)
+            .fixedSize(horizontal: false, vertical: true)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fit($0) }
+            .padding(.horizontal, NTheme.Space.inset)
+            .padding(.top, NTheme.Space.s - 2)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .nAnimation(.control, value: model.isTyping)
         }
-        .padding(.horizontal, NTheme.Space.xl)
-        .padding(.top, NTheme.Space.s)
-        .padding(.bottom, NTheme.Space.l)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .nToast($toast)
         .task { await model.run() }
+        .task(id: model.question) {
+            // A word is written faster than this.
+            if !model.results.isEmpty || model.isTyping { try? await Task.sleep(for: .milliseconds(90)) }
+            if !Task.isCancelled { await model.search() }
+        }
+        .task(id: model.isTyping) { if model.isTyping { await model.findAnswerer() } }
+    }
+
+    /// The panel is as tall as what it holds.
+    private func fit(_ content: CGFloat) {
+        let header = max(model.notch.notchSize.height, 30) + NTheme.Space.xs
+        let height = header + NTheme.Space.s - 2 + content + NTheme.Space.xl
+        model.notch.fitPanel(height: height > NotchLayout.size(for: .home).height ? height : nil)
     }
 
     private func report(_ error: any Error) {
@@ -40,24 +74,26 @@ public struct HomeRootView: View {
 }
 
 /// New note, screenshot and recording, always in the same place.
-private struct QuickActions: View {
+private struct HomeActions: View {
     let model: HomeModel
     let onFailure: @MainActor (any Error) -> Void
 
     var body: some View {
-        HStack(spacing: 6) {
-            NIconButton("square.and.pencil", label: L("Nova nota", "New note"), kind: .surface, side: 36) {
-                Task { do { try await model.createNote() } catch { onFailure(error) } }
-            }
-            NIconButton("camera.viewfinder", label: L("Capturar a tela", "Take a screenshot"), kind: .surface, side: 36) {
-                model.beginScreenshot()
-            }
-            if model.recordingSince == nil {
-                NIconButton("record.circle", label: L("Gravar a tela", "Record the screen"), kind: .surface, side: 36) {
-                    model.beginRecording()
-                }
+        let isRecording = model.recordingSince != nil
+        NIconButton("square.and.pencil", label: L("Nova nota", "New note")) {
+            Task { do { try await model.createNote() } catch { onFailure(error) } }
+        }
+        NIconButton("viewfinder", label: L("Capturar a tela", "Take a screenshot")) { model.beginScreenshot() }
+        // While the recording is what the screen is about, its button to stop is there.
+        if !isRecording || model.live != nil || model.approval != nil {
+            NIconButton(
+                isRecording ? "stop.circle" : "record.circle",
+                label: isRecording ? L("Parar a gravação", "Stop recording") : L("Gravar a tela", "Record the screen"),
+                isLoading: model.isStoppingRecording
+            ) {
+                guard isRecording else { return model.beginRecording() }
+                Task { do { try await model.stopRecording() } catch { onFailure(error) } }
             }
         }
-        .nAnimation(.control, value: model.recordingSince == nil)
     }
 }
