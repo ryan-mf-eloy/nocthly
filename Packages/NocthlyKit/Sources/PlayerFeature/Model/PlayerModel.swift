@@ -39,6 +39,8 @@ final class PlayerModel {
         var cover = Duration.milliseconds(320)
         /// For the last app to go on by itself.
         var resuming = Duration.milliseconds(1600)
+        /// For the track that was asked for. One that comes later came by itself.
+        var asked: TimeInterval = 3
     }
 
     /// Enough to know a picture again.
@@ -150,7 +152,7 @@ final class PlayerModel {
 
     private func show(_ playing: NowPlaying, _ art: CoverArt) {
         if let old = track?.playing, old.id != playing.id, old.appID == playing.appID {
-            way.step = CGFloat(pressed.flatMap { now.timeIntervalSince($0.at) < 3 ? $0.step : nil } ?? 1)
+            way.step = CGFloat(pressed.flatMap { now.timeIntervalSince($0.at) < patience.asked ? $0.step : nil } ?? 1)
         } else {
             way.step = 0
         }

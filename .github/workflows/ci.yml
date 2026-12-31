@@ -28,6 +28,8 @@ jobs:
           key: linux-${{ hashFiles('Packages/NocthlyKit/Package.resolved') }}-${{ github.sha }}
           restore-keys: linux-
       - run: swift test --package-path Packages/NocthlyKit
+        env:
+          SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH: 16
 
   package:
     name: Package (${{ matrix.image }})

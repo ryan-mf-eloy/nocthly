@@ -33,7 +33,7 @@ import Testing
     }
 
     private static func setup(
-        _ playing: NowPlaying? = nil, last: NowPlaying? = nil, patience: PlayerModel.Patience = .init(cover: .milliseconds(30), resuming: .milliseconds(40))
+        _ playing: NowPlaying? = nil, last: NowPlaying? = nil, patience: PlayerModel.Patience = .init(cover: .milliseconds(30), resuming: .milliseconds(40), asked: 600)
     ) -> Setup {
         var services = AppServices.demo()
         let media = Media(playing), notch = NotchModel(), memory = PlayerMemory(), settings = SettingsStore(fileURL: nil)
