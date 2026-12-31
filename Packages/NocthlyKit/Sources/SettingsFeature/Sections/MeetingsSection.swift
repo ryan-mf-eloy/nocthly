@@ -63,7 +63,7 @@ struct MeetingsSection: View {
     private func more(_ meetings: Binding<AppSettings.Meetings>) -> some View {
         SettingsFoldRow(title: L("Mais", "More"), isOpen: $model.unfolded[isOpen: .meetings]) {
             NToggle(
-                SettingID.noticesMeetings.title, detail: L("E pergunta antes de acompanhar", "And asks before following along"),
+                SettingID.noticesMeetings.title, detail: L("E pergunta antes de acompanhar", "And asks before assisting"),
                 isOn: meetings.detectsMeetings
             )
             .settingsLine()
