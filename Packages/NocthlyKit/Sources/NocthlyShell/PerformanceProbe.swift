@@ -12,6 +12,10 @@ public final class PerformanceProbe: NSObject {
         public var longestFrameMilliseconds = 0.0
         public var lateFrames = 0
         public var frames = 0
+        /// The same while the person goes from one screen to the next, each one for the second time.
+        public var tabLongestFrameMilliseconds = 0.0
+        public var tabLateFrames = 0
+        public var tabFrames = 0
         public var idleCPUPercent = 0.0
         public var idleMemoryMegabytes = 0.0
         public var idleSeconds = 0.0
@@ -35,13 +39,24 @@ public final class PerformanceProbe: NSObject {
             try? await Task.sleep(for: .milliseconds(700))
             notch.send(.close)
             try? await Task.sleep(for: .milliseconds(700))
-            let expected = screen.minimumRefreshInterval
-            let gaps = zip(stamps.dropFirst(), stamps).map { $0 - $1 }
-            stopWatching()
-            report.frames += gaps.count
-            report.lateFrames += gaps.count { $0 > expected * 1.5 }
-            report.longestFrameMilliseconds = max(report.longestFrameMilliseconds, (gaps.max() ?? 0) * 1000)
+            let seen = finishWatching(screen)
+            report.frames += seen.frames
+            report.lateFrames += seen.late
+            report.longestFrameMilliseconds = max(report.longestFrameMilliseconds, seen.longest)
         }
+        for isWarm in [false, true] {
+            for tab in NotchRoute.Tab.allCases {
+                startWatching(screen)
+                notch.send(.open(NotchRoute(tab: tab)))
+                try? await Task.sleep(for: .milliseconds(600))
+                let seen = finishWatching(screen)
+                guard isWarm else { continue }
+                report.tabFrames += seen.frames
+                report.tabLateFrames += seen.late
+                report.tabLongestFrameMilliseconds = max(report.tabLongestFrameMilliseconds, seen.longest)
+            }
+        }
+        notch.send(.close)
         try? await Task.sleep(for: .seconds(3))
         let before = Self.processorSeconds()
         try? await Task.sleep(for: .seconds(idleSeconds))
@@ -60,9 +75,13 @@ public final class PerformanceProbe: NSObject {
         self.link = link
     }
 
-    private func stopWatching() {
+    /// - Returns: `longest` in milliseconds.
+    private func finishWatching(_ screen: NSScreen) -> (frames: Int, late: Int, longest: Double) {
         link?.invalidate()
         link = nil
+        let gaps = zip(stamps.dropFirst(), stamps).map { $0 - $1 }
+        let expected = screen.minimumRefreshInterval
+        return (gaps.count, gaps.count { $0 > expected * 1.5 }, (gaps.max() ?? 0) * 1000)
     }
 
     private func nextFrame() async -> CFTimeInterval { await withCheckedContinuation { waiting = $0 } }
