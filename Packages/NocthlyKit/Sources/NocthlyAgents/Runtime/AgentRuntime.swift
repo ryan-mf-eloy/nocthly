@@ -20,6 +20,10 @@ public final class AgentRuntime: AssistantService {
         var pastNotes = MutexBox<[UUID: String]>([:])
         /// The first words that stand for a title until an answer brings a better one, by conversation.
         var provisionalTitles = MutexBox<[UUID: String]>([:])
+        var files: (any FileReading)?
+        var attachments: (any AttachmentsRepository)?
+        /// Files a service said no to, which go to it as text from then on.
+        var refusedFiles = MutexBox<[BackendID: Set<UUID>]>([:])
     }
 
     private struct Running { var token: UUID, task: Task<Void, Never> }
@@ -29,15 +33,17 @@ public final class AgentRuntime: AssistantService {
 
     /// - Parameters:
     ///   - bridge: how command-line backends reach the tools. While it cannot listen they answer without any.
+    ///   - files: with `attachments`, opens the files of the questions. Without them a model only gets their names.
     ///   - widget: draws a tool result natively. `nil` results show as plain text.
     public init(
         conversations: any ConversationsRepository, projects: any ProjectsRepository, router: ModelRouter, tools: ToolHub, bridge: BridgeListener? = nil,
+        files: (any FileReading)? = nil, attachments: (any AttachmentsRepository)? = nil,
         settings: @escaping @Sendable () -> AppSettings, widget: @escaping WidgetBuilder,
         retry: RetryPolicy = RetryPolicy(), now: @escaping @Sendable () -> Date = { Date() }
     ) {
         dependencies = Dependencies(
             conversations: conversations, projects: projects, updates: ConversationUpdates(repository: conversations), router: router, tools: tools,
-            bridge: bridge, settings: settings, widget: widget, retry: retry, now: now
+            bridge: bridge, settings: settings, widget: widget, retry: retry, now: now, files: files, attachments: attachments
         )
     }
 

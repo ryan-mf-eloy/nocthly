@@ -135,6 +135,16 @@ import Testing
         ])
     }
 
+    @Test func sendsAWholePDF() {
+        let pdf = FileAttachment(name: "Contrato.pdf", kind: .document, mimeType: "application/pdf"), other = FileAttachment(name: "a.zip", kind: .document, mimeType: "x")
+        var request = AgentRequest(model: "", system: "", messages: [.user("Resuma", files: [pdf, other])])
+        request.originals = [pdf.id: Data([1, 2, 3])]
+        #expect(AnthropicMessages.body(for: request)["messages"] == [["role": "user", "content": [
+            ["type": "document", "title": "Contrato.pdf", "source": ["type": "base64", "media_type": "application/pdf", "data": "AQID"]],
+            ["type": "text", "text": "[file: a.zip]"], ["type": "text", "text": "Resuma"],
+        ]]])
+    }
+
     @Test func leavesOutWhatOlderAndSmallerModelsRefuse() {
         func body(_ model: String) -> JSONValue { AnthropicMessages.body(for: AgentRequest(model: model, system: "", messages: [.user("Oi")])) }
         #expect(body("claude-haiku-4-5")["thinking"] == nil)

@@ -10,6 +10,7 @@ struct CLIPrompt: Hashable, Sendable {
     var images: [ImageAttachment]
 
     static let historyLimit = 120_000
+    private static let shortestEntry = 1_000
     static let toolResultLimit = 2_000
     static let imageLimit = 8
 
@@ -41,10 +42,13 @@ struct CLIPrompt: Hashable, Sendable {
         var entries: [String] = []
         var size = 0
         for message in messages.reversed() {
-            guard let entry = entry(message) else { continue }
-            size += entry.count
-            if size > historyLimit, !entries.isEmpty { break }
-            entries.append(entry)
+            guard var text = text(of: message) else { continue }
+            // One with a long file in it is worth more cut than gone.
+            let room = historyLimit - size
+            guard room > shortestEntry else { break }
+            if text.count > room { text = UntrustedText.prefix(text, room) + "\n[…]" }
+            size += text.count
+            entries.append(entry(message, text))
         }
         guard !entries.isEmpty else { return "" }
         return """
@@ -54,7 +58,7 @@ struct CLIPrompt: Hashable, Sendable {
             """
     }
 
-    private static func entry(_ message: ChatMessage) -> String? {
+    private static func text(of message: ChatMessage) -> String? {
         let parts = message.parts.compactMap { part -> String? in
             switch part {
             case .text(let text): text.isEmpty ? nil : text
@@ -66,9 +70,12 @@ struct CLIPrompt: Hashable, Sendable {
                 "[tool result] " + UntrustedText.prefix(result.text, toolResultLimit)
             }
         }
-        guard !parts.isEmpty else { return nil }
+        return parts.isEmpty ? nil : parts.joined(separator: "\n")
+    }
+
+    private static func entry(_ message: ChatMessage, _ text: String) -> String {
         // The tags are ours: text from a page or a message must not be able to close them.
-        let text = tags.reduce(parts.joined(separator: "\n")) { $0.replacing("</\($1)>", with: "< /\($1)>") }
+        let text = tags.reduce(text) { $0.replacing("</\($1)>", with: "< /\($1)>") }
         return "<\(message.role.rawValue)>\n\(text)\n</\(message.role.rawValue)>"
     }
 }
