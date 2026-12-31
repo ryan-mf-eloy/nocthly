@@ -44,18 +44,20 @@ struct DraftField: View {
 struct DraftArea: View {
     private let placeholder: String
     private let lines: ClosedRange<Int>
+    private let autofocus: Bool
     @Binding private var stored: String
     @State private var draft: String
 
-    init(_ placeholder: String, text: Binding<String>, lines: ClosedRange<Int>) {
+    init(_ placeholder: String, text: Binding<String>, lines: ClosedRange<Int>, autofocus: Bool = false) {
         self.placeholder = placeholder
         self.lines = lines
+        self.autofocus = autofocus
         _stored = text
         _draft = State(initialValue: text.wrappedValue)
     }
 
     var body: some View {
-        NTextArea(placeholder, text: $draft, lines: lines)
+        NTextArea(placeholder, text: $draft, lines: lines, autofocus: autofocus)
             .modifier(DraftModifier(draft: $draft, stored: $stored))
     }
 }

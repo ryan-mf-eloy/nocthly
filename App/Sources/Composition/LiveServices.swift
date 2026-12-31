@@ -59,6 +59,10 @@ final class LiveServices {
         let meetingStore = MeetingStore(database: database)
         let secrets = KeychainSecretStore(), approvals = ApprovalQueue()
         let attachments = NoteAttachments(database: database)
+        // What opens documents. Without it only the texts of the person are knowledge.
+        let files: (any FileReading)? = nil
+        let glossary = GlossaryStore(database: database), memories = MemoryStore(database: database)
+        let knowledge = KnowledgeStore(database: database, files: files)
         let systemAudio = SystemAudioPermission(), permissions = SystemPermissions(systemAudio: systemAudio)
         let permissionCenter = PermissionCenter(permissions)
         let calendar = AppleCalendar { await permissionCenter.ask(.reminders) }
@@ -87,7 +91,7 @@ final class LiveServices {
                 return await NativeTools.currentMeeting(of: controller)
             },
             eventProjects: { events in await controller.withLock { $0 }?.suggestedProjects(for: events) },
-            displayID: currentDisplay
+            displayID: currentDisplay, knowledge: knowledge, memories: memories
         )
         let connections = ConnectionManager(
             repository: ConnectionStore(database: database), secrets: secrets, approvals: approvals,
@@ -132,19 +136,22 @@ final class LiveServices {
             guard let tool else { return nil }
             return connections.widget(for: call, tool: tool, result: result)
         }
+        let personal = PersonalSources(glossary: glossary, memories: memories, knowledge: knowledge)
         let assistant = AgentRuntime(
-            conversations: conversations, projects: projects, router: router, tools: hub, bridge: bridge, settings: settings.reader, widget: widget
+            conversations: conversations, projects: projects, router: router, tools: hub, bridge: bridge, personal: personal,
+            settings: settings.reader, widget: widget
         )
 
         // Answers for the meeting are turns like any other, but they are not part of the history.
         let aside = ConversationStore(database: try NocthlyDatabase.inMemory())
         let meetingAssistant = AgentRuntime(
-            conversations: aside, projects: projects, router: router, tools: hub, bridge: bridge, settings: settings.reader, widget: widget
+            conversations: aside, projects: projects, router: router, tools: hub, bridge: bridge, personal: personal,
+            settings: settings.reader, widget: widget
         )
         let meetings = MeetingController(
             transcriber: MeetingTranscriber(systemAudio: systemAudio), detector: MeetingDetector(), meetings: meetingStore, notes: notes,
             projects: projects, text: text, capture: capture, screenTools: .system(watching: capture) { await permissions.status(of: .screenRecording) == .granted },
-            calendar: calendar, settings: settings.reader
+            calendar: calendar, glossary: glossary, settings: settings.reader
         ) { request, onPartial in
             try await MeetingAnswering.answer(request, with: meetingAssistant, in: aside, onPartial: onPartial)
         }
@@ -169,6 +176,10 @@ final class LiveServices {
             handoff: AssistantHandoff()
         )
         services.permissionCenter = permissionCenter
+        services.files = files
+        services.glossary = glossary
+        services.memories = memories
+        services.knowledge = knowledge
         services.exporter = DataExporter(database: database, settings: reader)
         services.storageMover = StorageMover(database: database, exporter: exporter, mirror: mirror, settings: reader)
         self.services = services

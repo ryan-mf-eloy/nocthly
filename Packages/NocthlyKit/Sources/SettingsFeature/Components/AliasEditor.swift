@@ -2,11 +2,15 @@ import NocthlyCore
 import NocthlyDesign
 import SwiftUI
 
-/// The nicknames, and a field after the last one. Return or a comma adds one; Delete in the empty field removes the last.
+/// The nicknames, or the ways a term sounds, and a field after the last one. Return or a comma adds one; Delete in the
+/// empty field removes the last.
 struct AliasEditor: View {
+    enum Kind { case nicknames, sounds }
+
     @Binding var aliases: [String]
     /// The main name, which does not need to be repeated.
     let name: String
+    var kind = Kind.nicknames
     /// Told while the field has the keyboard.
     var isTyping: Binding<Bool>?
     @State private var draft = ""
@@ -20,7 +24,7 @@ struct AliasEditor: View {
                     .transition(.scale(scale: 0.8).combined(with: .opacity))
             }
             NTextField(
-                isFull ? L("Limite de \(AliasList.limit)", "Limit of \(AliasList.limit)") : L("Outro apelido", "Another nickname"),
+                isFull ? L("Limite de \(AliasList.limit)", "Limit of \(AliasList.limit)") : placeholder,
                 text: $draft, isFocused: $isFocused, onSubmit: commit
             )
             .disabled(isFull)
@@ -29,12 +33,12 @@ struct AliasEditor: View {
                 change { $0.removeLast() }
                 return .handled
             }
-            .frame(width: 130)
-            .accessibilityLabel(L("Adicionar apelido", "Add nickname"))
+            .frame(width: kind == .sounds && aliases.isEmpty ? 220 : 130)
+            .accessibilityLabel(kind == .sounds ? L("Adicionar como soa", "Add how it sounds") : L("Adicionar apelido", "Add nickname"))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(L("Apelidos", "Nicknames"))
+        .accessibilityLabel(kind == .sounds ? L("Como soa", "How it sounds") : L("Apelidos", "Nicknames"))
         .nAnimation(.control, value: aliases)
         .onChange(of: draft) { _, text in
             if text.contains(where: { ",;".contains($0) }) { commit() }
@@ -44,6 +48,13 @@ struct AliasEditor: View {
             if !isFocused { commit() }
         }
         .onDisappear(perform: commit)
+    }
+
+    private var placeholder: String {
+        switch kind {
+        case .nicknames: L("Outro apelido", "Another nickname")
+        case .sounds: aliases.isEmpty ? L("Como a transcrição escreve", "How the transcript writes it") : L("Outro jeito", "Another way")
+        }
     }
 
     private func commit() {

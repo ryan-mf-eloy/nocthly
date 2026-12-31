@@ -7,7 +7,7 @@ import SwiftUI
 /// Every state of the settings that is worth looking at. The first run has its own, in `OnboardingScenes`.
 public enum SettingsScenes {
     public static func all() -> [SnapshotScene] {
-        general + search + appearance + ai + storage + meetings + captures + notes + clipboard + player + privacy + licences + OnboardingScenes.all()
+        general + search + appearance + ai + assistant + storage + meetings + captures + notes + clipboard + player + privacy + licences + OnboardingScenes.all()
     }
 
     // MARK: - Building
@@ -32,6 +32,7 @@ public enum SettingsScenes {
             SettingsRootView(model: model, onboarding: OnboardingModel(shared: model, progress: .none))
                 .environment(\.settingsScrollAnchor, anchor)
                 .nocthlyEnvironment()
+                .task { if section == .assistant { await model.services.projectDesk.reload() } }
         }
     }
 
@@ -181,10 +182,65 @@ public enum SettingsScenes {
             scene("ai-more", .ai, anchor: .bottom) { _ in } preferences: { settings in
                 chosen(&settings)
                 settings.ai.models[.quick] = ModelRef(backend: .codexCLI, model: "")
-                settings.ai.instructions = L("Seja breve. Escreva em português do Brasil.", "Be brief. Write in plain English.")
             } prepare: {
-                $0.unfolded = [.answers, .instructions]
+                $0.unfolded = [.answers]
             },
+        ]
+    }
+
+    private static var assistant: [SnapshotScene] {
+        func known(_ settings: inout AppSettings) {
+            named(&settings)
+            settings.assistant.role = L("Cuido do produto de um app de saúde", "I run the product of a health app")
+            settings.assistant.tone = .direct
+        }
+        func troubled(_ services: inout AppServices) {
+            var folder = DemoData.knowledge[1], file = DemoData.knowledge[2], notes = DemoData.knowledge[3]
+            folder.state = .failed(.missing)
+            file.state = .failed(.locked)
+            notes.state = .ready
+            var waiting = DemoData.knowledge[0]
+            waiting.state = .waiting
+            services.knowledge = DemoKnowledge([waiting, folder, file, notes])
+        }
+        func shows(_ part: PersonalModel.Part) -> (SettingsModel) -> Void { { $0.personal.part = part } }
+        func nothing(_ services: inout AppServices) {
+            (services.knowledge, services.glossary, services.memories) = (DemoKnowledge([]), DemoGlossary([]), DemoMemories([]))
+        }
+        return [
+            scene("assistant", .assistant, preferences: known),
+            scene("assistant-new", .assistant),
+            scene("assistant-instructions", .assistant, anchor: .bottom, preferences: { settings in
+                known(&settings)
+                (settings.assistant.tone, settings.assistant.length, settings.assistant.language) = (.friendly, .detailed, "pt-BR")
+                settings.ai.instructions = L("Comece pela conclusão. Valores sempre em reais.", "Start with the conclusion. Amounts always in dollars.")
+            }, prepare: { $0.unfolded = [.instructions] }),
+            scene("assistant-knowledge", .assistant, prepare: shows(.knowledge)),
+            scene("assistant-knowledge-empty", .assistant, services: nothing, prepare: shows(.knowledge)),
+            scene("assistant-knowledge-problems", .assistant, services: troubled, prepare: shows(.knowledge)),
+            scene("assistant-knowledge-text", .assistant, prepare: { model in
+                model.personal.part = .knowledge
+                model.personal.writing = PersonalModel.Writing(
+                    title: L("Como a gente escreve", "How we write"),
+                    text: L("Frases curtas. Sem jargão com cliente. Um pedido por mensagem.", "Short sentences. No jargon with customers. One request per message.")
+                )
+            }),
+            scene("assistant-glossary", .assistant, prepare: { model in
+                model.personal.part = .glossary
+                model.personal.line = L("NPS: nota que o cliente dá", "NPS: how customers rate us")
+            }),
+            scene("assistant-glossary-empty", .assistant, services: nothing, prepare: shows(.glossary)),
+            scene("assistant-glossary-term", .assistant, prepare: { model in
+                model.personal.part = .glossary
+                model.personal.open = DemoData.terms[1].id
+            }),
+            scene("assistant-memory", .assistant, prepare: shows(.memory)),
+            scene("assistant-memory-empty", .assistant, services: nothing, prepare: shows(.memory)),
+            scene("assistant-memory-changing", .assistant, preferences: { $0.assistant.memory = .automatic }, prepare: { model in
+                model.personal.part = .memory
+                model.personal.open = DemoData.memories[1].id
+            }),
+            scene("assistant-memory-off", .assistant, preferences: { $0.assistant.memory = .off }, prepare: shows(.memory)),
         ]
     }
 

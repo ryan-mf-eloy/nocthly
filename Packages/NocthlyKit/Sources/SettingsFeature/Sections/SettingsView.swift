@@ -77,6 +77,7 @@ private struct SettingsBody: View {
         case .general: GeneralSection(model: model)
         case .appearance: AppearanceSection(settings: model.settings)
         case .ai: AISection(model: model)
+        case .assistant: AssistantSection(model: model)
         case .storage: StorageSection(model: model)
         case .meetings: MeetingsSection(model: model)
         case .capture: CaptureSection(model: model)

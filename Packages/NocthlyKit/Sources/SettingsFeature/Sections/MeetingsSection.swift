@@ -11,7 +11,6 @@ struct MeetingsSection: View {
         @Bindable var settings = model.settings
         SettingsPage {
             SettingsLines {
-                identity($settings.settings.general)
                 SettingsRow(SettingID.meetingLanguage.title) {
                     NPicker(
                         MeetingLanguages.options(current: settings.settings.meetings.locale), selection: $settings.settings.meetings.locale,
@@ -19,15 +18,7 @@ struct MeetingsSection: View {
                     )
                 }
                 .setting(.meetingLanguage)
-                NToggle(
-                    SettingID.calledByName.title,
-                    detail: hasName ? L("E sugere a resposta com suas notas e conexões", "And suggests an answer from your notes and connections")
-                        : L("Precisa do seu nome", "Needs your name"),
-                    isOn: $settings.settings.meetings.answersWhenCalled
-                )
-                .disabled(!hasName)
-                .settingsLine()
-                .setting(.calledByName)
+                calls($settings.settings.meetings.answersWhenCalled).setting(.calledByName)
                 NToggle(
                     SettingID.automaticImages.title,
                     detail: L("Guarda as telas e usa no resumo", "Keeps the screens for the summary"),
@@ -44,22 +35,22 @@ struct MeetingsSection: View {
                 more($settings.settings.meetings)
             }
         }
-        .nAnimation(.control, value: hasName)
         .modifier(ShorteningMeetings(model: model))
     }
 
-    private func identity(_ general: Binding<AppSettings.General>) -> some View {
-        VStack(alignment: .leading, spacing: NTheme.Space.m) {
-            HStack(spacing: NTheme.Space.xl) {
-                Text(SettingID.name.title).nText(.body, NTheme.textPrimary).lineLimit(1).fixedSize()
-                DraftField(L("Seu nome", "Your name"), text: general.userName).accessibilityLabel(L("Seu nome", "Your name"))
+    /// Nobody can be heard calling a name that is not known, so without one the line leads to where it is said.
+    @ViewBuilder private func calls(_ isOn: Binding<Bool>) -> some View {
+        if hasName {
+            NToggle(
+                SettingID.calledByName.title,
+                detail: L("E sugere a resposta com suas notas e conexões", "And suggests an answer from your notes and connections"), isOn: isOn
+            )
+            .settingsLine()
+        } else {
+            SettingsRow(SettingID.calledByName.title, detail: L("Precisa do seu nome", "Needs your name")) {
+                NButton(L("Informar nome", "Add my name"), size: .small) { model.seek(.name) }
             }
-            if hasName { AliasEditor(aliases: general.userAliases, name: general.wrappedValue.userName).transition(.opacity) }
         }
-        // The line of the last field stays apart from the one below the setting.
-        .padding(.bottom, NTheme.Space.xs)
-        .settingsLine()
-        .setting(.name)
     }
 
     private func more(_ meetings: Binding<AppSettings.Meetings>) -> some View {
