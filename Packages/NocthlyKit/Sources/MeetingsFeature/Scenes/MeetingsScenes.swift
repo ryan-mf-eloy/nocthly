@@ -78,6 +78,8 @@ public enum MeetingsScenes {
                     ) { _ in }
                     Spacer()
                 }
+                // The menu has only the width of what it is in.
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(NTheme.Space.l)
                 .nocthlyEnvironment()
             },
