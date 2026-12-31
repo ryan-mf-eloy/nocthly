@@ -2,10 +2,10 @@ import AppKit
 import NocthlyDesign
 
 /// The text itself. Keys and clicks that mean something in Markdown go to the engine first.
-final class EditorTextView: NSTextView {
+final class EditorTextView: NSTextView, ChoosesKeyboard {
     weak var engine: EditorEngine?
     private var wantsFocus = false
-    /// A click on a check box or a link, until the button goes up. A drag turns it into a selection.
+    /// A click on a tick or a link, until the button goes up. A drag turns it into a selection.
     private var pendingClick: (action: EditorEngine.ClickAction, event: NSEvent)?
 
     func setUp() {
@@ -19,7 +19,7 @@ final class EditorTextView: NSTextView {
         isHorizontallyResizable = false
         autoresizingMask = [.width]
         maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
-        insertionPointColor = EditorTheme.accent
+        insertionPointColor = EditorTheme.caret
         selectedTextAttributes = [.backgroundColor: EditorTheme.selection]
         smartInsertDeleteEnabled = false
 
@@ -86,7 +86,7 @@ final class EditorTextView: NSTextView {
     override func insertNewlineIgnoringFieldEditor(_ sender: Any?) { insertLineBreak(sender) }
 
     override func insertTab(_ sender: Any?) {
-        guard let engine, !engine.chooseHighlighted(), !engine.shift(deeper: true) else { return }
+        guard let engine, !engine.chooseHighlighted(), !engine.answerMark(accepts: true), !engine.shift(deeper: true) else { return }
         // A real tab at the start of a line would mean code in Markdown.
         insertText("  ", replacementRange: NSRange(location: NSNotFound, length: 0))
     }
@@ -196,8 +196,15 @@ final class EditorTextView: NSTextView {
             pendingClick = (action, event)
         } else {
             pendingClick = nil
-            super.mouseDown(with: event)
+            select(with: event)
         }
+    }
+
+    /// The text view follows the pointer by itself, normally until the button is up again.
+    private func select(with event: NSEvent) {
+        engine?.pointerWentDown()
+        super.mouseDown(with: event)
+        if NSEvent.pressedMouseButtons & 1 == 0 { engine?.pointerWentUp() }
     }
 
     override func mouseDragged(with event: NSEvent) {
@@ -205,11 +212,15 @@ final class EditorTextView: NSTextView {
         let start = pendingClick.event.locationInWindow
         guard hypot(event.locationInWindow.x - start.x, event.locationInWindow.y - start.y) > 3 else { return }
         self.pendingClick = nil
-        super.mouseDown(with: pendingClick.event)
+        select(with: pendingClick.event)
     }
 
     override func mouseUp(with event: NSEvent) {
-        guard let pendingClick else { return super.mouseUp(with: event) }
+        guard let pendingClick else {
+            super.mouseUp(with: event)
+            engine?.pointerWentUp()
+            return
+        }
         self.pendingClick = nil
         engine?.perform(pendingClick.action)
     }
@@ -225,6 +236,11 @@ final class EditorTextView: NSTextView {
         guard visibleRect.contains(point) else { return }
         let isLink = engine?.action(at: point, isCommand: event.modifierFlags.contains(.command)) != nil
         (isLink ? NSCursor.pointingHand : .iBeam).set()
+    }
+
+    /// A tick or a link does what it does while the person goes on typing somewhere else.
+    func takesKeyboard(at point: NSPoint) -> Bool {
+        isEditable && engine?.action(at: convert(point, from: nil), isCommand: false) == nil
     }
 
     private func action(for event: NSEvent) -> EditorEngine.ClickAction? {
@@ -263,7 +279,7 @@ final class EditorTextView: NSTextView {
 
     override func becomeFirstResponder() -> Bool {
         let isAccepted = super.becomeFirstResponder()
-        if isAccepted { reportFocus(true) }
+        if isAccepted { reportFocus() }
         return isAccepted
     }
 
@@ -271,14 +287,14 @@ final class EditorTextView: NSTextView {
         let isAccepted = super.resignFirstResponder()
         if isAccepted {
             wantsFocus = false
-            reportFocus(false)
+            reportFocus()
         }
         return isAccepted
     }
 
     /// The window only changes its first responder after these calls, sometimes in the middle of an update of SwiftUI.
-    private func reportFocus(_ isFocused: Bool) {
-        Task { [weak self] in self?.engine?.focusChanged(isFocused) }
+    private func reportFocus() {
+        Task { [weak self] in self?.engine?.focusChanged() }
     }
 
     override func setFrameSize(_ newSize: NSSize) {

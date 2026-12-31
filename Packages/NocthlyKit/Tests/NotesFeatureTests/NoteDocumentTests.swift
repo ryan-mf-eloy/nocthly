@@ -20,10 +20,9 @@ import Testing
     @Test func savesOnceAfterThePersonStops() async {
         let document = open(note("a"))
         for text in ["ab", "abc", "abcd"] { document.edit(text) }
-        #expect(document.status == .saving)
         #expect(repository.log.isEmpty)
-        await eventually { document.status == .saved }
-        #expect(repository.log == ["save abcd"])
+        await eventually { repository.log == ["save abcd"] }
+        #expect(!document.hasUnsavedText)
         #expect(repository.stored(document.id)?.updatedAt == start.addingTimeInterval(day))
     }
 
@@ -55,7 +54,7 @@ import Testing
 
     @Test func aNewNoteIsOnlyStoredWhenItHasSomething() async {
         let document = open(note(""), isStored: false)
-        #expect(document.status == .new)
+        #expect(!document.isStored)
         document.edit("  \n")
         document.saveNow()
         await saver.finish()
@@ -121,11 +120,11 @@ import Testing
         document.edit("ab")
         document.saveNow()
         await saver.finish()
-        #expect(document.status == .failed(message: "disk full"))
+        #expect(document.failure == "disk full")
         repository.state.withLock { $0.failsToWrite = false }
         document.retrySaving()
         await saver.finish()
-        #expect(document.status == .saved)
+        #expect(document.failure == nil)
         #expect(repository.stored(document.id)?.body == "ab")
     }
 

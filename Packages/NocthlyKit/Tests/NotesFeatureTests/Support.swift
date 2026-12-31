@@ -1,6 +1,7 @@
 import Foundation
 import NocthlyCore
 import NocthlyDemo
+import NocthlyEditor
 @testable import NotesFeature
 import Testing
 
@@ -111,14 +112,41 @@ struct FakeWriter: TextGenerating {
     }
 }
 
+/// Changes the document like the real editor does, with one step of undo for each change.
 @MainActor
 final class FakeEditor: NoteEditing {
+    weak var document: NoteDocument?
+    var isMounted = true
     var selectedText = ""
+    private(set) var marks: [EditorMark?] = []
     private(set) var calls: [NoteAIEdit] = []
-    private(set) var focusCount = 0
-    func replaceSelection(with markdown: String) { calls.append(.selection(markdown)) }
-    func replaceAll(with markdown: String) { calls.append(.everything(markdown)) }
-    func focus() { focusCount += 1 }
+    private var steps: [String] = []
+
+    func replaceSelection(with markdown: String) {
+        calls.append(.selection(markdown))
+        guard let text = document?.text, let range = text.range(of: selectedText) else { return }
+        write(text.replacingCharacters(in: range, with: markdown))
+    }
+
+    func replaceAll(with markdown: String) {
+        calls.append(.everything(markdown))
+        write(markdown)
+    }
+
+    func undo() {
+        if let text = steps.popLast() { document?.edit(text) }
+    }
+
+    /// The note was opened again: there is nothing to undo.
+    func forgetSteps() { steps = [] }
+
+    func mark(_ mark: EditorMark?) { marks.append(mark) }
+
+    private func write(_ text: String) {
+        guard let document else { return }
+        steps.append(document.text)
+        document.edit(text)
+    }
 }
 
 /// Counts how many times the system's file window opened.

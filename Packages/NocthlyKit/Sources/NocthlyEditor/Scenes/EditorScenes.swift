@@ -8,6 +8,8 @@ public enum EditorScenes {
     public static func all() -> [SnapshotScene] {
         [
             scene("editor-rich", text: rich),
+            scene("editor-line", text: rich, staging: .writing(after: L("anúncio", "the post"))),
+            scene("editor-selection", text: rich, staging: .selected(L("no dia 14", "on the 14th"))),
             scene("editor-blocks", text: blocks),
             scene("editor-slash", text: slash, staging: .typed("/")),
             scene("editor-slash-filter", text: slashFilter, staging: .typed("/t")),
@@ -16,6 +18,11 @@ public enum EditorScenes {
             scene("editor-replace", text: rich, staging: .finding(L("orçamento", "budget"), replacing: true)),
             scene("editor-find-nothing", text: rich, staging: .finding("xyz", replacing: false)),
             scene("editor-last-picture", text: rich + "\n\n![](Attachments/a.png)\n", staging: .scrolledToEnd),
+            scene("editor-tick-first", text: rich, staging: .ticking(task, moment: 0.1)),
+            scene("editor-tick-middle", text: rich, staging: .ticking(task, moment: 0.5)),
+            scene("editor-tick-last", text: rich, staging: .ticking(task, moment: 1)),
+            scene("editor-working", text: rich, staging: .marked(nil, .working)),
+            scene("editor-changed", text: rich, staging: .marked(paragraph, .changed)),
             scene("editor-empty", text: ""),
         ]
     }
@@ -25,6 +32,11 @@ public enum EditorScenes {
     }
 
     // MARK: - Texts
+
+    private static var task: String { L("Rever o orçamento", "Review the budget") }
+    private static var paragraph: String {
+        L("A versão nova sai no dia 14, e o anúncio fica pronto", "The new version ships on the 14th, and the post is ready")
+    }
 
     private static var rich: String {
         L("""
@@ -130,21 +142,23 @@ private struct StagedEditor: View {
 
     var body: some View {
         MarkdownEditor(
-            text: $text, controller: controller, placeholder: L("Escreva, ou digite / para inserir", "Write, or type / to insert"),
+            text: $text, controller: controller, placeholder: L("Comece a escrever", "Start writing"), titlesFirstLine: true,
             hooks: hooks, staging: staging
         )
-        .padding(.horizontal, NTheme.Space.xxl)
-        .padding(.top, NTheme.Space.xxl)
+        .frame(maxWidth: 628)
+        .padding(.top, NTheme.Space.xxxl + NTheme.Space.xs)
+        .frame(maxWidth: .infinity)
     }
 
     private var hooks: EditorHooks {
         var hooks = EditorHooks()
         hooks.imageURL = { _ in SamplePicture.url }
         hooks.pickImage = { nil }
+        hooks.ask = {}
         hooks.linkSuggestions = { _ in Self.notes }
         hooks.slashActions = [
-            EditorSlashAction(id: "continue", title: L("Continuar o texto", "Continue writing"), symbol: "sparkles"),
-            EditorSlashAction(id: "summary", title: L("Resumir a nota", "Summarize the note"), symbol: "text.line.3.summary"),
+            EditorSlashAction(id: "ask", title: L("Pedir à IA", "Ask AI"), symbol: "face.smiling"),
+            EditorSlashAction(id: "summary", title: L("Resumir com IA", "Summarize with AI"), symbol: "text.alignleft"),
         ]
         return hooks
     }
@@ -152,8 +166,8 @@ private struct StagedEditor: View {
     private static var notes: [EditorLinkSuggestion] {
         [
             EditorLinkSuggestion(id: UUID(), title: L("Reunião com a Marina", "Project review with Marina"), detail: L("ontem", "yesterday")),
-            EditorLinkSuggestion(id: UUID(), title: L("Retrospectiva de setembro", "Product retro, September"), detail: L("30 de set.", "Sep 30")),
-            EditorLinkSuggestion(id: UUID(), title: L("Receita do bolo de fubá", "Pricing ideas"), detail: L("12 de ago.", "Aug 12")),
+            EditorLinkSuggestion(id: UUID(), title: L("Retrospectiva de setembro", "Product retro, September"), detail: L("30 set", "Sep 30")),
+            EditorLinkSuggestion(id: UUID(), title: L("Receita do bolo de fubá", "Pricing ideas"), detail: L("12 ago", "Aug 12")),
         ]
     }
 }

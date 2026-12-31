@@ -34,9 +34,7 @@ nonisolated struct LineStyle: Hashable, Sendable {
             if item.isDone == true { painter.paint(line.content, .done) }
             style.addInline(of: line, in: units, with: &painter)
         case .tableHeader, .tableRow:
-            for index in line.content where units[index] == Unit.pipe && (index == line.start || units[index - 1] != Unit.backslash) {
-                painter.paint(index..<index + 1, .syntax)
-            }
+            for index in TableRow.pipes(in: units, line.content) { painter.paint(index..<index + 1, .syntax) }
             style.addInline(of: line, in: units, with: &painter)
         case .paragraph:
             style.addInline(of: line, in: units, with: &painter)
@@ -60,15 +58,17 @@ nonisolated struct LineStyle: Hashable, Sendable {
     }
 
     /// The image of a line that has one. Only the first is shown.
-    static func imagePath(of links: [InlineLayout.Link], in units: [UInt16]) -> String? {
+    static func image(of links: [InlineLayout.Link], in units: [UInt16]) -> (path: String, range: Range<Int>)? {
         for link in links {
             if case .image(let address) = link.target, !address.isEmpty {
                 let path = units.string(address)
-                return path.removingPercentEncoding ?? path
+                return (path.removingPercentEncoding ?? path, link.outer)
             }
         }
         return nil
     }
+
+    static func imagePath(of links: [InlineLayout.Link], in units: [UInt16]) -> String? { image(of: links, in: units)?.path }
 }
 
 nonisolated extension MarkdownDocument {

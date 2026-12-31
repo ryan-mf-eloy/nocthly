@@ -8,47 +8,66 @@ struct ParagraphStyler {
     let imageURL: (String) -> URL?
     /// Of the text, without margins.
     var width: CGFloat
-    /// The line whose divider shows its characters, because the caret is there.
-    var openDivider: Int?
+    /// The caret is in this line, so its Markdown shows. Everywhere else only what it means does.
+    var isOpen = false
+    /// The first line names the note, whether or not it is written as a heading.
+    var titlesFirstLine = false
+    /// A tick is being drawn over the box of this line.
+    var isSettling = false
     var matches: [Range<Int>] = []
     var currentMatch: Range<Int>?
-    /// Extra space after characters, for the columns of a table.
-    var paddings: [TableLayout.Padding] = []
+    /// Of the table the line belongs to. `nil` when it is too wide for columns.
+    var columns: TableLayout.Columns?
+
+    /// A first line longer than this is a paragraph and not a name.
+    static let longestTitle = 80
 
     /// - Parameter text: the stored text of the line, with its line break.
     func style(_ text: NSMutableAttributedString, line index: Int, of document: MarkdownDocument) {
-        let line = document.lines[index]
+        let line = shown(document.lines[index], at: index)
         let units = document.units
         let whole = NSRange(location: 0, length: text.length)
         let style = LineStyle.make(for: index, in: document)
         let metrics = LineMetrics.make(for: line, in: units, fontSize: theme.fontSize) { theme.width(of: units, $0, in: line) }
-        var decoration = decoration(for: line, metrics: metrics, isDividerOpen: openDivider == index)
-        decoration.picture = picture(of: style, in: units, at: metrics.hang)
+        var decoration = decoration(for: line, metrics: metrics)
+        let image = LineStyle.image(of: style.links, in: units)
+        decoration.picture = image.flatMap { picture(at: $0.path, x: metrics.hang) }
+        decoration.rule = rule(below: index, of: document)
 
         text.addAttributes(theme.base, range: whole)
         text.addAttributes([.font: theme.font(for: line), .foregroundColor: theme.lineColor(line)], range: whole)
         let spaceBelow = decoration.picture.map { $0.size.height + EditorTheme.pictureGap * 2 } ?? 0
-        text.addAttribute(
-            .paragraphStyle, value: theme.paragraphStyle(for: line, metrics: metrics, isFirst: index == 0, spaceBelow: spaceBelow), range: whole
-        )
+        let isOnlyImage = document.lines[index].kind == .paragraph && line.quoteDepth == 0 && image?.range == units.trimmingBlanks(line.content)
+        text.addAttribute(.paragraphStyle, value: theme.paragraphStyle(
+            for: line, metrics: metrics, isFirst: index == 0, height: isOpen ? nil : restingHeight(of: line, isOnlyImage: isOnlyImage),
+            spaceBelow: spaceBelow
+        ), range: whole)
         if line.headingLevel != nil, line.breakLength > 0 {
             // An empty last line takes its height from this break, and it is no heading.
             text.addAttribute(.font, value: theme.body, range: NSRange(location: line.textLength, length: line.breakLength))
         }
+        // The pipes of a table without columns are all that keeps its cells apart.
+        let keepsMarks = isOpen || line.isTable && line.kind != .tableDelimiter && columns == nil
         for run in style.runs {
-            text.addAttributes(theme.attributes(for: run.style, in: line), range: local(run.range, in: line))
+            text.addAttributes(theme.attributes(for: run.style, in: line, isOpen: keepsMarks), range: local(run.range, in: line))
         }
-        if decoration.isDivider {
-            text.addAttribute(.foregroundColor, value: NSColor.clear, range: NSRange(location: 0, length: line.textLength))
+        if let image, !isOpen {
+            text.addAttributes(theme.attributes(for: .syntax, in: line, isOpen: false), range: local(image.range, in: line))
+        }
+        if line.kind == .divider, !isOpen {
+            // Unlike other marks it keeps its height, which is the air around the line.
+            text.addAttributes([.foregroundColor: NSColor.clear, .font: theme.body], range: NSRange(location: 0, length: line.textLength))
         }
         for stretch in metrics.stretches where !stretch.range.isEmpty {
             let missing = stretch.width - theme.width(of: units, stretch.range, in: line)
             text.addAttribute(.kern, value: missing / CGFloat(stretch.range.count), range: local(stretch.range, in: line))
         }
-        for padding in paddings {
-            text.addAttribute(.kern, value: padding.width, range: NSRange(location: padding.position - line.start, length: 1))
+        if let columns, isOpen || line.kind != .tableDelimiter {
+            align(text, line: index, of: document, runs: style.runs, columns: columns)
         }
 
+        // A little air at the sides, which the marks give while they show.
+        decoration.pillPadding = isOpen ? 1 : 3
         decoration.pills = style.codeSpans.map { relative($0, to: line) }
         decoration.matches = matches.filter { $0 != currentMatch }.map { relative($0.clamped(to: line.start..<line.textEnd), to: line) }
         decoration.currentMatch = currentMatch.map { relative($0.clamped(to: line.start..<line.textEnd), to: line) }
@@ -56,13 +75,57 @@ struct ParagraphStyler {
         if !decoration.isEmpty { text.addAttribute(.editorDecoration, value: DecorationBox(decoration), range: whole) }
     }
 
-    private func decoration(for line: MarkdownLine, metrics: LineMetrics, isDividerOpen: Bool) -> Decoration {
+    /// The first line of a note is its title before anyone writes a `#`.
+    private func shown(_ line: MarkdownLine, at index: Int) -> MarkdownLine {
+        guard titlesFirstLine, index == 0, line.kind == .paragraph, line.quoteDepth == 0, line.textLength <= Self.longestTitle else { return line }
+        var line = line
+        line.kind = .heading(1)
+        return line
+    }
+
+    /// Lines whose characters are only instructions become the space around what they draw.
+    private func restingHeight(of line: MarkdownLine, isOnlyImage: Bool) -> CGFloat? {
+        switch line.kind {
+        case .fenceOpen, .fenceClose: EditorTheme.codeEdge
+        case .tableDelimiter: 1
+        default: isOnlyImage ? 1 : nil
+        }
+    }
+
+    /// Pipes give way to hairlines under the rows, and under the head a stronger one.
+    private func rule(below index: Int, of document: MarkdownDocument) -> Decoration.Rule? {
+        switch document.lines[index].kind {
+        case .tableHeader: .head
+        case .tableRow: index + 1 < document.lines.count && document.lines[index + 1].kind == .tableRow ? .row : nil
+        default: nil
+        }
+    }
+
+    private func align(
+        _ text: NSMutableAttributedString, line index: Int, of document: MarkdownDocument, runs: [StyleRun], columns: TableLayout.Columns
+    ) {
+        let line = document.lines[index]
+        let units = document.units
+        let paddings = TableLayout.paddings(ofLine: index, in: document, columns: columns) {
+            theme.width(ofCell: $0, of: units, runs: runs, in: line, isOpen: isOpen)
+        }
+        for padding in paddings {
+            text.addAttribute(.kern, value: padding.width, range: NSRange(location: padding.position - line.start, length: 1))
+        }
+        guard !isOpen else { return }
+        // Out of sight they keep their width, so nothing moves when the caret comes to the row.
+        for pipe in TableRow.pipes(in: units, line.content) {
+            text.addAttribute(.font, value: theme.font(for: line), range: local(pipe..<pipe + 1, in: line))
+        }
+    }
+
+    private func decoration(for line: MarkdownLine, metrics: LineMetrics) -> Decoration {
         var decoration = Decoration()
         decoration.quoteBars = metrics.quoteBars
-        decoration.isDivider = line.kind == .divider && !isDividerOpen
+        decoration.isDivider = line.kind == .divider && !isOpen
         if let item = line.item {
             if let isDone = item.isDone {
-                decoration.box = Decoration.Box(x: metrics.box, isDone: isDone)
+                decoration.box = Decoration.Box(x: metrics.box, isDone: isDone && !isSettling)
             } else if item.number == nil {
                 decoration.bullet = Decoration.Bullet(x: metrics.marker, isNested: line.indent > 0)
             }
@@ -77,9 +140,8 @@ struct ParagraphStyler {
         return decoration
     }
 
-    private func picture(of style: LineStyle, in units: [UInt16], at x: CGFloat) -> Decoration.Picture? {
-        guard let path = LineStyle.imagePath(of: style.links, in: units) else { return nil }
-        return switch pictures.state(of: path, at: imageURL(path)) {
+    private func picture(at path: String, x: CGFloat) -> Decoration.Picture? {
+        switch pictures.state(of: path, at: imageURL(path)) {
         case .loaded(let image, let size): Decoration.Picture(image: image, size: PictureSize.fit(size, width: width - x), x: x)
         case .missing: Decoration.Picture(image: nil, size: PictureSize.missing, x: x)
         // Files take milliseconds. A placeholder would only flash.

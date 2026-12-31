@@ -6,8 +6,9 @@ import Observation
 
 /// The list, the search and which note is open.
 ///
-/// The route is the only record of the layout: `.notes(note: nil)` shows the list beside the note, and
-/// `.notes(note: id)` shows the note alone. That makes Esc and the back button the same thing.
+/// The person decides once whether the list is beside the note, and that is remembered. Three things show the note
+/// differently for a while without changing the choice: a route with a note, which came from elsewhere for that note
+/// alone; a click in a text that needs the width; and a search, which has to show what it found.
 @Observable
 final class NotesModel {
     enum Phase: Equatable {
@@ -31,6 +32,12 @@ final class NotesModel {
     /// Search results, or `nil` when there is no search.
     private(set) var hits: [NoteItem]?
     private(set) var searchFailure: String?
+    /// The notes that led to this one through links, the oldest first.
+    private(set) var trail: [UUID] = []
+    /// The connected services a note can be sent to.
+    private(set) var destinations: [ConnectionConfig] = []
+    private var showsList = true
+    private var isMakingRoom = false
     var toast: NToastItem?
     var query = "" {
         didSet { if query != oldValue { search(after: searchDelay) } }
@@ -50,14 +57,22 @@ final class NotesModel {
     @ObservationIgnored private let autosaveDelay: Duration
     @ObservationIgnored private let searchDelay: Duration
     @ObservationIgnored private let settleDelay: Duration
-    @ObservationIgnored private(set) lazy var session = NotesSession.current(for: services)
+    @ObservationIgnored let session: NotesSession
     @ObservationIgnored private var searching: Task<Void, Never>?
     @ObservationIgnored private var settling: Task<Void, Never>?
+    /// The last route this screen asked for itself: following it would start again what it has just done.
+    @ObservationIgnored private var ownRoute: NotchRoute?
+    /// The list gives way to each text once. Whoever brings it back wants it there.
+    @ObservationIgnored private var madeRoomFor: UUID?
+    /// The names come in one after another only the first time.
+    @ObservationIgnored var hasListEntered = false
+    /// The person was writing in the note when they asked for the AI.
+    @ObservationIgnored var asksFromText = false
 
     init(
         services: AppServices, notch: NotchModel, instructions: @escaping () -> String = { "" },
         now: @escaping () -> Date = Date.init, autosaveDelay: Duration = .milliseconds(400),
-        searchDelay: Duration = .milliseconds(140), settleDelay: Duration = .milliseconds(90)
+        searchDelay: Duration = .milliseconds(140), settleDelay: Duration = .milliseconds(90), defaults: UserDefaults? = nil
     ) {
         self.services = services
         self.notch = notch
@@ -66,13 +81,19 @@ final class NotesModel {
         self.autosaveDelay = autosaveDelay
         self.searchDelay = searchDelay
         self.settleDelay = settleDelay
+        session = NotesSession.current(for: services, defaults: defaults)
+        showsList = session.showsList
     }
 
     private var saver: NoteSaver { session.saver }
 
-    var isListVisible: Bool {
-        if case .notes(.some) = notch.state.route { false } else { true }
-    }
+    var isListVisible: Bool { isSearching || isListOpen }
+    private var isListOpen: Bool { hasList && showsList && !isMakingRoom && !isAlone }
+
+    /// There is something to choose from. A first note is just a page.
+    var hasList: Bool { !items.isEmpty }
+
+    private var isAlone: Bool { if case .notes(.some) = notch.state.route { true } else { false } }
 
     var terms: [String] { NoteSearchText.terms(in: query) }
     var isSearching: Bool { !terms.isEmpty }
@@ -133,13 +154,15 @@ final class NotesModel {
         var loaded = loaded
         for failure in saver.failures.values { loaded = loaded.placing(failure.note) }
         if loaded != items { items = loaded }
+        trail.removeAll { id in !loaded.contains { $0.id == id } }
         guard let document else { return }
         if let stored = loaded.first(where: { $0.id == document.id }) {
             document.adopt(stored.note)
         } else if document.isStored, !document.hasUnsavedText {
             // Deleted somewhere else.
             document.discard()
-            openDefault()
+            self.document = nil
+            openNext()
             toast = NToastItem(L("Esta nota foi apagada", "This note was deleted"), symbol: "trash")
         }
     }
@@ -157,36 +180,83 @@ final class NotesModel {
         case .pin, .save: L("Não foi possível fixar a nota", "The note could not be pinned")
         }
         toast = NToastItem(message, symbol: "exclamationmark.triangle")
-        Task { await reload() }
+        Task {
+            await reload()
+            guard case .delete(let id) = change, let document, !document.isStored, document.isBlank else { return }
+            // The blank page was only there because the note was gone.
+            isMakingRoom = false
+            select(id)
+        }
     }
 
     // MARK: Where we are
 
     func follow(_ route: NotchRoute) {
-        guard phase == .ready, case .notes(let id) = route else { return }
+        let isOwn = route == ownRoute
+        ownRoute = nil
+        guard !isOwn, phase == .ready, case .notes(let id) = route else { return }
+        trail = []
         guard let id else {
             if document == nil { openDefault() }
-            focus(.list)
-            return
+            return focus(.list)
         }
         query = ""
-        if document?.id == id {
-            focus(.editor)
-        } else if let item = items.first(where: { $0.id == id }) {
-            open(item.note)
-            focus(.editor)
-        } else {
-            start(Note(id: id, createdAt: now(), updatedAt: now()))
+        if document?.id != id {
+            if let item = items.first(where: { $0.id == id }) {
+                open(item.note)
+            } else {
+                open(Note(id: id, createdAt: now(), updatedAt: now()), isStored: false)
+            }
         }
+        focus(.editor)
+        // Without a list to go back to, the note is not alone for the time being: Esc has nothing to bring back.
+        if !showsList { go(to: nil) }
+    }
+
+    /// Changes the route without following it.
+    private func go(to note: UUID?) {
+        let route = NotchRoute.notes(note: note)
+        guard route != notch.state.route else { return }
+        ownRoute = route
+        notch.send(.open(route))
     }
 
     func toggleList() {
-        guard let document else { return }
-        notch.send(.open(.notes(note: isListVisible ? document.id : nil)))
+        let shows = !isListVisible
+        if !shows { query = "" }
+        isMakingRoom = false
+        showsList = shows
+        session.showsList = shows
+        if shows { go(to: nil) }
     }
 
-    func showList() {
-        if !isListVisible { notch.send(.open(.notes(note: nil))) }
+    /// The person went to the text. The list folds away when the text is wider than what it leaves.
+    func makeRoom() {
+        guard isListVisible, !isSearching, let document, madeRoomFor != document.id, NoteShape.needsWidth(document.text) else { return }
+        madeRoomFor = document.id
+        isMakingRoom = true
+    }
+
+    /// Where the last link was followed from.
+    var previous: NoteItem? { trail.last.flatMap { id in items.first { $0.id == id } } }
+
+    func goBack() {
+        guard let previous else { return }
+        trail.removeLast()
+        open(previous.note)
+        focus(.editor)
+    }
+
+    /// Catalog ids of the services that can hold a text, those made for it first.
+    private static let holders = ["notion", "obsidian", "google-drive", "slack", "gmail", "linear", "github"]
+
+    func followConnections() async {
+        for await states in services.connections.states() {
+            let ready = Self.holders.compactMap { id in
+                states.first { $0.config.catalogID == id && $0.config.isEnabled && $0.status.isConnected }?.config
+            }
+            if destinations != ready { destinations = ready }
+        }
     }
 
     /// Waits for the person's answer to `confirmsPicker`.
@@ -216,18 +286,15 @@ final class NotesModel {
     /// Saves without closing anything, for when the panel starts to close.
     func saveNow() { document?.saveNow() }
 
-    func focusSearch() {
-        showList()
-        focus(.search)
-    }
+    func focusSearch() { focus(.search) }
 
-    private func focus(_ target: FocusRequest.Target) {
+    func focus(_ target: FocusRequest.Target) {
         focusRequest = FocusRequest(target: target, number: focusRequest.number + 1)
     }
 
     // MARK: Opening
 
-    /// Opens a note from the list.
+    /// Opens a note from the list, which is a new start for the way back.
     /// - Parameter isHeld: an arrow key is repeating; the note opens when it stops.
     func select(_ id: UUID, isHeld: Bool = false) {
         settling?.cancel()
@@ -251,11 +318,15 @@ final class NotesModel {
         select(id, isHeld: isHeld)
     }
 
-    /// Return in the list or in the search: goes to the text of the selected note.
+    /// Return in the list or in the search: goes to the text of the selected note, or makes the one looked for.
     func enter() {
+        guard !isSearching || hits != nil else { return }
+        if visibleItems.isEmpty, let title = titleToCreate { return create(title: title) }
         if !visibleItems.contains(where: { $0.id == selectedID }), let first = visibleItems.first { selectedID = first.id }
         settling?.cancel()
         openSelected()
+        // The list was only there for the search, which is over.
+        if !isListOpen { query = "" }
         if document != nil { focus(.editor) }
     }
 
@@ -263,35 +334,47 @@ final class NotesModel {
         guard let selectedID, document?.id != selectedID else { return }
         // Search results can be older than what was typed a moment ago, so they come last.
         guard let item = (items + (hits ?? [])).first(where: { $0.id == selectedID }) else { return }
+        trail = []
         open(item.note)
     }
 
+    /// The note left open last time. Without notes there is a blank page, which is not kept while nothing is written.
     private func openDefault() {
         let last = session.lastNote.flatMap { id in items.first { $0.id == id } }
-        guard let item = last ?? items.max(by: { $0.note.updatedAt < $1.note.updatedAt }) else {
-            document = nil
-            selectedID = nil
-            return
-        }
-        open(item.note)
+        if let item = last ?? items.max(by: { $0.note.updatedAt < $1.note.updatedAt }) { return open(item.note) }
+        open(Note(createdAt: now(), updatedAt: now()), isStored: false)
+        // The list would push the text aside at the first word.
+        isMakingRoom = true
+    }
+
+    /// What takes the place of a note that is gone.
+    private func openNext(_ next: UUID? = nil) {
+        go(to: nil)
+        if previous != nil { return goBack() }
+        if let next { select(next) } else { openDefault() }
     }
 
     private func open(_ note: Note, isStored: Bool = true) {
         closeDocument()
-        let assist = NoteAssist(text: services.text, backends: services.backends, instructions: instructions)
-        let document = NoteDocument(
-            note, isStored: isStored, saver: saver, assist: assist, autosaveDelay: autosaveDelay, now: now
+        let document = session.unpark(note.id) ?? NoteDocument(
+            note, isStored: isStored, saver: saver,
+            assist: NoteAssist(text: services.text, backends: services.backends, instructions: instructions),
+            autosaveDelay: autosaveDelay, now: now
         )
+        // It may have changed while it was away.
+        if isStored { document.adopt(note) }
         document.onSave = { [weak self] in self?.noteSaved($0) }
         self.document = document
         selectedID = note.id
         session.document = document
         if isStored { session.lastNote = note.id }
+        if isAlone { go(to: note.id) }
     }
 
     /// The text goes to the saver before anything else opens.
     private func closeDocument() {
         guard let document else { return }
+        if document.assist.isUnfinished { return session.park(document) }
         let isAbandoned = document.close()
         guard isAbandoned else { return }
         items.removeAll { $0.id == document.id }
@@ -306,20 +389,54 @@ final class NotesModel {
 
     // MARK: Changing the list
 
-    /// Starts a note. In the list, it opens beside it; alone, it takes the place of the open one.
-    /// - Parameter body: text to start with, e.g. the title of a link that led nowhere.
-    func create(body: String = "") {
+    /// What the search looks for and no note is called.
+    var titleToCreate: String? {
+        let words = query.trimmingCharacters(in: .whitespaces)
+        guard isSearching, hits != nil, searchFailure == nil, NoteLink(words).target(in: items) == nil else { return nil }
+        return words
+    }
+
+    /// Starts a note, ready to be written in.
+    func create(title: String = "") {
+        trail = []
         query = ""
-        let note = Note(body: body, createdAt: now(), updatedAt: now())
-        let isAlone = !isListVisible
-        start(note)
-        if isAlone { notch.send(.open(.notes(note: note.id))) }
+        // A blank page is as good as another.
+        if title.isEmpty, let document, !document.isStored, document.isBlank { return write() }
+        start(Note(body: title.isEmpty ? "" : "# \(title)\n\n", createdAt: now(), updatedAt: now()))
     }
 
     private func start(_ note: Note) {
         open(note, isStored: false)
         if !note.body.isEmpty { document?.storeInitialText() }
+        write()
+    }
+
+    /// Asks for the keyboard, for the open note.
+    private func write() {
+        let route = NotchRoute.notes(note: isAlone ? document?.id : nil)
+        if route != notch.state.route { ownRoute = route }
+        notch.write(in: route)
         focus(.editor)
+    }
+
+    // MARK: Links
+
+    /// Opens the note a link points to, or makes it. There is a way back to where the link is.
+    func follow(_ link: NoteLink) {
+        guard !link.title.isEmpty else { return }
+        // The open note may have just changed its title.
+        document?.saveNow()
+        let origin = document?.id
+        let target = link.target(in: items)
+        guard target == nil || target?.id != origin else { return }
+        query = ""
+        if let target {
+            open(target)
+            focus(.editor)
+        } else {
+            start(Note(body: link.newBody, createdAt: now(), updatedAt: now()))
+        }
+        if let origin, items.contains(where: { $0.id == origin }) { trail.append(origin) }
     }
 
     func togglePin(_ id: UUID) {
@@ -357,9 +474,10 @@ final class NotesModel {
         items.removeAll { $0.id == id }
         hits?.removeAll { $0.id == id }
         if session.lastNote == id { session.lastNote = nil }
+        trail.removeAll { $0 == id }
+        session.unpark(id)?.discard()
         saver.delete(id)
-        if isOpen, let next { select(next) }
-        showList()
+        if isOpen { openNext(next) }
         guard !isEmptyDraft else { return }
         toast = NToastItem(L("Nota apagada", "Note deleted"), symbol: "trash", duration: 6) { [weak self] in
             self?.restore(note, reopens: isOpen)
@@ -372,7 +490,8 @@ final class NotesModel {
         items = items.placing(note)
         if isSearching { search(after: .zero) }
         guard reopens else { return }
-        if isListVisible { open(note) } else { notch.send(.open(.notes(note: note.id))) }
+        isMakingRoom = false
+        open(note)
     }
 
     // MARK: Search
@@ -404,4 +523,8 @@ final class NotesModel {
             }
         }
     }
+}
+
+private extension ConnectionStatus {
+    var isConnected: Bool { if case .connected = self { true } else { false } }
 }

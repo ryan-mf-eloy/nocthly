@@ -22,7 +22,7 @@ struct EditorPopup {
             switch self {
             case .slash(let entry): entry.title
             case .note(let note): note.title.isEmpty ? L("Sem título", "Untitled") : note.title
-            case .newNote(let title): L("Link para “\(title)”", "Link to “\(title)”")
+            case .newNote(let title): L("Criar “\(title)”", "Create “\(title)”")
             }
         }
 
@@ -57,10 +57,32 @@ struct EditorPopup {
     }
 }
 
+/// Text that something is happening to.
+struct EditorMarking: Equatable {
+    var mark: EditorMark
+    /// From the top left corner of the visible text. `nil` is all of it.
+    var rects: [CGRect]?
+}
+
+/// A task that is being ticked. The tick is drawn over the text and then becomes part of it.
+struct EditorTick: Equatable {
+    var number: Int
+    /// From the top left corner of the visible text.
+    var frame: CGRect
+    /// How far the text was scrolled then.
+    var offset: CGFloat
+    /// Holds the drawing at one moment, for a snapshot.
+    var moment: Double?
+}
+
 /// What the views around the text show. The engine writes it.
 @Observable
 final class EditorModel {
     var popup: EditorPopup?
+    /// Selected text that is waiting for something to do with it, from the top left corner of the visible text.
+    var selectionFrame: CGRect?
+    var marking: EditorMarking?
+    var tick: EditorTick?
     var isFinding = false
     var isReplacing = false
     var findQuery = ""

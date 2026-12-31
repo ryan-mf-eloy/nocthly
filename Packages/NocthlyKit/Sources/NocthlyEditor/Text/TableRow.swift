@@ -14,6 +14,11 @@ nonisolated enum TableRow {
         return false
     }
 
+    /// The pipes that separate cells, which leaves out `\|`.
+    static func pipes(in units: [UInt16], _ range: Range<Int>) -> [Int] {
+        range.filter { units[$0] == Unit.pipe && ($0 == range.lowerBound || units[$0 - 1] != Unit.backslash) }
+    }
+
     /// Everything between two pipes, spaces included. A pipe at the edge of the line opens no cell.
     static func cells(in units: [UInt16], _ range: Range<Int>) -> [Range<Int>] {
         let line = units.trimmingBlanks(range)

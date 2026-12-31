@@ -3,7 +3,7 @@ import NocthlyDesign
 import NocthlyEditor
 import SwiftUI
 
-/// The open note: formatting, text, the AI box when it is open, and a quiet line with the count and the save state.
+/// The open note: a page. It says something about itself only when it could not be saved, or came from a meeting.
 struct NoteDocumentView: View {
     let model: NotesModel
     let document: NoteDocument
@@ -11,32 +11,44 @@ struct NoteDocumentView: View {
     @State private var meetingTitle: String?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: NTheme.Space.s) {
-            FormatBar(controller: document.controller, assist: document.assist)
-            if case .failed(let message) = document.status {
+        VStack(alignment: .leading, spacing: 0) {
+            if let failure = document.failure {
                 NBanner(
-                    L("Esta nota ainda não foi salva", "This note is not saved yet"), message: message, kind: .danger,
+                    L("Ainda não foi salva", "Not saved yet"), message: failure, kind: .danger,
                     actionTitle: L("Tentar de novo", "Try again")
                 ) { document.retrySaving() }
+                    .transition(.opacity)
             }
             if let meetingID = document.note.meetingID, let meetingTitle {
                 MeetingLink(title: meetingTitle) { model.openMeeting(meetingID) }.transition(.opacity)
             }
             NoteTextView(model: model, document: document, fontSize: fontSize)
-            AssistSlot(model: model, document: document)
-            StatusLine(document: document, now: model.now)
+                .overlay { AssistLayer(model: model, document: document) }
+                // The text has its own small margin, for the caret.
+                .padding(.horizontal, -NTheme.Space.xs)
         }
-        .animation(NMotion.fade, value: meetingTitle)
+        .padding(.bottom, NTheme.Space.m)
+        .nAnimation(.control, value: meetingTitle)
+        .nAnimation(.control, value: document.failure)
+        .task { document.assist.resume() }
         .task(id: document.note.meetingID) { meetingTitle = await model.meetingTitle(for: document.note.meetingID) }
         .task(id: model.focusRequest) { await focusEditorIfAsked() }
+        .task(id: document.controller.isFocused) { await makeRoomIfWriting() }
     }
 
     private func focusEditorIfAsked() async {
-        guard model.focusRequest.target == .editor, !document.assist.isOpen else { return }
+        guard model.focusRequest.target == .editor, document.assist.stage != .asking else { return }
         document.controller.focus()
         // While the panel is still opening, its window does not have the keyboard yet and ignores the first try.
         try? await Task.sleep(for: .milliseconds(80))
         if !Task.isCancelled { document.controller.focus() }
+    }
+
+    /// Never while the person selects: the text would move away from the pointer.
+    private func makeRoomIfWriting() async {
+        guard document.controller.isFocused else { return }
+        try? await Task.sleep(for: .milliseconds(300))
+        if !Task.isCancelled, document.controller.selectedText.isEmpty { model.makeRoom() }
     }
 }
 
@@ -48,83 +60,41 @@ private struct NoteTextView: View {
 
     var body: some View {
         MarkdownEditor(
-            text: $document.editorText,
-            controller: document.controller,
-            fontSize: fontSize,
-            placeholder: L("Escreva, ou digite / para ver as opções", "Write, or type / to see the options"),
-            hooks: model.editorHooks
+            text: $document.editorText, controller: document.controller, fontSize: fontSize,
+            placeholder: placeholder, titlesFirstLine: true, hooks: model.editorHooks
         )
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityLabel(L("Texto da nota", "Note text"))
     }
+
+    /// The first note of all explains the only thing there is to know.
+    private var placeholder: String {
+        model.hasList
+            ? L("Comece a escrever", "Start writing")
+            : L("A primeira linha vira o título", "The first line becomes the title")
+    }
 }
 
-/// Where the note came from, and the way back there.
+/// Where the note came from, and the way there.
 private struct MeetingLink: View {
     let title: String
     let action: @MainActor () -> Void
+    @State private var isHovered = false
 
     var body: some View {
-        NButton(title, symbol: "waveform", size: .small, action: action)
-            .nTooltip(L("Abrir a reunião", "Open the meeting"))
-            .accessibilityHint(L("Abre a reunião de onde veio a nota", "Opens the meeting this note came from"))
-    }
-}
-
-private struct StatusLine: View {
-    let document: NoteDocument
-    let now: () -> Date
-
-    var body: some View {
-        let words = document.wordCount
-        HStack(spacing: NTheme.Space.s) {
-            Text(words == 1 ? L("1 palavra", "1 word") : L("\(words.formatted(number)) palavras", "\(words.formatted(number)) words"))
-                .font(NTheme.Fonts.number(11, weight: .regular))
-                .opacity(document.isBlank ? 0 : 1)
-            Spacer(minLength: 0)
-            Text(status).contentTransition(.opacity)
-        }
-        .font(NTheme.Fonts.caption)
-        .foregroundStyle(NTheme.textSecondary)
-        .lineLimit(1)
-        .frame(height: 16)
-        .animation(NMotion.fade, value: status)
-        .accessibilityElement(children: .combine)
-    }
-
-    private var number: IntegerFormatStyle<Int> { .number.locale(AppLanguage.current.locale) }
-
-    private var status: String {
-        switch document.status {
-        case .untouched(let editedAt): NoteDates.edited(editedAt, now: now())
-        case .new: ""
-        case .saving: L("Salvando…", "Saving…")
-        case .saved: L("Salva", "Saved")
-        case .failed: L("Não foi salva", "Not saved")
-        }
-    }
-}
-
-/// The AI box comes up from the bottom and makes room for itself, so the original stays readable above the preview.
-private struct AssistSlot: View {
-    let model: NotesModel
-    let document: NoteDocument
-
-    var body: some View {
-        ZStack {
-            if document.assist.isOpen {
-                AssistCard(
-                    assist: document.assist,
-                    onAskAssistant: { model.askAssistant() },
-                    onOpenSettings: { model.openAISettings() },
-                    onClose: {
-                        document.assist.close()
-                        document.controller.focus()
-                    }
-                )
-                .transition(.offset(y: 16).combined(with: .opacity))
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: "waveform").font(NTheme.Fonts.symbol(11))
+                Text(title).nText(.caption).lineLimit(1)
             }
+            .foregroundStyle(isHovered ? NTheme.textPrimary : NTheme.textSecondary)
+            .frame(minHeight: NTheme.minimumTarget)
+            .contentShape(Rectangle())
         }
-        .nAnimation(.control, value: document.assist.isOpen)
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+        .nAnimation(.press, value: isHovered)
+        .nTooltip(L("Abrir a reunião", "Open the meeting"))
+        .accessibilityHint(L("Abre a reunião de onde veio a nota", "Opens the meeting this note came from"))
     }
 }

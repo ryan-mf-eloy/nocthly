@@ -26,6 +26,38 @@ nonisolated struct PopupPlacement: Hashable, Sendable {
     }
 }
 
+/// Where a strip of buttons goes: over the text it is about, below it when the top is near, and always in sight.
+nonisolated enum StripPlacement {
+    /// - Parameter anchor: `nil` is the whole text, which has its strip at the bottom.
+    static func origin(of size: CGSize, anchor: CGRect?, in bounds: CGSize) -> CGPoint {
+        let right = max(bounds.width - size.width, 0)
+        let bottom = max(bounds.height - PopupPlacement.margin - size.height, 0)
+        guard let anchor else { return CGPoint(x: right / 2, y: bottom) }
+        let above = anchor.minY - PopupPlacement.gap - size.height
+        let y = above >= 0 ? min(above, bottom) : min(max(anchor.maxY + PopupPlacement.gap, 0), bottom)
+        return CGPoint(x: min(max(anchor.midX - size.width / 2, 0), right), y: y)
+    }
+}
+
+/// The shape of a stretch of text on screen.
+nonisolated enum TextRows {
+    /// At most three rectangles: the rest of the first line, the lines between, and the start of the last.
+    /// - Parameters:
+    ///   - first: the first character.
+    ///   - last: the last one.
+    ///   - width: of the text.
+    static func rects(first: CGRect, last: CGRect, width: CGFloat) -> [CGRect] {
+        guard last.midY > first.maxY else {
+            let left = min(first.minX, last.minX)
+            return [CGRect(x: left, y: first.minY, width: max(last.maxX, first.maxX) - left, height: max(first.height, last.height))]
+        }
+        var rects = [CGRect(x: first.minX, y: first.minY, width: max(width - first.minX, 0), height: first.height)]
+        if last.minY - first.maxY > 1 { rects.append(CGRect(x: 0, y: first.maxY, width: width, height: last.minY - first.maxY)) }
+        rects.append(CGRect(x: 0, y: last.minY, width: last.maxX, height: last.height))
+        return rects
+    }
+}
+
 /// How much of the text is hidden above and below, for the soft edges and the indicator.
 nonisolated struct ScrollExtent: Hashable, Sendable {
     var offset: CGFloat = 0

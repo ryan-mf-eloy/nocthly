@@ -1,6 +1,6 @@
 import Foundation
 
-/// How an accepted result enters the note.
+/// How a result enters the note.
 nonisolated enum NoteAIPlacement: Hashable, Sendable {
     /// In the place of the text it was made from.
     case replace
@@ -43,7 +43,7 @@ nonisolated struct NoteAIResult: Equatable, Sendable {
         return selected == selection || Self.onlyRange(of: selection, in: text) != nil
     }
 
-    /// What the main button does.
+    /// Where it goes by itself.
     func suggestedPlacement(in text: String, selected: String) -> NoteAIPlacement {
         let replaces = action.rewrites || (isCustom && selection != nil)
         return replaces && canReplace(in: text, selected: selected) ? .replace : .insert
@@ -51,7 +51,7 @@ nonisolated struct NoteAIResult: Equatable, Sendable {
 
     /// A rewrite that lost a good part of the text deserves a second look before it takes its place.
     var isSuspiciouslyShort: Bool {
-        guard action.rewrites, !isPartial else { return false }
+        guard action.rewrites, action != .shorten, !isPartial else { return false }
         let original = (selection ?? note).count
         return original > 400 && output.count * 2 < original
     }

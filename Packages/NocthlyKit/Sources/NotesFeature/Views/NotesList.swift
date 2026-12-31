@@ -2,61 +2,58 @@ import NocthlyCore
 import NocthlyDesign
 import SwiftUI
 
-/// The search and the notes. The arrows move the selection from both; Return goes to the text.
+/// The names of the notes, or what a search found. The arrows move the selection and Return goes to the text.
 struct NotesList: View {
-    @Bindable var model: NotesModel
+    let model: NotesModel
     let isFocused: FocusState<Bool>.Binding
-    @Binding var isSearchFocused: Bool
     /// Only the notes there from the start come in one after another.
-    @State private var isEntering = true
+    @State private var isEntering: Bool
+
+    init(model: NotesModel, isFocused: FocusState<Bool>.Binding) {
+        self.model = model
+        self.isFocused = isFocused
+        _isEntering = State(initialValue: !model.hasListEntered)
+    }
 
     var body: some View {
-        VStack(spacing: NTheme.Space.s) {
-            NSearchField(
-                L("Buscar nas notas", "Search notes"), text: $model.query, isFocused: $isSearchFocused,
-                onMove: { model.move(by: $0) }, onSubmit: { model.enter() }
-            )
-            results
+        Group {
+            if let message = model.searchFailure { failure(message) } else { list }
         }
+        .frame(maxHeight: .infinity, alignment: .top)
         .task {
             try? await Task.sleep(for: .milliseconds(400))
             isEntering = false
+            model.hasListEntered = true
         }
     }
 
-    @ViewBuilder
-    private var results: some View {
-        if let message = model.searchFailure {
-            NEmptyState(
-                L("A busca falhou", "The search failed"), message: message, symbol: "exclamationmark.triangle",
-                actionTitle: L("Tentar de novo", "Try again")
-            ) { model.retrySearch() }
-        } else if model.isSearching, model.hits?.isEmpty == true {
-            nothingFound
-        } else {
-            list
+    private func failure(_ message: String) -> some View {
+        VStack(alignment: .leading, spacing: NTheme.Space.s) {
+            Text(L("A busca falhou", "The search failed")).nText(.body, NTheme.textPrimary)
+            Text(message).nText(.caption, NTheme.textSecondary).fixedSize(horizontal: false, vertical: true)
+            NButton(L("Tentar de novo", "Try again")) { model.retrySearch() }
         }
-    }
-
-    private var nothingFound: some View {
-        let words = model.query.trimmingCharacters(in: .whitespaces)
-        return NEmptyState(
-            L("Nada encontrado", "Nothing found"),
-            message: L("Nenhuma nota tem “\(words)”.", "No note has “\(words)”."), symbol: "magnifyingglass",
-            actionTitle: L("Criar com este título", "Create with this title")
-        ) { model.create(body: "# \(words)\n\n") }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.leading, NTheme.Space.inset)
+        .padding(.trailing, NTheme.Space.l)
+        .padding(.top, NTheme.Space.m)
     }
 
     private var list: some View {
         let items = model.visibleItems
         return ScrollViewReader { scroller in
-            NScroll(fade: NTheme.Space.xxl) {
+            NScroll {
                 LazyVStack(spacing: 0) {
-                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                        row(item, at: index, next: index + 1 < items.count ? items[index + 1].id : nil)
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in row(item, at: index) }
+                    if let title = model.titleToCreate {
+                        NewNoteRow(title: title) { model.create(title: title) }.transition(.opacity)
                     }
                 }
-                .padding(.bottom, NTheme.Space.s)
+                .padding(.leading, NTheme.Space.inset)
+                .padding(.trailing, NTheme.Space.l)
+                // The names and the first line of the note start at the same height.
+                .padding(.top, 6)
+                .padding(.bottom, NTheme.Space.l)
                 .nAnimation(.control, value: items.map(\.id))
             }
             .onChange(of: model.selectedID) { _, id in
@@ -89,22 +86,43 @@ struct NotesList: View {
         return .handled
     }
 
-    private func row(_ item: NoteItem, at index: Int, next: UUID?) -> some View {
-        let isSelected = item.id == model.selectedID
-        return NoteRow(
+    private func row(_ item: NoteItem, at index: Int) -> some View {
+        NoteRow(
             item: item,
             document: model.document?.id == item.id ? model.document : nil,
             terms: model.terms,
             now: model.now(),
-            isSelected: isSelected,
+            isSelected: item.id == model.selectedID,
             isListFocused: isFocused.wrappedValue,
-            showsLine: !isSelected && next != nil && next != model.selectedID,
             onOpen: { model.pick(item.id) },
             onPin: { model.togglePin(item.id) },
             onDelete: { model.delete(item.id) }
         )
         .modifier(RowEntrance(index: index, isAnimated: isEntering))
         .id(item.id)
+    }
+}
+
+/// Turns what was looked for, and is not there, into a note.
+private struct NewNoteRow: View {
+    let title: String
+    let action: @MainActor () -> Void
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: NTheme.Space.s) {
+                Image(systemName: "plus").font(NTheme.Fonts.symbol(12)).accessibilityHidden(true)
+                Text(L("Criar “\(title)”", "Create “\(title)”")).nText(.body).lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(isHovered ? NTheme.textPrimary : NTheme.textSecondary)
+            .frame(minHeight: NTheme.Space.row)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(NoteRowStyle(isSelected: false, isListFocused: false))
+        .focusable(false)
+        .onHover { isHovered = $0 }
     }
 }
 

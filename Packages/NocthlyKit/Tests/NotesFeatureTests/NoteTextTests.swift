@@ -32,6 +32,13 @@ import Testing
         #expect(NoteHeadline(body).title == Note(body: body).title)
     }
 
+    @Test func readsTheFirstAndTheLastLineOfATextBeingWritten() {
+        let text = "## Resumo\n\n- **um**\n- dois\n\n"
+        #expect(PlainLine.first(of: text) == "Resumo")
+        #expect(PlainLine.last(of: text) == "dois")
+        #expect(PlainLine.last(of: "\n ") == nil)
+    }
+
     @Test func onlyReadsTheStartOfAVeryLongLine() {
         #expect(NoteHeadline(String(repeating: "a", count: 100_000)).title?.count == PlainLine.limit)
     }
@@ -99,7 +106,9 @@ import Testing
         #expect(short(59 * 60) == "59 min")
         #expect(short(3 * 3600) == "3 h")
         #expect(short(12 * 3600) == L("ontem", "yesterday"))
-        #expect(short(3 * day) == L("12 jan", "Jan 12"))
+        #expect(short(3 * day) == L("ter", "Tue"))
+        #expect(short(6 * day) == L("sáb", "Sat"))
+        #expect(short(7 * day) == L("8 jan", "Jan 8"))
         #expect(short(40 * day) == L("6 dez 2026", "Dec 6, 2026"))
     }
 
@@ -110,6 +119,17 @@ import Testing
     @Test func readsAsASentence() {
         #expect(NoteDates.edited(now.addingTimeInterval(-300), now: now, calendar: calendar) == L("Editada há 5 min", "Edited 5 min ago"))
         #expect(NoteDates.edited(now.addingTimeInterval(-3 * day), now: now, calendar: calendar) == L("Editada em 12 jan", "Edited Jan 12"))
+    }
+}
+
+@Suite struct NoteShapeTests {
+    @Test func onlyWideTablesAndLongCodeNeedTheWidth() {
+        let long = String(repeating: "palavra ", count: 40)
+        #expect(!NoteShape.needsWidth("# Título\n\(long)\n- [ ] item | com barra"))
+        #expect(!NoteShape.needsWidth("| a | b |\n|--|--|\n| 1 | 2 |"))
+        #expect(NoteShape.needsWidth("texto\n| a | b | c |\n|--|--|--|"))
+        #expect(!NoteShape.needsWidth("```\nlet a = 1\n```\n\(long)"))
+        #expect(NoteShape.needsWidth("```swift\n\(long)\n```"))
     }
 }
 

@@ -33,9 +33,12 @@ final class EditorEngine: NSObject {
     private var rebuiltLines: ClosedRange<Int>?
     /// TextKit asked for a line before the edit was read, and got it without styles.
     private var hasMissedLine = false
-    private var openDivider: Int?
+    /// The line whose Markdown shows, because the caret is in it.
+    private var openLine: Int?
+    private var titlesFirstLine = false
+    private var isCaretTall = false
     private var finder = TextFinder()
-    private var tablePaddings: (block: ClosedRange<Int>, paddings: [Int: [TableLayout.Padding]])?
+    private var tableColumns: (block: ClosedRange<Int>, columns: TableLayout.Columns?)?
     /// The text view's own undo does not bring back what the engine changes.
     private var history = EditHistory()
     private var undoGrouping = UndoGrouping()
@@ -45,6 +48,20 @@ final class EditorEngine: NSObject {
     /// Text changed since the last search, so what is highlighted on screen may be anywhere.
     private var isSearchStale = false
 
+    /// The panel has the keyboard. Without it the caret of the text is only where it was.
+    private var hasKeyboard = true
+    private var reducesMotion = false
+    /// The button is down over the text, which must not move under it.
+    private var isTracking = false
+    /// Nobody writes in a snapshot, but it shows what writing looks like.
+    private var isStaged = false
+    /// Text the screen asked to mark. `nil` in `range` is all of it.
+    private var marking: (mark: EditorMark, range: Range<Int>?)?
+    /// What the last edit wrote.
+    private var lastWritten: Range<Int>?
+    /// The task whose tick is still being drawn, and how many lines there were then.
+    private var settling: (line: Int, count: Int)?
+
     private var slashStart: Int?
     /// Where Esc closed a list, so that it stays closed.
     private var dismissedLink: Int?
@@ -53,6 +70,9 @@ final class EditorEngine: NSObject {
     private var suggestionTask: Task<Void, Never>?
     private var findTask: Task<Void, Never>?
     private var publishTask: Task<Void, Never>?
+    private var openTask: Task<Void, Never>?
+    private var stripTask: Task<Void, Never>?
+    private var tickTask: Task<Void, Never>?
 
     init(model: EditorModel) {
         self.model = model
@@ -79,40 +99,50 @@ final class EditorEngine: NSObject {
     /// Everything that comes from the screen, on each of its updates.
     func update(
         text: String, controller: EditorController, fontSize: CGFloat, isEditable: Bool, label: String, hooks: EditorHooks,
-        send: @escaping (String) -> Void
+        titlesFirstLine: Bool = false, hasKeyboard: Bool = true, reducesMotion: Bool = false, send: @escaping (String) -> Void
     ) {
         self.hooks = hooks
         self.send = send
+        self.reducesMotion = reducesMotion
         if self.controller !== controller || controller.target !== self {
             self.controller = controller
             controller.target = self
             publish()
         }
-        if theme.fontSize != fontSize {
-            theme = EditorTheme(fontSize: fontSize)
+        if theme.fontSize != fontSize || self.titlesFirstLine != titlesFirstLine {
+            self.titlesFirstLine = titlesFirstLine
+            if theme.fontSize != fontSize { theme = EditorTheme(fontSize: fontSize) }
             applyTheme()
             refresh(0..<document.lines.count)
         }
         if textView.isEditable != isEditable {
             textView.isEditable = isEditable
             if !isEditable { closePopup() }
-            updateOpenDivider()
+            updateOpenLine()
+        }
+        if self.hasKeyboard != hasKeyboard {
+            self.hasKeyboard = hasKeyboard
+            // The views around this one are in the middle of their own update.
+            Task { [weak self] in self?.focusChanged() }
         }
         textView.setAccessibilityLabel(label)
         if text != sharedText, !textView.hasMarkedText() { load(text) }
     }
 
     func stop() {
-        for task in [suggestionTask, findTask, publishTask] { task?.cancel() }
+        for task in [suggestionTask, findTask, publishTask, openTask, stripTask, tickTask] { task?.cancel() }
         pictures.stop()
         closePopup()
-        if controller?.target === self { controller?.target = nil }
+        if controller?.target === self {
+            controller?.target = nil
+            controller?.isFocused = false
+        }
     }
 
     // MARK: - Text
 
     var selection: Range<Int> { Range(textView.selectedRange()).clamped(to: 0..<document.count) }
-    private var hasFocus: Bool { textView.window?.firstResponder === textView }
+    private var hasFocus: Bool { isStaged || hasKeyboard && textView.window?.firstResponder === textView }
     private var caretLine: Int? { hasFocus ? document.lineIndex(at: selection.lowerBound) : nil }
 
     /// Text that changed outside the editor. The caret stays with the words around it.
@@ -129,6 +159,7 @@ final class EditorEngine: NSObject {
         replace(edit)
         isRecording = true
         refreshStaleLines()
+        if isCaretTall != isTitleAwaited { updateCaretSize() }
         // Steps recorded for the old text would undo the wrong characters.
         history = EditHistory()
         undoGrouping.reset()
@@ -170,10 +201,20 @@ final class EditorEngine: NSObject {
 
     private func applyTheme() {
         textView.font = theme.body
-        textView.typingAttributes = theme.base
+        updateCaretSize()
         guard storage.length > 0 else { return }
         content.performEditingTransaction { storage.setAttributes(theme.base, range: NSRange(location: 0, length: storage.length)) }
     }
+
+    /// The caret of an empty note is as tall as the title it waits for.
+    private func updateCaretSize() {
+        isCaretTall = isTitleAwaited
+        var attributes = theme.base
+        if isCaretTall { attributes[.font] = theme.titleFont() }
+        textView.typingAttributes = attributes
+    }
+
+    private var isTitleAwaited: Bool { titlesFirstLine && document.count == 0 }
 
     // MARK: - Styles
 
@@ -207,13 +248,23 @@ final class EditorEngine: NSObject {
         refresh(lines.clamped(to: rebuilt.upperBound + 1..<max(rebuilt.upperBound + 1, document.lines.count)))
     }
 
-    /// The characters of a divider only show while the caret is in them.
-    private func updateOpenDivider() {
-        let line = textView.isEditable ? caretLine.flatMap { document.lines[$0].kind == .divider ? $0 : nil } : nil
-        guard line != openDivider else { return }
-        let old = openDivider
-        openDivider = line
+    /// Markdown only shows in the line of the caret. Two lines are laid out again when the caret goes from one to another.
+    private func updateOpenLine() {
+        // A composition would lose its marks, and text that moves under a pressed button would be selected.
+        guard !textView.hasMarkedText(), !isTracking else { return }
+        openTask?.cancel()
+        let line = lineToOpen
+        guard line != openLine else { return }
+        let old = openLine
+        openLine = line
         for line in [old, line].compactMap(\.self) { refresh(line..<line + 1) }
+    }
+
+    private var lineToOpen: Int? {
+        guard textView.isEditable, let caretLine else { return nil }
+        guard !selection.isEmpty else { return caretLine }
+        // To select is not to edit, but what already shows stays where it is.
+        return openLine.flatMap { document.lineIndices(in: selection).contains($0) ? $0 : nil }
     }
 
     private func refreshPicture(_ path: String) {
@@ -224,38 +275,69 @@ final class EditorEngine: NSObject {
         }
     }
 
-    private func paddings(forLine index: Int) -> [TableLayout.Padding] {
-        if let tablePaddings, tablePaddings.block.contains(index) { return tablePaddings.paddings[index] ?? [] }
-        guard let block = document.table(around: index) else { return [] }
+    /// The columns of the table around a line, or `nil` when it is too wide for them.
+    private func columns(around index: Int) -> TableLayout.Columns? {
+        if let tableColumns, tableColumns.block.contains(index) { return tableColumns.columns }
+        guard let block = document.table(around: index) else { return nil }
         let units = document.units
-        // Leaves room for the pipes and the spaces around them.
-        let paddings = TableLayout.paddings(for: block, in: document, limit: container.size.width * 0.8) { theme.monoWidth(of: units, $0) }
-        tablePaddings = (block, paddings)
-        return paddings[index] ?? []
+        var row: (index: Int, runs: [StyleRun])?
+        let columns = TableLayout.columns(of: block, in: document, gap: EditorTheme.columnGap, limit: container.size.width * 0.96) { cell in
+            let index = document.lineIndex(at: cell.lowerBound)
+            if row?.index != index { row = (index, LineStyle.make(for: index, in: document).runs) }
+            return theme.width(ofCell: cell, of: units, runs: row?.runs ?? [], in: document.lines[index], isOpen: false)
+        }
+        tableColumns = (block, columns)
+        return columns
     }
 
     /// Pictures and tables depend on the width of the text.
     func widthChanged() {
-        tablePaddings = nil
+        tableColumns = nil
         let isAffected = document.lines.contains { $0.isTable } || document.units.contains(Unit.exclamation)
         if isAffected { refresh(0..<document.lines.count) }
         movePopup()
+        // In the middle of a layout of the views that would move.
+        Task { [weak self] in self?.placeStrips() }
     }
 
     // MARK: - Changes
 
     private func textChanged() {
         refreshStaleLines()
-        updateOpenDivider()
+        updateOpenLine()
+        if isCaretTall != isTitleAwaited { updateCaretSize() }
         sharedText = document.text
         send(sharedText)
         searchLater()
+        updateStrip()
+        if marking != nil { placeMarking() }
         publish()
     }
 
-    func focusChanged(_ isFocused: Bool) {
-        updateOpenDivider()
-        if !isFocused { closePopup() }
+    /// The caret came to the text or left it.
+    func focusChanged() {
+        updateOpenLine()
+        updateStrip()
+        if !hasFocus { closePopup() }
+        if controller?.isFocused != hasFocus { controller?.isFocused = hasFocus }
+    }
+
+    /// The person presses the button over the text.
+    func pointerWentDown() {
+        isTracking = true
+        openTask?.cancel()
+        updateStrip()
+    }
+
+    func pointerWentUp() {
+        guard isTracking else { return }
+        isTracking = false
+        updateStrip()
+        openTask = Task { [weak self] in
+            // The second click of a pair looks for the word where it was.
+            try? await Task.sleep(for: .milliseconds(220))
+            if !Task.isCancelled { self?.updateOpenLine() }
+        }
     }
 
     /// Tells the screen about the caret, once per turn however many changes there were. Never in the middle of an
@@ -283,6 +365,8 @@ final class EditorEngine: NSObject {
         )
         if model.extent != extent { model.extent = extent }
         movePopup()
+        placeStrips()
+        if let tick = model.tick, tick.moment == nil, tick.offset != visible.minY { finishTick() }
     }
 }
 
@@ -299,7 +383,13 @@ extension EditorEngine: @MainActor NSTextStorageDelegate, @MainActor NSTextConte
         if isRecording { history.record(old, old: Array(document.units[old]), new: new, selection: selection, isComposing: isComposing) }
         let countBefore = document.lines.count
         let lines = document.replace(old, with: new)
-        tablePaddings = nil
+        tableColumns = nil
+        lastWritten = editedRange.location..<editedRange.location + editedRange.length
+        if let range = marking?.range {
+            let changes = [EditSession.Change(old, new)]
+            let lower = EditSession.map(range.lowerBound, through: changes, staysBefore: false)
+            marking?.range = lower..<max(EditSession.map(range.upperBound, through: changes, staysBefore: true), lower)
+        }
         let added = document.lines.count - countBefore
         // After a second edit the first one is no longer where it was.
         rebuiltLines = staleLines == nil ? document.lineIndices(in: Range(editedRange)) : nil
@@ -317,10 +407,12 @@ extension EditorEngine: @MainActor NSTextStorageDelegate, @MainActor NSTextConte
         let text = NSMutableAttributedString(attributedString: storage.attributedSubstring(from: range))
         let lineRange = line.start..<line.end
         var styler = ParagraphStyler(theme: theme, pictures: pictures, imageURL: hooks.imageURL, width: container.size.width)
-        styler.openDivider = openDivider ?? (line.kind == .divider && textView.isEditable ? caretLine : nil)
+        styler.isOpen = openLine == index
+        styler.titlesFirstLine = titlesFirstLine
+        styler.isSettling = settling?.line == index
         styler.matches = finder.matches(in: lineRange)
         styler.currentMatch = finder.currentMatch.flatMap { $0.overlaps(lineRange) ? $0 : nil }
-        if line.isTable { styler.paddings = paddings(forLine: index) }
+        if line.isTable { styler.columns = columns(around: index) }
         styler.style(text, line: index, of: document)
         return NSTextParagraph(attributedString: text)
     }
@@ -355,11 +447,11 @@ extension EditorEngine: NSTextViewDelegate {
     func textDidChange(_ notification: Notification) { textChanged() }
 
     func textViewDidChangeSelection(_ notification: Notification) {
-        updateOpenDivider()
+        updateOpenLine()
         if !isTyping { updatePopup() }
+        updateStrip()
         publish()
     }
-
 }
 
 // MARK: - Keys
@@ -419,6 +511,7 @@ extension EditorEngine {
             closePopup()
             return true
         }
+        if answerMark(accepts: false) { return true }
         if model.isFinding {
             closeFind()
             return true
@@ -446,8 +539,7 @@ extension EditorEngine {
     private func activateLine() {
         let position = selection.lowerBound
         if let link = document.link(at: position), let target = document.target(of: link) { return open(target) }
-        let index = document.lineIndex(at: position)
-        _ = edit { ListEditing.toggleTask(at: index, in: $0, selection: $1) }
+        toggleTask(at: document.lineIndex(at: position), reveals: true)
     }
 }
 
@@ -508,9 +600,12 @@ extension EditorEngine: EditorCommandTarget {
 
     func replaceAll(with markdown: String) {
         finishComposing()
-        let new = Array(markdown.utf16)
-        let edit = TextEdit.difference(from: document.units, to: new, selection: new.count..<new.count)
-        if edit.changesText { apply(edit) }
+        var edit = TextEdit.difference(from: document.units, to: Array(markdown.utf16), selection: 0..<0)
+        guard edit.changesText else { return }
+        // At the end of what was added, or at the start of what was written again, which is where to read from.
+        let caret = edit.range.lowerBound + (edit.range.isEmpty ? edit.replacement.count : 0)
+        edit.selection = caret..<caret
+        apply(edit)
     }
 
     /// Accepts what an input method is still composing.
@@ -552,7 +647,7 @@ extension EditorEngine {
 
     func perform(_ action: ClickAction) {
         switch action {
-        case .toggleTask(let line): _ = edit(reveals: false) { ListEditing.toggleTask(at: line, in: $0, selection: $1) }
+        case .toggleTask(let line): toggleTask(at: line, reveals: false)
         case .open(let target): open(target)
         }
     }
@@ -685,6 +780,7 @@ extension EditorEngine {
         if let old = model.popup, old.kind == kind, old.items.map(\.id) == popup.items.map(\.id) { popup.highlighted = old.highlighted }
         if model.popup == nil { restingPointer = NSEvent.mouseLocation }
         model.popup = popup
+        updateStrip()
         announce(popup)
     }
 
@@ -788,6 +884,7 @@ extension EditorEngine {
         if !selected.isEmpty, selected.count <= 200, !selected.contains(where: \.isNewline) { model.findQuery = selected }
         model.isFinding = true
         model.findRequests += 1
+        updateStrip()
         search()
     }
 
@@ -862,6 +959,145 @@ extension EditorEngine {
     }
 }
 
+// MARK: - Strips over the text
+
+extension EditorEngine {
+    /// The buttons that appear next to selected text, once the person has stopped selecting.
+    private func updateStrip() {
+        guard isStripWanted else {
+            stripTask?.cancel()
+            stripTask = nil
+            if model.selectionFrame != nil { model.selectionFrame = nil }
+            return
+        }
+        if model.selectionFrame != nil { return placeStrips() }
+        guard stripTask == nil else { return }
+        stripTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(160))
+            guard !Task.isCancelled, let self else { return }
+            stripTask = nil
+            if isStripWanted { model.selectionFrame = frame(around: selection) }
+        }
+    }
+
+    private var isStripWanted: Bool {
+        textView.isEditable && hasFocus && !selection.isEmpty && !isTracking && !textView.hasMarkedText()
+            && model.popup == nil && !model.isFinding && marking == nil
+    }
+
+    /// Keeps everything that floats next to its text while it scrolls or changes.
+    private func placeStrips() {
+        if model.selectionFrame != nil, isStripWanted {
+            let frame = frame(around: selection)
+            if model.selectionFrame != frame { model.selectionFrame = frame }
+        } else if model.selectionFrame == nil, isStripWanted {
+            // It comes back when its text does.
+            updateStrip()
+        }
+        if marking != nil { placeMarking() }
+    }
+
+    /// The first and the last character of a stretch of text, from the top left corner of the visible text.
+    private func ends(of range: Range<Int>) -> (first: CGRect, last: CGRect)? {
+        guard !range.isEmpty, range.upperBound <= document.count, let first = frame(of: range.lowerBound..<range.lowerBound + 1),
+              let last = frame(of: range.upperBound - 1..<range.upperBound) else { return nil }
+        let visible = scrollView.contentView.bounds
+        return (first.offsetBy(dx: -visible.minX, dy: -visible.minY), last.offsetBy(dx: -visible.minX, dy: -visible.minY))
+    }
+
+    /// `nil` when it is scrolled out of sight.
+    private func frame(around range: Range<Int>) -> CGRect? {
+        guard let ends = ends(of: range) else { return nil }
+        let visible = scrollView.contentView.bounds.size
+        let frame = TextRows.rects(first: ends.first, last: ends.last, width: visible.width).reduce(ends.first) { $0.union($1) }
+        return frame.maxY > 0 && frame.minY < visible.height ? frame : nil
+    }
+
+    func mark(_ mark: EditorMark?) {
+        switch mark {
+        case nil:
+            guard marking != nil else { return }
+            marking = nil
+        case .chosen?:
+            marking = (.chosen, selection.isEmpty ? nil : selection)
+        case .working?:
+            marking = (.working, marking?.range ?? (selection.isEmpty ? nil : selection))
+        case .changed?:
+            marking = (.changed, lastWritten)
+        }
+        placeMarking()
+        updateStrip()
+    }
+
+    private func placeMarking() {
+        guard let marking else {
+            if model.marking != nil { model.marking = nil }
+            if controller?.markFrame != nil { controller?.markFrame = nil }
+            return
+        }
+        var rects: [CGRect]?
+        var frame: CGRect?
+        if let range = marking.range?.clamped(to: 0..<document.count) {
+            frame = self.frame(around: range)
+            rects = ends(of: range).map { TextRows.rects(first: $0.first, last: $0.last, width: scrollView.contentView.bounds.width) } ?? []
+        } else if marking.mark == .chosen {
+            rects = []
+        }
+        let shown = EditorMarking(mark: marking.mark, rects: rects)
+        if model.marking != shown { model.marking = shown }
+        if controller?.markFrame != frame { controller?.markFrame = frame }
+    }
+
+    /// Tab and Esc answer what the strip over the text asks. - Returns: false when it asks nothing.
+    func answerMark(accepts: Bool) -> Bool {
+        guard let mark = marking?.mark, mark == .changed || mark == .working && !accepts, let answer = hooks.answerMark else { return false }
+        answer(accepts)
+        return true
+    }
+}
+
+// MARK: - Ticks
+
+extension EditorEngine {
+    private func toggleTask(at index: Int, reveals: Bool) {
+        if settling != nil { finishTick() }
+        if document.lines[index].item?.isDone == false, !reducesMotion, textView.isEditable, let box = boxFrame(ofLine: index) {
+            settling = (index, document.lines.count)
+            show(EditorTick(number: (model.tick?.number ?? 0) + 1, frame: box, offset: scrollView.contentView.bounds.minY))
+        }
+        _ = edit(reveals: reveals) { ListEditing.toggleTask(at: index, in: $0, selection: $1) }
+    }
+
+    /// Draws the tick over its ring. Then the text has it, and nothing moves any more.
+    private func show(_ tick: EditorTick) {
+        model.tick = tick
+        guard tick.moment == nil else { return }
+        tickTask?.cancel()
+        tickTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(420))
+            if !Task.isCancelled { self?.finishTick() }
+        }
+    }
+
+    private func finishTick() {
+        tickTask?.cancel()
+        if let settling {
+            self.settling = nil
+            // Nobody knows where the line went when others came or left.
+            refresh(settling.count == document.lines.count ? settling.line..<settling.line + 1 : 0..<document.lines.count)
+        }
+        model.tick = nil
+    }
+
+    private func boxFrame(ofLine index: Int) -> CGRect? {
+        guard let start = content.location(content.documentRange.location, offsetBy: document.lines[index].start),
+              let box = (layout.textLayoutFragment(for: start) as? EditorFragment)?.boxFrame else { return nil }
+        let origin = textView.textContainerOrigin
+        let visible = scrollView.contentView.bounds
+        return box.offsetBy(dx: origin.x - visible.minX, dy: origin.y - visible.minY)
+    }
+}
+
 // MARK: - Snapshots
 
 extension EditorEngine {
@@ -871,13 +1107,32 @@ extension EditorEngine {
         for _ in 0..<20 where scrollView.contentView.bounds.isEmpty { try? await Task.sleep(for: .milliseconds(10)) }
         switch staging {
         case .typed(let text):
-            let found = (document.text as NSString).range(of: text)
-            guard found.location != NSNotFound else { return }
-            textView.setSelectedRange(NSRange(location: found.location + found.length, length: 0))
-            if text.hasPrefix("/") { slashStart = found.location }
+            guard let found = range(of: text) else { return }
+            isStaged = true
+            textView.setSelectedRange(NSRange(location: found.upperBound, length: 0))
+            if text.hasPrefix("/") { slashStart = found.lowerBound }
             isTyping = true
             updatePopup()
             isTyping = false
+        case .writing(let text):
+            isStaged = true
+            textView.setSelectedRange(NSRange(location: range(of: text)?.upperBound ?? document.count, length: 0))
+            updateOpenLine()
+        case .selected(let text):
+            guard let found = range(of: text) else { return }
+            isStaged = true
+            textView.setSelectedRange(found.nsRange)
+            updateStrip()
+        case .marked(let text, let mark):
+            if let found = text.flatMap(range(of:)) { textView.setSelectedRange(found.nsRange) }
+            lastWritten = selection
+            self.mark(mark)
+        case .ticking(let text, let moment):
+            guard let found = range(of: text) else { return }
+            let index = document.lineIndex(at: found.lowerBound)
+            settling = (index, document.lines.count)
+            refresh(index..<index + 1)
+            if let box = boxFrame(ofLine: index) { show(EditorTick(number: 1, frame: box, offset: 0, moment: moment)) }
         case .finding(let words, let isReplacing):
             model.findQuery = words
             model.isReplacing = isReplacing
@@ -886,5 +1141,10 @@ extension EditorEngine {
             textView.scrollRangeToVisible(NSRange(location: document.count, length: 0))
             textView.scroll(NSPoint(x: 0, y: textView.frame.height))
         }
+    }
+
+    private func range(of text: String) -> Range<Int>? {
+        let found = (document.text as NSString).range(of: text)
+        return found.location == NSNotFound ? nil : Range(found)
     }
 }

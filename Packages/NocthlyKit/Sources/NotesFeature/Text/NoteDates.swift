@@ -5,6 +5,8 @@ import NocthlyCore
 nonisolated enum NoteDates {
     private enum Age {
         case now, minutes(Int), hours(Int), yesterday, day(String)
+        /// In the last seven days.
+        case weekday(String, day: String)
 
         init(_ date: Date, now: Date, calendar: Calendar) {
             let seconds = now.timeIntervalSince(date)
@@ -18,31 +20,43 @@ nonisolated enum NoteDates {
             } else if let previous = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: previous) {
                 self = .yesterday
             } else {
-                self = .day(NoteDates.day(date, now: now, calendar: calendar))
+                let day = NoteDates.day(date, now: now, calendar: calendar)
+                // The same weekday of the last week would read as today.
+                let week = calendar.date(byAdding: .day, value: -6, to: calendar.startOfDay(for: now))
+                self = seconds > 0 && week.map { date >= $0 } == true ? .weekday(NoteDates.weekday(date, calendar: calendar), day: day) : .day(day)
             }
         }
     }
 
-    /// For the list: "agora", "5 min", "3 h", "ontem", "14 jan".
+    /// For the list: "agora", "5 min", "3 h", "ontem", "seg", "14 jan".
     static func short(_ date: Date, now: Date, calendar: Calendar = .current) -> String {
         switch Age(date, now: now, calendar: calendar) {
         case .now: L("agora", "now")
         case .minutes(let count): "\(count) min"
         case .hours(let count): "\(count) h"
         case .yesterday: L("ontem", "yesterday")
+        case .weekday(let name, _): name
         case .day(let day): day
         }
     }
 
-    /// For the status line and VoiceOver.
+    /// For the menu and VoiceOver.
     static func edited(_ date: Date, now: Date, calendar: Calendar = .current) -> String {
         switch Age(date, now: now, calendar: calendar) {
         case .now: L("Editada agora", "Edited just now")
         case .minutes(let count): L("Editada há \(count) min", "Edited \(count) min ago")
         case .hours(let count): L("Editada há \(count) h", "Edited \(count) h ago")
         case .yesterday: L("Editada ontem", "Edited yesterday")
-        case .day(let day): L("Editada em \(day)", "Edited \(day)")
+        case .day(let day), .weekday(_, let day): L("Editada em \(day)", "Edited \(day)")
         }
+    }
+
+    private static func weekday(_ date: Date, calendar: Calendar) -> String {
+        var calendar = calendar
+        calendar.locale = AppLanguage.current.locale
+        let index = calendar.component(.weekday, from: date) - 1
+        guard calendar.shortWeekdaySymbols.indices.contains(index) else { return "" }
+        return calendar.shortWeekdaySymbols[index].replacing(".", with: "")
     }
 
     private static func day(_ date: Date, now: Date, calendar: Calendar) -> String {

@@ -15,6 +15,8 @@ private final class Bench {
     let engine: EditorEngine
     var hooks = EditorHooks()
     var isEditable = true
+    var titlesFirstLine = false
+    var hasKeyboard = true
     var text: String { didSet { if text != oldValue { update() } } }
     var view: EditorTextView { engine.textView }
 
@@ -31,7 +33,8 @@ private final class Bench {
 
     func update() {
         engine.update(
-            text: text, controller: controller, fontSize: 15, isEditable: isEditable, label: "Nota", hooks: hooks
+            text: text, controller: controller, fontSize: 15, isEditable: isEditable, label: "Nota", hooks: hooks,
+            titlesFirstLine: titlesFirstLine, hasKeyboard: hasKeyboard
         ) { [weak self] in self?.text = $0 }
     }
 
@@ -42,6 +45,8 @@ private final class Bench {
     }
 
     func moveCaret(to position: Int) { view.setSelectedRange(NSRange(location: position, length: 0)) }
+
+    func fontSize(at position: Int) -> CGFloat? { (shown(.font, at: position) as? NSFont)?.pointSize }
 
     /// What the screen shows for a position, or `nil` when there is no text there.
     func shown(_ key: NSAttributedString.Key, at position: Int) -> Any? {
@@ -74,7 +79,7 @@ struct EditorEngineTests {
         }
         #expect(fonts == [15])
         let shown = try #require(bench.shown(.font, at: 2) as? NSFont)
-        #expect(shown.pointSize == 24)
+        #expect(shown.pointSize == 21)
     }
 
     @Test func typingWritesMarkdown() {
@@ -87,17 +92,132 @@ struct EditorEngineTests {
         let bench = Bench("um\n")
         bench.moveCaret(to: 0)
         bench.type("# ")
-        #expect((bench.shown(.font, at: 3) as? NSFont)?.pointSize == 24)
+        #expect((bench.shown(.font, at: 3) as? NSFont)?.pointSize == 21)
         bench.view.deleteBackward(nil)
         #expect((bench.shown(.font, at: 0) as? NSFont)?.pointSize == 15)
     }
 
     @Test func aFenceRestylesTheLinesBelow() {
         let bench = Bench("a\n# b")
-        #expect((bench.shown(.font, at: 4) as? NSFont)?.pointSize == 24)
+        #expect((bench.shown(.font, at: 4) as? NSFont)?.pointSize == 21)
         bench.moveCaret(to: 0)
         bench.engine.replaceSelection(with: "```\n")
         #expect((bench.shown(.font, at: 8) as? NSFont)?.pointSize == 13)
+    }
+
+    // MARK: - Markdown that only shows while it is edited
+
+    @Test func marksOnlyShowInTheLineOfTheCaret() {
+        let bench = Bench("**a** x\n**b** y")
+        bench.moveCaret(to: 6)
+        #expect(bench.fontSize(at: 0) == 15 && bench.fontSize(at: 8).map { $0 < 1 } == true)
+        bench.moveCaret(to: 14)
+        #expect(bench.fontSize(at: 0).map { $0 < 1 } == true && bench.fontSize(at: 8) == 15)
+        #expect(bench.view.string == "**a** x\n**b** y" && !bench.controller.canUndo)
+        // The words keep their size in both.
+        #expect(bench.fontSize(at: 2) == 15 && bench.fontSize(at: 10) == 15)
+    }
+
+    @Test func marksGoAwayWithTheKeyboard() async throws {
+        let bench = Bench("**a** x")
+        bench.moveCaret(to: 6)
+        #expect(bench.fontSize(at: 0) == 15)
+        bench.hasKeyboard = false
+        bench.update()
+        for _ in 0..<100 where bench.fontSize(at: 0) == 15 { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(bench.fontSize(at: 0).map { $0 < 1 } == true)
+    }
+
+    @Test func selectingDoesNotShowMarks() {
+        let bench = Bench("**a** x\nb")
+        bench.moveCaret(to: 9)
+        bench.view.setSelectedRange(NSRange(location: 2, length: 1))
+        #expect(bench.fontSize(at: 0).map { $0 < 1 } == true)
+        // They stay when they already show.
+        bench.moveCaret(to: 6)
+        bench.view.setSelectedRange(NSRange(location: 2, length: 1))
+        #expect(bench.fontSize(at: 0) == 15)
+    }
+
+    @Test func returnClosesTheLineAboveAndOpensTheNewOne() {
+        let bench = Bench("**a**")
+        bench.moveCaret(to: 5)
+        bench.type("\n**b**")
+        #expect(bench.text == "**a**\n**b**")
+        #expect(bench.fontSize(at: 0).map { $0 < 1 } == true && bench.fontSize(at: 6) == 15)
+    }
+
+    @Test func aShortFirstLineIsTheTitle() {
+        let bench = Bench()
+        bench.titlesFirstLine = true
+        bench.update()
+        bench.type("Ideias\ntexto")
+        #expect(bench.text == "Ideias\ntexto")
+        #expect(bench.fontSize(at: 0) == 21 && bench.fontSize(at: 8) == 15)
+        let long = Bench(String(repeating: "a", count: ParagraphStyler.longestTitle + 1))
+        long.titlesFirstLine = true
+        long.update()
+        #expect(long.fontSize(at: 0) == 15)
+    }
+
+    // MARK: - Strips over the text
+
+    @Test func buttonsComeToASelectionAndLeaveWithIt() async throws {
+        let bench = Bench("um dois três")
+        bench.view.setSelectedRange(NSRange(location: 3, length: 4))
+        #expect(bench.model.selectionFrame == nil)
+        for _ in 0..<200 where bench.model.selectionFrame == nil { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(bench.model.selectionFrame != nil)
+        bench.engine.openFind()
+        #expect(bench.model.selectionFrame == nil)
+    }
+
+    @Test func aRequestRemembersItsTextAndShowsWhatChanged() {
+        let bench = Bench("um dois três")
+        bench.view.setSelectedRange(NSRange(location: 3, length: 4))
+        bench.controller.mark(.chosen)
+        #expect(bench.controller.markFrame != nil)
+        bench.controller.mark(.working)
+        #expect(bench.model.marking?.rects?.count == 1)
+        bench.controller.replaceSelection(with: "2")
+        bench.controller.mark(.changed)
+        #expect(bench.text == "um 2 três" && bench.controller.markFrame != nil)
+        bench.controller.mark(nil)
+        #expect(bench.model.marking == nil && bench.controller.markFrame == nil)
+    }
+
+    @Test func workOnTheWholeTextMarksAllOfIt() {
+        let bench = Bench("um dois")
+        bench.moveCaret(to: 0)
+        bench.controller.mark(.working)
+        #expect(bench.model.marking == EditorMarking(mark: .working, rects: nil) && bench.controller.markFrame == nil)
+    }
+
+    @Test func tabAndEscAnswerWhatWasChanged() {
+        let bench = Bench("um")
+        var answers: [Bool] = []
+        bench.hooks.answerMark = { answers.append($0) }
+        bench.update()
+        bench.moveCaret(to: 2)
+        bench.controller.mark(.working)
+        #expect(bench.engine.cancel() && answers == [false])
+        bench.type("!")
+        bench.controller.mark(.changed)
+        bench.view.insertTab(nil)
+        #expect(answers == [false, true] && bench.text == "um!")
+        #expect(bench.engine.cancel() && answers == [false, true, false])
+        bench.controller.mark(nil)
+        #expect(!bench.engine.cancel())
+    }
+
+    @Test func aTickIsDrawnAndThenBelongsToTheText() async throws {
+        let bench = Bench("- [ ] a\n- [x] b")
+        bench.engine.perform(.toggleTask(line: 0))
+        #expect(bench.text == "- [x] a\n- [x] b" && bench.model.tick != nil)
+        for _ in 0..<200 where bench.model.tick != nil { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(bench.model.tick == nil)
+        bench.engine.perform(.toggleTask(line: 1))
+        #expect(bench.text == "- [x] a\n- [ ] b" && bench.model.tick == nil)
     }
 
     @Test func undoAndRedoKeepTheSelection() {

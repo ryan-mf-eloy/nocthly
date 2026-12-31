@@ -2,8 +2,8 @@ import Foundation
 import NocthlyCore
 import Observation
 
-/// The AI on one note: from the request to the preview the person accepts or throws away. The note is never touched
-/// before that.
+/// The AI on one note. What it writes goes straight to its place in the text, where it is easiest to judge, but the
+/// note is only saved with it once the person keeps it.
 @Observable
 final class NoteAssist {
     enum Stage: Equatable {
@@ -11,7 +11,12 @@ final class NoteAssist {
         /// Waiting for the person to choose what to do.
         case asking
         case writing
+        /// Written, but the note changed meanwhile, or is not on screen. The person says when it goes in.
         case ready(NoteAIResult)
+        /// In the text. The person keeps it or undoes it.
+        case applied(NoteAIResult, NoteAIPlacement)
+        /// There was nothing to correct.
+        case unchanged
         case failed(message: String, needsSettings: Bool)
         /// No AI is set up.
         case unavailable
@@ -20,16 +25,16 @@ final class NoteAssist {
     private(set) var stage: Stage = .closed
     /// The text written so far.
     private(set) var output = ""
-    /// The text of the free request.
+    /// The words of the free request.
     var request = ""
     /// Position in `NoteAIAction.all` reached with the arrows.
     private(set) var highlighted: Int?
-    /// The part of the note the request is about, fixed when the box opens. `nil` for the whole note.
+    /// The part of the note the request is about, fixed when it is made. `nil` for the whole note.
     private(set) var selection: String?
     private(set) var action: NoteAIAction?
 
     @ObservationIgnored private weak var document: NoteDocument?
-    @ObservationIgnored private let editor: (any NoteEditing)?
+    @ObservationIgnored private let fixedEditor: (any NoteEditing)?
     @ObservationIgnored private let text: any TextGenerating
     @ObservationIgnored private let backends: [any AgentBackend]
     @ObservationIgnored private let instructions: () -> String
@@ -44,14 +49,24 @@ final class NoteAssist {
         self.text = text
         self.backends = backends
         self.instructions = instructions
-        self.editor = editor
+        fixedEditor = editor
     }
 
     func attach(to document: NoteDocument) { self.document = document }
 
     var isOpen: Bool { stage != .closed }
+    /// Something the person would miss if it were gone when they come back to the note.
+    var isUnfinished: Bool {
+        switch stage {
+        case .writing, .ready, .applied: true
+        case .closed, .asking, .unchanged, .failed, .unavailable: false
+        }
+    }
     /// Only a free request makes sense in an empty note.
     var canUseText: Bool { document?.isBlank == false }
+
+    private var editor: (any NoteEditing)? { fixedEditor ?? document?.controller }
+    private var selectedText: String { editor?.selectedText ?? "" }
 
     // MARK: Asking
 
@@ -61,6 +76,7 @@ final class NoteAssist {
         request = ""
         highlighted = nil
         stage = .asking
+        editor?.mark(.chosen)
         checking = Task { [backends] in
             for backend in backends where await backend.availability().isReady { return }
             if !Task.isCancelled, stage == .asking { stage = .unavailable }
@@ -74,18 +90,29 @@ final class NoteAssist {
     }
 
     /// Return: the words typed, or the highlighted action when there are none.
-    func submit() {
+    /// - Returns: whether anything was asked.
+    @discardableResult
+    func submit() -> Bool {
         let words = request.trimmingCharacters(in: .whitespacesAndNewlines)
         if !words.isEmpty {
             run(.custom(words))
         } else if let highlighted {
             run(NoteAIAction.all[highlighted])
+        } else {
+            return false
         }
+        return true
     }
 
     func run(_ action: NoteAIAction) {
-        guard let document else { return }
+        // Asking for more is a way of keeping what is there.
+        keep()
         if !isOpen { captureSelection() }
+        start(action)
+    }
+
+    private func start(_ action: NoteAIAction) {
+        guard let document else { return }
         stop()
         self.action = action
         output = ""
@@ -94,23 +121,21 @@ final class NoteAssist {
         do {
             prompt = try NoteAIPrompt(action, note: note, selection: selection, instructions: instructions())
         } catch {
-            stage = .failed(message: Self.message(for: error), needsSettings: false)
-            return
+            return fail(Self.message(for: error))
         }
         stage = .writing
+        editor?.mark(.working)
         let draft = NoteAIResult(action: action, output: "", note: note, selection: selection)
         task = Task { await write(prompt, for: draft) }
     }
 
+    /// The same request once more, on the text as it was.
     func retry() {
-        if let action { run(action) }
-    }
-
-    /// Goes back to choosing, with the words typed before still there.
-    func askAgain() {
-        stop()
-        output = ""
-        stage = .asking
+        guard let action else { return }
+        let selection = selection
+        undo()
+        self.selection = selection
+        start(action)
     }
 
     private func write(_ prompt: NoteAIPrompt, for draft: NoteAIResult) async {
@@ -121,75 +146,143 @@ final class NoteAssist {
                 output = partial
             }
             guard !Task.isCancelled else { return }
-            finish(draft, isPartial: false)
+            finish(draft)
         } catch {
             guard !Task.isCancelled else { return }
-            stage = .failed(message: error.localizedDescription, needsSettings: Self.needsSettings(error))
+            fail(error.localizedDescription, needsSettings: Self.needsSettings(error))
         }
     }
 
-    private func finish(_ draft: NoteAIResult, isPartial: Bool) {
+    private func fail(_ message: String, needsSettings: Bool = false) {
+        editor?.mark(nil)
+        stage = .failed(message: message, needsSettings: needsSettings)
+    }
+
+    private func finish(_ draft: NoteAIResult) {
         var result = draft
         result.output = NoteAIResult.cleaned(output, original: draft.selection ?? draft.note)
-        result.isPartial = isPartial
-        guard !result.output.isEmpty else {
-            stage = .failed(message: L("A IA não escreveu nada.", "The AI wrote nothing."), needsSettings: false)
-            return
-        }
+        guard !result.output.isEmpty else { return fail(L("A IA não escreveu nada.", "The AI wrote nothing.")) }
         output = result.output
         stage = .ready(result)
+        settle()
+    }
+
+    /// Stops the writing. What is there goes below the text, since it does not stand for all of it.
+    func interrupt() {
+        guard stage == .writing, let action, let document else { return }
+        stop()
+        guard output.contains(where: { !$0.isWhitespace }) else {
+            // Words that were typed are not lost.
+            guard case .custom = action else { return close() }
+            stage = .asking
+            editor?.mark(.chosen)
+            return
+        }
+        finish(NoteAIResult(action: action, output: "", note: document.text, selection: selection, isPartial: true))
+    }
+
+    // MARK: In the text
+
+    /// The note came back to the screen, maybe with something that ended while it was away.
+    func resume() {
+        switch stage {
+        case .writing where selection == nil: editor?.mark(.working)
+        case .applied(let result, .replace) where result.selection == nil: editor?.mark(.changed)
+        default: settle()
+        }
+    }
+
+    /// Puts what was written in its place, unless the person has been writing there meanwhile.
+    private func settle() {
+        guard case .ready(let result) = stage, let document, document.text == result.note else {
+            if case .ready = stage { editor?.mark(nil) }
+            return
+        }
+        if document.isBlank {
+            // There is no text to compare it with, and undo takes it out again.
+            write(result.edit(.insert, in: document.text, selected: ""))
+            return finishAnswer()
+        }
+        guard let editor, editor.isMounted else { return }
+        let placement = result.suggestedPlacement(in: document.text, selected: selectedText)
+        let edit = result.edit(placement, in: document.text, selected: selectedText)
+        if document.propose({ write(edit) }) {
+            stage = .applied(result, placement)
+            editor.mark(.changed)
+        } else {
+            editor.mark(nil)
+            stage = .unchanged
+        }
+    }
+
+    private func write(_ edit: NoteAIEdit) {
+        guard let editor, editor.isMounted else {
+            if case .everything(let markdown) = edit { document?.edit(markdown) }
+            return
+        }
+        switch edit {
+        case .selection(let markdown): editor.replaceSelection(with: markdown)
+        case .everything(let markdown): editor.replaceAll(with: markdown)
+        }
     }
 
     // MARK: Answering
 
-    /// Stops the writing and keeps what is there for the person to use.
-    func interrupt() {
-        guard stage == .writing, let action, let document else { return }
-        stop()
-        guard output.contains(where: { !$0.isWhitespace }) else { return askAgain() }
-        finish(NoteAIResult(action: action, output: "", note: document.text, selection: selection), isPartial: true)
+    func keep() {
+        guard case .applied = stage else { return }
+        document?.settleProposal(keeps: true)
     }
 
-    var result: NoteAIResult? { if case .ready(let result) = stage { result } else { nil } }
-
-    var canReplace: Bool {
-        guard let result, let document else { return false }
-        return result.canReplace(in: document.text, selected: selectedText)
+    /// The text goes back to what it was.
+    func undo() {
+        guard case .applied = stage, let document, let original = document.original else { return }
+        editor?.undo()
+        guard document.original != nil else { return }
+        // The editor was opened again meanwhile, and has no steps to go back.
+        if let editor, editor.isMounted { editor.replaceAll(with: original) }
+        document.settleProposal(keeps: false)
     }
 
-    var suggestedPlacement: NoteAIPlacement {
-        guard let result, let document else { return .insert }
-        return result.suggestedPlacement(in: document.text, selected: selectedText)
+    /// Brings the original back and puts what was written below it.
+    func keepBoth() {
+        guard case .applied(let result, .replace) = stage, let document else { return }
+        undo()
+        write(result.edit(.insert, in: document.text, selected: ""))
     }
 
-    /// Puts the result in the note, in one undo step.
-    func accept(_ placement: NoteAIPlacement) {
-        guard let result, let document else { return }
-        let editor = self.editor ?? document.controller
-        switch result.edit(placement, in: document.text, selected: selectedText) {
-        case .selection(let markdown): editor.replaceSelection(with: markdown)
-        case .everything(let markdown): editor.replaceAll(with: markdown)
-        }
+    /// Puts in what had been waiting.
+    func accept() {
+        guard case .ready(let result) = stage, let document else { return }
+        let placement = result.suggestedPlacement(in: document.text, selected: selectedText)
+        write(result.edit(placement, in: document.text, selected: selectedText))
         close()
-        editor.focus()
     }
 
+    /// The document was told what the person decided, by a button or by going on writing.
+    func proposalSettled() {
+        if case .applied = stage { finishAnswer() }
+    }
+
+    /// Throws away what is not in the text.
     func close() {
+        if case .applied = stage { return undo() }
+        finishAnswer()
+    }
+
+    private func finishAnswer() {
         stop()
         checking?.cancel()
         checking = nil
+        if stage != .closed { editor?.mark(nil) }
         stage = .closed
         output = ""
         selection = nil
-        action = nil
     }
 
     private func stop() {
         task?.cancel()
         task = nil
     }
-
-    private var selectedText: String { (editor ?? document?.controller)?.selectedText ?? "" }
 
     private func captureSelection() {
         let selected = selectedText
@@ -198,11 +291,8 @@ final class NoteAssist {
 
     private static func message(for problem: NoteAIPrompt.Problem) -> String {
         switch problem {
-        case .nothingToRead:
-            L("A nota está vazia. Escreva algo primeiro ou faça um pedido.", "The note is empty. Write something first, or make a request.")
-        case .tooLong:
-            L("O texto é longo demais para uma resposta só. Selecione uma parte e tente de novo.",
-              "The text is too long for a single answer. Select a part of it and try again.")
+        case .nothingToRead: L("A nota está vazia.", "The note is empty.")
+        case .tooLong: L("É longo demais. Selecione uma parte.", "This is too long. Select a part of it.")
         }
     }
 

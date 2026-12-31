@@ -13,7 +13,7 @@ nonisolated final class EditorFragment: NSTextLayoutFragment {
     @available(*, unavailable)
     required init?(coder: NSCoder) { return nil }
 
-    /// The check box, in the coordinates of the text container.
+    /// The tick of a task, in the coordinates of the text container.
     var boxFrame: CGRect? {
         guard let box = decoration.box, let middle = middle(of: textLineFragments.first) else { return nil }
         let frame = layoutFragmentFrame
@@ -57,7 +57,7 @@ nonisolated final class EditorFragment: NSTextLayoutFragment {
 
     // MARK: - Drawing
 
-    private static let boxSide: CGFloat = 15
+    static let boxSide: CGFloat = 15
 
     override func draw(at point: CGPoint, in context: CGContext) {
         guard !decoration.isEmpty else { return super.draw(at: point, in: context) }
@@ -65,9 +65,10 @@ nonisolated final class EditorFragment: NSTextLayoutFragment {
         context.saveGState()
         drawCard(at: origin, in: context)
         drawQuoteBars(at: origin, in: context)
-        fill(decoration.pills, NTheme.Palette.surfaceActive, at: origin, in: context)
+        fill(decoration.pills, NTheme.Palette.surfaceActive, padding: decoration.pillPadding, at: origin, in: context)
         fill(decoration.matches, Self.match, at: origin, in: context)
         fill(decoration.currentMatch.map { [$0] } ?? [], Self.currentMatch, at: origin, in: context)
+        drawRule(at: origin, in: context)
         context.restoreGState()
         super.draw(at: point, in: context)
         context.saveGState()
@@ -83,8 +84,8 @@ nonisolated final class EditorFragment: NSTextLayoutFragment {
         guard let card = decoration.card else { return }
         let frame = CGRect(x: origin.x + decoration.cardX, y: origin.y, width: containerWidth - decoration.cardX, height: textHeight)
         guard frame.width > 0, frame.height > 0 else { return }
-        let radius = min(NTheme.Radius.control, frame.height / 2, frame.width / 2)
         // Rounded only at the ends of the block: the other corners go past the line and are cut off.
+        let radius = min(NTheme.Radius.control, frame.height, frame.width / 2)
         var shape = frame
         if card != .top { shape = shape.union(shape.offsetBy(dx: 0, dy: -radius * 2)) }
         if card != .bottom { shape = shape.union(shape.offsetBy(dx: 0, dy: radius * 2)) }
@@ -98,14 +99,21 @@ nonisolated final class EditorFragment: NSTextLayoutFragment {
 
     private func drawQuoteBars(at origin: CGPoint, in context: CGContext) {
         guard !decoration.quoteBars.isEmpty else { return }
-        context.setFillColor(NTheme.Palette.accent.withOpacity(0.7).nsColor.cgColor)
+        context.setFillColor(NTheme.Palette.textPrimary.withOpacity(0.28).nsColor.cgColor)
         for x in decoration.quoteBars {
-            context.fill(CGRect(x: origin.x + x + 2, y: origin.y, width: 3, height: textHeight))
+            context.fill(CGRect(x: origin.x + x, y: origin.y, width: 2, height: textHeight))
         }
     }
 
+    private func drawRule(at origin: CGPoint, in context: CGContext) {
+        guard let rule = decoration.rule else { return }
+        context.setFillColor(NTheme.Palette.textPrimary.withOpacity(rule == .head ? 0.26 : 0.12).nsColor.cgColor)
+        let y = origin.y + textHeight - EditorTheme.rowSpacing / 2
+        context.fill(CGRect(x: origin.x, y: y.rounded(), width: containerWidth, height: NTheme.hairline * 2))
+    }
+
     /// Rounded surfaces behind parts of the text.
-    private func fill(_ parts: [Range<Int>], _ color: NColorValue, at origin: CGPoint, in context: CGContext) {
+    private func fill(_ parts: [Range<Int>], _ color: NColorValue, padding: CGFloat = 1, at origin: CGPoint, in context: CGContext) {
         guard !parts.isEmpty, let layout = textLayoutManager, let start = textElement?.elementRange?.location else { return }
         context.setFillColor(color.nsColor.cgColor)
         let top = layoutFragmentFrame.minY
@@ -117,8 +125,8 @@ nonisolated final class EditorFragment: NSTextLayoutFragment {
                 let capHeight = self.decoration.capHeight
                 let height = capHeight * 1.9
                 let frame = CGRect(
-                    x: origin.x + segment.minX - 1, y: origin.y + segment.minY - top + baseline - capHeight / 2 - height / 2,
-                    width: segment.width + 2, height: height
+                    x: origin.x + segment.minX - padding, y: origin.y + segment.minY - top + baseline - capHeight / 2 - height / 2,
+                    width: segment.width + padding * 2, height: height
                 )
                 let radius = min(4, frame.width / 2, frame.height / 2)
                 context.addPath(CGPath(roundedRect: frame, cornerWidth: radius, cornerHeight: radius, transform: nil))
@@ -131,8 +139,8 @@ nonisolated final class EditorFragment: NSTextLayoutFragment {
     /// - Parameter origin: the left edge of the text, at the middle of the letters of the first line.
     private func drawMarkers(at origin: CGPoint, in context: CGContext) {
         if decoration.isDivider {
-            context.setFillColor(NTheme.Palette.textPrimary.withOpacity(0.18).nsColor.cgColor)
-            context.fill(CGRect(x: origin.x, y: origin.y.rounded(), width: containerWidth, height: 1))
+            context.setFillColor(NTheme.Palette.line.nsColor.cgColor)
+            context.fill(CGRect(x: origin.x, y: origin.y.rounded(), width: containerWidth, height: NTheme.hairline * 2))
         }
         if let bullet = decoration.bullet {
             let frame = CGRect(x: origin.x + bullet.x + 4, y: origin.y - 2.5, width: 5, height: 5)
@@ -151,26 +159,31 @@ nonisolated final class EditorFragment: NSTextLayoutFragment {
         }
     }
 
+    /// A ring to fill, and then a tick on a full disc.
     private func drawBox(_ frame: CGRect, isDone: Bool, in context: CGContext) {
         guard isDone else {
             context.setStrokeColor(NTheme.Palette.textPrimary.withOpacity(0.45).nsColor.cgColor)
-            context.setLineWidth(1.5)
-            context.addPath(CGPath(roundedRect: frame.insetBy(dx: 0.75, dy: 0.75), cornerWidth: 4, cornerHeight: 4, transform: nil))
-            context.strokePath()
+            context.setLineWidth(1.25)
+            context.strokeEllipse(in: frame.insetBy(dx: 0.625, dy: 0.625))
             return
         }
-        context.setFillColor(NTheme.Palette.accent.nsColor.cgColor)
-        context.addPath(CGPath(roundedRect: frame, cornerWidth: 4.5, cornerHeight: 4.5, transform: nil))
-        context.fillPath()
+        context.setFillColor(Self.doneColor.nsColor.cgColor)
+        context.fillEllipse(in: frame)
         context.setStrokeColor(NTheme.Palette.panel.nsColor.cgColor)
-        context.setLineWidth(1.8)
+        context.setLineWidth(1.5)
         context.setLineCap(.round)
         context.setLineJoin(.round)
-        context.move(to: CGPoint(x: frame.minX + 4, y: frame.minY + 7.8))
-        context.addLine(to: CGPoint(x: frame.minX + 6.5, y: frame.minY + 10.3))
-        context.addLine(to: CGPoint(x: frame.minX + 11, y: frame.minY + 5))
+        let tick = frame.insetBy(dx: Self.tickInset, dy: Self.tickInset)
+        context.move(to: CGPoint(x: tick.minX + tick.width * 0.16, y: tick.minY + tick.height * 0.54))
+        context.addLine(to: CGPoint(x: tick.minX + tick.width * 0.4, y: tick.minY + tick.height * 0.77))
+        context.addLine(to: CGPoint(x: tick.minX + tick.width * 0.86, y: tick.minY + tick.height * 0.25))
         context.strokePath()
     }
+
+    /// What is done steps back, so the tasks that are left stand out.
+    static let doneColor = NTheme.Palette.textSecondary
+    /// From the disc to the tick, which has the proportions of `NCheckmark`.
+    static let tickInset: CGFloat = 3
 
     private func drawPicture(at origin: CGPoint, in context: CGContext) {
         guard let picture = decoration.picture, picture.size.height > 0 else { return }

@@ -26,17 +26,18 @@ struct EditorPopupLayer: View {
     }
 }
 
+/// Looks like every other menu. It is not an `NMenu` because the caret stays in the text, which goes on filtering it.
 private struct EditorPopupList: View {
     let popup: EditorPopup
     let model: EditorModel
 
     private static let rowHeight: CGFloat = 32
-    private static let padding: CGFloat = 4
+    private static let padding: CGFloat = 5
 
     static func size(for popup: EditorPopup) -> CGSize {
         // Half a row at the end shows that there is more.
         let rows = popup.items.count > 7 ? 7.5 : CGFloat(popup.items.count)
-        return CGSize(width: popup.kind == .slash ? 264 : 320, height: rows * rowHeight + padding * 2)
+        return CGSize(width: popup.kind == .slash ? 232 : 280, height: rows * rowHeight + padding * 2)
     }
 
     var body: some View {
@@ -58,14 +59,10 @@ private struct EditorPopupList: View {
                 if popup.items.indices.contains(index) { reader.scrollTo(popup.items[index].id) }
             }
         }
-        .background(NTheme.surfaceRaised, in: shape)
-        .overlay { shape.strokeBorder(NTheme.surfaceActive) }
-        .clipShape(shape)
+        .floatingSurface()
         .accessibilityElement(children: .contain)
         .accessibilityLabel(popup.kind == .slash ? L("Inserir", "Insert") : L("Notas", "Notes"))
     }
-
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: NTheme.Radius.control + 2, style: .continuous) }
 }
 
 private struct EditorPopupRow: View {
@@ -77,26 +74,23 @@ private struct EditorPopupRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: NTheme.Space.s) {
+            HStack(spacing: NTheme.Space.m - 2) {
                 Image(systemName: item.symbol)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(isHighlighted ? NTheme.accentText : NTheme.textSecondary)
-                    .frame(width: 20)
-                Text(item.title).lineLimit(1)
+                    .font(NTheme.Fonts.symbol(13))
+                    .foregroundStyle(isHighlighted ? NTheme.textPrimary : NTheme.textSecondary)
+                    .frame(width: 16)
+                Text(item.title).nText(.body, NTheme.textPrimary).lineLimit(1)
                 Spacer(minLength: NTheme.Space.s)
                 if let hint = item.hint {
-                    Text(hint)
-                        .font(isSlash ? .system(size: 11, design: .monospaced) : NTheme.Fonts.caption)
-                        .foregroundStyle(NTheme.textSecondary)
-                        .lineLimit(1)
-                        .layoutPriority(-1)
+                    Text(hint).nText(isSlash ? .code : .caption, NTheme.textTertiary).lineLimit(1).layoutPriority(-1)
                 }
             }
-            .font(NTheme.Fonts.body)
-            .foregroundStyle(NTheme.textPrimary)
-            .padding(.horizontal, NTheme.Space.s)
+            .padding(.horizontal, 10)
             .frame(maxWidth: .infinity, minHeight: height, maxHeight: height)
-            .background(isHighlighted ? NTheme.surfaceActive : .clear, in: RoundedRectangle(cornerRadius: NTheme.Radius.control - 2, style: .continuous))
+            .background(
+                isHighlighted ? NTheme.surfaceActive : .clear,
+                in: RoundedRectangle(cornerRadius: NTheme.Radius.control - 2, style: .continuous)
+            )
             .contentShape(Rectangle())
         }
         .buttonStyle(EditorRowStyle())

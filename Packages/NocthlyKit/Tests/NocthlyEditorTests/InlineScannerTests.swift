@@ -104,6 +104,14 @@ struct LineStyleTests {
         #expect(styles("[[Nota]]") == ["[[=syntax", "Nota=link", "]]=syntax"])
     }
 
+    /// At rest the marks take no room, so a link always leaves something to see and to click.
+    @Test func aLinkWithoutWordsShowsItsAddress() {
+        #expect(styles("[](https://b.c)") == ["[](=syntax", "https://b.c=link", ")=syntax"])
+        #expect(styles("[]()") == ["[]()=link"])
+        #expect(styles("![]()") == ["![]()=link"])
+        #expect(styles("![](a.png)") == ["![](=syntax", "a.png=syntax+address", ")=syntax"])
+    }
+
     @Test func markersDrawnAsShapesAreHidden() {
         #expect(styles("> - [x] ok") == ["> - [x] =hidden", "ok=done"])
         #expect(styles("2. a") == ["2. =number"])
@@ -139,17 +147,38 @@ struct LineStyleTests {
 }
 
 struct TableLayoutTests {
+    private func layout(_ text: String, gap: CGFloat = 0, limit: CGFloat = 1_000) -> (columns: TableLayout.Columns?, paddings: [[TableLayout.Padding]]) {
+        let document = MarkdownDocument(text)
+        let rows = 0...document.lines.count - 1
+        guard let columns = TableLayout.columns(of: rows, in: document, gap: gap, limit: limit, width: { CGFloat($0.count) }) else { return (nil, []) }
+        return (columns, rows.map { TableLayout.paddings(ofLine: $0, in: document, columns: columns) { CGFloat($0.count) } })
+    }
+
     @Test func columnsLineUpWhateverTheirAlignment() throws {
-        let document = MarkdownDocument("| nome | n |\n|:-|-:|\n| a | 100 |\n|||")
-        let paddings = TableLayout.paddings(for: 0...3, in: document, limit: 1_000) { CGFloat($0.count) }
+        let text = "| nome | n |\n|:-|-:|\n| a | 100 |\n|||"
+        let document = MarkdownDocument(text)
+        let (_, paddings) = layout(text)
         let widths = document.lines.enumerated().map { index, line in
-            let cells = TableRow.cells(in: document.units, line.content)
-            let extra = paddings[index, default: []].reduce(0) { $0 + $1.width }
-            return cells.reduce(0) { $0 + CGFloat($1.count) } + extra
+            TableRow.cells(in: document.units, line.content).reduce(0) { $0 + CGFloat($1.count) } + paddings[index].reduce(0) { $0 + $1.width }
         }
         #expect(Set(widths) == [11])
-        #expect(TableLayout.paddings(for: 0...3, in: document, limit: 5) { CGFloat($0.count) }.isEmpty)
         // Numbers on the right are pushed by the pipe before them.
-        #expect(paddings[0]?.last?.position == 7)
+        #expect(paddings[0].last?.position == 7)
+    }
+
+    @Test func aTableThatDoesNotFitHasNoColumns() {
+        #expect(layout("| nome | n |\n|:-|-:|", limit: 5).columns == nil)
+        #expect(layout("| nome | n |\n|:-|-:|", gap: 4, limit: 10).columns == nil)
+    }
+
+    @Test func theRuleUnderTheHeadTakesNoRoomAndTheGapGoesBetweenColumns() {
+        #expect(layout("|a|b|\n|----------|-|", gap: 4).columns?.widths == [5, 1])
+    }
+
+    @Test func aRowThatShowsItsMarkdownIsNotCut() {
+        let document = MarkdownDocument("|**a**|b|\n|-|-|")
+        let columns = TableLayout.Columns(widths: [1, 3], alignments: [.leading, .leading])
+        let paddings = TableLayout.paddings(ofLine: 0, in: document, columns: columns) { CGFloat($0.count) }
+        #expect(paddings == [.init(position: 7, width: 2)])
     }
 }

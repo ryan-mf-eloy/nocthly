@@ -1,5 +1,6 @@
 import Foundation
 import NocthlyCore
+import NocthlyEditor
 @testable import NotesFeature
 import Testing
 
@@ -136,33 +137,143 @@ import Testing
         #expect(result(.fix, "curto", note: long).isSuspiciouslyShort)
         #expect(!result(.fix, long, note: long).isSuspiciouslyShort)
         #expect(!result(.summarize, "curto", note: long).isSuspiciouslyShort)
+        #expect(!result(.shorten, "curto", note: long).isSuspiciouslyShort)
     }
 }
 
 @MainActor
 @Suite struct NoteAssistTests {
     private let editor = FakeEditor()
+    private let repository = RecordingNotes()
 
-    private func document(_ body: String, writer: FakeWriter, backends: [any AgentBackend]? = nil) -> NoteDocument {
+    private func document(
+        _ body: String, isStored: Bool = true, writer: FakeWriter, backends: [any AgentBackend]? = nil
+    ) -> NoteDocument {
         let assist = NoteAssist(text: writer, backends: backends ?? AppServices.demo().backends, editor: editor)
-        return NoteDocument(note(body), isStored: true, saver: NoteSaver(notes: RecordingNotes()), assist: assist)
+        let document = NoteDocument(
+            note(body), isStored: isStored, saver: NoteSaver(notes: repository), assist: assist, autosaveDelay: .milliseconds(5)
+        )
+        editor.document = document
+        return document
     }
 
-    @Test func showsTheTextWhileItIsWrittenAndOnlyChangesTheNoteWhenAccepted() async {
+    private func applied(_ document: NoteDocument) async {
+        await eventually { if case .applied = document.assist.stage { true } else { false } }
+    }
+
+    /// Long enough for anything that should have been saved.
+    private func pause() async { try? await Task.sleep(for: .milliseconds(30)) }
+
+    // MARK: Keep or undo
+
+    @Test func whatIsWrittenTakesItsPlaceAndIsOnlySavedWhenKept() async {
         let document = document("texto ruim", writer: FakeWriter(pieces: ["texto", "texto bom"]))
         document.assist.open()
         document.assist.run(.improve)
         #expect(document.assist.stage == .writing)
-        await eventually { document.assist.result != nil }
-        #expect(document.assist.output == "texto bom")
         #expect(document.text == "texto ruim")
-        #expect(editor.calls.isEmpty)
-
-        document.assist.accept(document.assist.suggestedPlacement)
+        await applied(document)
+        #expect(document.text == "texto bom")
         #expect(editor.calls == [.everything("texto bom")])
+        #expect(editor.marks == [.chosen, .working, .changed])
+        await pause()
+        #expect(repository.log.isEmpty)
+        #expect(document.current.body == "texto ruim")
+
+        document.assist.keep()
         #expect(document.assist.stage == .closed)
-        #expect(editor.focusCount == 1)
+        #expect(editor.marks.last == .some(nil))
+        await eventually { repository.log == ["save texto bom"] }
     }
+
+    @Test func undoingBringsTheTextBackAndSavesNothing() async {
+        let document = document("texto ruim", writer: FakeWriter(pieces: ["texto bom"]))
+        document.assist.run(.improve)
+        await applied(document)
+        document.assist.undo()
+        #expect(document.text == "texto ruim")
+        #expect(document.assist.stage == .closed)
+        await pause()
+        #expect(repository.log.isEmpty)
+    }
+
+    @Test func undoingInTheTextIsAnAnswerToo() async {
+        let document = document("texto ruim", writer: FakeWriter(pieces: ["texto bom"]))
+        document.assist.run(.improve)
+        await applied(document)
+        editor.undo()
+        #expect(document.assist.stage == .closed)
+        await pause()
+        #expect(repository.log.isEmpty)
+    }
+
+    @Test func goingOnWritingKeepsIt() async {
+        let document = document("texto ruim", writer: FakeWriter(pieces: ["texto bom"]))
+        document.assist.run(.improve)
+        await applied(document)
+        document.edit("texto bom e mais")
+        #expect(document.assist.stage == .closed)
+        await eventually { repository.log.last == "save texto bom e mais" }
+    }
+
+    @Test func undoWorksAfterTheEditorForgotItsSteps() async {
+        let document = document("texto ruim", writer: FakeWriter(pieces: ["texto bom"]))
+        document.assist.run(.improve)
+        await applied(document)
+        editor.forgetSteps()
+        document.assist.undo()
+        #expect(document.text == "texto ruim")
+        #expect(document.assist.stage == .closed)
+    }
+
+    @Test func leavingWithoutAnAnswerChangesNothing() async {
+        let document = document("texto ruim", writer: FakeWriter(pieces: ["texto bom"]))
+        document.assist.run(.improve)
+        await applied(document)
+        _ = document.close()
+        #expect(document.text == "texto ruim")
+        await pause()
+        #expect(repository.log.isEmpty)
+    }
+
+    @Test func bothCanStay() async {
+        let document = document("hello", writer: FakeWriter(pieces: ["olá"]))
+        document.assist.run(.translate(.portuguese))
+        await applied(document)
+        document.assist.keepBoth()
+        #expect(document.text == "hello\n\nolá")
+        await eventually { repository.log == ["save hello\n\nolá"] }
+    }
+
+    @Test func writingAgainStartsFromTheOriginal() async {
+        let writer = FakeWriter(pieces: ["texto bom"])
+        let document = document("texto ruim", writer: writer)
+        document.assist.run(.improve)
+        await applied(document)
+        document.assist.retry()
+        #expect(document.text == "texto ruim")
+        await applied(document)
+        #expect(writer.prompts.withLock { $0.count == 2 && $0[0] == $0[1] })
+    }
+
+    @Test func askingForMoreKeepsWhatIsThere() async {
+        let writer = FakeWriter(pieces: ["texto bom"])
+        let document = document("texto ruim", writer: writer)
+        document.assist.run(.improve)
+        await applied(document)
+        document.assist.run(.summarize)
+        await eventually { writer.prompts.withLock { $0.last?.contains("<note_text>\ntexto bom\n") } == true }
+        await eventually { repository.log.first == "save texto bom" }
+    }
+
+    @Test func saysWhenThereIsNothingToChange() async {
+        let document = document("certo", writer: FakeWriter(pieces: ["certo"]))
+        document.assist.run(.fix)
+        await eventually { document.assist.stage == .unchanged }
+        #expect(document.original == nil)
+    }
+
+    // MARK: Where it goes
 
     @Test func worksOnTheSelectionThereWasWhenItOpened() async {
         let writer = FakeWriter(pieces: ["B"])
@@ -170,13 +281,56 @@ import Testing
         editor.selectedText = "b"
         document.assist.open()
         document.assist.run(.fix)
-        await eventually { document.assist.result != nil }
+        await applied(document)
         #expect(writer.prompts.withLock { $0.first?.contains("<note_text>\nb\n</note_text>") } == true)
-        document.assist.accept(.replace)
         #expect(editor.calls == [.selection("B")])
+        #expect(document.text == "a B c")
     }
 
-    @Test func discardingChangesNothing() async {
+    @Test func waitsWhenThePersonWroteMeanwhile() async {
+        let document = document("um texto", writer: FakeWriter(pieces: ["melhor"], hangs: true))
+        document.assist.run(.improve)
+        await eventually { document.assist.output == "melhor" }
+        document.edit("um texto e mais")
+        document.assist.interrupt()
+        // Stopping counts from the text there is.
+        #expect(document.text == "um texto e mais\n\nmelhor")
+
+        let other = self.document("um texto", writer: FakeWriter(pieces: ["melhor"]))
+        other.assist.run(.improve)
+        other.edit("um texto e mais")
+        await eventually { if case .ready = other.assist.stage { true } else { false } }
+        #expect(other.text == "um texto e mais")
+        other.assist.accept()
+        #expect(other.text == "um texto e mais\n\nmelhor")
+        #expect(other.assist.stage == .closed)
+    }
+
+    @Test func waitsForTheNoteToBeOnScreen() async {
+        let document = document("texto ruim", writer: FakeWriter(pieces: ["texto bom"]))
+        editor.isMounted = false
+        document.assist.run(.improve)
+        await eventually { if case .ready = document.assist.stage { true } else { false } }
+        #expect(document.text == "texto ruim")
+        editor.isMounted = true
+        document.assist.resume()
+        #expect(document.text == "texto bom")
+        #expect(document.original == "texto ruim")
+    }
+
+    @Test func aBlankNoteJustReceivesTheText() async {
+        let document = document("", isStored: false, writer: FakeWriter(pieces: ["# Roteiro"]))
+        editor.isMounted = false
+        document.assist.request = "um roteiro"
+        document.assist.submit()
+        await eventually { document.assist.stage == .closed }
+        #expect(document.text == "# Roteiro")
+        await eventually { repository.log == ["save # Roteiro"] }
+    }
+
+    // MARK: Stopping
+
+    @Test func closingWhileItWritesChangesNothing() async {
         let document = document("a", writer: FakeWriter(pieces: ["b"], hangs: true))
         document.assist.run(.fix)
         await eventually { document.assist.output == "b" }
@@ -186,30 +340,38 @@ import Testing
         #expect(editor.calls.isEmpty)
     }
 
-    @Test func stoppingKeepsWhatWasWritten() async {
+    @Test func stoppingKeepsWhatWasWrittenBelowTheText() async {
         let document = document("um texto", writer: FakeWriter(pieces: ["metade"], hangs: true))
         document.assist.run(.fix)
         await eventually { document.assist.output == "metade" }
         document.assist.interrupt()
-        #expect(document.assist.result?.isPartial == true)
-        #expect(document.assist.suggestedPlacement == .insert)
+        #expect(document.text == "um texto\n\nmetade")
+        #expect(document.original == "um texto")
     }
 
-    @Test func stoppingBeforeTheFirstWordGoesBackToAsking() {
+    @Test func stoppingBeforeTheFirstWordLeavesTheRequestThere() {
         let document = document("um texto", writer: FakeWriter(hangs: true))
         document.assist.run(.fix)
         document.assist.interrupt()
+        #expect(document.assist.stage == .closed)
+
+        document.assist.open()
+        document.assist.request = "um convite"
+        document.assist.submit()
+        document.assist.interrupt()
         #expect(document.assist.stage == .asking)
+        #expect(document.assist.request == "um convite")
     }
 
     @Test func aNewRequestReplacesTheOneRunning() async {
-        let writer = FakeWriter(pieces: ["ok"])
-        let document = document("texto", writer: writer)
+        let document = document("texto", writer: FakeWriter(pieces: ["ok"]))
         document.assist.run(.fix)
         document.assist.run(.summarize)
-        await eventually { document.assist.result != nil }
-        #expect(document.assist.result?.action == .summarize)
+        await applied(document)
+        #expect(document.text == "texto\n\nok")
     }
+
+    // MARK: Asking
 
     @Test func tellsWhenTheSettingsCanHelp() async {
         let missing = document("a", writer: FakeWriter(failure: .missingKey(.anthropicAPI)))
@@ -221,6 +383,7 @@ import Testing
         busy.assist.run(.fix)
         await eventually { busy.assist.stage != .writing }
         guard case .failed(_, needsSettings: false) = busy.assist.stage else { Issue.record("\(busy.assist.stage)"); return }
+        #expect(editor.marks.last == .some(nil))
     }
 
     @Test func explainsWhenNoAIIsReady() async {
@@ -230,16 +393,16 @@ import Testing
     }
 
     @Test func returnRunsTheWordsOrTheHighlightedAction() async {
-        let writer = FakeWriter(pieces: ["ok"])
-        let document = document("texto", writer: writer)
+        let document = document("texto", writer: FakeWriter(pieces: ["ok"]))
         document.assist.open()
-        document.assist.submit()
+        #expect(!document.assist.submit())
         #expect(document.assist.stage == .asking)
         document.assist.moveHighlight(by: 1)
         document.assist.moveHighlight(by: 1)
-        document.assist.submit()
+        #expect(document.assist.submit())
         #expect(document.assist.action == NoteAIAction.all[1])
-        document.assist.askAgain()
+        document.assist.close()
+        document.assist.open()
         document.assist.request = " um convite "
         document.assist.submit()
         #expect(document.assist.action == .custom("um convite"))
@@ -249,17 +412,7 @@ import Testing
         let actions = NoteSlashMenu.actions
         #expect(Set(actions.map(\.id)).count == actions.count)
         #expect(actions.compactMap { NoteSlashMenu.action(for: $0.id) } == NoteAIAction.all)
-        #expect(NoteSlashMenu.action(for: actions.last?.id ?? "") == nil)
-    }
-}
-
-@Suite struct ChipFlowTests {
-    @Test func breaksTheLineWhenAButtonDoesNotFit() {
-        let sizes = [60, 50, 40, 200].map { CGSize(width: $0, height: 28) }
-        let frames = ChipFlow.frames(for: sizes, width: 120, spacing: 6)
-        #expect(frames.map(\.minX) == [0, 66, 0, 0])
-        #expect(frames.map(\.minY) == [0, 0, 34, 68])
-        #expect(frames.last?.width == 120)
+        #expect(NoteSlashMenu.action(for: actions.first?.id ?? "") == nil)
     }
 }
 
