@@ -85,7 +85,9 @@ struct LinkOpener: Sendable {
         }
         if case .header(let name, let prefix) = request.config.auth {
             guard let secret, !secret.key.isEmpty else { throw ConnectionError.missingSecret }
-            for header in secret.headers { headers[header.name] = header.value }
+            // The key is not replaced by another spelling of its header, nor what was marked above.
+            var taken = Set((headers.keys + [name]).map { $0.lowercased() })
+            for header in secret.headers where taken.insert(header.name.lowercased()).inserted { headers[header.name] = header.value }
             headers[name] = headerValue(prefix: prefix, secret: secret.key)
         }
 

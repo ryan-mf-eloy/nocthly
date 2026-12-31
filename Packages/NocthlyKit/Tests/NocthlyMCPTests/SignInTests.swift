@@ -416,6 +416,13 @@ final class SecuredService: Sendable {
         let last = service.log.withLock { $0.headers.last }
         #expect(last?["authorization"] == "Bearer key" && last?["x-team"] == "7" && last?["x-region"] == "eu: west")
 
+        // None of them takes the place of the key or of what the transport writes itself.
+        try await harness.manager.save(config, secret: "key\nauthorization: Bearer other\nContent-Type: text/plain\nHost: a.test\nX-Team: 8")
+        #expect(await harness.wait { $0.status.isConnected } != nil)
+        let careful = service.log.withLock { $0.headers.last }
+        #expect(careful?["authorization"] == "Bearer key" && careful?["x-team"] == "8")
+        #expect(careful?["content-type"] == "application/json" && careful?["host"] != "a.test")
+
         var moved = config
         moved.transport = .http(url: URL(string: "https://elsewhere.test/mcp")!)
         try await harness.manager.save(moved, secret: nil)

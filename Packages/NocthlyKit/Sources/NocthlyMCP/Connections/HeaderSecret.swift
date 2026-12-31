@@ -20,12 +20,19 @@ struct HeaderSecret: Equatable, Sendable {
 
     var text: String { ([key] + others).joined(separator: "\n") }
 
+    /// The transport writes these for each request, and another value would break it or send it elsewhere.
+    private static let reserved: Set<String> = [
+        "accept", "connection", "content-encoding", "content-length", "content-type", "host", "last-event-id", "mcp-protocol-version",
+        "mcp-session-id", "transfer-encoding",
+    ]
+
     var headers: [(name: String, value: String)] {
         others.compactMap { line in
             guard let colon = line.firstIndex(of: ":") else { return nil }
             let name = line[..<colon].trimmingCharacters(in: .whitespaces)
             let value = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
-            return ConnectionRules.isHeaderName(name) && !value.isEmpty ? (name, value) : nil
+            guard ConnectionRules.isHeaderName(name), !Self.reserved.contains(name.lowercased()), !value.isEmpty else { return nil }
+            return (name, value)
         }
     }
 }

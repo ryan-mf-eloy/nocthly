@@ -459,6 +459,13 @@ struct EditorEngineTests {
         #expect(edits.touch(text.range(of: "| c | d |")))
         #expect(!edits.touch(text.range(of: "Oi")))
         #expect(!edits.touch(text.range(of: "fim")))
+
+        // Also after something was written elsewhere.
+        bench.moveCaret(to: 0)
+        bench.type("x")
+        edits.ranges = []
+        bench.engine.scrollView.setFrameSize(NSSize(width: 500, height: 400))
+        #expect(edits.touch((bench.text as NSString).range(of: "célula")))
     }
 
     private static func png(width: Int, height: Int) -> Data? {
