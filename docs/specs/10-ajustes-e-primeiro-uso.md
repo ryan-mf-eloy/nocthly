@@ -14,7 +14,7 @@ Uma coluna de nomes à esquerda, sem ícones, e o conteúdo à direita, direto n
 | Reuniões | Idioma, quem transcreve, o que fazer quando te chamam, imagens automáticas, áudio, quanto avisar das chamadas e de quais apps não, depois de quanto tempo apagar |
 | Capturas | Ver spec 09 |
 | Notas | Tamanho da letra, pasta própria (um cofre do Obsidian, por exemplo) |
-| Copiados | Ligar, pausar, por quanto tempo guardar, deixar de fora o que parece segredo, apps que nunca entram (os de senhas já estão lá e não saem), apagar. Um prazo menor diz quantos itens vão embora e pergunta antes |
+| Copiados | Ligar, pausar, por quanto tempo guardar, prévia dos links, deixar de fora o que parece segredo, apps que nunca entram (os de senhas já estão lá e não saem), apagar. Um prazo menor diz quantos itens vão embora e pergunta antes |
 | Tocando agora | Ligar, capa e barras com o notch fechado, nome de cada faixa, só caminhos oficiais, de onde vem |
 | Privacidade | Ocultação com o resultado do teste, o que fica e o que sai, permissões, o que roda sem perguntar, exportar tudo, apagar dados. No rodapé: versão, licenças, apresentação e atualização |
 

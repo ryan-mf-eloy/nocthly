@@ -33,5 +33,14 @@ Estados: `a fazer` · `em curso` · `CI` (compila, testado e visto no CI) · `Ma
 | R25 | Copiados | `NocthlyClipboard`, `ClipboardFeature` | Mac |
 | R26 | Projetos | `NocthlyStore`, `NocthlyAgents`, `ProjectsFeature` | Mac |
 | R27 | Tocando agora | `NocthlyMedia`, `PlayerFeature` | Mac |
+| R28 | Abrir puxando o notch com dois dedos | `NocthlyNotch` | Mac |
+| R29 | Arquivos no chat | `NocthlyFiles`, `NocthlyAgents`, `AssistantFeature` | Mac |
+| R30 | Falar em vez de digitar | `NocthlyAudio`, `NocthlyDesign` | Mac |
+| R31 | Agendas do Google e do Outlook, com resposta a convites | `NocthlyMCP`, `NocthlySystem` | Mac |
+| R32 | Várias contas por conexão, telas "Conectadas" e "Adicionar" | `NocthlyMCP`, `ConnectionsFeature` | Mac |
+| R33 | Ações nos cartões das conexões | `NocthlyMCP`, `NocthlyAgents`, `AssistantFeature` | Mac |
+| R34 | O que o assistente sabe: preferências, conhecimento, jargões e memória | `NocthlyStore`, `NocthlyAgents`, `SettingsFeature` | Mac |
+
+As agendas diretas (R31) dependem também de registrar o app no Google e na Microsoft: ver [AGENDAS](AGENDAS.md). A conta do Mac funciona sem isso. A transcrição na nuvem (R11) é opcional e pede uma chave da Deepgram ou da ElevenLabs.
 
 Nada está `pronto`: isso só acontece depois do roteiro em um Mac de verdade. O pacote para baixar está na [spec 12](specs/12-qualidade-e-release.md): falta a conta de desenvolvedor da Apple para notarizar.

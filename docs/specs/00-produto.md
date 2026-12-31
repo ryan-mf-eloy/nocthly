@@ -15,7 +15,7 @@ O Nocthly é um copiloto de IA para macOS que vive no notch. Fechado, é indisti
 | ID | Requisito | Spec |
 |---|---|---|
 | R01 | Vive no notch, disfarçado; pílula equivalente em telas sem notch | 02 |
-| R02 | Abre só por atalho personalizável | 02, 10 |
+| R02 | Abre só quando a pessoa pede: por atalho personalizável ou puxando o notch | 02, 10 |
 | R03 | Fluido e animado; leve quando parado | 03, 12 |
 | R04 | Fundo preto sólido ou gradiente semitransparente, configurável | 03 |
 | R05 | Logo: fundo preto, rosto centralizado | 03 |
@@ -41,6 +41,13 @@ O Nocthly é um copiloto de IA para macOS que vive no notch. Fechado, é indisti
 | R25 | Histórico do que é copiado, em qualquer formato, sem guardar senhas | 13 |
 | R26 | Projetos que separam reuniões, notas, conversas e o contexto do assistente | 14 |
 | R27 | O que está tocando, com player, prévia e atalho | 15 |
+| R28 | Dois dedos para baixo sobre o notch, na barra de menus, abrem o painel | 02 |
+| R29 | Arquivos e mídias anexados à conversa com o assistente | 05 |
+| R30 | Falar em vez de digitar; o texto aparece no campo e a pessoa envia | 05 |
+| R31 | Agendas do Google e do Outlook, pelo Mac ou por login direto, com resposta a convites | 06, 07 |
+| R32 | Mais de uma conta por conexão, sem uma tomar o lugar da outra | 06 |
+| R33 | Ações nos cartões das conexões, com confirmação: revisar um pull request, mudar o status de uma tarefa | 06 |
+| R34 | O que o assistente sabe da pessoa: preferências, conhecimento, jargões e memória | 05, 10 |
 
 ## Início
 

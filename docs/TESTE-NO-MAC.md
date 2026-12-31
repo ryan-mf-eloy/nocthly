@@ -1,6 +1,6 @@
 # Teste no Mac
 
-O CI compila, testa e fotografa o app em um Mac virtual. Ele não tem notch, microfone, chamadas, suas contas nem tela de 120 Hz. Este roteiro cobre o que só um Mac de verdade mostra. Reserve cerca de uma hora.
+O CI compila, testa e fotografa o app em um Mac virtual. Ele não tem notch, microfone, chamadas, suas contas nem tela de 120 Hz. Este roteiro cobre o que só um Mac de verdade mostra. Reserve cerca de uma hora e meia, ou faça uma seção por dia.
 
 Para cada item, anote **ok**, **falhou** (com o que apareceu) ou **não testei**. O que passar vira `pronto` no [ROADMAP](ROADMAP.md).
 
@@ -18,6 +18,11 @@ Para cada item, anote **ok**, **falhou** (com o que apareceu) ou **não testei**
 - [ ] Digitando em outro app, abrir o painel, trocar de aba e apertar botões não tira o cursor de lá: continue digitando.
 - [ ] Clicar em um campo do painel (ou `⌃⌥P`) leva o teclado para ele. Enviar, `Esc` ou clicar fora devolve o teclado ao app anterior, sem o painel piscar.
 - [ ] Dois dedos no trackpad, com o painel aberto: para os lados troca de aba ou volta de um detalhe, para cima fecha, e a pinça também fecha. O conteúdo acompanha os dedos, e as listas continuam rolando.
+- [ ] **Puxar para abrir.** Fechado, com o ponteiro sobre o notch, na barra de menus, dois dedos para baixo: a borda desce junto, há um toque leve no trackpad quando já basta, e soltar abre. Soltar antes desfaz. Para os lados e para cima, nada. Repita com a rolagem natural invertida.
+- [ ] Os menus e ícones ao lado do notch continuam clicáveis. Clicar no próprio notch também abre.
+- [ ] Digite em outro app, abra puxando e continue digitando: as letras seguem indo para lá.
+- [ ] Monitor externo sem notch, com Ajustes > Geral > Tela em "Do ponteiro": puxar no meio da barra de menus dele abre ali.
+- [ ] Clique em campos vazios (novo projeto, título de reunião, busca, chave): o texto de exemplo aparece inteiro, na linha certa, e some na primeira tecla, também com acento.
 - [ ] Cliques fora do painel chegam ao app de trás. Clique ao lado do notch fechado também chega à barra de menus.
 - [ ] Com um monitor externo: aparece na tela certa, e desconectar o cabo com o painel aberto não o perde.
 - [ ] Em tela cheia (vídeo, apresentação) o painel abre por cima e some ao fechar.
@@ -38,8 +43,11 @@ Para cada item, anote **ok**, **falhou** (com o que apareceu) ou **não testei**
 Faça uma chamada com outra pessoa, ou com você em outro aparelho, e **avise que está transcrevendo**.
 
 - [ ] Ao entrar na chamada, o Nocthly percebe e pergunta. Nada é ouvido antes de você confirmar.
+- [ ] O aviso traz a logo do app, colorida: Zoom, Teams, FaceTime e um Meet no navegador, com e sem evento na agenda.
+- [ ] Feche o aviso, saia da chamada e volte: ele não aparece de novo. Silencie um app pelo próprio aviso e desfaça em Ajustes > Reuniões > Mais.
+- [ ] Pergunte algo sobre a reunião e feche o painel na mesma hora: o notch pensa, um aviso traz a resposta, e "Ver na reunião" abre nela.
 - [ ] As permissões de Microfone e de Áudio do Sistema aparecem uma vez, com o motivo.
-- [ ] Você e as outras pessoas aparecem separados na transcrição, em até uns 2 segundos.
+- [ ] Você e as outras pessoas aparecem separados na transcrição. As primeiras palavras vêm em cerca de 1 segundo e o texto se firma em cerca de 2, sem pular na tela. Compare com o Granola, em português e em inglês, e anote.
 - [ ] Alguém diz o seu nome com uma pergunta: o aviso cai do notch com uma sugestão de resposta.
 - [ ] Quando outra pessoa compartilha a tela, as imagens aparecem sozinhas em até 15 s, uma por slide, só com a área compartilhada e sem o Nocthly. Quando **você** compartilha, nenhuma é tirada. Repita no Zoom, no Meet e no Teams, e anote qual falhou.
 - [ ] Só câmeras, por alguns minutos, com e sem o chat aberto: nenhuma imagem.
@@ -51,8 +59,9 @@ Faça uma chamada com outra pessoa, ou com você em outro aparelho, e **avise qu
 - [ ] Encerre o app do drive ou saia da conta e tire uma captura: ela fica neste Mac, com aviso. Volte a entrar: as reuniões que faltavam aparecem.
 - [ ] Troque de pasta e aceite levar os arquivos: capturas e reuniões continuam abrindo no app, e o que era seu na pasta antiga ficou lá.
 - [ ] Encerrar gera resumo, decisões e tarefas. Uma tarefa vira lembrete no app Lembretes.
+- [ ] Nuvem, se você tiver chave da Deepgram ou da ElevenLabs: Ajustes > Reuniões > Transcrição. A confirmação da reunião diz para onde o áudio vai. Desligue o Wi-Fi no meio: o Mac continua sozinho, avisa e não perde palavras.
 - [ ] Trocar de fone no meio da chamada não para a transcrição.
-- [ ] Português e inglês misturados: teste o motor multilíngue (Ajustes > Reuniões; baixa cerca de 860 MB).
+- [ ] Português e inglês misturados: teste o motor multilíngue (Ajustes > Reuniões; baixa cerca de 860 MB, e quem já o usava baixa de novo a parte que mudou).
 
 ## 4. IA e contas (8 min)
 
@@ -66,6 +75,13 @@ Faça uma chamada com outra pessoa, ou com você em outro aparelho, e **avise qu
 - [ ] Uma ferramenta que pede mais permissão do que o primeiro login deu: o Nocthly pede para entrar de novo e a chamada funciona depois.
 - [ ] Cole um comando com dois cabeçalhos: os dois chegam ao servidor.
 - [ ] Feche o app no meio de uma resposta e abra de novo: a conversa diz que ela foi interrompida.
+- [ ] No esforço máximo, o seletor continua animado no chat, com o menu fechado. Com o painel fechado ou "Reduzir movimento", para.
+- [ ] **Arquivos.** Anexe por botão, arrastando e colando: um PDF, um Word, uma planilha, uma foto HEIC e um áudio. Pergunte sobre cada um. Troque de modelo e veja a nota em cada arquivo. Uma pasta e um `.pages` são recusados com explicação.
+- [ ] **Voz.** Clique no microfone do campo, no início e no assistente: o texto aparece enquanto você fala, e nada é enviado sozinho. `Esc` desiste. Teste durante uma reunião transcrita e com AirPods.
+- [ ] **Duas contas** do Google no Gmail: o navegador deixa escolher, as duas aparecem com o endereço, e a aprovação de um envio diz a conta. Conecte a mesma conta de novo: o app diz que já estava. Remova a primeira e continue uma conversa que usava a segunda.
+- [ ] **Agendas.** Conexões > Agendas > Google ou Outlook: adicione a conta em Contas de Internet e ela aparece sozinha no Nocthly. Esconda uma agenda e veja o início mudar. Com o app registrado ([AGENDAS](AGENDAS.md)), entre direto e responda a um convite: vou, talvez, não vou.
+- [ ] **Ações.** Em um repositório de teste do GitHub: aprove, peça mudanças, comente, feche e reabra. Fazer merge pede uma chave com essa permissão. Linear ou ClickUp: mude o status. Gmail: "Responder" só cria um rascunho. Toda ação mostra o que vai acontecer e em qual conta antes de acontecer.
+- [ ] **Ajustes > Assistente.** Preencha nome e o que você faz, mude o tom, arraste uma pasta para Conhecimento e pergunte algo que esteja nela. Crie um jargão, diga como ele soa e fale-o em uma reunião. Diga "lembre que prefiro reuniões de manhã", aprove e use Desfazer.
 - [ ] Um servidor customizado e o Obsidian (plugin Local REST API), se você usa.
 
 ## 5. Notas e capturas (9 min)
@@ -83,6 +99,7 @@ Faça uma chamada com outra pessoa, ou com você em outro aparelho, e **avise qu
 
 - [ ] `⌃⌥V` > **Guardar o que eu copio**. Anote se o macOS perguntou algo, e o quê.
 - [ ] Copie um texto do Safari, um link, uma imagem, um arquivo do Finder e uma célula do Excel ou do Numbers: cada um aparece como ele é, com o ícone do app certo. Clique em um e cole em outro app: sai igual.
+- [ ] Copie o link de uma notícia e abra o painel: imagem, título e descrição chegam em um segundo, sem nada se mover. Um link do Google Docs ou de redefinir senha fica só com o endereço. Desligue a prévia nos Ajustes: elas somem na hora.
 - [ ] Copie uma senha do app que você usa (Senhas da Apple, 1Password, Bitwarden…), pelo app **e** pela extensão do navegador: ela não aparece. No Senhas da Apple e no Proton Pass, olhe de novo depois de 2 minutos.
 - [ ] Copie uma senha digitada em uma nota, longa e misturada: não entra. Uma curta ou feita só de palavras pode entrar: o app não garante essas.
 - [ ] Arraste um item para outro app e para a Mesa.
