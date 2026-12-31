@@ -151,7 +151,7 @@ O que dá para fazer com a coisa que está na tela, ali mesmo: aprovar um pull r
 | Jira | tarefa | mudar status (só se o servidor listar as transições), comentar, atribuir a mim |
 | Todoist, Asana | tarefa | concluir, comentar, reabrir, atribuir a mim |
 | Gmail | conversa | responder (vira rascunho), arquivar, excluir |
-| Superhuman | conversa | arquivar, excluir, só se o esquema do servidor aceitar (ele não publica os argumentos) |
+| Superhuman | conversa | arquivar (pergunta antes qual é a última mensagem, que o servidor exige), excluir |
 | Google Calendar | evento | vou, talvez, não vou |
 | Notion | página | comentar |
 | Slack | conversa | responder ali |

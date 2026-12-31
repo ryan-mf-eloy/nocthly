@@ -420,18 +420,22 @@ private let where_ = #""owner":{"type":"string"},"repo":{"type":"string"}"#
 @Suite struct SuperhumanTests {
     private static let threads = #"{"threads":[{"thread_id":"t1","subject":"Contract","from":"Carla <carla@acme.test>","snippet":"Final version","unread":true}]}"#
 
-    /// What the tools take is not published, so there is an action only where the server says it takes these.
     @Test func mailCanBeArchivedWhereTheServerTakesIt() throws {
         let id = #""thread_id":{"type":"string"}"#
         let service = try Service("superhuman", [
-            ("update_thread", #"{"type":"object","properties":{\#(id),"mark_done":{"type":"boolean"}},"required":["thread_id"]}"#),
+            ("update_thread", #"{"type":"object","properties":{\#(id),"mark_done":{"type":"boolean"},"last_message_id":{"type":"string"}},"required":["thread_id","last_message_id"]}"#),
+            ("get_thread", #"{"type":"object","properties":{\#(id),"message_limit":{"type":"integer"}},"required":["thread_id"]}"#),
             ("trash_thread", #"{"type":"object","properties":{\#(id)},"required":["thread_id"]}"#),
-        ])
+        ], access: ["get_thread": .read])
         let row = try service.thing("list_threads", Self.threads)
         guard case .mail(let mail)? = row.detail else { return #expect(Bool(false)) }
         #expect(mail.sender == "Carla" && mail.isUnread && row.title == "Contract")
         #expect(row.kinds == [.archive, .trash])
-        #expect(try row.action(.archive).arguments == ["thread_id": "t1", "mark_done": true])
+        let archive = try row.action(.archive)
+        #expect(archive.question?.tool == "get_thread" && archive.question?.arguments == ["thread_id": "t1", "message_limit": 2])
+        let ready = try archive.answered(#"{"thread_id":"t1","messages":[{"message_id":"m1"},{"message_id":"m2"}]}"#)
+        #expect(ready.arguments == ["thread_id": "t1", "mark_done": true, "last_message_id": "m2"])
+        #expect(throws: WidgetActionError.unknown) { try archive.answered(#"{"messages":[]}"#) }
 
         let other = try Service("superhuman", [("update_thread", #"{"type":"object","properties":{"id":{"type":"string"}}}"#)])
         #expect(try other.thing("list_threads", Self.threads).actions == nil)

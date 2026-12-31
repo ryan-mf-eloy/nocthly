@@ -40,7 +40,7 @@ struct ActionRule: Sendable {
         case choice(String, [String] = [])
     }
 
-    enum Subject: Sendable { case person, author, choices, choicesByName, lastMessage, failedRun(String), head(String) }
+    enum Subject: Sendable { case person, author, choices, choicesByName, lastMessage, failedRun(String), head(String), newestMessage(String) }
 
     struct Asks: Sendable {
         var subject: Subject
@@ -241,10 +241,14 @@ extension ActionRule {
         ActionRule(kind: .trash, tools: ["trash_thread"], arguments: ["threadId": .fact(.id)]),
     ]
 
-    /// Superhuman publishes what its tools do and not what they take, so these exist only if its schemas have these names.
-    /// Archiving is what it calls done.
+    /// Archiving is what Superhuman calls done, and it wants to know which message was the last one seen.
     private static let superhuman: [ActionRule] = [
-        ActionRule(kind: .archive, tools: ["update_thread"], arguments: ["thread_id": .fact(.id), "mark_done": .fixed(true)]),
+        ActionRule(
+            kind: .archive, tools: ["update_thread"], arguments: ["thread_id": .fact(.id), "mark_done": .fixed(true)],
+            asks: Asks(subject: .newestMessage("last_message_id"), tools: ["get_thread"], arguments: [
+                "thread_id": .fact(.id), "message_limit?": .fixed(2), "include_comments?": .fixed(false), "include_drafts?": .fixed(false),
+            ])
+        ),
         ActionRule(kind: .trash, tools: ["trash_thread"], arguments: ["thread_id": .fact(.id)]),
     ]
 
@@ -357,7 +361,7 @@ extension ActionRule.Asks {
     /// Whether nothing the result says could take its place.
     fileprivate var isAlwaysNeeded: Bool {
         switch subject {
-        case .person, .choices, .choicesByName, .failedRun: true
+        case .person, .choices, .choicesByName, .failedRun, .newestMessage: true
         // Without an answer the service decides about that itself.
         case .author, .lastMessage, .head: false
         }
@@ -375,6 +379,7 @@ extension ActionRule.Asks {
         case .lastMessage: subject = .lastMessage
         case .failedRun(let argument): subject = .failedRun(argument: argument)
         case .head(let argument): subject = .head(argument: argument)
+        case .newestMessage(let argument): subject = .newestMessage(argument: argument)
         }
         for name in tools {
             guard let tool = live[name], tool.access == .read else { continue }
@@ -425,7 +430,7 @@ struct ToolShape {
         case nil: break
         }
         switch question?.subject {
-        case .person(let path)?, .failedRun(let path)?, .head(let path)?:
+        case .person(let path)?, .failedRun(let path)?, .head(let path)?, .newestMessage(let path)?:
             guard part(at: root(of: path)) != nil else { return false }
             coming.insert(root(of: path))
         case .lastMessage?: coming.formUnion(["replyToMessageId", "to", "subject"])

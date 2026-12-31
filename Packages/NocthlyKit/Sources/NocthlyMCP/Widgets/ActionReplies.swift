@@ -29,6 +29,9 @@ public enum ActionReplies {
             let facts = Things.answer(to: (json.find("thread") ?? json).items("messages") ?? [])
             guard let message = facts[.message], let people = facts[.recipients], let subject = facts[.subject] else { throw WidgetActionError.unknown }
             action.arguments = action.arguments.setting(message, at: "replyToMessageId").setting(people, at: "to").setting(subject, at: "subject")
+        case .newestMessage(let path):
+            guard let last = (json.find("thread") ?? json).items("messages")?.last?.find("message_id", "id")?.stringValue else { throw WidgetActionError.unknown }
+            action.arguments = action.arguments.setting(.string(last), at: path)
         case .failedRun(let path):
             let runs = json.items("check_runs", "checks") ?? json.list ?? []
             guard let run = failedRun(among: runs) else { throw runs.contains(where: hasFailed) ? WidgetActionError.unknown : .nothingFailed }

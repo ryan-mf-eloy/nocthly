@@ -40,6 +40,8 @@ public struct WidgetAction: Codable, Hashable, Identifiable, Sendable {
             /// The last message of a mail conversation, and who to answer.
             case lastMessage
             case failedRun(argument: String)
+            /// The number of the last message of a conversation, which a service takes to know nothing came since.
+            case newestMessage(argument: String)
             case head(argument: String)
         }
 
