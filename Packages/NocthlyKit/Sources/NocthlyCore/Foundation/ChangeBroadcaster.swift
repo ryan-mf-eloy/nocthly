@@ -11,8 +11,8 @@ public final class ChangeBroadcaster<Value: Sendable>: Sendable {
         makeStream(first: { nil })
     }
 
-    /// Like `stream()`, but delivers the current value first. `current` is read after the listener is
-    /// registered, so a change happening at the same moment is never missed.
+    /// Like `stream()`, but delivers the current value first. `current` is read in the same step the listener is
+    /// registered, so a change happening at the same moment is neither missed nor hidden by the older value.
     public func stream(startingWith current: @autoclosure () -> Value) -> AsyncStream<Value> {
         makeStream(first: { current() })
     }
@@ -23,12 +23,19 @@ public final class ChangeBroadcaster<Value: Sendable>: Sendable {
         continuation.onTermination = { [weak self] _ in
             self?.listeners.withLock { _ = $0.removeValue(forKey: id) }
         }
-        listeners.withLock { $0[id] = continuation }
-        if let value = first() { continuation.yield(value) }
+        listeners.withLock {
+            $0[id] = continuation
+            if let value = first() { continuation.yield(value) }
+        }
         return stream
     }
 
-    public func send(_ value: Value) {
-        for continuation in listeners.withLock({ Array($0.values) }) { continuation.yield(value) }
+    /// `value` is read in the same step it is delivered. When two threads announce a state they both changed, the
+    /// last delivery then carries the last state. Never call this while holding the lock `value` needs.
+    public func send(_ value: @autoclosure () -> Value) {
+        listeners.withLock {
+            let value = value()
+            for continuation in $0.values { continuation.yield(value) }
+        }
     }
 }

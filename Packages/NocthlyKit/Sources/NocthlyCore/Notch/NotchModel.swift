@@ -18,18 +18,27 @@ public final class NotchModel {
     /// Called when the user picks a peek action.
     @ObservationIgnored public var onPeekAction: ((Peek, Peek.Action) -> Void)?
 
+    @ObservationIgnored private var expiries: [UUID: Task<Void, Never>] = [:]
+
     public init() {}
 
     public func send(_ event: NotchState.Event) {
         let previous = state.phase
         state.handle(event)
-        if case .show(let peek) = event, let duration = peek.duration {
-            Task { [weak self] in
-                try? await Task.sleep(for: .seconds(duration))
-                self?.send(.dismissPeek(id: peek.id))
-            }
-        }
+        if case .show(let peek) = event { expire(peek) }
         if state.phase != previous { onChange?(previous) }
+    }
+
+    /// A notice shown again gets its whole time, not what was left of the first one.
+    private func expire(_ peek: Peek) {
+        expiries.removeValue(forKey: peek.id)?.cancel()
+        guard let duration = peek.duration else { return }
+        expiries[peek.id] = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(duration))
+            guard !Task.isCancelled, let self else { return }
+            expiries[peek.id] = nil
+            send(.dismissPeek(id: peek.id))
+        }
     }
 
     public func choose(_ action: Peek.Action, on peek: Peek) {

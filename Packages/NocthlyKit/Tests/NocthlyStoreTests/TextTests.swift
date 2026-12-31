@@ -23,6 +23,18 @@ struct TextTests {
         #expect(plain.text == text)
     }
 
+    @Test func hostileBracketsAreQuickAndDoNotExhaustTheStack() {
+        let many = 100_000
+        for text in [
+            String(repeating: "[", count: many) + "x" + String(repeating: "]", count: many),
+            String(repeating: "[", count: many), String(repeating: "[a](", count: many), String(repeating: "<", count: many),
+        ] {
+            let time = ContinuousClock().measure { _ = PlainText(markdown: text) }
+            #expect(time < .seconds(4), "\(text.prefix(4))")
+        }
+        #expect(PlainText(markdown: "[![foto](Attachments/a.png)](https://a.com)").links == ["Attachments/a.png", "https://a.com"])
+    }
+
     @Test func collectsDestinations() {
         let plain = PlainText(markdown: "[a](<um dois.md>) ![b](Attachments/x%20y.png) [c]() [d](https://e.com/(f) \"t\")")
         #expect(plain.links == ["um dois.md", "Attachments/x%20y.png", "https://e.com/(f)"])

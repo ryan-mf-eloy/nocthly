@@ -65,6 +65,7 @@ final class NoteDocument: Identifiable {
         self.assist = assist
         delay = autosaveDelay
         self.now = now
+        if isStored { saver.startsFrom(note) }
         assist.attach(to: self)
         countWords()
     }
@@ -138,11 +139,14 @@ final class NoteDocument: Identifiable {
     func setPinned(_ isPinned: Bool) { note.isPinned = isPinned }
 
     /// Takes a version changed outside the screen, unless it would replace text the person has just written.
+    /// The saver then finds the other version when it writes, and keeps it.
     func adopt(_ stored: Note) {
         guard !saver.pending.contains(id), saver.failures[id] == nil else { return }
         isStored = true
         if stored != note { note = stored }
-        guard !hasUnsavedText, stored.body != text else { return }
+        guard !hasUnsavedText else { return }
+        saver.startsFrom(stored)
+        guard stored.body != text else { return }
         text = stored.body
         updateHeadline()
         countWords()

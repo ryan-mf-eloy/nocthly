@@ -23,9 +23,9 @@ public struct Note: Codable, Hashable, Identifiable, Sendable {
     }
 
     public var title: String {
-        let line = body.split(whereSeparator: \.isNewline).lazy
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .first { !$0.isEmpty } ?? ""
+        // Lists ask for many titles, so only the first line is read.
+        let start = body.firstIndex { !$0.isWhitespace } ?? body.endIndex
+        let line = body[start...].prefix { !$0.isNewline }.trimmingCharacters(in: .whitespaces)
         var title = Substring(line)
         while let first = title.first, first == "#" { title = title.dropFirst() }
         for marker in ["- [ ] ", "- [x] ", "- ", "* ", "> "] where title.hasPrefix(marker) {
@@ -34,6 +34,22 @@ public struct Note: Codable, Hashable, Identifiable, Sendable {
         }
         let cleaned = title.trimmingCharacters(in: .whitespaces)
         return cleaned.isEmpty ? L("Nota sem título", "Untitled note") : cleaned
+    }
+}
+
+extension Note {
+    /// A new note that keeps the other version of a text changed in two places, so that neither is lost.
+    public static func conflictCopy(of body: String, updatedAt: Date, meetingID: UUID? = nil) -> Note {
+        Note(body: markedAsConflict(body), updatedAt: updatedAt, meetingID: meetingID)
+    }
+
+    private static func markedAsConflict(_ body: String) -> String {
+        let mark = L("(conflito)", "(conflict)")
+        guard let start = body.firstIndex(where: { !$0.isWhitespace }) else { return mark }
+        let end = body[start...].firstIndex(where: \.isNewline) ?? body.endIndex
+        // Text added to these lines would break them.
+        if ["```", "~~~", "|", "!["].contains(where: body[start...].hasPrefix) { return "\(mark)\n\n\(body)" }
+        return "\(body[..<end]) \(mark)\(body[end...])"
     }
 }
 

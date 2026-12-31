@@ -42,7 +42,7 @@ public struct NoteAttachments: NoteImageStoring {
     @discardableResult
     public func removeOrphans(olderThan age: TimeInterval = 86_400) async throws -> Int {
         let files = FileManager.default.items(in: folder, olderThan: age)
-        guard !files.isEmpty else { return 0 }
+        guard !files.isEmpty, database.damagedFiles.isEmpty else { return 0 }
         let orphans = try await database.read { db in
             // Looks for the bare name instead of parsing links, so an unusual way to embed an image never loses it.
             var orphans = Dictionary(uniqueKeysWithValues: files.map { ($0.lastPathComponent, $0) })

@@ -5,7 +5,9 @@ import NocthlyCore
 
 /// Calendar and Reminders through EventKit.
 public actor AppleCalendar: CalendarService {
-    private let store = EKEventStore()
+    /// Made when first allowed: one made before the person gives access can keep answering with nothing.
+    private lazy var store = EKEventStore()
+    private lazy var reminders = EKEventStore()
 
     public init() {}
 
@@ -33,15 +35,15 @@ public actor AppleCalendar: CalendarService {
     }
 
     public func addReminder(title: String, notes: String?, due: Date?) async throws {
-        guard try await store.requestFullAccessToReminders() else { throw CalendarError.remindersDenied }
-        let reminder = EKReminder(eventStore: store)
+        guard try await reminders.requestFullAccessToReminders() else { throw CalendarError.remindersDenied }
+        let reminder = EKReminder(eventStore: reminders)
         reminder.title = title
         reminder.notes = notes
-        reminder.calendar = store.defaultCalendarForNewReminders()
+        reminder.calendar = reminders.defaultCalendarForNewReminders()
         if let due {
             reminder.dueDateComponents = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: due)
         }
-        try store.save(reminder, commit: true)
+        try reminders.save(reminder, commit: true)
     }
 
     private static func convert(_ event: EKEvent) -> CalendarEvent {

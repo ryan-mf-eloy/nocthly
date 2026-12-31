@@ -56,6 +56,33 @@ struct DatabaseTests {
         #expect(try NocthlyDatabase.openReplacingDamaged(folder: folder.url).damagedFile == nil)
     }
 
+    @Test func keepsTheFilesADamagedDatabaseMayStillNeed() async throws {
+        let folder = try TemporaryFolder()
+        try folder.write("img", to: "Attachments/a.png", age: 200_000)
+        let shot = "Meetings/\(UUID().uuidString)/1.png"
+        try folder.write("img", to: shot)
+        try folder.write(String(repeating: "not a database ", count: 200), to: NocthlyDatabase.fileName)
+        let (database, damaged) = try NocthlyDatabase.openReplacingDamaged(folder: folder.url)
+        #expect(try await database.removeOrphanedFiles(olderThan: 0) == 0)
+        #expect(folder.exists("Attachments/a.png") && folder.exists(shot))
+
+        try FileManager.default.removeItem(at: #require(damaged))
+        #expect(try await database.removeOrphanedFiles(olderThan: 0) == 2)
+    }
+
+    @Test func errorsAreInWordsForThePerson() async throws {
+        let database = try NocthlyDatabase.inMemory()
+        await #expect(throws: StoreError.database(code: 1)) {
+            try await database.read { try $0.execute(sql: "SELECT segredo FROM nada") }
+        }
+        await #expect(throws: StoreError.diskFull) {
+            try await database.write([]) { _ in throw DatabaseError(resultCode: .SQLITE_FULL, sql: "INSERT INTO note") }
+        }
+        for error in [StoreError.diskFull, .busy, .damaged, .inaccessible, .database(code: 1)] {
+            #expect(!error.localizedDescription.contains("SQL"))
+        }
+    }
+
     @Test func savesEvenWhenTheCallerIsCancelled() async throws {
         let store = try NoteStore(database: .inMemory())
         let note = Note(body: "Último parágrafo")

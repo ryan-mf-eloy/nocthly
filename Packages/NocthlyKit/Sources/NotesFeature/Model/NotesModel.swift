@@ -82,6 +82,7 @@ final class NotesModel {
     /// Loads and follows the repository until the surrounding task is cancelled.
     func run() async {
         saver.onFailure = { [weak self] change, error in self?.changeFailed(change, error) }
+        saver.onConflict = { [weak self] in self?.conflictKept() }
         saver.retryFailures()
         // Listens first, so that nothing changed during the first reading is missed.
         let changes = services.notes.changes()
@@ -134,6 +135,13 @@ final class NotesModel {
             openDefault()
             toast = NToastItem(L("Esta nota foi apagada", "This note was deleted"), symbol: "trash")
         }
+    }
+
+    func conflictKept() {
+        toast = NToastItem(
+            L("A nota mudou em outro lugar. A outra versão ficou em uma cópia.", "The note changed elsewhere. The other version is in a copy."),
+            symbol: "doc.on.doc"
+        )
     }
 
     private func changeFailed(_ change: NoteSaver.Change, _ error: any Error) {

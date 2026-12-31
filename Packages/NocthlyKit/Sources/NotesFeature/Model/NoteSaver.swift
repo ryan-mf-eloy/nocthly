@@ -34,12 +34,21 @@ final class NoteSaver {
     @ObservationIgnored private(set) var mark = 0
     /// A pin or a deletion that failed. Failed text is in `failures` instead.
     @ObservationIgnored var onFailure: ((Change, any Error) -> Void)?
+    /// A note had changed somewhere else, and that version was kept as another note.
+    @ObservationIgnored var onConflict: (() -> Void)?
 
     @ObservationIgnored private let notes: any NotesRepository
     @ObservationIgnored private var queue: [Change] = []
     @ObservationIgnored private var worker: Task<Void, Never>?
+    /// The text each open note is known to have in the repository. A different one came from somewhere else.
+    @ObservationIgnored private var known: [UUID: String] = [:]
 
     init(notes: any NotesRepository) { self.notes = notes }
+
+    /// The text on screen was read from the repository, and what is written next is based on it.
+    func startsFrom(_ note: Note) {
+        if !pending.contains(note.id), failures[note.id] == nil { known[note.id] = note.body }
+    }
 
     func save(_ note: Note) {
         // A version still waiting is replaced where it is; nobody needs the older one.
@@ -56,6 +65,7 @@ final class NoteSaver {
     func delete(_ id: UUID) {
         queue.removeAll { $0.noteID == id }
         failures[id] = nil
+        known[id] = nil
         add(.delete(id))
     }
 
@@ -95,10 +105,22 @@ final class NoteSaver {
         worker = nil
     }
 
+    /// The mirror folder, the assistant or a meeting may have changed the note while the person was writing.
+    private func keepOtherVersion(than note: Note) async throws {
+        guard let expected = known[note.id], let stored = try await notes.note(id: note.id),
+              stored.body != expected, stored.body != note.body
+        else { return }
+        try await notes.save(.conflictCopy(of: stored.body, updatedAt: stored.updatedAt, meetingID: stored.meetingID))
+        known[note.id] = stored.body
+        onConflict?()
+    }
+
     private func write(_ change: Change) async throws {
         switch change {
         case .save(let note):
+            try await keepOtherVersion(than: note)
             try await notes.save(note)
+            known[note.id] = note.body
         case .pin(let id, let isPinned):
             guard var note = try await notes.note(id: id), note.isPinned != isPinned else { return }
             note.isPinned = isPinned

@@ -33,9 +33,17 @@ public struct DataEraser: DataErasing {
         let erasesMeetings = isEverything || scope == .meetings
         let erasesNotes = isEverything || scope == .notes
 
+        // One thing that cannot be removed, e.g. a secret in a locked keychain, does not keep the rest.
+        var failure: (any Error)?
         if isEverything, let connections {
-            for state in await connections.currentStates() { try await connections.remove(id: state.id) }
+            for state in await connections.currentStates() {
+                do { try await connections.remove(id: state.id) } catch { failure = error }
+            }
         }
+        // A file edited since the last sync would bring its note back.
+        if erasesNotes, let mirror { _ = try? await mirror.sync() }
+        // One that resisted stays in the list, or nobody could try again.
+        let forgetsConnections = isEverything && failure == nil
         try await database.write(Set(NocthlyDatabase.Area.allCases)) { db in
             if erasesConversations { try db.execute(sql: "DELETE FROM conversation") }
             if erasesMeetings {
@@ -49,20 +57,29 @@ public struct DataEraser: DataErasing {
             }
             if isEverything {
                 try db.execute(sql: "DELETE FROM capture")
-                try db.execute(sql: "DELETE FROM connection")
+                if forgetsConnections { try db.execute(sql: "DELETE FROM connection") }
                 if mirror == nil { try db.execute(sql: "DELETE FROM mirrored_note") }
             }
         }
         if erasesNotes, let mirror {
             // An unreachable folder is not a reason to fail: its files are removed when it comes back.
             _ = try? await mirror.sync()
-            if isEverything { try await mirror.forgetPreviousFolders() }
+            if isEverything {
+                do { try await mirror.forgetPreviousFolders() } catch { failure = error }
+            }
         }
         await compact()
 
-        // Last, because this is what can fail. Whatever stays is an orphan, removed on a later launch.
-        if erasesMeetings { try FileManager.default.removeItemIfPresent(at: database.meetingsFolder) }
-        if erasesNotes { try FileManager.default.removeItemIfPresent(at: NoteAttachments(database: database).folder) }
+        // A file of these that stays is an orphan, removed on a later launch.
+        var files: [URL] = []
+        if erasesMeetings { files.append(database.meetingsFolder) }
+        if erasesNotes { files.append(NoteAttachments(database: database).folder) }
+        // A database put aside because it was damaged still has most of its text.
+        if isEverything { files += database.damagedFiles }
+        for file in files {
+            do { try FileManager.default.removeItemIfPresent(at: file) } catch { failure = error }
+        }
+        if let failure { throw failure }
     }
 
     /// Rewrites the file so nothing erased can be recovered from its free space or its log.
