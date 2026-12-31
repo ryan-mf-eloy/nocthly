@@ -87,6 +87,10 @@ private final class Capture: CaptureService {
             liveMeeting: { live }, displayID: { 42 }, now: { Self.noon }, timeZone: zone
         )
     }
+    @Test func everyToolNameIsReserved() async {
+        #expect(NativeTools.names.isSuperset(of: await tools().tools().map(\.name)))
+    }
+
     private func run(_ name: String, _ arguments: JSONValue = [:], in tools: NativeTools? = nil) async throws -> ToolResult {
         try await (tools ?? self.tools()).call(ToolCall(id: "1", name: name, arguments: arguments))
     }

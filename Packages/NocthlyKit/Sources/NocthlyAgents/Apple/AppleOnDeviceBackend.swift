@@ -41,7 +41,7 @@ public struct AppleOnDeviceBackend: AgentBackend {
             if case .unavailable(let reason) = state { throw AgentError.unavailable(reason) }
             let text = OnDevicePrompt(request)
             let session = LanguageModelSession(instructions: text.instructions)
-            let options = GenerationOptions(sampling: nil, temperature: nil, maximumResponseTokens: min(request.maxOutputTokens, 1200))
+            let options = GenerationOptions(maximumResponseTokens: min(request.maxOutputTokens, 1200))
             do {
                 var written = ""
                 for try await snapshot in session.streamResponse(to: text.prompt, options: options) {

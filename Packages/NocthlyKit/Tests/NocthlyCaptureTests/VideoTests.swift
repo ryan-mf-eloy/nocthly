@@ -80,16 +80,15 @@ struct VideoTests {
     @Test func separateAudioTracksAreJoined() async throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         let video = try await item().fileURL
-        let composition = AVMutableComposition()
         let sources = [(video, AVMediaType.video), (try tone("system", 440), .audio), (try tone("microphone", 880), .audio)]
-        for (url, type) in sources {
-            let track = try #require(try await AVURLAsset(url: url).loadTracks(withMediaType: type).first)
-            let target = try #require(composition.addMutableTrack(withMediaType: type, preferredTrackID: kCMPersistentTrackID_Invalid))
-            try target.insertTimeRange(try await track.load(.timeRange), of: track, at: .zero)
-        }
         let url = folder.appending(path: "two tracks.mp4")
-        try await VideoFile.export(composition, preset: AVAssetExportPresetPassthrough, to: url, as: .mp4)
+        try await AudioTracks.copyTracks(sources, to: url, as: .mp4)
         #expect(try await AVURLAsset(url: url).loadTracks(withMediaType: .audio).count == 2)
+
+        // `mixDown` hides errors on purpose, so the step that may fail runs by itself first.
+        let workFolder = folder.appending(path: "work", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: workFolder, withIntermediateDirectories: true)
+        #expect(try await AudioTracks.mix(url, to: workFolder.appending(path: "mixed.mp4"), workFolder: workFolder))
 
         await AudioTracks.mixDown(url)
         #expect(try await AVURLAsset(url: url).loadTracks(withMediaType: .audio).count == 1)

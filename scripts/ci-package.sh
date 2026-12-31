@@ -13,6 +13,6 @@ fi
 swift test --package-path Packages/NocthlyKit --skip-build 2>&1 | tee artifacts/logs/tests.log | grep -vE '^◇|✔ Test [^r]' | tail -80
 tests=${PIPESTATUS[0]}
 bin=$(swift build --package-path Packages/NocthlyKit --show-bin-path)
-"$bin/nocthly-snapshots" artifacts/snapshots 2>&1 | grep -vE '^rendered' | tail -20
+NOCTHLY_SNAPSHOTS_ON_SCREEN=1 "$bin/nocthly-snapshots" artifacts/snapshots 2>&1 | grep -vE '^rendered' | tail -20
 snapshots=${PIPESTATUS[0]}
 [ "$tests" -eq 0 ] && [ "$snapshots" -eq 0 ]

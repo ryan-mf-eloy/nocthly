@@ -99,7 +99,11 @@ enum CLISystem {
         try check(posix_spawn_file_actions_adddup2(&actions, spawn.output, 1), "adddup2")
         try check(posix_spawn_file_actions_adddup2(&actions, spawn.errors, 2), "adddup2")
         if let directory = spawn.workingDirectory {
+            #if canImport(Darwin)
+            try check(posix_spawn_file_actions_addchdir(&actions, directory), "addchdir")
+            #else
             try check(posix_spawn_file_actions_addchdir_np(&actions, directory), "addchdir")
+            #endif
         }
 
         var mask = sigset_t()

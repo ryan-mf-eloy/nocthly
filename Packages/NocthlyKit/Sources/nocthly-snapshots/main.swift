@@ -24,28 +24,53 @@ func allScenes() -> [SnapshotScene] {
         + CaptureScenes.all() + ConnectionsScenes.all() + SettingsScenes.all()
 }
 
+/// What `cacheDisplay` draws differs from the screen: no blur of what lies behind, and rough edges on some shapes.
+/// The screen itself is captured when macOS allows it. Off by default, because it covers the desktop while it runs.
+let usesScreen = ProcessInfo.processInfo.environment["NOCTHLY_SNAPSHOTS_ON_SCREEN"] == "1"
+
 func render(_ scene: SnapshotScene, to url: URL) async throws {
     let margin: CGFloat = 24
-    let frame = CGRect(x: -10_000, y: -10_000, width: scene.size.width + 2 * margin, height: scene.size.height + margin)
-    let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
+    let size = CGSize(width: scene.size.width + 2 * margin, height: scene.size.height + margin)
+    let screen = NSScreen.screens.first?.frame ?? .zero
+    let origin = usesScreen ? CGPoint(x: 0, y: screen.maxY - size.height) : CGPoint(x: -10_000, y: -10_000)
+    let window = NSWindow(contentRect: CGRect(origin: origin, size: size), styleMask: .borderless, backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
+    window.level = .screenSaver
     let host = NSHostingView(rootView: scene.view
         .frame(width: scene.size.width, height: scene.size.height)
         .background(NotchShape(topRadius: 18, bottomRadius: 30).fill(.black).padding(.horizontal, -18))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(LinearGradient(colors: [.purple, .indigo], startPoint: .top, endPoint: .bottom))
         .environment(\.colorScheme, .dark))
-    host.frame = CGRect(origin: .zero, size: frame.size)
+    host.safeAreaRegions = []
+    host.frame = CGRect(origin: .zero, size: size)
     window.contentView = host
     window.orderFrontRegardless()
+    defer { window.close() }
     // Lets `.task` modifiers load their data and entrance animations settle.
     try await Task.sleep(for: .milliseconds(700))
+    if usesScreen, await captureScreen(CGRect(origin: .zero, size: size), to: url) { return }
     host.layoutSubtreeIfNeeded()
-    defer { window.close() }
     guard let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { throw CocoaError(.fileWriteUnknown) }
     host.cacheDisplay(in: host.bounds, to: bitmap)
     guard let png = bitmap.representation(using: .png, properties: [:]) else { throw CocoaError(.fileWriteUnknown) }
     try png.write(to: url)
+}
+
+/// - Parameter area: in points, from the top left of the main display.
+func captureScreen(_ area: CGRect, to url: URL) async -> Bool {
+    try? FileManager.default.removeItem(at: url)
+    let process = Process()
+    process.executableURL = URL(filePath: "/usr/sbin/screencapture")
+    process.arguments = ["-x", "-R", "\(Int(area.minX)),\(Int(area.minY)),\(Int(area.width)),\(Int(area.height))", url.path]
+    let status = await withCheckedContinuation { continuation in
+        process.terminationHandler = { continuation.resume(returning: $0.terminationStatus) }
+        do { try process.run() } catch {
+            process.terminationHandler = nil
+            continuation.resume(returning: -1)
+        }
+    }
+    return status == 0 && FileManager.default.fileExists(atPath: url.path)
 }
 
 Task { @MainActor in

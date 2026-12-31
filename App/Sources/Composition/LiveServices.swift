@@ -1,0 +1,200 @@
+import AppKit
+import NocthlyAgents
+import NocthlyAudio
+import NocthlyCapture
+import NocthlyCore
+import NocthlyMCP
+import NocthlyMeetings
+import NocthlyStore
+import NocthlySystem
+
+/// The real services, wired together. The only place that knows every module.
+@MainActor
+final class LiveServices {
+    let services: AppServices
+    let capture: ScreenCaptureService
+    /// Something about the stored data the person should know, in words for them.
+    let storageNotice: String?
+
+    private let database: NocthlyDatabase
+    private let mirror: NotesMirror
+    private let attachments: NoteAttachments
+    private let connections: ConnectionManager
+    private let meetings: MeetingController
+    private let programs: CLIRuntime
+    private let bridge: BridgeListener
+    private let settings: SettingsStore
+    private var settingsTask: Task<Void, Never>?
+
+    /// `~/Library/Application Support/Nocthly`
+    static var folder: URL { URL.applicationSupportDirectory.appending(path: "Nocthly", directoryHint: .isDirectory) }
+
+    init(
+        settings: SettingsStore, system: any SystemActions,
+        confirmCertificate: @escaping @Sendable (LocalCertificateRequest) async -> Bool,
+        currentDisplay: @escaping @Sendable () async -> UInt32?
+    ) throws {
+        let folder = Self.folder
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+        let (database, storageNotice) = try Self.openDatabase(in: folder)
+
+        let notes = NoteStore(database: database), conversations = ConversationStore(database: database)
+        let meetingStore = MeetingStore(database: database)
+        let secrets = KeychainSecretStore(), calendar = AppleCalendar(), approvals = ApprovalQueue()
+        let attachments = NoteAttachments(database: database)
+        let mirror = NotesMirror(database: database, folder: settings.settings.notes.mirrorFolder)
+        let capture = ScreenCaptureService()
+
+        // Tools. The meeting controller comes later, and the tools only ask for it when they run.
+        let controller = MutexBox<MeetingController?>(nil)
+        let native = NativeTools(
+            notes: notes, meetings: meetingStore, calendar: calendar, capture: capture,
+            liveMeeting: {
+                guard let controller = controller.withLock({ $0 }) else { return nil }
+                return await NativeTools.currentMeeting(of: controller)
+            },
+            displayID: currentDisplay
+        )
+        let connections = ConnectionManager(
+            repository: ConnectionStore(database: database), secrets: secrets, approvals: approvals,
+            reservedToolNames: NativeTools.names, clientVersion: version, confirmCertificate: confirmCertificate,
+            openURL: { url in await system.open(url) }
+        )
+        let hub = ToolHub(native: native, connections: connections, approvals: approvals, store: settings)
+
+        // Models.
+        let transport = URLSessionHTTPTransport()
+        let programs = CLIRuntime(folder: folder.appending(path: "cli", directoryHint: .isDirectory))
+        let bridge = BridgeListener(socketURL: BridgeListener.defaultSocketURL(in: folder)) { connection in
+            Task { await Self.serve(hub, to: connection, version: version) }
+        }
+        let provider: BridgeCommandProvider = { _ in
+            guard let program = Bundle.main.url(forAuxiliaryExecutable: "nocthly-bridge") else {
+                throw CocoaError(.fileNoSuchFile)
+            }
+            return bridge.command(bridge: program, session: UUID().uuidString)
+        }
+        let backends: [any AgentBackend] = [
+            AnthropicBackend(secrets: secrets, transport: transport),
+            OpenAIBackend(secrets: secrets, transport: transport),
+            GeminiBackend(secrets: secrets, transport: transport),
+            ClaudeCLIBackend(runtime: programs, bridge: provider),
+            CodexBackend(runtime: programs, bridge: provider),
+            AntigravityBackend(runtime: programs, bridge: provider),
+            AppleOnDeviceBackend(),
+        ]
+        let router = ModelRouter(backends: backends, settings: settings.reader)
+        let text = TextGenerator(router: router)
+        let widget: AgentRuntime.WidgetBuilder = { call, tool, result in
+            guard let tool else { return nil }
+            return connections.widget(for: call, tool: tool, result: result)
+        }
+        let assistant = AgentRuntime(
+            conversations: conversations, router: router, tools: hub, settings: settings.reader, widget: widget
+        )
+
+        // Answers for the meeting are turns like any other, but they are not part of the history.
+        let aside = ConversationStore(database: try NocthlyDatabase.inMemory())
+        let meetingAssistant = AgentRuntime(
+            conversations: aside, router: router, tools: hub, settings: settings.reader, widget: widget
+        )
+        let meetings = MeetingController(
+            transcriber: MeetingTranscriber(), detector: MeetingDetector(), meetings: meetingStore, notes: notes,
+            text: text, capture: capture, screenTools: .system, calendar: calendar, settings: settings.reader
+        ) { request, onPartial in
+            try await MeetingAnswering.answer(request, with: meetingAssistant, in: aside, onPartial: onPartial)
+        }
+        controller.withLock { $0 = meetings }
+
+        services = AppServices(
+            notes: notes, conversations: conversations, meetings: meetingStore, captures: CaptureStore(database: database),
+            connections: connections, assistant: assistant, text: text, backends: backends, meetingControl: meetings,
+            capture: capture, calendar: calendar, permissions: SystemPermissions(), secrets: secrets, approvals: approvals,
+            system: system, noteImages: attachments,
+            eraser: DataEraser(database: database, mirror: mirror, connections: connections),
+            updates: GitHubUpdates(repository: "ryan-mf-eloy/nocthly", currentVersion: version),
+            handoff: AssistantHandoff()
+        )
+        self.settings = settings
+        self.storageNotice = storageNotice
+        self.database = database
+        self.attachments = attachments
+        self.mirror = mirror
+        self.capture = capture
+        self.connections = connections
+        self.meetings = meetings
+        self.programs = programs
+        self.bridge = bridge
+    }
+
+    /// The app opens even when the disk or the file does not let it save. It says so instead of losing things quietly.
+    private static func openDatabase(in folder: URL) throws -> (NocthlyDatabase, String?) {
+        do {
+            let (database, damaged) = try NocthlyDatabase.openReplacingDamaged(folder: folder)
+            guard let damaged else { return (database, nil) }
+            return (database, L(
+                "O arquivo de dados estava danificado. Comecei outro e guardei o antigo como \(damaged.lastPathComponent).",
+                "The data file was damaged. I started a new one and kept the old one as \(damaged.lastPathComponent)."
+            ))
+        } catch {
+            return (try NocthlyDatabase.inMemory(), L(
+                "Não consegui abrir seus dados: \(error.localizedDescription) Nada será salvo até resolver isso.",
+                "Your data could not be opened: \(error.localizedDescription) Nothing is saved until this is fixed."
+            ))
+        }
+    }
+
+    // MARK: Life cycle
+
+    /// Everything here may take a while and none of it delays the notch.
+    func start() {
+        // Without the bridge the command-line apps still answer, only without tools.
+        try? bridge.start()
+        Task { [connections] in try? await connections.start() }
+        Task { [mirror] in await mirror.start() }
+        Task { [meetings] in await meetings.recover() }
+        Task(priority: .background) { [database, attachments] in
+            try? await Task.sleep(for: .seconds(20))
+            _ = try? await database.removeOrphanedFiles()
+            _ = try? await attachments.removeOrphans()
+        }
+        settingsTask = Task { [mirror, meetings, updates = settings.updates()] in
+            var last: (folder: URL?, detects: Bool)?
+            for await settings in updates {
+                if last?.folder != settings.notes.mirrorFolder || last == nil { await mirror.setFolder(settings.notes.mirrorFolder) }
+                if last?.detects != settings.meetings.detectsMeetings { await meetings.updateDetection() }
+                last = (settings.notes.mirrorFolder, settings.meetings.detectsMeetings)
+            }
+        }
+    }
+
+    /// After sleep or when the network returns.
+    func reconnect() { Task { [connections] in await connections.retryFailed() } }
+
+    /// The mirror only watches recent files. Opening the notes is the moment to look at all of them.
+    func syncNotes() { Task { [mirror] in _ = try? await mirror.sync() } }
+
+    /// Saves what is open. The caller limits how long it waits.
+    func shutdown() async {
+        settingsTask?.cancel()
+        await withTaskGroup(of: Void.self) { [meetings, programs, connections, mirror, capture] group in
+            group.addTask { await meetings.shutdown() }
+            group.addTask { await programs.terminateAll() }
+            group.addTask { await connections.stop() }
+            group.addTask { await mirror.stop() }
+            group.addTask {
+                for await state in capture.recordingState() {
+                    if case .recording = state { _ = try? await capture.stopRecording() }
+                    return
+                }
+            }
+        }
+        bridge.stop()
+    }
+
+    private nonisolated static func serve(_ hub: ToolHub, to connection: BridgeConnection, version: String) async {
+        defer { connection.close() }
+        let server = NocthlyMCPServer(version: version, list: { await hub.tools() }, call: { try await hub.call($0) })
+        try? await server.serve(input: connection.readDescriptor, output: connection.writeDescriptor)
+    }
+}

@@ -26,6 +26,7 @@
 		A8E5A056612FDD9368C7EC71 /* CaptureFeature in Frameworks */ = {isa = PBXBuildFile; productRef = 68FF0A90327C5EFD9EB74B1B /* CaptureFeature */; };
 		B8DECEBA37B69282B3B90179 /* NocthlyAgents in Frameworks */ = {isa = PBXBuildFile; productRef = 9CD03CDBDCFD633BCEA8CA3C /* NocthlyAgents */; };
 		BB41FEC4F5CBB7316F4CF19D /* MeetingsFeature in Frameworks */ = {isa = PBXBuildFile; productRef = 719E485AB16B960A9946FAD0 /* MeetingsFeature */; };
+		CB3322DB4844F62A888CF1D5 /* LiveServices.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF40BFB51853D58ABB2D24E0 /* LiveServices.swift */; };
 		DB8A4A59F417B0C12F8D0A8F /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE30D6FFEA698F692D28EAF9 /* AppDelegate.swift */; };
 		DEA4DE475210C528581BB909 /* NocthlyAudio in Frameworks */ = {isa = PBXBuildFile; productRef = 6BF3BAC046AE4F37F659A8E2 /* NocthlyAudio */; };
 		E7F86BBADE1563F7400CBCF6 /* NocthlyCore in Frameworks */ = {isa = PBXBuildFile; productRef = ECF2A522BDA320A53E9F94E8 /* NocthlyCore */; };
@@ -39,6 +40,7 @@
 		75759BC795A3B511A0289341 /* Nocthly.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Nocthly.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		AE30D6FFEA698F692D28EAF9 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		C397FEFAACBF54EE92FF3BF6 /* NocthlyKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = NocthlyKit; path = Packages/NocthlyKit; sourceTree = SOURCE_ROOT; };
+		CF40BFB51853D58ABB2D24E0 /* LiveServices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveServices.swift; sourceTree = "<group>"; };
 		F19F97A83165E41CBA1D4511 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
 		FA7C33376D1C695C5A3534F8 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -87,6 +89,7 @@
 		40FC3DDCECC625A461AA0B21 /* Sources */ = {
 			isa = PBXGroup;
 			children = (
+				DF8708972A6A9CCA1CC6AAC5 /* Composition */,
 				AE30D6FFEA698F692D28EAF9 /* AppDelegate.swift */,
 				F19F97A83165E41CBA1D4511 /* main.swift */,
 			);
@@ -107,6 +110,14 @@
 				C397FEFAACBF54EE92FF3BF6 /* NocthlyKit */,
 			);
 			path = Packages;
+			sourceTree = "<group>";
+		};
+		DF8708972A6A9CCA1CC6AAC5 /* Composition */ = {
+			isa = PBXGroup;
+			children = (
+				CF40BFB51853D58ABB2D24E0 /* LiveServices.swift */,
+			);
+			path = Composition;
 			sourceTree = "<group>";
 		};
 		EDFCFD9AC27386D2B6AB3CB1 /* Resources */ = {
@@ -225,6 +236,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				DB8A4A59F417B0C12F8D0A8F /* AppDelegate.swift in Sources */,
+				CB3322DB4844F62A888CF1D5 /* LiveServices.swift in Sources */,
 				350CCB7D556B8B5C20471D48 /* main.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

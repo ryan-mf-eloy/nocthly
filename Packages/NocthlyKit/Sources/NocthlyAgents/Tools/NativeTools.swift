@@ -9,6 +9,12 @@ public struct NativeTools: ToolProvider {
     /// Reads that still ask before their first use in a conversation.
     static let askingOncePerConversation: Set<String> = ["screen_capture"]
 
+    /// Every name the app itself answers to, `find_tools` and `use_tool` included. No connected server may take one.
+    public static let names: Set<String> = [
+        "notes_search", "notes_read", "notes_create", "notes_update", "meetings_search", "meeting_current",
+        "calendar_events", "reminder_create", "screen_capture", ToolSearch.findName, ToolSearch.useName,
+    ]
+
     private let notes: any NotesRepository
     private let meetings: any MeetingsRepository
     private let calendar: any CalendarService

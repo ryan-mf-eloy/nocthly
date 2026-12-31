@@ -11,6 +11,9 @@ public final class NotchController: NSObject {
         if case .recording = activity { true } else { false }
     }
 
+    /// Draws a camera housing of this size on screens without one, to develop and to record demonstrations.
+    public var simulatedHousing: CGSize?
+
     private let model: NotchModel
     private let settings: SettingsStore
     private let factory: StealthWindowFactory
@@ -261,7 +264,11 @@ public final class NotchController: NSObject {
             return false
         }
 
-        let resolved = NotchGeometry.resolve(ScreenMetrics(screen: screen))
+        var resolved = NotchGeometry.resolve(ScreenMetrics(screen: screen))
+        if let simulatedHousing, !resolved.isPhysical {
+            resolved.size = simulatedHousing
+            resolved.isPhysical = true
+        }
         let moved = screenID != nil && screenID != screen.displayID
         screenID = screen.displayID
         let frame = resolved.canvasFrame(size: NotchLayout.canvas)
