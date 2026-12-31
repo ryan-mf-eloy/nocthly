@@ -105,7 +105,7 @@ nonisolated enum ClipWords {
             app.map { L("O \($0) fica de fora", "\($0) is left out") } ?? L("O app fica de fora", "The app is left out")
         )
         case .privateKey: (L("Uma chave não foi guardada", "A key was not saved"), L("É uma chave privada", "It is a private key"))
-        case .token: (L("Uma chave não foi guardada", "A key was not saved"), L("Dá acesso a um serviço", "It opens a service"))
+        case .token: (L("Uma chave não foi guardada", "A key was not saved"), L("Dá acesso a um serviço", "It gives access to a service"))
         case .cardNumber: (L("Um número de cartão não foi guardado", "A card number was not saved"), L("É um número de cartão válido", "It is a valid card number"))
         case .looksLikePassword: (L("Isto não foi guardado", "This was not saved"), L("Parece uma senha", "It looks like a password"))
         // Password managers do it, and so do private windows, whatever was copied there.

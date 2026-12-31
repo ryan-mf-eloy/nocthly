@@ -165,7 +165,7 @@ struct CaptureTile: View {
         return items + [
             NMenuItem(L("Mostrar no Finder", "Show in Finder"), symbol: "folder") { model.reveal(item) },
             .separator,
-            NMenuItem(L("Tirar da lista", "Take off the list"), symbol: "minus.circle") { Task { await model.remove(item) } },
+            NMenuItem(L("Tirar da lista", "Remove from the list"), symbol: "minus.circle") { Task { await model.remove(item) } },
             NMenuItem(L("Apagar arquivo", "Delete file"), symbol: "trash", isDestructive: true) { model.deleting = [item] },
         ]
     }
@@ -221,7 +221,7 @@ struct CaptureTile: View {
             .accessibilityAction(named: L("Copiar", "Copy")) { Task { await model.copy(item) } }
             .accessibilityAction(named: isPicked ? L("Tirar da seleção", "Deselect") : L("Selecionar", "Select")) { model.pick(item.id) }
             .accessibilityAction(named: L("Mostrar no Finder", "Show in Finder")) { model.reveal(item) }
-            .accessibilityAction(named: L("Tirar da lista", "Take off the list")) { Task { await model.remove(item) } }
+            .accessibilityAction(named: L("Tirar da lista", "Remove from the list")) { Task { await model.remove(item) } }
             .accessibilityAction(named: L("Apagar arquivo", "Delete file")) { model.deleting = [item] }
     }
 
