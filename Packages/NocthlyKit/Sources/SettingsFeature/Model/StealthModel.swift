@@ -8,41 +8,36 @@ nonisolated struct StealthPresentation: Equatable, Sendable {
 
     var tone: Tone
     var title: String
+    /// Empty when the title says it all.
     var message: String
-    var symbol: String
 
     init(_ status: StealthStatus) {
         switch status {
         case .hidden:
             tone = .good
             title = L("Oculto nas capturas modernas", "Hidden from modern captures")
-            message = L("O teste capturou a tela dos dois jeitos atuais do macOS e o Nocthly não apareceu.",
-                        "The test captured the screen in both current macOS ways and Nocthly did not show up.")
-            symbol = "eye.slash.fill"
+            message = ""
         case .notGuaranteed:
             tone = .warning
             title = L("Este macOS mostra o Nocthly", "This macOS shows Nocthly")
             message = L("O teste enxergou o painel. Feche o Nocthly antes de compartilhar a tela.",
                         "The test could see the panel. Close Nocthly before you share your screen.")
-            symbol = "eye.fill"
         case .inconclusive(let reason):
             tone = .unknown
             title = L("Não foi possível verificar", "Could not check")
             message = reason
-            symbol = "questionmark"
         case .off:
             tone = .off
             title = L("Ocultação desligada", "Hiding is off")
             message = L("O painel aparece em capturas e compartilhamentos como qualquer janela.",
                         "The panel shows up in captures and screen sharing like any other window.")
-            symbol = "eye.fill"
         }
     }
 
     /// Goes with every result.
     static var caveat: String {
-        L("Apps que usam APIs antigas de captura ainda podem mostrar o painel, e os pontos laranja e roxo do macOS sempre aparecem.",
-          "Apps that use old capture APIs may still show the panel, and the orange and purple dots of macOS always appear.")
+        L("Apps com APIs antigas de captura ainda podem mostrar o painel. Os pontos laranja e roxo do macOS sempre aparecem.",
+          "Apps with old capture APIs may still show the panel. The orange and purple dots of macOS always appear.")
     }
 }
 

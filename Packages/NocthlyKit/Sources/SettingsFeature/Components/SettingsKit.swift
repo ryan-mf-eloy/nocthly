@@ -14,26 +14,52 @@ nonisolated extension EnvironmentValues {
     }
 }
 
-/// The scrolling column every section is written in.
+/// The scrolling column every section is written in. Goes to the setting that was searched for.
 struct SettingsPage<Content: View>: View {
     @Environment(\.settingsScrollAnchor) private var anchor
+    @Environment(\.soughtSetting) private var sought
     @ViewBuilder let content: Content
 
+    /// Room at the sides for the highlight of a row, which goes beyond its text.
+    static var bleed: CGFloat { NTheme.Space.m }
+
     var body: some View {
-        NScroll {
-            VStack(alignment: .leading, spacing: NTheme.Space.xl) { content }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.top, 2)
-                .padding(.bottom, NTheme.Space.xxxl)
-                // Room for the focus rings and the scroll indicator.
-                .padding(.leading, 2)
-                .padding(.trailing, NTheme.Space.s)
+        ScrollViewReader { scroll in
+            NScroll {
+                VStack(alignment: .leading, spacing: NTheme.Space.xl) { content }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.bottom, NTheme.Space.xxl)
+                    .padding(.leading, Self.bleed)
+                    .padding(.trailing, NTheme.Space.inset)
+            }
+            .defaultScrollAnchor(anchor)
+            .task(id: sought) {
+                guard let sought else { return }
+                // A page that has just come in has no places yet, nor has a part that was folded.
+                do { try await Task.sleep(for: .milliseconds(60)) } catch { return }
+                withAnimation(NMotion.page.animation()) { scroll.scrollTo(sought, anchor: .center) }
+            }
         }
-        .defaultScrollAnchor(anchor)
     }
 }
 
-/// A titled surface with one line per setting and hairlines between them.
+/// Lines one below the other with a hairline between them, straight on the panel.
+struct SettingsLines<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Group(subviews: content) { subviews in
+                ForEach(subviews) { subview in
+                    if subview.id != subviews.first?.id { NDivider() }
+                    subview
+                }
+            }
+        }
+    }
+}
+
+/// Settings that belong together, with a small caption when it says something the lines do not.
 struct SettingsGroup<Content: View, Trailing: View>: View {
     let title: String?
     let footer: String?
@@ -51,34 +77,18 @@ struct SettingsGroup<Content: View, Trailing: View>: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: NTheme.Space.s) {
-            if let title {
-                NSectionHeader(title) { trailing }.padding(.horizontal, NTheme.Space.xs)
-            }
-            VStack(spacing: 0) {
-                Group(subviews: content) { subviews in
-                    ForEach(subviews) { subview in
-                        if subview.id != subviews.first?.id {
-                            Rectangle().fill(NTheme.line).frame(height: 1).padding(.leading, NTheme.Space.l)
-                        }
-                        subview
-                    }
-                }
-            }
-            .background(NTheme.surface, in: shape)
-            if let footer { CaptionText(footer).padding(.horizontal, NTheme.Space.xs) }
+        VStack(alignment: .leading, spacing: NTheme.Space.xs) {
+            if let title { NSectionHeader(title) { trailing } }
+            SettingsLines { content }
+            if let footer { CaptionText(footer) }
         }
     }
-
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: NTheme.Radius.card, style: .continuous) }
 }
 
 extension View {
-    /// The margins of one line of a `SettingsGroup`.
+    /// The height of one line of a `SettingsGroup`.
     func settingsLine() -> some View {
-        padding(.horizontal, NTheme.Space.l)
-            .padding(.vertical, 10)
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        padding(.vertical, NTheme.Space.xs + 2).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
     }
 }
 
@@ -90,7 +100,9 @@ struct SettingsRow<Leading: View, Trailing: View>: View {
     private let leading: Leading
     private let trailing: Trailing
 
-    /// - Parameter isWarning: the detail is a problem.
+    /// - Parameters:
+    ///   - detail: only for a consequence the person could not guess, or the state of something.
+    ///   - isWarning: the detail is a problem.
     init(
         _ title: String, detail: String? = nil, isWarning: Bool = false,
         @ViewBuilder trailing: () -> Trailing, @ViewBuilder leading: () -> Leading = { EmptyView() }
@@ -113,7 +125,7 @@ struct SettingsRow<Leading: View, Trailing: View>: View {
     }
 }
 
-/// The title of a setting and its explanation.
+/// The name of a setting and, below it, its consequence.
 struct SettingsText: View {
     let title: String
     let detail: String?
@@ -126,17 +138,54 @@ struct SettingsText: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(NTheme.Fonts.body).foregroundStyle(NTheme.textPrimary)
+        VStack(alignment: .leading, spacing: 1) {
+            Text(title).nText(.body, NTheme.textPrimary)
             if let detail, !detail.isEmpty {
                 Text(detail)
-                    .font(NTheme.Fonts.caption)
-                    .foregroundStyle(isWarning ? NTheme.warning : NTheme.textSecondary)
+                    .nText(.caption, isWarning ? NTheme.warning : NTheme.textSecondary)
+                    .contentTransition(.opacity)
                     .transition(.opacity)
             }
         }
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// What few people change, behind one line. Search opens it when the setting is inside.
+struct SettingsFoldRow<Content: View>: View {
+    let title: String
+    /// What is inside, in a word or a number.
+    var value: String?
+    @Binding var isOpen: Bool
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SurfaceButton { isOpen.toggle() } label: { isHovered in
+                HStack(spacing: NTheme.Space.s) {
+                    Text(title).nText(.body, NTheme.textPrimary)
+                    Spacer(minLength: NTheme.Space.s)
+                    if let value, !isOpen { Text(value).nText(.caption, NTheme.textSecondary).lineLimit(1).transition(.opacity) }
+                    Image(systemName: "chevron.right")
+                        .font(NTheme.Fonts.symbol(10, weight: .medium))
+                        .foregroundStyle(isHovered ? NTheme.textPrimary : NTheme.textSecondary)
+                        .rotationEffect(.degrees(isOpen ? 90 : 0))
+                        .frame(width: 16)
+                }
+                .settingsLine()
+            }
+            .accessibilityValue(isOpen ? L("aberto", "expanded") : L("fechado", "collapsed"))
+            if isOpen {
+                VStack(spacing: 0) {
+                    NDivider()
+                    SettingsLines { content }
+                }
+                .padding(.leading, NTheme.Space.l)
+                .transition(.opacity.combined(with: .offset(y: -6)))
+            }
+        }
+        .nAnimation(.control, value: isOpen)
     }
 }
 
@@ -148,8 +197,7 @@ struct CaptionText: View {
 
     var body: some View {
         Text(text)
-            .font(NTheme.Fonts.caption)
-            .foregroundStyle(NTheme.textSecondary)
+            .nText(.caption, NTheme.textSecondary)
             .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -162,18 +210,14 @@ struct ProblemText: View {
     init(_ message: String) { self.message = message }
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 5) {
-            Image(systemName: "exclamationmark.triangle.fill").imageScale(.small)
-            Text(message).fixedSize(horizontal: false, vertical: true)
-        }
-        .font(NTheme.Fonts.caption)
-        .foregroundStyle(NTheme.warning)
-        .accessibilityElement(children: .combine)
-        .transition(.opacity)
+        Text(message)
+            .nText(.caption, NTheme.warning)
+            .fixedSize(horizontal: false, vertical: true)
+            .transition(.opacity)
     }
 }
 
-/// A button whose surface answers to the pointer and to the keyboard focus.
+/// A button whose looks are the content's own. It answers to the pointer and shows the keyboard focus.
 struct SurfaceButton<Label: View>: View {
     @FocusState private var isFocused: Bool
     @State private var isHovered = false
@@ -198,9 +242,7 @@ struct SurfaceButton<Label: View>: View {
             .buttonStyle(PressStyle())
             .focused($isFocused)
             .focusEffectDisabled()
-            .overlay {
-                if isFocused { shape.stroke(NTheme.accent, lineWidth: 2).padding(-2).allowsHitTesting(false) }
-            }
+            .focusRing(isFocused, in: shape)
             .onHover { isHovered = $0 }
             .animation(NMotion.hover, value: isHovered)
             .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -210,36 +252,34 @@ struct SurfaceButton<Label: View>: View {
 }
 
 private struct PressStyle: ButtonStyle {
-    @Environment(\.nocthlyReduceMotion) private var reduceMotion
-
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .opacity(configuration.isPressed ? 0.75 : 1)
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.985 : 1)
+            .opacity(configuration.isPressed ? 0.7 : 1)
             .animation(NMotion.hover, value: configuration.isPressed)
     }
 }
 
-/// A link that opens in the browser.
+/// Words that lead somewhere: another page, or the browser.
 struct LinkButton: View {
     let title: String
+    let isExternal: Bool
     let action: @MainActor () -> Void
 
-    init(_ title: String, action: @escaping @MainActor () -> Void) {
+    init(_ title: String, isExternal: Bool = true, action: @escaping @MainActor () -> Void) {
         self.title = title
+        self.isExternal = isExternal
         self.action = action
     }
 
     var body: some View {
         SurfaceButton(radius: NTheme.Radius.small, action: action) { isHovered in
             HStack(spacing: 3) {
-                Text(title).underline(isHovered)
-                Image(systemName: "arrow.up.right").font(.system(size: 8, weight: .semibold))
+                Text(title)
+                if isExternal { Image(systemName: "arrow.up.right").font(NTheme.Fonts.symbol(8, weight: .medium)) }
             }
-            .font(NTheme.Fonts.caption)
-            .foregroundStyle(NTheme.accentText)
-            .padding(.vertical, 3)
+            .nText(.caption, isHovered ? NTheme.textPrimary : NTheme.textSecondary)
+            .frame(minHeight: NTheme.minimumTarget)
         }
-        .accessibilityAddTraits(.isLink)
+        .accessibilityAddTraits(isExternal ? .isLink : [])
     }
 }

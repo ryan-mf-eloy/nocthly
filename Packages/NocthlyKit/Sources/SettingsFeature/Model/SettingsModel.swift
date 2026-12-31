@@ -7,7 +7,9 @@ import Observation
 /// What the settings sections share. Lives as long as the screen; does nothing until a section loads its part.
 @Observable
 final class SettingsModel {
-    enum FolderTarget { case mirror, captures }
+    enum FolderTarget { case general, captures, notes }
+    /// What takes the whole screen of the settings.
+    enum Page: Hashable { case sections, licences }
 
     let services: AppServices
     let settings: SettingsStore
@@ -19,6 +21,30 @@ final class SettingsModel {
     let erasure: ErasureModel
     let updates: UpdatesModel
     let calls: CallWatch
+    let storage: StorageModel
+
+    private(set) var page = Page.sections
+    /// The parts that were opened. They stay so while the settings are on screen.
+    var unfolded: Set<SettingsFold> = []
+
+    /// Where the licences are read from. The scenes have no app around them, so they bring their own.
+    @ObservationIgnored var licencesFile = Licences.file
+    /// Freezes the recorder of the main shortcut, for the scenes.
+    @ObservationIgnored var recorderPreview: NShortcutRecorder.Preview?
+
+    /// The kind of work whose model is being chosen.
+    var choosing: ModelPurpose?
+
+    /// What is being searched for.
+    var query = "" {
+        didSet { if query != oldValue { picked = 0 } }
+    }
+    private(set) var picked = 0
+    /// Where search has just led to. It is lit for a moment.
+    private(set) var sought: SettingID?
+    @ObservationIgnored private var seeking: Task<Void, Never>?
+    /// The scenes keep it lit.
+    @ObservationIgnored var lightingTime = Duration.seconds(1.6)
 
     var toast: NToastItem?
     private(set) var loginProblem: String?
@@ -27,7 +53,10 @@ final class SettingsModel {
     var folderWaiting: FolderTarget?
     private var connections: [ConnectionState] = []
 
-    init(services: AppServices, notch: NotchModel, settings: SettingsStore, hotkeys: HotkeyStore = .shared) {
+    /// - Parameter mover: takes the files along when the general folder changes. Without it nothing is offered.
+    init(
+        services: AppServices, notch: NotchModel, settings: SettingsStore, hotkeys: HotkeyStore = .shared, mover: StorageMover? = nil
+    ) {
         self.services = services
         self.settings = settings
         self.notch = notch
@@ -38,9 +67,84 @@ final class SettingsModel {
         erasure = ErasureModel(eraser: services.eraser)
         updates = UpdatesModel(checker: services.updates)
         calls = CallWatch(control: services.meetingControl)
+        storage = StorageModel(storage: services.storage, settings: settings, mover: mover)
     }
 
-    func open(_ section: SettingsSection) { notch.send(.open(.settings(section))) }
+    // MARK: - Going around
+
+    func open(_ section: SettingsSection) {
+        page = .sections
+        query = ""
+        notch.send(.open(.settings(section)))
+    }
+
+    func show(_ page: Page) { self.page = page }
+
+    /// - Parameter step: -1 for the section above, 1 for the one below.
+    func move(_ step: Int, from section: SettingsSection) {
+        let all = SettingsSection.allCases
+        guard let index = all.firstIndex(of: section), all.indices.contains(index + step) else { return }
+        open(all[index + step])
+    }
+
+    // MARK: - Searching
+
+    var isSearching: Bool { !query.allSatisfy(\.isWhitespace) }
+    /// As many as fit, so there is nothing to scroll. Another letter brings the rest.
+    var found: [SettingID] { Array(SettingsSearch.results(for: query).prefix(9)) }
+
+    func pick(_ step: Int) { picked = min(max(picked + step, 0), max(found.count - 1, 0)) }
+
+    func openPicked() {
+        let found = found
+        if found.indices.contains(picked) { seek(found[picked]) }
+    }
+
+    /// Goes to a setting and shows which one it is.
+    func seek(_ id: SettingID) {
+        if let fold = id.fold { unfolded.insert(fold) }
+        open(id.section)
+        notch.returnKeyboard()
+        sought = id
+        seeking?.cancel()
+        seeking = Task { [weak self, lightingTime] in
+            do { try await Task.sleep(for: lightingTime) } catch { return }
+            self?.sought = nil
+        }
+    }
+
+    // MARK: - Keys and accounts
+
+    /// The key goes to the service it is from, whatever the row it was pasted in.
+    func saveKey() async {
+        let row = providers.editing
+        guard let owner = await providers.saveDraft() else { return }
+        notch.returnKeyboard()
+        if owner != row {
+            // The row that lights up is another one.
+            let name = AIFamily(owner).name
+            toast = NToastItem(L("Chave salva em \(name)", "Key saved in \(name)"), symbol: "key")
+        }
+    }
+
+    func editKey(of id: BackendID) {
+        providers.edit(id)
+        notch.write(in: .settings(.ai))
+    }
+
+    func stopEditingKey() {
+        providers.edit(nil)
+        notch.returnKeyboard()
+    }
+
+    /// The official program does the signing in. Its command is ready to be pasted in the Terminal.
+    func signIn(to id: BackendID, with command: String) {
+        services.system.copyToClipboard(command)
+        services.system.open(Self.terminal)
+        providers.waitForSignIn(to: id)
+    }
+
+    static let terminal = URL(filePath: "/System/Applications/Utilities/Terminal.app")
 
     // MARK: - General
 
@@ -76,26 +180,41 @@ final class SettingsModel {
     }
 
     func pickFolder(for target: FolderTarget) {
-        let prompt = switch target {
-        case .mirror: L("Espelhar aqui", "Mirror here")
-        case .captures: L("Salvar aqui", "Save here")
-        }
         Task {
+            let prompt = L("Guardar aqui", "Save here")
             guard let url = await whilePinned({ await services.system.pickFolder(prompt: prompt) }) else { return }
             switch target {
-            case .mirror: settings.settings.notes.mirrorFolder = url
+            case .general: storage.use(url)
             case .captures: settings.settings.capture.folder = url
+            case .notes: settings.settings.notes.mirrorFolder = url
             }
         }
     }
 
+    func choose(_ place: StorageLocation) {
+        if storage.choose(place) { return }
+        if let website = place.website { services.system.open(website) }
+    }
+
+    func bringFiles() {
+        Task {
+            guard let count = await storage.move() else { return }
+            let message = count == 1 ? L("1 arquivo levado", "1 file moved") : L("\(count) arquivos levados", "\(count) files moved")
+            toast = NToastItem(message, symbol: "checkmark")
+        }
+    }
+
+    /// Whether the captures go with everything else. Turning it off asks for a folder of their own.
+    var capturesInGeneralFolder: Bool {
+        get { settings.settings.capture.folder == nil }
+        set { if newValue { settings.settings.capture.folder = nil } else { chooseFolder(for: .captures) } }
+    }
+
     /// The files stay where they are.
-    func stopMirroring() {
+    func forgetNotesFolder() {
         guard let folder = settings.settings.notes.mirrorFolder else { return }
         settings.settings.notes.mirrorFolder = nil
-        toast = NToastItem(
-            L("Espelho desligado. Os arquivos ficam na pasta.", "Mirroring is off. The files stay in the folder.")
-        ) { [settings] in
+        toast = NToastItem(L("Os arquivos ficam na pasta", "The files stay in the folder")) { [settings] in
             if settings.settings.notes.mirrorFolder == nil { settings.settings.notes.mirrorFolder = folder }
         }
     }
@@ -158,44 +277,25 @@ final class SettingsModel {
     }
 }
 
-extension SettingsSection {
+nonisolated extension SettingsSection {
     var title: String {
         switch self {
         case .general: L("Geral", "General")
         case .appearance: L("Aparência", "Appearance")
-        case .ai: L("IA", "AI")
+        case .ai: L("Inteligência", "Intelligence")
+        case .storage: L("Onde guardar", "Storage")
         case .meetings: L("Reuniões", "Meetings")
-        case .notes: L("Notas", "Notes")
         case .capture: L("Capturas", "Captures")
+        case .notes: L("Notas", "Notes")
         case .privacy: L("Privacidade", "Privacy")
-        case .about: L("Sobre", "About")
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .general: "gearshape"
-        case .appearance: "circle.lefthalf.filled"
-        case .ai: "sparkles"
-        case .meetings: "person.2"
-        case .notes: "note.text"
-        case .capture: "camera.viewfinder"
-        case .privacy: "hand.raised"
-        case .about: "info.circle"
         }
     }
 }
 
-/// Paths the way Finder shows them.
-nonisolated enum FolderText {
-    static func path(_ url: URL, home: URL = .homeDirectory) -> String {
-        let path = url.standardizedFileURL.path(percentEncoded: false)
-        let root = home.standardizedFileURL.path(percentEncoded: false)
-        let trimmed = path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path
-        let base = root.hasSuffix("/") ? String(root.dropLast()) : root
-        guard trimmed == base || trimmed.hasPrefix(base + "/") else { return trimmed }
-        return "~" + trimmed.dropFirst(base.count)
+extension Set<SettingsFold> {
+    /// For a binding to one of them.
+    subscript(isOpen fold: SettingsFold) -> Bool {
+        get { contains(fold) }
+        set { if newValue { insert(fold) } else { remove(fold) } }
     }
-
-    static var defaultCaptures: URL { .picturesDirectory.appending(path: "Nocthly", directoryHint: .isDirectory) }
 }

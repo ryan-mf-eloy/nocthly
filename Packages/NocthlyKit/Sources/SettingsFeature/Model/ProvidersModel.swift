@@ -18,6 +18,10 @@ final class ProvidersModel {
     private(set) var isSaving = false
     /// The Keychain did not let go of this provider's key.
     private(set) var stuckKey: BackendID?
+    /// It has just begun to work, by something the person did here.
+    private(set) var connected: BackendID?
+    /// The person is signing in to this program, outside Nocthly.
+    private(set) var signingIn: BackendID?
     /// The provider whose key is about to be removed.
     var removing: BackendID?
     var isAskingToRemove: Bool {
@@ -28,8 +32,11 @@ final class ProvidersModel {
     @ObservationIgnored let backends: [any AgentBackend]
     @ObservationIgnored private let secrets: any SecretStore
     @ObservationIgnored private let settings: SettingsStore
+    /// How often a program is asked whether the person has signed in.
+    @ObservationIgnored private let signInPace: Duration
 
-    init(backends: [any AgentBackend], secrets: any SecretStore, settings: SettingsStore) {
+    init(backends: [any AgentBackend], secrets: any SecretStore, settings: SettingsStore, signInPace: Duration = .seconds(3)) {
+        self.signInPace = signInPace
         self.backends = backends
         self.secrets = secrets
         self.settings = settings
@@ -43,6 +50,16 @@ final class ProvidersModel {
     ]
 
     var ids: [BackendID] { Self.order.filter { id in backends.contains { $0.id == id } } }
+
+    /// The makers of the providers there are.
+    var families: [AIFamily] {
+        let known = Set(backends.map { AIFamily($0.id) })
+        return AIFamily.allCases.filter(known.contains)
+    }
+
+    func presentation(for family: AIFamily) -> FamilyPresentation {
+        FamilyPresentation(family, states: states, checking: Set(ids.filter { states[$0] == nil }), refusals: refusals)
+    }
 
     func presentation(for id: BackendID) -> ProviderPresentation {
         ProviderPresentation(id, availability: states[id], refusal: refusals[id])
@@ -97,6 +114,40 @@ final class ProvidersModel {
 
     private func backend(_ id: BackendID) -> (any AgentBackend)? { backends.first { $0.id == id } }
 
+    /// For a picker, which can ask before the page has finished checking.
+    func models(of id: BackendID) async -> [ModelInfo] {
+        if models[id] == nil { await loadModels(of: id) }
+        return models[id] ?? []
+    }
+
+    // MARK: - Signing in
+
+    func waitForSignIn(to id: BackendID) {
+        signingIn = id
+        connected = nil
+    }
+
+    func stopWaiting() { signingIn = nil }
+
+    /// Notices by itself when the person has signed in. Runs while the page is on screen, for as long as it is needed.
+    func followSignIn() async {
+        guard let id = signingIn, let backend = backend(id) else { return }
+        // Someone who takes longer than five minutes gave up, or will press the button again.
+        for _ in 0..<100 {
+            do { try await Task.sleep(for: signInPace) } catch { return }
+            let state = await backend.availability()
+            guard !Task.isCancelled, signingIn == id else { return }
+            guard state.isReady else { continue }
+            states[id] = state
+            connected = id
+            // The page stops this task as soon as nobody is waited for, so that comes last.
+            await loadModels(of: id)
+            signingIn = nil
+            return
+        }
+        signingIn = nil
+    }
+
     // MARK: - Keys
 
     func edit(_ id: BackendID?) {
@@ -104,27 +155,34 @@ final class ProvidersModel {
         draft = ""
         draftProblem = nil
         stuckKey = nil
+        if id != nil { connected = nil }
     }
 
-    /// Whether what was typed can be this provider's key. Explains the problem when it cannot.
+    /// Whether what was typed can be a key. Explains the problem when it cannot.
     func checkDraft() -> Bool {
-        guard let id = editing, !KeyCheck.clean(draft).isEmpty else { return false }
-        draftProblem = KeyCheck.problem(with: draft, for: id)
+        guard editing != nil, !KeyCheck.clean(draft).isEmpty else { return false }
+        draftProblem = KeyCheck.problem(with: draft)
         return draftProblem == nil
     }
 
-    func saveDraft() async {
-        guard let id = editing, !isSaving, checkDraft() else { return }
+    /// The key goes to the service that made it, whatever the field it was pasted in.
+    /// - Returns: that service, or `nil` when nothing was saved.
+    @discardableResult
+    func saveDraft() async -> BackendID? {
+        guard let field = editing, !isSaving, checkDraft() else { return nil }
         let key = KeyCheck.clean(draft)
+        let owner = KeyCheck.owner(of: key).flatMap { backend($0)?.id } ?? field
         isSaving = true
         defer { isSaving = false }
-        guard await Self.store(key, for: id, in: secrets) else {
+        guard await Self.store(key, for: owner, in: secrets) else {
             draftProblem = L("Não deu para salvar nas Chaves do macOS.", "Could not save it in the macOS Keychain.")
-            return
+            return nil
         }
-        refusals[id] = nil
+        refusals[owner] = nil
         edit(nil)
-        await checkAgain(id)
+        await checkAgain(owner)
+        if isReady(owner) { connected = owner }
+        return owner
     }
 
     /// Purposes that used this provider go back to automatic, or they would fail without the key.
@@ -135,6 +193,8 @@ final class ProvidersModel {
         refusals[id] = nil
         models[id] = nil
         settings.settings.ai.models = settings.settings.ai.models.filter { $0.value.backend != id }
+        settings.settings.ai.efforts = settings.settings.ai.efforts.filter { $0.key.backend != id }
+        if connected == id { connected = nil }
         await checkAgain(id)
     }
 

@@ -16,7 +16,8 @@ Todos implementam `AgentBackend` e emitem os mesmos `AgentEvent`.
 
 ### Regras para os CLIs
 
-- O app executa o binário oficial que a pessoa instalou, sem modificá-lo. **Nunca** lê, guarda ou repassa tokens, nem abre tela de login própria. Sem login, mostra o comando a executar no Terminal.
+- O app executa o binário oficial que a pessoa instalou, sem modificá-lo. **Nunca** lê, guarda ou repassa tokens, nem abre tela de login própria. Sem login, copia o comando e abre o Terminal.
+- Nos Ajustes, a assinatura e a chave são dois caminhos da mesma linha: Claude, ChatGPT e Gemini.
 - Na interface, `claudeCLI` se chama "Claude Agent". O texto do ajuste diz que o uso conta na assinatura e que a chave de API é o caminho recomendado pela Anthropic para apps de terceiros.
 - Ferramentas internas de shell e arquivos do CLI ficam desligadas ou negadas. O CLI alcança as ferramentas do Nocthly pelo `nocthly-bridge`. Se o socket não abre, ele responde sem ferramentas e sem dizer que as tem, o app avisa uma vez e tenta de novo na próxima resposta.
 - Processos nascem em uma pasta de trabalho vazia do app, com ambiente mínimo e `PATH` do shell de login. São encerrados quando a tarefa é cancelada e quando o app fecha.

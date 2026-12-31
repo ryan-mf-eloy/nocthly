@@ -48,9 +48,9 @@ struct SceneSecrets: SecretStore {
     func setSecret(_ value: String?, for key: String) throws { throw Locked() }
 }
 
-/// Never finishes checking, or refuses the key.
+/// Never finishes checking, refuses the key, or takes any.
 struct SceneBackend: AgentBackend {
-    enum Behaviour: Sendable { case checking, refusesKey }
+    enum Behaviour: Sendable { case checking, refusesKey, works }
 
     let id: BackendID
     let behaviour: Behaviour
@@ -61,7 +61,10 @@ struct SceneBackend: AgentBackend {
         return .ready(detail: nil)
     }
 
-    func models() async throws -> [ModelInfo] { throw AgentError.unauthorized(id) }
+    func models() async throws -> [ModelInfo] {
+        guard behaviour == .works else { throw AgentError.unauthorized(id) }
+        return DemoModels.of(id)
+    }
 
     func stream(_ request: AgentRequest) -> AsyncThrowingStream<AgentEvent, any Error> {
         AsyncThrowingStream { $0.finish(throwing: AgentError.unauthorized(id)) }

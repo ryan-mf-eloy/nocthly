@@ -23,8 +23,13 @@ public struct SettingsRootView: View {
     @State private var last: Screen = .settings(.general)
     private let notch: NotchModel
 
-    public init(services: AppServices, notch: NotchModel, settings: SettingsStore) {
-        let model = SettingsModel(services: services, notch: notch, settings: settings)
+    /// - Parameter moveFiles: takes what is in one general folder to another and tells how many files went. Without it
+    ///   nothing is offered when the folder changes.
+    public init(
+        services: AppServices, notch: NotchModel, settings: SettingsStore,
+        moveFiles: (@Sendable (_ from: URL, _ to: URL) async throws -> Int)? = nil
+    ) {
+        let model = SettingsModel(services: services, notch: notch, settings: settings, mover: moveFiles)
         self.init(model: model, onboarding: OnboardingModel(shared: model))
     }
 

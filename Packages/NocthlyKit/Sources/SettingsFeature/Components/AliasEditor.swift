@@ -2,8 +2,7 @@ import NocthlyCore
 import NocthlyDesign
 import SwiftUI
 
-/// A field that adds aliases and, below it, the ones already there. Return or a comma adds one; Delete in the empty
-/// field removes the last.
+/// The nicknames, and a field after the last one. Return or a comma adds one; Delete in the empty field removes the last.
 struct AliasEditor: View {
     @Binding var aliases: [String]
     /// The main name, which does not need to be repeated.
@@ -14,30 +13,28 @@ struct AliasEditor: View {
     @State private var isFocused = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let isFull = AliasList(aliases).isFull
+        WrapLayout(spacing: 6) {
+            ForEach(aliases, id: \.self) { alias in
+                Chip(title: alias, label: L("Remover \(alias)", "Remove \(alias)")) { change { $0.remove(alias) } }
+                    .transition(.scale(scale: 0.8).combined(with: .opacity))
+            }
             NTextField(
-                AliasList(aliases).isFull ? L("Limite de \(AliasList.limit) apelidos", "Limit of \(AliasList.limit) nicknames") : L("Adicionar apelido", "Add nickname"),
-                text: $draft, label: L("Apelidos e outras formas de chamar", "Nicknames and other ways to call you"), isFocused: $isFocused,
-                onSubmit: commit
+                isFull ? L("Limite de \(AliasList.limit)", "Limit of \(AliasList.limit)") : L("Outro apelido", "Another nickname"),
+                text: $draft, isFocused: $isFocused, onSubmit: commit
             )
-            .disabled(AliasList(aliases).isFull)
+            .disabled(isFull)
             .onKeyPress(keys: [.delete, KeyEquivalent("\u{7F}")]) { _ in
                 guard draft.isEmpty, !aliases.isEmpty else { return .ignored }
                 change { $0.removeLast() }
                 return .handled
             }
-            if !aliases.isEmpty {
-                WrapLayout(spacing: 6) {
-                    ForEach(aliases, id: \.self) { alias in
-                        AliasChip(alias: alias) { change { $0.remove(alias) } }
-                            .transition(.scale(scale: 0.8).combined(with: .opacity))
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityElement(children: .contain)
-                .accessibilityLabel(L("Apelidos", "Nicknames"))
-            }
+            .frame(width: 130)
+            .accessibilityLabel(L("Adicionar apelido", "Add nickname"))
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(L("Apelidos", "Nicknames"))
         .nAnimation(.control, value: aliases)
         .onChange(of: draft) { _, text in
             if text.contains(where: { ",;".contains($0) }) { commit() }
@@ -60,29 +57,6 @@ struct AliasEditor: View {
         var list = AliasList(aliases)
         body(&list)
         if list.names != aliases { aliases = list.names }
-    }
-}
-
-private struct AliasChip: View {
-    let alias: String
-    let onRemove: @MainActor () -> Void
-
-    var body: some View {
-        SurfaceButton(radius: 13, action: onRemove) { isHovered in
-            HStack(spacing: 5) {
-                Text(alias).font(NTheme.Fonts.label).lineLimit(1).truncationMode(.tail)
-                Image(systemName: "xmark")
-                    .font(.system(size: 8, weight: .bold))
-                    .foregroundStyle(isHovered ? NTheme.textPrimary : NTheme.textSecondary)
-            }
-            .padding(.leading, 11)
-            .padding(.trailing, 9)
-            .frame(minHeight: 26)
-            .frame(maxWidth: 220)
-            .fixedSize(horizontal: true, vertical: false)
-            .background(isHovered ? NTheme.surfacePressed : NTheme.surfaceActive, in: Capsule())
-        }
-        .accessibilityLabel(L("Remover \(alias)", "Remove \(alias)"))
     }
 }
 

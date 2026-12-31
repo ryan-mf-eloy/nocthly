@@ -24,6 +24,8 @@ final class FakeSystem: SystemActions {
     var wasPinned: Bool?
     var refusesLogin = false
     var launchesAtLogin: Bool?
+    var opened: [URL] = []
+    var copied: [String] = []
 
     struct Refused: LocalizedError { var errorDescription: String? { "refused" } }
 
@@ -39,8 +41,8 @@ final class FakeSystem: SystemActions {
         wasPinned = isPinnedWhilePicking?()
         return folder
     }
-    func open(_ url: URL) {}
-    func copyToClipboard(_ text: String) {}
+    func open(_ url: URL) { opened.append(url) }
+    func copyToClipboard(_ text: String) { copied.append(text) }
     func copyImageToClipboard(_ png: Data) {}
     func pickImage() async -> URL? { nil }
     func revealInFinder(_ url: URL) {}
@@ -62,6 +64,21 @@ struct KeyBackend: AgentBackend {
         guard try secrets.secret(for: id.rawValue) == "right" else { throw AgentError.unauthorized(id) }
         return [ModelInfo(ref: ModelRef(backend: id, model: "m1"), name: "Model One")]
     }
+    func stream(_ request: AgentRequest) -> AsyncThrowingStream<AgentEvent, any Error> { AsyncThrowingStream { $0.finish() } }
+}
+
+/// The program of a subscription, whose person signs in after a while.
+struct ProgramBackend: AgentBackend {
+    let id: BackendID
+    let asked = MutexBox(0)
+    /// How many times it answers that nobody is signed in.
+    let refusals: Int
+    var runsToolLoop: Bool { true }
+
+    func availability() -> BackendAvailability {
+        asked.withLock { $0 += 1; return $0 > refusals ? .ready(detail: "Max") : .needsLogin(command: "claude auth login") }
+    }
+    func models() throws -> [ModelInfo] { [ModelInfo(ref: ModelRef(backend: id, model: ""), name: "Default")] }
     func stream(_ request: AgentRequest) -> AsyncThrowingStream<AgentEvent, any Error> { AsyncThrowingStream { $0.finish() } }
 }
 
@@ -113,11 +130,14 @@ struct FakeUpdates: UpdateChecking {
 }
 
 @MainActor
-func makeModel(_ change: (inout AppServices) -> Void = { _ in }) -> SettingsModel {
+func makeModel(_ change: (inout AppServices) -> Void = { _ in }) -> SettingsModel { makeModel(moving: nil, change) }
+
+@MainActor
+func makeModel(moving mover: StorageMover?, _ change: (inout AppServices) -> Void = { _ in }) -> SettingsModel {
     var services = AppServices.demo()
     services.meetingControl = DemoMeetingControl(live: nil)
     change(&services)
-    return SettingsModel(services: services, notch: NotchModel(), settings: SettingsStore(fileURL: nil), hotkeys: .inMemory())
+    return SettingsModel(services: services, notch: NotchModel(), settings: SettingsStore(fileURL: nil), hotkeys: .inMemory(), mover: mover)
 }
 
 /// Lets tasks started by a model run, without waiting for the clock.

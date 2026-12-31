@@ -1,7 +1,8 @@
 import Foundation
 
+/// In the order they are shown.
 public enum SettingsSection: String, CaseIterable, Codable, Hashable, Sendable {
-    case general, appearance, ai, meetings, notes, capture, privacy, about
+    case general, appearance, ai, storage, meetings, capture, notes, privacy
 }
 
 /// Screens of the expanded panel.

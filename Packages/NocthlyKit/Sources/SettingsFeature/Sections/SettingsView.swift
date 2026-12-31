@@ -2,37 +2,63 @@ import NocthlyCore
 import NocthlyDesign
 import SwiftUI
 
-/// The settings: sections on the left, the current one on the right.
+/// The settings: names on the left, what the chosen one has on the right, and a search that goes straight to a line.
 struct SettingsView: View {
     @Bindable var model: SettingsModel
+    let section: SettingsSection
+
+    var body: some View {
+        let isRoot = model.page == .sections
+        NScreen(
+            model.notch, title: isRoot ? L("Ajustes", "Settings") : nil,
+            back: isRoot ? nil : NBack(SettingsSection.privacy.title) { model.show(.sections) }
+        ) {
+            if isRoot {
+                NSearchField(
+                    L("Buscar ajuste", "Find a setting"), text: $model.query, collapses: true,
+                    onMove: { model.pick($0) }, onSubmit: { model.openPicked() }
+                )
+            }
+        } content: {
+            NPages(model.page, depth: isRoot ? 0 : 1) { page in
+                switch page {
+                case .sections: SettingsBody(model: model, section: section)
+                case .licences: LicencesPage(system: model.services.system, file: model.licencesFile)
+                }
+            }
+            .padding(.top, NTheme.Space.s)
+        }
+        .environment(\.soughtSetting, model.sought)
+        .nToast($model.toast)
+        // Another screen can lead straight to a section while the licences are open.
+        .onChange(of: section) { model.show(.sections) }
+    }
+}
+
+private struct SettingsBody: View {
+    let model: SettingsModel
     let section: SettingsSection
     @Environment(\.nocthlyReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(spacing: NTheme.Space.s) {
-            header
-            HStack(alignment: .top, spacing: NTheme.Space.xl) {
-                SettingsSidebar(selection: section) { model.open($0) }
-                    .frame(width: 158)
-                page
-                    .id(section)
-                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 8)))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        HStack(alignment: .top, spacing: 0) {
+            SectionNames(selection: model.isSearching ? nil : section, model: model)
+                .frame(width: 136)
+                .padding(.leading, NTheme.Space.inset)
+                .padding(.top, 6)
+            ZStack(alignment: .topLeading) {
+                if model.isSearching {
+                    SearchResults(model: model).transition(.opacity)
+                } else {
+                    page
+                        .id(section)
+                        .transition(reduceMotion ? .opacity : .asymmetric(insertion: .opacity.combined(with: .offset(y: 8)), removal: .opacity))
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
-        .padding(.leading, 30)
-        .padding(.trailing, NTheme.Space.xxl)
-        .nAnimation(.route, value: section)
-        .nToast($model.toast)
-    }
-
-    private var header: some View {
-        NPanelHeader(model.notch) {
-            Text(L("Ajustes", "Settings"))
-                .font(NTheme.Fonts.title)
-                .accessibilityAddTraits(.isHeader)
-        }
-        .padding(.leading, 10)
+        .nAnimation(.page, value: section)
+        .nAnimation(.control, value: model.isSearching)
     }
 
     @ViewBuilder
@@ -41,84 +67,99 @@ struct SettingsView: View {
         case .general: GeneralSection(model: model)
         case .appearance: AppearanceSection(settings: model.settings)
         case .ai: AISection(model: model)
-        case .meetings: MeetingsSection(settings: model.settings)
-        case .notes: NotesSection(model: model)
+        case .storage: StorageSection(model: model)
+        case .meetings: MeetingsSection(model: model)
         case .capture: CaptureSection(model: model)
+        case .notes: NotesSection(model: model)
         case .privacy: PrivacySection(model: model)
-        case .about: AboutSection(model: model)
         }
     }
 }
 
-/// The list of sections. The up and down arrows move the selection.
-private struct SettingsSidebar: View {
-    let selection: SettingsSection
-    let onSelect: @MainActor (SettingsSection) -> Void
+/// The names of the sections. The up and down arrows go from one to another; Tab goes on to the content.
+private struct SectionNames: View {
+    let selection: SettingsSection?
+    let model: SettingsModel
     @Namespace private var namespace
     @FocusState private var isFocused: Bool
+    @Environment(\.nHasKeyboard) private var hasKeyboard
 
     var body: some View {
-        VStack(spacing: 2) {
+        VStack(alignment: .leading, spacing: 0) {
             ForEach(SettingsSection.allCases, id: \.self) { section in
-                SidebarItem(section: section, isSelected: section == selection, namespace: namespace) { onSelect(section) }
+                SectionName(section: section, isSelected: section == selection, isLit: isFocused && hasKeyboard, namespace: namespace) {
+                    model.open(section)
+                }
             }
         }
         .nAnimation(.control, value: selection)
-        .overlay {
-            if isFocused {
-                RoundedRectangle(cornerRadius: NTheme.Radius.control + 2, style: .continuous)
-                    .stroke(NTheme.accent, lineWidth: 2).padding(-3).allowsHitTesting(false)
-            }
-        }
-        .focusable(true, interactions: .activate)
+        .focusable(true, interactions: .edit)
         .focused($isFocused)
         .focusEffectDisabled()
+        // Only matters while the panel has the keyboard, which it does not ask for here.
+        .task { isFocused = true }
         .onKeyPress(keys: [.upArrow, .downArrow]) { press in
-            move(press.key == .upArrow ? -1 : 1)
+            guard let selection else { return .ignored }
+            model.move(press.key == .upArrow ? -1 : 1, from: selection)
             return .handled
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(L("Seções dos ajustes", "Settings sections"))
     }
-
-    private func move(_ step: Int) {
-        let all = SettingsSection.allCases
-        guard let index = all.firstIndex(of: selection), all.indices.contains(index + step) else { return }
-        onSelect(all[index + step])
-    }
 }
 
-private struct SidebarItem: View {
+private struct SectionName: View {
     let section: SettingsSection
     let isSelected: Bool
+    /// The arrows move this list now.
+    let isLit: Bool
     let namespace: Namespace.ID
     let action: @MainActor () -> Void
 
     var body: some View {
         SurfaceButton(isSelected: isSelected, action: action) { isHovered in
-            HStack(spacing: 10) {
-                Image(systemName: section.symbol)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(isSelected ? NTheme.accentText : NTheme.textSecondary)
-                    .frame(width: 18)
-                Text(section.title).font(NTheme.Fonts.label).lineLimit(1)
-                Spacer(minLength: 0)
-            }
-            .foregroundStyle(isSelected || isHovered ? NTheme.textPrimary : NTheme.textSecondary)
-            .padding(.horizontal, 10)
-            .frame(minHeight: 34)
-            .background { background(isHovered) }
+            Text(section.title)
+                .nText(isSelected ? .title : .reading, isSelected || isHovered ? NTheme.textPrimary : NTheme.textSecondary)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+                .overlay(alignment: .leading) {
+                    if isSelected {
+                        Capsule()
+                            .fill(NTheme.textPrimary.opacity(isLit ? 1 : 0.6))
+                            .frame(width: 2, height: 14)
+                            .matchedGeometryEffect(id: "mark", in: namespace)
+                            .offset(x: -NTheme.Space.m)
+                    }
+                }
         }
         .focusable(false)
     }
+}
 
-    @ViewBuilder
-    private func background(_ isHovered: Bool) -> some View {
-        let shape = RoundedRectangle(cornerRadius: NTheme.Radius.control, style: .continuous)
-        if isSelected {
-            shape.fill(NTheme.surfaceActive).matchedGeometryEffect(id: "selection", in: namespace)
-        } else if isHovered {
-            shape.fill(NTheme.surface)
+/// What was found, whatever the section. The first one is ready for Return.
+private struct SearchResults: View {
+    let model: SettingsModel
+
+    var body: some View {
+        let found = model.found
+        if found.isEmpty {
+            Text(L("Nada com esse nome", "Nothing by that name"))
+                .nText(.body, NTheme.textSecondary)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .padding(.leading, SettingsPage<EmptyView>.bleed)
+        } else {
+            SettingsPage {
+                VStack(spacing: 0) {
+                    ForEach(Array(found.enumerated()), id: \.element) { index, id in
+                        NRow(id.title, isSelected: index == model.picked) {
+                            model.seek(id)
+                        } trailing: {
+                            Text(id.section.title)
+                        }
+                    }
+                }
+            }
+            .nAnimation(.control, value: found)
         }
     }
 }

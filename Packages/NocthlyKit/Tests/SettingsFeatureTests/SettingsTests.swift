@@ -113,7 +113,7 @@ struct SettingsModelTests {
         let model = makeModel { $0.system = system }
         system.folder = URL(filePath: "/tmp/vault")
         system.isPinnedWhilePicking = { model.notch.isPinned }
-        model.chooseFolder(for: .mirror)
+        model.chooseFolder(for: .notes)
         await settle { model.settings.settings.notes.mirrorFolder != nil }
         #expect(model.settings.settings.notes.mirrorFolder == system.folder)
         #expect(system.wasPinned == true)
@@ -170,18 +170,159 @@ struct SettingsModelTests {
         #expect(model.toast != nil)
     }
 
-    @Test func foldersReadLikeInFinder() {
-        let home = URL(filePath: "/Users/bia/")
-        #expect(FolderText.path(URL(filePath: "/Users/bia/Notes/"), home: home) == "~/Notes")
-        #expect(FolderText.path(URL(filePath: "/Users/bia"), home: home) == "~")
-        #expect(FolderText.path(URL(filePath: "/Users/biaggi/Notes"), home: home) == "/Users/biaggi/Notes")
-        #expect(FolderText.path(URL(filePath: "/Volumes/Disk"), home: home) == "/Volumes/Disk")
-    }
-
     @Test func listsKeepAValueTheyDoNotOffer() {
         #expect(FrameRates.options(current: 50).map(\.value) == [24, 30, 50, 60])
         #expect(MeetingLanguages.options(current: "nl-NL").contains { $0.value == "nl-NL" })
         #expect(MeetingLanguages.options(current: "pt-BR").filter { $0.value == "pt-BR" }.count == 1)
+    }
+}
+
+@MainActor
+@Suite("Settings search")
+struct SettingsSearchTests {
+    private func first(_ query: String) -> SettingID? { SettingsSearch.results(for: query).first }
+
+    @Test func findsByNameInBothLanguagesWhateverTheAccents() {
+        for language in AppLanguage.allCases {
+            #expect(found("transparencia", in: language) == .translucency)
+            #expect(found("TRANSPARÊNCIA", in: language) == .translucency)
+            #expect(found("transparency", in: language) == .translucency)
+            #expect(found("licen", in: language) == .licences)
+        }
+    }
+
+    private func found(_ query: String, in language: AppLanguage) -> SettingID? { inLanguage(language) { first(query) } }
+
+    @Test func findsByOtherWords() {
+        #expect(first("openai") == .chatGPT)
+        #expect(first("obsidian vault") == .notesFolder)
+        #expect(SettingsSearch.results(for: "dropbox") == [.place])
+        #expect(SettingsSearch.results(for: "zoom teams") == [.noticesMeetings])
+    }
+
+    /// Someone who types the beginning of a name wants that one, not another that mentions it.
+    @Test func theNameComesBeforeTheOtherWords() {
+        inLanguage(.portuguese) {
+            let found = SettingsSearch.results(for: "tela")
+            #expect(found.first == .screen)
+            #expect(found.contains(.automaticImages))
+        }
+    }
+
+    @Test func nothingIsFoundWithoutWords() {
+        #expect(SettingsSearch.results(for: "  ,").isEmpty)
+        #expect(SettingsSearch.results(for: "impressora").isEmpty)
+    }
+
+    /// The list and the page use the same words, so two settings with one name would not be told apart.
+    @Test func everySettingHasAName() {
+        for section in SettingsSection.allCases {
+            let ids = SettingID.allCases.filter { $0.section == section }
+            #expect(!ids.isEmpty)
+            #expect(Set(ids.map(\.words.portuguese)).count == ids.count)
+            #expect(Set(ids.map(\.words.english)).count == ids.count)
+        }
+    }
+}
+
+@MainActor
+@Suite("Going around the settings")
+struct SettingsNavigationTests {
+    @Test func searchOpensTheFoldAndGivesTheKeyboardBack() async {
+        let model = makeModel()
+        model.notch.write(in: .settings(.general))
+        model.query = "nemotron"
+        #expect(model.isSearching)
+        model.openPicked()
+        #expect(model.notch.state.route == .settings(.meetings))
+        #expect(model.unfolded == [.meetings])
+        #expect(model.sought == .transcription)
+        #expect(!model.isSearching)
+        #expect(!model.notch.hasKeyboard)
+    }
+
+    @Test func theArrowsStayInTheList() {
+        let model = makeModel()
+        model.query = "openai"
+        model.pick(-1)
+        #expect(model.picked == 0)
+        for _ in 0..<50 { model.pick(1) }
+        #expect(model.picked == model.found.count - 1)
+        model.query = "opena"
+        #expect(model.picked == 0)
+    }
+
+    @Test func theSectionsHaveAFirstAndALast() {
+        let model = makeModel()
+        model.open(.general)
+        model.move(-1, from: .general)
+        #expect(model.notch.state.route == .settings(.general))
+        model.move(1, from: .general)
+        #expect(model.notch.state.route == .settings(.appearance))
+        model.open(.privacy)
+        model.move(1, from: .privacy)
+        #expect(model.notch.state.route == .settings(.privacy))
+    }
+
+    @Test func openingASectionLeavesTheLicences() {
+        let model = makeModel()
+        model.show(.licences)
+        model.open(.ai)
+        #expect(model.page == .sections)
+    }
+
+    @Test func aFoldOpensAndCloses() {
+        var unfolded: Set<SettingsFold> = []
+        unfolded[isOpen: .shortcuts] = true
+        #expect(unfolded[isOpen: .shortcuts] && !unfolded[isOpen: .meetings])
+        unfolded[isOpen: .shortcuts] = false
+        #expect(unfolded.isEmpty)
+    }
+}
+
+@Suite("Licences")
+struct LicencesTests {
+    private let rule = String(repeating: "=", count: 80)
+
+    @Test func readsTheFileThatGoesInsideTheApp() throws {
+        let text = """
+            Nocthly includes software written by others, under the licences below.
+
+            \(rule)
+            swift-sdk: LICENSE
+            \(rule)
+
+            Apache License
+            ====
+            and more
+
+            \(rule)
+            swift-nio: LICENSE.txt
+            \(rule)
+
+            Apache License
+
+            \(rule)
+            swift-nio: Sources/CNIOLLHTTP/LICENSE
+            \(rule)
+
+            Permission is hereby granted, free of charge, to any person
+            """
+        let licences = Licences.read(text)
+        let sdk = try #require(licences.first { $0.name == "MCP Swift SDK" })
+        #expect(sdk.kind == "Apache-2.0, MIT")
+        #expect(sdk.texts == ["Apache License\n====\nand more"])
+        let nio = try #require(licences.first { $0.name == "swift-nio" })
+        #expect(nio.kind == "Apache-2.0")
+        #expect(nio.texts.count == 2)
+    }
+
+    /// The speech models are not in the file: they are only downloaded if the person wants them.
+    @Test func whatIsNotInTheFileIsStillNamed() {
+        let licences = Licences.read(nil)
+        #expect(licences.contains { $0.kind == "OpenMDW-1.1" })
+        #expect(licences.count == ThirdParty.all.count)
+        #expect(licences.allSatisfy { $0.texts.isEmpty })
     }
 }
 

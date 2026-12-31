@@ -91,8 +91,8 @@ nonisolated extension BackendID {
     var billingNote: String? {
         switch self {
         case .claudeCLI:
-            L("O uso conta na sua assinatura. A chave de API é o caminho que a Anthropic recomenda para apps de terceiros.",
-              "Usage counts on your subscription. The API key is what Anthropic recommends for third-party apps.")
+            L("O uso conta na sua assinatura. A Anthropic recomenda a chave de API para apps como este.",
+              "Usage counts on your subscription. Anthropic recommends the API key for apps like this one.")
         case .codexCLI, .antigravityCLI:
             L("O uso conta na sua assinatura.", "Usage counts on your subscription.")
         case .anthropicAPI, .openAIAPI, .geminiAPI, .appleOnDevice:
@@ -101,24 +101,31 @@ nonisolated extension BackendID {
     }
 }
 
-/// Mistakes that can be caught before a key is saved.
+/// What a key says about itself.
 nonisolated enum KeyCheck {
     static func clean(_ text: String) -> String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-    static func problem(with text: String, for id: BackendID) -> String? {
+    static func problem(with text: String) -> String? {
         let key = clean(text)
         if key.contains(where: \.isWhitespace) {
             return L("A chave não tem espaços. Copie de novo.", "Keys have no spaces. Copy it again.")
         }
-        guard let owner = owner(of: key), owner != id else { return nil }
-        return L("Esta chave é de \(owner.displayName).", "This key belongs to \(owner.displayName).")
+        if key.hasPrefix("sk-ant-oat") {
+            return L("Este é o login da assinatura, não uma chave.", "This is the subscription's sign-in, not a key.")
+        }
+        return nil
     }
 
-    /// Only prefixes that cannot be another provider's.
-    private static func owner(of key: String) -> BackendID? {
-        if key.hasPrefix("sk-ant-") { return .anthropicAPI }
-        if key.hasPrefix("sk-proj-") { return .openAIAPI }
-        if key.hasPrefix("AIza") { return .geminiAPI }
-        return nil
+    /// Only by what cannot be another provider's.
+    static func owner(of key: String) -> BackendID? {
+        let starts: [(String, BackendID)] = [
+            ("sk-ant-", .anthropicAPI), ("sk-proj-", .openAIAPI), ("sk-svcacct-", .openAIAPI), ("AIza", .geminiAPI), ("AQ.", .geminiAPI),
+        ]
+        return starts.first { key.hasPrefix($0.0) }?.1
+    }
+
+    /// Nobody types this much at once, so it can be saved without another key.
+    static func isPasted(_ old: String, _ new: String) -> Bool {
+        new.count - old.count >= 20 && problem(with: new) == nil
     }
 }
