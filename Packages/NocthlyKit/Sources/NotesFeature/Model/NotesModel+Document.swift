@@ -96,6 +96,7 @@ extension NotesModel {
     }
 
     private func pickImage() async -> String? {
+        if await services.meetingControl.isInCall(), await !confirmPicker() { return nil }
         guard let url = await services.system.pickImage() else { return nil }
         guard let data = await NoteImageType.contents(of: url) else {
             toast = NToastItem(L("Não foi possível abrir a imagem", "The image could not be opened"), symbol: "photo")

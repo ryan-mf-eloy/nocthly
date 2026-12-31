@@ -1,5 +1,6 @@
 import Foundation
 import NocthlyCore
+import NocthlyDemo
 import NocthlyEditor
 @testable import NotesFeature
 import Testing
@@ -404,6 +405,49 @@ import Testing
         await screen.load()
         #expect(screen.model.saveImage(Data("texto".utf8)) == nil)
         #expect(screen.model.toast != nil)
+        screen.close()
+    }
+
+    /// The file window belongs to macOS, so whoever sees the screen in the call sees it too.
+    @Test func theFileWindowAsksFirstDuringACall() async {
+        let system = PickerSystem()
+        let screen = Screen([note("a")]) {
+            $0.system = system
+            $0.meetingControl = DemoMeetingControl(live: nil, detected: DetectedMeeting(bundleID: "us.zoom.xos", appName: "Zoom"))
+        }
+        await screen.load()
+        let model = screen.model, pickImage = model.editorHooks.pickImage
+        var pick = Task { await pickImage?() }
+        await eventually { model.confirmsPicker }
+        model.confirmsPicker = false
+        _ = await pick.value
+        #expect(system.picks == 0)
+
+        pick = Task { await pickImage?() }
+        await eventually { model.confirmsPicker }
+        // The order of the confirmation itself.
+        model.confirmsPicker = false
+        model.answerPicker(true)
+        _ = await pick.value
+        #expect(system.picks == 1)
+
+        pick = Task { await pickImage?() }
+        await eventually { model.confirmsPicker }
+        screen.close()
+        _ = await pick.value
+        #expect(system.picks == 1)
+    }
+
+    @Test func theFileWindowOpensAtOnceOutsideCalls() async {
+        let system = PickerSystem()
+        let screen = Screen([note("a")]) {
+            $0.system = system
+            $0.meetingControl = DemoMeetingControl(live: nil)
+        }
+        await screen.load()
+        _ = await screen.model.editorHooks.pickImage?()
+        #expect(system.picks == 1)
+        #expect(!screen.model.confirmsPicker)
         screen.close()
     }
 }

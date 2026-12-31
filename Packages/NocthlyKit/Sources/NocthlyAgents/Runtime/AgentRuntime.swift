@@ -10,6 +10,7 @@ public final class AgentRuntime: AssistantService {
         var updates: ConversationUpdates
         var router: ModelRouter
         var tools: ToolHub
+        var bridge: BridgeListener?
         var settings: @Sendable () -> AppSettings
         var widget: WidgetBuilder
         var retry: RetryPolicy
@@ -23,15 +24,17 @@ public final class AgentRuntime: AssistantService {
     private let dependencies: Dependencies
     private let running = MutexBox<[UUID: Running]>([:])
 
-    /// - Parameter widget: draws a tool result natively. `nil` results show as plain text.
+    /// - Parameters:
+    ///   - bridge: how command-line backends reach the tools. While it cannot listen they answer without any.
+    ///   - widget: draws a tool result natively. `nil` results show as plain text.
     public init(
-        conversations: any ConversationsRepository, router: ModelRouter, tools: ToolHub,
+        conversations: any ConversationsRepository, router: ModelRouter, tools: ToolHub, bridge: BridgeListener? = nil,
         settings: @escaping @Sendable () -> AppSettings, widget: @escaping WidgetBuilder,
         retry: RetryPolicy = RetryPolicy(), now: @escaping @Sendable () -> Date = { Date() }
     ) {
         dependencies = Dependencies(
             conversations: conversations, updates: ConversationUpdates(repository: conversations), router: router, tools: tools,
-            settings: settings, widget: widget, retry: retry, now: now
+            bridge: bridge, settings: settings, widget: widget, retry: retry, now: now
         )
     }
 

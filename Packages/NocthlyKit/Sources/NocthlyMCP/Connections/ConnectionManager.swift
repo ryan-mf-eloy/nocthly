@@ -256,20 +256,22 @@ public actor ConnectionManager: ConnectionManaging {
 
     public func remove(id: UUID) async throws {
         try await load()
-        try await repository.delete(id: id)
         let run = end(id, status: .disconnected)
         let tokens = entries[id]?.tokens
-        entries[id] = nil
-        order.removeAll { $0 == id }
         publish()
         // What the run or a call still saves would outlive the connection.
         await tokens?.close()
         await run?.value
+        // The secrets go first: while one of them resists, the connection stays listed and can be removed again.
         var failure: (any Error)?
         for key in SecretKey.all(id) {
             do { try secrets.setSecret(nil, for: key) } catch { failure = error }
         }
         if let failure { throw failure }
+        try await repository.delete(id: id)
+        entries[id] = nil
+        order.removeAll { $0 == id }
+        publish()
     }
 
     private func storedEnvironment(for config: ConnectionConfig) throws -> (text: String?, isChange: Bool)? {
@@ -604,7 +606,7 @@ public actor ConnectionManager: ConnectionManaging {
             case .deny:
                 return .text(L("A pessoa recusou esta ação.", "The person declined this action."), callID: callID, isError: true)
             case .allowAlways where found.descriptor.access != .destructive:
-                try? await allow(tool, of: connectionID)
+                try? await setPolicy(.allow, for: tool, of: connectionID)
             case .allowOnce, .allowAlways:
                 break
             }
@@ -620,9 +622,10 @@ public actor ConnectionManager: ConnectionManaging {
         }
     }
 
-    private func allow(_ tool: String, of id: UUID) async throws {
+    public func setPolicy(_ policy: ToolPolicy, for tool: String, of id: UUID) async throws {
+        try await load()
         guard var config = entries[id]?.config else { return }
-        config.policies[tool] = .allow
+        config.policies[tool] = policy
         entries[id]?.config = config
         publish()
         try await repository.save(config)

@@ -13,15 +13,18 @@
 
 ## Segredos
 
-Keychain, item genérico com serviço `app.nocthly`, `kSecAttrAccessibleWhenUnlockedThisDeviceOnly`. Nunca em ajustes, logs, linha de comando ou erros. Chaves não vão para o ambiente dos CLIs.
+Keychain de início de sessão da pessoa, item genérico com serviço `app.nocthly`. Nunca em ajustes, logs, linha de comando ou erros. Chaves não vão para o ambiente dos CLIs.
+
+As chaves ficam cifradas com a senha da conta, mas **não ficam presas a este Mac**: backups e o Assistente de Migração levam o arquivo do keychain junto. Prender ao Mac exige o keychain de proteção de dados, que o macOS só abre para apps com perfil de provisionamento da Apple, e o Nocthly é distribuído sem um.
 
 ## Superfícies
 
 | Superfície | Risco | Defesa |
 |---|---|---|
 | Conteúdo de reunião, MCP e tela | Injeção de instruções | Marcação como não confiável e aprovação de ações |
-| Socket do bridge | Outro processo local usa as ferramentas | Permissão 0600, token por sessão, verificação do usuário do par |
+| Socket do bridge | Outro processo local usa as ferramentas | Permissão 0600, token de uso único, que acaba com a resposta, verificação do usuário do par |
 | Servidor MCP stdio | Executa código | Confirmação explícita do comando ao adicionar |
+| Imagens em resultados de ferramentas | Quem escreveu o endereço descobre o IP e a leitura | Só carregam sozinhas dos domínios dos serviços do catálogo; as outras, com um clique |
 | Views de MCP Apps | Exfiltração, navegação | CSP, sem persistência, links confirmados |
 | Retorno do OAuth | Interceptação | PKCE, `state`, só 127.0.0.1, porta aleatória |
 | Banco e capturas | Leitura por outros usuários | Pasta 0700 |

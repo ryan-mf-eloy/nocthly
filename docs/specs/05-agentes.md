@@ -18,7 +18,7 @@ Todos implementam `AgentBackend` e emitem os mesmos `AgentEvent`.
 
 - O app executa o binário oficial que a pessoa instalou, sem modificá-lo. **Nunca** lê, guarda ou repassa tokens, nem abre tela de login própria. Sem login, mostra o comando a executar no Terminal.
 - Na interface, `claudeCLI` se chama "Claude Agent". O texto do ajuste diz que o uso conta na assinatura e que a chave de API é o caminho recomendado pela Anthropic para apps de terceiros.
-- Ferramentas internas de shell e arquivos do CLI ficam desligadas ou negadas. O CLI alcança as ferramentas do Nocthly pelo `nocthly-bridge`.
+- Ferramentas internas de shell e arquivos do CLI ficam desligadas ou negadas. O CLI alcança as ferramentas do Nocthly pelo `nocthly-bridge`. Se o socket não abre, ele responde sem ferramentas e sem dizer que as tem, o app avisa uma vez e tenta de novo na próxima resposta.
 - Processos nascem em uma pasta de trabalho vazia do app, com ambiente mínimo e `PATH` do shell de login. São encerrados quando a tarefa é cancelada e quando o app fecha.
 - Procura do binário: `PATH` do shell de login, `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin`.
 
@@ -41,6 +41,8 @@ Erros temporários (429, 5xx, rede) repetem até 3 vezes com espera crescente, s
 | `read` | Roda direto | — |
 | `write` | Pergunta | Sim |
 | `destructive` | Pergunta | Não |
+
+O "sempre" de uma ferramenta de conexão fica na própria conexão e acaba com ela: outra com o mesmo nome volta a perguntar. Respostas que ninguém pediu, como as automáticas da reunião, só usam ferramentas que leem, e nunca `screen_capture`.
 
 A aprovação mostra serviço, ação e argumentos legíveis. Fechar o painel mantém o pedido pendente e mostra um aviso. Sem resposta em 10 minutos, nega.
 

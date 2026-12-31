@@ -34,25 +34,18 @@ nonisolated enum ToolPolicies {
         access == .destructive ? [.ask, .block] : [.ask, .allow, .block]
     }
 
-    /// What happens when the tool is used, counting what was allowed for good in a conversation.
-    static func current(_ tool: ToolDescriptor, in config: ConnectionConfig, alwaysAllowed: [String]) -> ToolPolicy {
+    /// What happens when the tool is used.
+    static func current(_ tool: ToolDescriptor, in config: ConnectionConfig) -> ToolPolicy {
         let saved = config.policies[key(tool)]
         if saved == .block { return .block }
         if tool.access == .destructive { return .ask }
-        if saved == .allow || alwaysAllowed.contains(tool.name) { return .allow }
-        if saved == .ask { return .ask }
-        return tool.access == .read ? .allow : .ask
+        return saved ?? (tool.access == .read ? .allow : .ask)
     }
 
     /// Writes a decision. A choice the tool cannot have changes nothing.
-    ///
-    /// - Parameter alwaysAllowed: loses the tool unless it is being allowed; otherwise it would go on without asking.
-    static func choose(
-        _ policy: ToolPolicy, for tool: ToolDescriptor, in config: inout ConnectionConfig, alwaysAllowed: inout [String]
-    ) {
+    static func choose(_ policy: ToolPolicy, for tool: ToolDescriptor, in config: inout ConnectionConfig) {
         guard choices(for: tool.access).contains(policy) else { return }
         config.policies[key(tool)] = policy
-        if policy != .allow { alwaysAllowed.removeAll { $0 == tool.name } }
     }
 
     /// The next choice in a direction, for the arrow keys.

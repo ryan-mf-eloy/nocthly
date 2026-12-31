@@ -23,6 +23,7 @@ final class FakeSystem: SystemActions {
     var isPinnedWhilePicking: (() -> Bool)?
     var wasPinned: Bool?
     var refusesLogin = false
+    var launchesAtLogin: Bool?
 
     struct Refused: LocalizedError { var errorDescription: String? { "refused" } }
 
@@ -30,7 +31,10 @@ final class FakeSystem: SystemActions {
         probes += 1
         return probeResult
     }
-    func setLaunchAtLogin(_ enabled: Bool) throws { if refusesLogin { throw Refused() } }
+    func setLaunchAtLogin(_ enabled: Bool) throws {
+        if refusesLogin { throw Refused() }
+        if launchesAtLogin != nil { launchesAtLogin = enabled }
+    }
     func pickFolder(prompt: String) async -> URL? {
         wasPinned = isPinnedWhilePicking?()
         return folder

@@ -81,9 +81,15 @@ public protocol SystemActions: Sendable {
     func beginScreenshot()
     func beginRecording()
     func setLaunchAtLogin(_ enabled: Bool) throws
+    /// What macOS says, since the person can also change it in System Settings. `nil` when nobody can tell.
+    var launchesAtLogin: Bool? { get }
     func runStealthProbe() async -> StealthStatus
     var stealthStatus: StealthStatus { get }
     func quit()
+}
+
+extension SystemActions {
+    public var launchesAtLogin: Bool? { nil }
 }
 
 /// Default queue used by the app.

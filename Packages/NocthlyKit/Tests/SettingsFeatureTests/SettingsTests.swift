@@ -95,6 +95,19 @@ struct SettingsModelTests {
         #expect(model.loginProblem == nil)
     }
 
+    /// The person can change it in System Settings too.
+    @Test func openAtLoginShowsWhatMacOSSays() {
+        let system = FakeSystem()
+        system.launchesAtLogin = false
+        let model = makeModel { $0.system = system }
+        model.settings.settings.general.launchAtLogin = true
+        model.readLaunchAtLogin()
+        #expect(!model.launchesAtLogin)
+        model.launchesAtLogin = true
+        #expect(model.launchesAtLogin)
+        #expect(system.launchesAtLogin == true)
+    }
+
     @Test func theFolderWindowKeepsThePanelOpen() async {
         let system = FakeSystem()
         let model = makeModel { $0.system = system }
@@ -113,10 +126,8 @@ struct SettingsModelTests {
             $0.system = system
             $0.meetingControl = DemoMeetingControl(live: DemoData.live)
         }
-        let watch = Task { await model.calls.watch() }
-        defer { watch.cancel() }
-        await settle { model.calls.isInCall }
         model.chooseFolder(for: .captures)
+        await settle { model.folderWaiting != nil }
         #expect(model.folderWaiting == .captures)
         #expect(system.wasPinned == nil)
     }
@@ -132,22 +143,31 @@ struct SettingsModelTests {
 
     @Test func removingAnAllowedToolIsImmediate() {
         let model = makeModel()
-        model.settings.settings.ai.alwaysAllowedTools = ["notes_create", "notion_search"]
-        model.removeAlwaysAllowed("notes_create")
-        #expect(model.settings.settings.ai.alwaysAllowedTools == ["notion_search"])
+        model.settings.settings.ai.alwaysAllowedTools = ["notes_create", "notes_update"]
+        model.stopAllowing(AllowedAction(native: "notes_create"))
+        #expect(model.settings.settings.ai.alwaysAllowedTools == ["notes_update"])
         #expect(model.toast != nil)
     }
 
-    @Test func namesTheAllowedTools() {
-        inLanguage(.english) {
-            let names = ToolNames(connections: DemoData.connections)
-            #expect(names["notes_create"].title == "Create note")
-            #expect(names["notion_search"].source == "Notion")
-            // Not connected now, so its tools are unknown, but the connection still exists.
-            #expect(names["slack_send_message"].source == "Slack")
-            #expect(names["gone_do_it"].title == "gone do it")
-            #expect(names["gone_do_it"].source == "Removed connection")
-        }
+    @Test func aConnectionsToolGoesBackToAsking() async throws {
+        var states = DemoData.connections
+        states[0].config.policies["notion-search"] = .allow
+        // Not connected now, so its tools are unknown.
+        states[2].config.policies["send_message"] = .allow
+        let connections = DemoConnections(states)
+        let model = makeModel { $0.connections = connections }
+        model.settings.settings.ai.alwaysAllowedTools = ["notes_create"]
+        let watching = Task { await model.watchConnections() }
+        defer { watching.cancel() }
+        await settle { model.allowedActions.count == 3 }
+        #expect(model.allowedActions.map(\.source) == ["Nocthly", "Notion", "Slack"])
+        #expect(model.allowedActions.last?.title == "send_message")
+
+        model.stopAllowing(try #require(model.allowedActions.last))
+        await settle { model.allowedActions.count == 2 }
+        #expect(connections.currentStates()[2].config.policies == ["send_message": .ask])
+        await settle { model.toast != nil }
+        #expect(model.toast != nil)
     }
 
     @Test func foldersReadLikeInFinder() {

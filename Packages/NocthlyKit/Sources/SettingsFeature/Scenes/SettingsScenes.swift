@@ -175,7 +175,12 @@ public enum SettingsScenes {
     }
 
     private static var privacy: [SnapshotScene] {
-        let tools = ["notes_create", "notion_search", "linear_create_issue"]
+        let connections = DemoData.connections.map { state in
+            var state = state
+            if state.config.catalogID == "notion" { state.config.policies["notion-search"] = .allow }
+            if state.config.catalogID == "linear" { state.config.policies["create_issue"] = .allow }
+            return state
+        }
         return [
             scene("privacy", .privacy),
             scene("privacy-visible", .privacy) { $0.system = SceneSystem(.notGuaranteed) },
@@ -188,7 +193,11 @@ public enum SettingsScenes {
             } preferences: {
                 $0.privacy.hidesFromCapture = false
             },
-            scene("privacy-data", .privacy, anchor: .bottom) { _ in } preferences: { $0.ai.alwaysAllowedTools = tools },
+            scene("privacy-data", .privacy, anchor: .bottom) {
+                $0.connections = DemoConnections(connections)
+            } preferences: {
+                $0.ai.alwaysAllowedTools = ["notes_create"]
+            },
             scene("privacy-data-empty", .privacy, anchor: .bottom) { $0.eraser = DemoEraser(isEmpty: true) },
             scene("privacy-data-meeting", .privacy, anchor: .bottom) { $0.meetingControl = DemoMeetingControl(live: DemoData.live) },
             scene("privacy-erase", .privacy, anchor: .bottom) { _ in } preferences: {

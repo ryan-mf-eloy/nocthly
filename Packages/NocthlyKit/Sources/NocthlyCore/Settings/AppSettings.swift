@@ -37,7 +37,7 @@ public struct AppSettings: Codable, Hashable, Sendable {
         @Defaulted<EmptyDictionaryDefault<ModelPurpose, ModelRef>> public var models: [ModelPurpose: ModelRef]
         /// Extra instructions appended to every prompt.
         @Defaulted<EmptyDefault<String>> public var instructions: String
-        /// Names of tools the user chose to always allow.
+        /// Names of the app's own tools the user chose to always allow. The tools of a connection are in its `policies`.
         @Defaulted<EmptyDefault<[String]>> public var alwaysAllowedTools: [String]
         public init() {}
     }
@@ -86,6 +86,9 @@ public struct AppSettings: Codable, Hashable, Sendable {
     @Defaulted<InitDefault<Capture>> public var capture: Capture
 
     public init() {}
+
+    /// Whether something happens when a call starts.
+    public var noticesCalls: Bool { meetings.detectsMeetings || privacy.collapsesWhenCallStarts }
 
     /// The model for a purpose, falling back to the assistant's.
     public func model(for purpose: ModelPurpose) -> ModelRef? {

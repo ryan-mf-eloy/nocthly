@@ -189,6 +189,48 @@ struct CallDebouncerTests {
     }
 }
 
+struct CallPaceTests {
+    private func snapshot(_ processes: AudioProcess...) -> CallSnapshot {
+        CallSnapshot(processes: processes, ownPID: 1_099, ownBundleID: "app.nocthly")
+    }
+
+    @Test func sleepsWhileNothingHappens() {
+        var pace = CallPace()
+        #expect(pace.pause(at: 0, isLikely: false, deadline: nil) == 3)
+        #expect(pace.pause(at: 9, isLikely: false, deadline: nil) == nil)
+        pace.somethingChanged(at: 100)
+        #expect(pace.pause(at: 100, isLikely: false, deadline: nil) == 3)
+        #expect(pace.pause(at: 109, isLikely: false, deadline: nil) == nil)
+    }
+
+    @Test func looksOftenDuringACall() {
+        let pace = CallPace()
+        #expect(pace.pause(at: 500, isLikely: true, deadline: nil) == 3)
+        #expect(pace.pause(at: 500, isLikely: true, deadline: 2) == 2)
+        #expect(pace.pause(at: 500, isLikely: false, deadline: 4) == 4)
+    }
+
+    /// The browser's own word about the call comes later, and nothing announces it.
+    @Test func aMicrophoneInUseMayBecomeACall() {
+        #expect(CallFinder.mayStart(in: snapshot(process(1, "com.google.Chrome.helper", input: true))))
+        #expect(!CallFinder.mayStart(in: snapshot(process(1, "com.google.Chrome.helper", output: true))))
+        #expect(!CallFinder.mayStart(in: snapshot(process(1, "com.apple.corespeechd", input: true), process(99, "app.nocthly", input: true))))
+    }
+
+    @Test func aCallIsFollowedUntilItsEndIsKnown() {
+        let zoom = DetectedMeeting(bundleID: "us.zoom.xos", appName: "Zoom")
+        var debouncer = CallDebouncer()
+        #expect(!debouncer.isFollowing)
+        _ = debouncer.update(zoom, at: 0)
+        #expect(debouncer.isFollowing)
+        _ = debouncer.update(zoom, at: 2)
+        _ = debouncer.update(nil, at: 3)
+        #expect(debouncer.isFollowing)
+        _ = debouncer.update(nil, at: 9)
+        #expect(!debouncer.isFollowing)
+    }
+}
+
 struct MeetingTitleTests {
     @Test(arguments: [
         ("Weekly sync | Microsoft Teams", "Microsoft Teams", "Weekly sync"),

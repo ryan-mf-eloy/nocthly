@@ -33,7 +33,7 @@ struct PrivacySection: View {
             await model.permissions.refresh()
             await model.stealth.load(canCapture: model.permissions.canCaptureScreen)
         }
-        .task { await model.loadToolNames() }
+        .task { await model.watchConnections() }
         .task { await model.erasure.load() }
         .task { await model.calls.watch() }
         .task(id: model.permissions.waiting) { await model.permissions.followSystemSettings() }
@@ -209,27 +209,26 @@ private struct AllowedToolsGroup: View {
     let model: SettingsModel
 
     var body: some View {
-        let names = model.settings.settings.ai.alwaysAllowedTools
+        let actions = model.allowedActions
         SettingsGroup(
             L("Ações que não pedem aprovação", "Actions that skip approval"),
-            footer: names.isEmpty ? nil : L("Ao remover, o Nocthly volta a perguntar antes.", "Remove one and Nocthly asks first again.")
+            footer: actions.isEmpty ? nil : L("Ao remover, o Nocthly volta a perguntar antes.", "Remove one and Nocthly asks first again.")
         ) {
-            if names.isEmpty {
+            if actions.isEmpty {
                 Text(L("Nenhuma. O Nocthly pergunta antes de mudar qualquer coisa.", "None. Nocthly asks before it changes anything."))
                     .font(NTheme.Fonts.body).foregroundStyle(NTheme.textSecondary).settingsLine()
             } else {
-                ForEach(names, id: \.self) { name in row(name) }
+                ForEach(actions) { row($0) }
             }
         }
-        .nAnimation(.control, value: names)
+        .nAnimation(.control, value: actions)
     }
 
-    private func row(_ name: String) -> some View {
-        let tool = model.toolNames[name]
-        return SettingsRow(tool.title, detail: tool.source) {
-            NIconButton("xmark", label: L("Voltar a pedir aprovação", "Ask for approval again")) { model.removeAlwaysAllowed(name) }
+    private func row(_ action: AllowedAction) -> some View {
+        SettingsRow(action.title, detail: action.source) {
+            NIconButton("xmark", label: L("Voltar a pedir aprovação", "Ask for approval again")) { model.stopAllowing(action) }
         } leading: {
-            ServiceIcon(id: tool.serviceID, name: tool.source, size: 26).accessibilityHidden(true)
+            ServiceIcon(id: action.serviceID, name: action.source, size: 26).accessibilityHidden(true)
         }
     }
 }

@@ -22,9 +22,7 @@ enum CallFinder {
 
     /// - Parameter current: the call already announced. It wins while it lasts, and needs less evidence to go on.
     static func find(in snapshot: CallSnapshot, current: DetectedMeeting? = nil) -> DetectedMeeting? {
-        let processes = snapshot.processes.filter { process in
-            process.pid != snapshot.ownPID && !(process.bundleID.map(MeetingApps.isIgnored) ?? false)
-        }
+        let processes = relevant(in: snapshot)
         let connected = snapshot.assertions.filter { assertion in
             assertion.name.contains(peerConnectionAssertion)
                 && assertion.bundleID != snapshot.ownBundleID && !MeetingApps.isIgnored(assertion.bundleID)
@@ -39,6 +37,15 @@ enum CallFinder {
             return DetectedMeeting(bundleID: other.bundleID, appName: other.appName ?? other.bundleID)
         }
         return nil
+    }
+
+    /// Whether an app that may hold a call has the microphone. The rest of what makes it a call comes without notice.
+    static func mayStart(in snapshot: CallSnapshot) -> Bool { relevant(in: snapshot).contains(where: \.isRunningInput) }
+
+    private static func relevant(in snapshot: CallSnapshot) -> [AudioProcess] {
+        snapshot.processes.filter { process in
+            process.pid != snapshot.ownPID && !(process.bundleID.map(MeetingApps.isIgnored) ?? false)
+        }
     }
 
     private static func isInCall(

@@ -23,14 +23,13 @@ struct FolderRow: View {
     }
 }
 
-/// Warns before a window of macOS, which screen sharing shows, opens during a call. Also keeps track of the calls.
+/// Warns before a window of macOS, which screen sharing shows, opens during a call.
 struct FolderPicking: ViewModifier {
     @Bindable var model: SettingsModel
 
     func body(content: Content) -> some View {
         let target = model.folderWaiting
         content
-            .task { await model.calls.watch() }
             .nConfirm(
                 isPresented: $model.isFolderWaiting,
                 title: L("Abrir a janela de pastas agora?", "Open the folder window now?"),

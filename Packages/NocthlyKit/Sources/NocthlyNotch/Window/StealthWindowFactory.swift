@@ -79,6 +79,10 @@ public class StealthPanel: NSPanel {
     /// Without this Esc closes a panel that has a close button, and the annotations of a capture with it.
     public override func cancelOperation(_ sender: Any?) { escapeWasNotUsed() }
 
+    /// The key for context menus, which goes from the focused view to the window and then to the app. The app
+    /// answers with an `NSMenu`, a window of the system that captures show.
+    public override func contextMenuKeyDown(_ event: NSEvent) {}
+
     private func perform(_ command: EditingCommand) -> Bool {
         guard let responder = firstResponder else { return false }
         switch command {

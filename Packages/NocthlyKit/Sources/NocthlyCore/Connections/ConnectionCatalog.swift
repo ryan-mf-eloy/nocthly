@@ -135,9 +135,57 @@ extension ConnectionTransport {
                 ? word : "'" + word.replacingOccurrences(of: "'", with: "'\\''") + "'"
         }.joined(separator: " ")
     }
+
+    /// Whether a key seems to be written in the address or in the command's arguments. Those are kept as plain text
+    /// with the connection, while a header's key and a program's variables go to the keychain. Only to warn: it reads
+    /// the names around the values, so it can be wrong both ways.
+    public var showsKey: Bool {
+        switch self {
+        case .http(let url):
+            (URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []).contains {
+                $0.name.lowercased().contains(/key|token|secret|auth/)
+            }
+        case .stdio(_, let arguments, _):
+            zip(arguments, arguments.dropFirst() + [""]).contains { argument, next in
+                // --api-key=abc, API_KEY=abc, https://host/mcp?token=abc, "X-Api-Key: abc"
+                let marks = argument.indices.filter { "=:".contains(argument[$0]) }
+                if !marks.isEmpty {
+                    return marks.contains {
+                        Self.isKeyName(argument[..<$0]) && Self.isKeyValue(argument[argument.index(after: $0)...])
+                    }
+                }
+                // --api-key abc
+                return argument.hasPrefix("-") && Self.isKeyName(argument[...])
+                    && !next.hasPrefix("-") && Self.isKeyValue(next[...])
+            }
+        }
+    }
+
+    /// By its last word.
+    private static func isKeyName(_ text: Substring) -> Bool {
+        let last = text.split { !$0.isLetter && !$0.isNumber }.last?.lowercased() ?? ""
+        return last.contains(/(key|token|secret|password)$/) || ["auth", "authorization", "pat"].contains(last)
+    }
+
+    /// `${API_KEY}`, `<your-key>` and `YOUR_API_KEY` stand for something else.
+    private static func isKeyValue(_ text: Substring) -> Bool {
+        let value = text.trimmingCharacters(in: .whitespaces)
+        return !value.isEmpty && !isPlaceholder(value)
+    }
+
+    public static func isPlaceholder(_ text: String) -> Bool {
+        text.contains("${") || (text.hasPrefix("<") && text.hasSuffix(">"))
+            || text.uppercased().hasPrefix("YOUR_") || text.uppercased().hasPrefix("YOUR-")
+    }
 }
 
 extension ConnectionManaging {
     public func catalog() -> [CatalogEntry] { [] }
     public func readImport(_ text: String) throws -> ConnectionImport { ConnectionImport(connections: []) }
+
+    public func setPolicy(_ policy: ToolPolicy, for tool: String, of connectionID: UUID) async throws {
+        guard var config = await currentStates().first(where: { $0.id == connectionID })?.config else { return }
+        config.policies[tool] = policy
+        try await save(config, secret: nil)
+    }
 }

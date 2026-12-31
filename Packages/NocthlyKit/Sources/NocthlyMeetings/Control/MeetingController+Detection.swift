@@ -3,9 +3,9 @@ import NocthlyCore
 
 extension MeetingController {
     /// Listens to the detector only while somebody needs it: a listener of `detected()`, or a running meeting that
-    /// has to know when its call ends. Call it when `AppSettings.meetings.detectsMeetings` changes.
+    /// has to know when its call ends. Call it when `AppSettings.noticesCalls` changes.
     public func updateDetection() {
-        let isWatched = calls.hasListeners && settings().meetings.detectsMeetings
+        let isWatched = calls.hasListeners && settings().noticesCalls
         let isNeeded = isWatched || current?.isRunning == true
         if isNeeded, detection == nil {
             detectionRun += 1
@@ -49,11 +49,14 @@ extension MeetingController {
         announceCall()
     }
 
+    /// `async` like the default one, which an asynchronous caller would get instead of this.
+    public func isInCall() async -> Bool { activeCall != nil || current != nil }
+
     /// Offers the call unless a meeting is already running or the user already decided about it.
     func announceCall() {
         let isFree = current?.isRunning != true
         let isNew = answeredCall?.bundleID != activeCall?.bundleID
-        calls.show(settings().meetings.detectsMeetings && isFree && isNew ? activeCall : nil)
+        calls.show(settings().noticesCalls && isFree && isNew ? activeCall : nil)
     }
 
     /// Ends the meeting when its call is gone for longer than the grace period.

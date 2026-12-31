@@ -39,7 +39,10 @@ struct MeetingDetectionTests {
     }
 
     @Test func detectionCanBeTurnedOff() async throws {
-        let studio = Studio { $0.meetings.detectsMeetings = false }
+        let studio = Studio {
+            $0.meetings.detectsMeetings = false
+            $0.privacy.collapsesWhenCallStarts = false
+        }
         let watcher = Watcher(studio.control)
         await studio.control.updateDetection()
         #expect(studio.detector.timesOpened == 0)
@@ -51,6 +54,32 @@ struct MeetingDetectionTests {
         studio.settings.withLock { $0.meetings.detectsMeetings = false }
         await studio.control.updateDetection()
         await eventually("no call") { watcher.last == nil && studio.detector.listeners == 0 }
+        watcher.stop()
+    }
+
+    @Test func closingThePanelInACallNeedsTheDetectorToo() async throws {
+        let studio = Studio { $0.meetings.detectsMeetings = false }
+        let watcher = Watcher(studio.control)
+        await eventually("the detector") { studio.detector.listeners == 1 }
+        studio.detector.detect(Studio.zoom)
+        await eventually("the call") { watcher.last == Studio.zoom }
+        watcher.stop()
+    }
+
+    @Test func theScreenMayBeSharedWhateverWasAnsweredAboutTheCall() async throws {
+        let studio = Studio()
+        let watcher = Watcher(studio.control)
+        await eventually("the detector") { studio.detector.listeners == 1 }
+        #expect(await !studio.control.isInCall())
+        studio.detector.detect(Studio.zoom)
+        await eventually("the call") { await studio.control.isInCall() }
+        try await studio.begin()
+        await studio.control.stop()
+        await studio.eventuallyGone()
+        await eventually("no offer") { watcher.last == nil }
+        #expect(await studio.control.isInCall())
+        studio.detector.detect(nil)
+        await eventually("the end of the call") { await !studio.control.isInCall() }
         watcher.stop()
     }
 

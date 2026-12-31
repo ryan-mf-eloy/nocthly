@@ -54,8 +54,12 @@ public protocol MeetingControlling: Sendable {
     func live() -> AsyncStream<LiveMeeting?>
     /// Emitted when the call is noticed and again when the suggested answer is ready, or could not be prepared.
     func mentions() -> AsyncStream<MeetingMention>
-    /// Calls the detector noticed and the user has not answered about yet; `nil` when the call ends.
+    /// Calls the detector noticed and the user has not answered about yet; `nil` when the call ends. It also tells them
+    /// when only `collapsesWhenCallStarts` is on: whoever offers to assist looks at `detectsMeetings` first.
     func detected() -> AsyncStream<DetectedMeeting?>
+    /// Whether somebody may be seeing this screen now: a meeting is being assisted or a call was noticed, whatever the
+    /// user answered about it. Ask before opening a window of macOS, which screen sharing shows.
+    func isInCall() async -> Bool
     /// Starts assisting. The UI must have the user's consent confirmation before calling this.
     @discardableResult
     func start(_ meeting: DetectedMeeting?, event: CalendarEvent?) async throws -> UUID
@@ -66,4 +70,15 @@ public protocol MeetingControlling: Sendable {
     func ask(_ question: String, about meetingID: UUID) -> AsyncThrowingStream<String, any Error>
     /// Writes the summary again.
     func summarize(meetingID: UUID) async throws
+}
+
+extension MeetingControlling {
+    public func isInCall() async -> Bool {
+        for await meeting in live() {
+            if meeting != nil { return true }
+            break
+        }
+        for await call in detected() { return call != nil }
+        return false
+    }
 }

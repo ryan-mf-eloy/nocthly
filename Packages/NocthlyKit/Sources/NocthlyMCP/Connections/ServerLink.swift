@@ -65,16 +65,18 @@ struct LinkOpener: Sendable {
     private static func http(
         _ url: URL, request: LinkRequest, protocolClasses: @escaping @Sendable () -> [AnyClass]
     ) async throws -> ServerLink {
-        var pinned: String?
-        #if canImport(Security)
-        if LocalCertificate.isEligible(url) { pinned = try await request.confirmedCertificate(url) }
-        #endif
-        let configuration = { @Sendable [pinned] in sessionConfiguration(protocolClasses(), isPinned: pinned != nil) }
-
         var headers: [String: String] = [:]
         #if canImport(Security)
-        if let pinned { headers[ConfirmedCertificateProtocol.header] = pinned }
+        if LocalCertificate.isEligible(url) {
+            headers[GuardedRequestProtocol.certificateMark] = try await request.confirmedCertificate(url)
+        }
+        if case .header(let name, _) = request.config.auth, ConnectionRules.followsRedirects(name) {
+            headers[GuardedRequestProtocol.keyMark] = "1"
+        }
         #endif
+        let configuration = { @Sendable [isGuarded = !headers.isEmpty] in
+            sessionConfiguration(protocolClasses(), isGuarded: isGuarded)
+        }
         if case .header(let name, let prefix) = request.config.auth {
             guard let secret = request.secret, !secret.isEmpty else { throw ConnectionError.missingSecret }
             headers[name] = headerValue(prefix: prefix, secret: secret)
@@ -130,7 +132,7 @@ struct LinkOpener: Sendable {
         return prefix + " " + secret
     }
 
-    private static func sessionConfiguration(_ protocolClasses: [AnyClass], isPinned: Bool) -> URLSessionConfiguration {
+    private static func sessionConfiguration(_ protocolClasses: [AnyClass], isGuarded: Bool) -> URLSessionConfiguration {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpMaximumConnectionsPerHost = HTTPClientTransport.defaultMaximumConnectionsPerHost
         // The client has its own deadline for every request. This one would only cut idle event streams, and
@@ -139,7 +141,7 @@ struct LinkOpener: Sendable {
         configuration.httpShouldSetCookies = false
         var classes = protocolClasses
         #if canImport(Security)
-        if isPinned { classes.append(ConfirmedCertificateProtocol.self) }
+        if isGuarded { classes.append(GuardedRequestProtocol.self) }
         #endif
         if !classes.isEmpty { configuration.protocolClasses = classes + (configuration.protocolClasses ?? []) }
         return configuration

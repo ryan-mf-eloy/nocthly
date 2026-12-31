@@ -274,3 +274,42 @@ struct HistoryTests {
         #expect(repository.messages(in: DemoData.conversationID) == DemoData.messages)
     }
 }
+
+@MainActor
+struct AttachTests {
+    /// The file window belongs to macOS, so whoever sees the screen in the call sees it too.
+    @Test(arguments: [nil, DetectedMeeting(bundleID: "us.zoom.xos", appName: "Zoom")])
+    func theFileWindowAsksFirstDuringACall(_ call: DetectedMeeting?) async {
+        let system = PickerSystem()
+        var services = AppServices.demo(isEmpty: true)
+        services.system = system
+        services.meetingControl = DemoMeetingControl(live: nil, detected: call)
+        let session = AssistantSession(services: services, notch: NotchModel(), settings: SettingsStore(fileURL: nil), now: { now })
+        let attacher = ImageAttacher(services: services)
+        await attacher.chooseFile(for: session.fresh)
+        #expect(attacher.confirmsPicker == (call != nil))
+        #expect(system.picks == (call == nil ? 1 : 0))
+    }
+}
+
+/// Counts how many times the system's file window opened.
+@MainActor
+final class PickerSystem: SystemActions {
+    var image: URL?
+    private(set) var picks = 0
+    func pickImage() async -> URL? {
+        picks += 1
+        return image
+    }
+    func pickFolder(prompt: String) async -> URL? { nil }
+    func open(_ url: URL) {}
+    func copyToClipboard(_ text: String) {}
+    func copyImageToClipboard(_ png: Data) {}
+    func revealInFinder(_ url: URL) {}
+    func beginScreenshot() {}
+    func beginRecording() {}
+    func setLaunchAtLogin(_ enabled: Bool) throws {}
+    func runStealthProbe() async -> StealthStatus { .hidden }
+    var stealthStatus: StealthStatus { .hidden }
+    func quit() {}
+}

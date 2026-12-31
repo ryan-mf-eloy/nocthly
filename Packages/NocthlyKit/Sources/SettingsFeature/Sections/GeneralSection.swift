@@ -40,6 +40,7 @@ struct GeneralSection: View {
         }
         .settingsLine()
         .nAnimation(.control, value: model.loginProblem)
+        .onAppear { model.readLaunchAtLogin() }
     }
 
     private var shortcuts: some View {

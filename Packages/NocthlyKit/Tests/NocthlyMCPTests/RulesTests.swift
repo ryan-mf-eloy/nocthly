@@ -76,6 +76,17 @@ import Testing
         #expect(throws: ConnectionError.missingSecret) { try validate("https://a.test", .header(name: "a b\n", prefix: "")) }
     }
 
+    /// A key in a header of its own would go with a redirect to anyone.
+    @Test(arguments: [
+        ("https://a.test/mcp/", true), ("https://A.test:443/v2/mcp", true), ("https://b.test/mcp", false),
+        ("http://a.test/mcp", false), ("https://a.test:8443/mcp", false), ("https://a.test.evil.test/mcp", false),
+    ])
+    func keysStayWithTheirServer(_ target: String, _ stays: Bool) throws {
+        let origin = try #require(URL(string: "https://a.test/mcp")), target = try #require(URL(string: target))
+        #expect(ConnectionRules.isSameOrigin(origin, target) == stays)
+        #expect(ConnectionRules.followsRedirects("X-Api-Key") && !ConnectionRules.followsRedirects("authorization"))
+    }
+
     @Test func headerValues() {
         #expect(LinkOpener.headerValue(prefix: "Bearer ", secret: "x") == "Bearer x")
         #expect(LinkOpener.headerValue(prefix: "Bearer", secret: "x") == "Bearer x")

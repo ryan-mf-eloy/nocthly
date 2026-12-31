@@ -56,7 +56,7 @@ nonisolated enum SampleStates {
                 command: "npx", arguments: ["-y", "@modelcontextprotocol/server-filesystem", "/Users/ana/Projetos"],
                 environment: ["LOG_LEVEL": "••••••"]
             ),
-            policies: ["read_file": .allow, "move_file": .block]
+            policies: ["move_file": .block]
         )
         return ConnectionState(config: config, status: .connected(toolCount: 4), tools: [
             tool("read_file", L("Ler um arquivo", "Read a file"), L("Lê o texto de um arquivo.", "Reads the text of a file."), .read, id, "files"),
@@ -67,6 +67,16 @@ nonisolated enum SampleStates {
     }
 
     static var all: [ConnectionState] { [notion, granola, linear, github, files, slack] }
+
+    /// All of them, two with a tool that no longer asks.
+    static var allowing: [ConnectionState] {
+        all.map { state in
+            var state = state
+            if state.id == notion.id { state.config.policies["notion-create-comment"] = .allow }
+            if state.id == files.id { state.config.policies["write_file"] = .allow }
+            return state
+        }
+    }
 
     private static let sentry = URL(string: "https://mcp.sentry.dev/mcp")!
 

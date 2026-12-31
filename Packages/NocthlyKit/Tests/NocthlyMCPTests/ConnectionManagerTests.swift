@@ -184,6 +184,52 @@ import Testing
         #expect(harness.secrets.secret(for: SecretKey.environment(config.id)) == nil)
     }
 
+    /// With the row gone, nobody could try again and the key would stay behind.
+    @Test func aConnectionStaysUntilItsSecretsAreGone() async throws {
+        final class LockedSecrets: SecretStore {
+            let isLocked = MutexBox(true)
+            private let values = InMemorySecretStore()
+            func secret(for key: String) -> String? { values.secret(for: key) }
+            func setSecret(_ value: String?, for key: String) throws {
+                if value == nil, isLocked.withLock({ $0 }) { throw CocoaError(.fileWriteNoPermission) }
+                values.setSecret(value, for: key)
+            }
+        }
+        var config = ConnectionConfig.custom()
+        (config.auth, config.isEnabled) = (.header(name: "X-Api-Key", prefix: ""), false)
+        let repository = MemoryConnections(), secrets = LockedSecrets()
+        let manager = ConnectionManager(
+            repository: repository, secrets: secrets, approvals: Approvals(.deny), confirmCertificate: { _ in false }, openURL: { _ in }
+        )
+        try await manager.save(config, secret: "k")
+        await #expect(throws: CocoaError.self) { try await manager.remove(id: config.id) }
+        #expect(await repository.saved.map(\.id) == [config.id])
+        #expect(await manager.currentStates().map(\.id) == [config.id])
+
+        secrets.isLocked.withLock { $0 = false }
+        try await manager.remove(id: config.id)
+        #expect(await repository.saved.isEmpty)
+        #expect(await manager.currentStates().isEmpty)
+        #expect(secrets.secret(for: SecretKey.secret(config.id)) == nil)
+    }
+
+    @Test func aPermissionEndsWithItsConnection() async throws {
+        let first = ConnectionConfig.custom("Chat")
+        let harness = Harness([first], opener: .fake(FakeService([.fake("send")])))
+        await harness.manager.connect(id: first.id)
+        try await harness.manager.setPolicy(.allow, for: "send", of: first.id)
+        #expect(await harness.repository.saved.first?.policies == ["send": .allow])
+        #expect(await harness.manager.currentStates().first?.allowedTools.map(\.title) == ["Send"])
+        try await harness.manager.remove(id: first.id)
+
+        let second = ConnectionConfig.custom("Chat")
+        try await harness.manager.save(second, secret: nil)
+        #expect(await harness.wait(second.id) { $0.status.isConnected } != nil)
+        #expect(await harness.manager.tools().map(\.name) == ["chat_send"])
+        #expect(await harness.manager.currentStates().first?.allowedTools.isEmpty == true)
+        await harness.manager.stop()
+    }
+
     @Test func aLateRefreshDoesNotUndoASignOut() async throws {
         let (token, resource) = (OAuthAccessToken(value: "t"), URL(string: "https://mcp.acme.test/mcp")!)
         for isRemoved in [false, true] {

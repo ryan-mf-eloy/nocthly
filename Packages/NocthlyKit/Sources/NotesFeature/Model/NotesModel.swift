@@ -36,6 +36,13 @@ final class NotesModel {
         didSet { if query != oldValue { search(after: searchDelay) } }
     }
 
+    /// The system's file window shows in screen sharing, so it asks first during a call.
+    var confirmsPicker = false {
+        // The confirmation closes before it says yes, so a no waits for its turn.
+        didSet { if oldValue, !confirmsPicker { Task { answerPicker(false) } } }
+    }
+    @ObservationIgnored private var pickerAnswer: CheckedContinuation<Bool, Never>?
+
     let notch: NotchModel
     let services: AppServices
     @ObservationIgnored let now: () -> Date
@@ -182,8 +189,23 @@ final class NotesModel {
         if !isListVisible { notch.send(.open(.notes(note: nil))) }
     }
 
+    /// Waits for the person's answer to `confirmsPicker`.
+    func confirmPicker() async -> Bool {
+        answerPicker(false)
+        return await withCheckedContinuation {
+            pickerAnswer = $0
+            confirmsPicker = true
+        }
+    }
+
+    func answerPicker(_ opens: Bool) {
+        pickerAnswer?.resume(returning: opens)
+        pickerAnswer = nil
+    }
+
     /// The screen is going away: nothing may be lost or keep running.
     func leave() {
+        confirmsPicker = false
         searching?.cancel()
         settling?.cancel()
         closeDocument()

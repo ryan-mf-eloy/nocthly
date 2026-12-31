@@ -30,12 +30,23 @@ enum ConnectionRules {
     /// Whether a key given for `old` may go to `new`.
     static func isSameServer(_ old: ConnectionConfig, _ new: ConnectionConfig) -> Bool {
         switch (old.transport, new.transport) {
-        case (.http(let old), .http(let new)):
-            old.scheme?.lowercased() == new.scheme?.lowercased() && old.host?.lowercased() == new.host?.lowercased()
-                && old.port == new.port
+        case (.http(let old), .http(let new)): isSameOrigin(old, new)
         case (.stdio, .stdio): true
         default: false
         }
+    }
+
+    static func isSameOrigin(_ one: URL, _ other: URL) -> Bool { origin(of: one) == origin(of: other) }
+
+    private static func origin(of url: URL) -> [String?] {
+        let scheme = url.scheme?.lowercased()
+        return [scheme, url.host?.lowercased(), (url.port ?? (scheme == "https" ? 443 : 80)).description]
+    }
+
+    /// Whether a redirect would take the key in this header to whoever it leads to. The SDK takes the usual headers off
+    /// by itself when the server changes, and does not know about the others.
+    static func followsRedirects(_ header: String) -> Bool {
+        !["authorization", "proxy-authorization", "cookie"].contains(header.lowercased())
     }
 
     private static func isHeaderName(_ name: String) -> Bool {

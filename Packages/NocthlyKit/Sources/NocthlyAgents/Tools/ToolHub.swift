@@ -40,7 +40,8 @@ public final class ToolHub: ToolProvider {
 
     /// - Parameters:
     ///   - connections: the connected services, if any.
-    ///   - alwaysAllow: saves the person's "always allow". It must be visible in `settings` when it returns.
+    ///   - alwaysAllow: saves the person's "always allow" for one of the app's own tools. It must be visible in
+    ///     `settings` when it returns. A connection keeps the choices about its own tools.
     public init(
         native: any ToolProvider, connections: (any ConnectionManaging)? = nil, approvals: any ApprovalRequesting,
         settings: @escaping @Sendable () -> AppSettings, alwaysAllow: @escaping @Sendable (ToolDescriptor) async -> Void
@@ -173,14 +174,19 @@ public final class ToolHub: ToolProvider {
     private enum Verdict { case run, ask, refuse(String) }
 
     private func verdict(on tool: ToolDescriptor, in catalog: Catalog, scope: ToolScope) -> Verdict {
-        var policy: ToolPolicy?
-        if case .connection(let id, let toolName) = tool.origin { policy = catalog.services[id]?.policies[toolName] }
+        let policy: ToolPolicy? = switch tool.origin {
+        case .native: settings().ai.alwaysAllowedTools.contains(tool.name) ? .allow : nil
+        case .connection(let id, let toolName): catalog.services[id]?.policies[toolName]
+        }
         if policy == .block { return .refuse("The person blocked this tool.") }
         if scope.isReadOnly, tool.access != .read { return .refuse("Only tools that read can be used here.") }
+        let asksOnce = tool.origin == .native && NativeTools.askingOncePerConversation.contains(tool.name)
+        // Nobody asked for this answer: words said in a call must not be enough to use what the person decides about.
+        if scope.isReadOnly, asksOnce { return .refuse("This tool can only be used when the person asks for it.") }
         if tool.access == .destructive { return .ask }
-        if policy == .allow || settings().ai.alwaysAllowedTools.contains(tool.name) { return .run }
+        if policy == .allow { return .run }
         if policy == .ask || tool.access == .write { return .ask }
-        guard tool.origin == .native, NativeTools.askingOncePerConversation.contains(tool.name) else { return .run }
+        guard asksOnce else { return .run }
         guard let id = scope.conversationID else { return .ask }
         return grants.withLock { $0.contains(Grant(conversationID: id, tool: tool.name)) } ? .run : .ask
     }
@@ -193,7 +199,12 @@ public final class ToolHub: ToolProvider {
         case .deny:
             return false
         case .allowAlways where tool.access != .destructive:
-            await alwaysAllow(tool)
+            if case .connection(let id, let toolName) = tool.origin {
+                // Not saved: it runs this time and asks again the next one.
+                try? await connections?.setPolicy(.allow, for: toolName, of: id)
+            } else {
+                await alwaysAllow(tool)
+            }
         case .allowOnce, .allowAlways:
             break
         }
