@@ -7,7 +7,7 @@ import SwiftUI
 /// Every state of the settings that is worth looking at. The first run has its own, in `OnboardingScenes`.
 public enum SettingsScenes {
     public static func all() -> [SnapshotScene] {
-        general + search + appearance + ai + storage + meetings + captures + notes + clipboard + privacy + licences + OnboardingScenes.all()
+        general + search + appearance + ai + storage + meetings + captures + notes + clipboard + player + privacy + licences + OnboardingScenes.all()
     }
 
     // MARK: - Building
@@ -268,6 +268,16 @@ public enum SettingsScenes {
                 hasApps(model)
                 model.erasure.asking = .clips
             }),
+        ]
+    }
+
+    private static var player: [SnapshotScene] {
+        [
+            scene("player", .player),
+            scene("player-off", .player, services: { $0.media = DemoMedia(nil, state: .off) }, preferences: { $0.player.isEnabled = false }),
+            scene("player-some-apps", .player, services: { $0.media = DemoMedia(nil, state: .someApps) }),
+            scene("player-denied", .player, services: { $0.media = DemoMedia(nil, state: .denied(app: "Spotify")) }),
+            scene("player-unavailable", .player, services: { $0.media = DemoMedia(nil, state: .unavailable) }),
         ]
     }
 

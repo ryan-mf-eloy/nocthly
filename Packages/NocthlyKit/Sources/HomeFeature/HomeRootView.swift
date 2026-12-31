@@ -42,6 +42,7 @@ public struct HomeRootView: View {
                     .frame(height: 96, alignment: .top)
                     .padding(.top, NTheme.Space.m + 2)
                     .transition(.opacity)
+                    PlayingLine(media: model.services.media) { model.open(.player) }
                 }
             }
             .fixedSize(horizontal: false, vertical: true)

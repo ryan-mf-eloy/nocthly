@@ -24,6 +24,8 @@ nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
     case textSize, notesFolder
     // Copiados
     case clipboardHistory, clipboardPause, clipboardDays, clipboardSecrets, clipboardApps, clipboardErasure
+    // Tocando agora
+    case player, playerWhenClosed, playerTracks, playerSource
     // Privacidade
     case hiding, closesInCalls, dataFlow, permissions, allowedTools, erasure, updates, licences, introduction
 
@@ -38,6 +40,7 @@ nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
              .captureFolder: .capture
         case .textSize, .notesFolder: .notes
         case .clipboardHistory, .clipboardPause, .clipboardDays, .clipboardSecrets, .clipboardApps, .clipboardErasure: .clipboard
+        case .player, .playerWhenClosed, .playerTracks, .playerSource: .player
         case .hiding, .closesInCalls, .dataFlow, .permissions, .allowedTools, .erasure, .updates, .licences, .introduction: .privacy
         }
     }
@@ -125,6 +128,10 @@ nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
         case .clipboardSecrets: Words("O que parece segredo", "What looks like a secret", "senha chave token cartão password key card")
         case .clipboardApps: Words("Apps de fora", "Apps left out", "excluir ignorar senhas 1password bitwarden aplicativos exclude ignore passwords applications")
         case .clipboardErasure: Words("Apagar o histórico", "Erase the history", "limpar excluir copiados clear delete remove")
+        case .player: Words("Mostrar o que está tocando", "Show what is playing", "player música vídeo podcast tocando capa desligar music video song cover turn off")
+        case .playerWhenClosed: Words("Mostrar com o notch fechado", "Show with the notch closed", "capa barras música tocando cover bars music playing")
+        case .playerTracks: Words("Avisar quando a faixa mudar", "Announce each new track", "música próxima aviso título song next notice title")
+        case .playerSource: Words("De onde vem", "Where it comes from", "apps spotify música permissão automação music permission automation")
         case .hiding: Words("Ocultar o Nocthly", "Hide Nocthly", "invisível compartilhar tela captura testar invisible share screen capture test stealth")
         case .closesInCalls: Words("Fechar quando uma chamada começar", "Close when a call starts", "recolher reunião collapse meeting")
         case .dataFlow: Words("O que sai deste Mac", "What leaves this Mac", "dados local nuvem envia data cloud sends")

@@ -33,6 +33,7 @@ final class AppIcons {
     static let shared = AppIcons()
 
     private var icons: [String: NSImage?] = [:]
+    private var colors: [String: CoverColors] = [:]
 
     func icon(of id: String) -> NSImage? {
         if let known = icons[id] { return known }
@@ -40,5 +41,15 @@ final class AppIcons {
             .map { NSWorkspace.shared.icon(forFile: $0.path(percentEncoded: false)) }
         icons[id] = .some(icon)
         return icon
+    }
+
+    /// The colours of an app are the ones of its icon.
+    func colors(of id: String, name: String) -> CoverColors {
+        if let known = colors[id] { return known }
+        var place = CGRect(x: 0, y: 0, width: CoverDecoder.sampleSide, height: CoverDecoder.sampleSide)
+        let image = icon(of: id)?.cgImage(forProposedRect: &place, context: nil, hints: nil)
+        let found = image.map { CoverColors(pixels: CoverDecoder.pixels(of: $0)) } ?? CoverColors(tint: ServiceStyle.resolve(id: nil, name: name).tint)
+        colors[id] = found
+        return found
     }
 }

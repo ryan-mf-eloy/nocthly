@@ -42,7 +42,7 @@ public final class Shell {
         guide = PermissionGuide(
             notch: notch, center: services.permissionCenter, settings: settings, factory: foundation.factory
         ) { [weak foundation] in foundation?.currentScreen() }
-        activities = ActivityCenter(services: services, notch: notch, assistant: assistant, captures: captures)
+        activities = ActivityCenter(services: services, notch: notch, settings: settings, assistant: assistant, captures: captures)
         alerts = AlertCenter(
             services: services, notch: notch, settings: settings, assistant: assistant, captures: captures,
             certificates: foundation.certificates

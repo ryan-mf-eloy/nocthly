@@ -15,6 +15,8 @@ public enum HomeScenes {
             scene("home-recording", HomeSamples.services(recordingSince: DemoData.now.addingTimeInterval(-74))),
             scene("home-approval", HomeSamples.services(), activities: [HomeSamples.working], approval: DemoData.approval),
             scene("home-working", HomeSamples.services(), activities: [HomeSamples.working]),
+            // Something plays: one more line.
+            scene("home-playing", HomeSamples.services(events: [HomeSamples.nextCall], playing: HomeSamples.song), height: 36 + 6 + 150 + 44 + 20),
             // The line at work.
             scene("home-ready", HomeSamples.services(events: [HomeSamples.nextCall]), hasKeyboard: true),
             scene("home-typing", HomeSamples.services(), question: L("lança", "launch"), height: 36 + 6 + 40 + 8 + 5 * 36 + 9 + 20),
@@ -52,9 +54,11 @@ public enum HomeScenes {
 /// Situations the shared demo data does not cover.
 private enum HomeSamples {
     static func services(
-        live: LiveMeeting? = nil, events: [CalendarEvent] = DemoData.events, captures: [CaptureItem] = [], recordingSince: Date? = nil
+        live: LiveMeeting? = nil, events: [CalendarEvent] = DemoData.events, captures: [CaptureItem] = [], recordingSince: Date? = nil,
+        playing: NowPlaying? = nil
     ) -> AppServices {
         var services = AppServices.demo()
+        services.media = DemoMedia(playing)
         services.meetingControl = DemoMeetingControl(live: live)
         services.calendar = DemoCalendar(events)
         services.capture = SampleCapture(state: recordingSince.map { .recording(startedAt: $0) } ?? .idle)
@@ -71,8 +75,15 @@ private enum HomeSamples {
         return services
     }
 
+    static var song: NowPlaying {
+        var song = DemoData.song
+        song.artwork = SampleCovers.night
+        return song
+    }
+
     static func broken() -> AppServices {
         var services = AppServices.demo()
+        services.media = DemoMedia()
         services.meetingControl = DemoMeetingControl(live: nil)
         services.calendar = BrokenCalendar()
         services.notes = BrokenNotes()

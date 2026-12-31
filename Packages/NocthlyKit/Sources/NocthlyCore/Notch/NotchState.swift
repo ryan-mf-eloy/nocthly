@@ -127,6 +127,8 @@ public struct Peek: Hashable, Identifiable, Sendable {
     public var service: String?
     /// Shown large instead of the symbol, with the actions beside it.
     public var picture: Picture?
+    /// It is about what is playing. The cover, from `AppServices.media`, is shown instead of the symbol, on one line.
+    public var isTrack: Bool
     public var title: String
     public var message: String
     /// The message is what matters, such as an answer to say out loud, and the title only says where it comes from.
@@ -138,13 +140,14 @@ public struct Peek: Hashable, Identifiable, Sendable {
     public var duration: TimeInterval?
 
     public init(
-        id: UUID = UUID(), symbol: String, service: String? = nil, picture: Picture? = nil, title: String, message: String = "",
-        leadsWithMessage: Bool = false, actions: [Action] = [], route: NotchRoute? = nil, duration: TimeInterval? = 6
+        id: UUID = UUID(), symbol: String, service: String? = nil, picture: Picture? = nil, isTrack: Bool = false, title: String,
+        message: String = "", leadsWithMessage: Bool = false, actions: [Action] = [], route: NotchRoute? = nil, duration: TimeInterval? = 6
     ) {
         self.id = id
         self.symbol = symbol
         self.service = service
         self.picture = picture
+        self.isTrack = isTrack
         self.title = title
         self.message = message
         self.leadsWithMessage = leadsWithMessage

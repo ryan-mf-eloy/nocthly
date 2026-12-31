@@ -40,8 +40,12 @@ public enum NotchLayout {
 
     /// The height of the picture in a notice that has one.
     public static let noticePicture: CGFloat = 108
+    /// The side of the cover in the notice of a new track, and its distance from the edges.
+    public static let noticeCover: CGFloat = 44
+    public static let noticeCoverInset: CGFloat = 14
 
     private static func size(of peek: Peek, notch: CGSize) -> CGSize {
+        if peek.isTrack { return CGSize(width: max(330, notch.width + 130), height: notch.height + 6 + noticeCover + noticeCoverInset) }
         if peek.picture != nil { return CGSize(width: max(380, notch.width + 190), height: notch.height + 8 + noticePicture + 16) }
         let lines = lines(of: peek)
         let title = CGFloat(lines.title) * 17

@@ -27,7 +27,9 @@ extension ShellContext {
     }
 
     @ViewBuilder func notice(_ peek: Peek) -> some View {
-        if peek.picture == nil {
+        if peek.isTrack {
+            TrackNotice(services: services, peek: peek) { open(peek) }
+        } else if peek.picture == nil {
             PeekView(
                 peek: peek,
                 onOpen: { open(peek) },
