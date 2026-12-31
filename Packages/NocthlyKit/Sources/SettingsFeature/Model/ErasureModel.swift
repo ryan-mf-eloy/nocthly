@@ -45,7 +45,7 @@ nonisolated enum ErasureText {
             sentences.append(L("Somem deste Mac: \(list(count)).", "This goes away from this Mac: \(list(count))."))
         }
         if isMirrored, scope == .notes || scope == .everything, count.notes > 0 {
-            sentences.append(L("As cópias na pasta espelho também são apagadas.", "The copies in the mirror folder are erased too."))
+            sentences.append(L("As cópias em Markdown também são apagadas.", "The Markdown copies are erased too."))
         }
         if scope == .everything {
             sentences.append(L("Ficam os ajustes, as chaves de IA e os arquivos de captura na sua pasta.",

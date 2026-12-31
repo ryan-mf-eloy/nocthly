@@ -2,23 +2,24 @@
 
 ## Ajustes
 
-Uma coluna de nomes à esquerda, sem ícones, e o conteúdo à direita, direto no painel. A busca do cabeçalho encontra qualquer ajuste pelo nome e leva até ele.
+Uma coluna de nomes à esquerda, sem ícones, e o conteúdo à direita, direto no painel. A busca do cabeçalho encontra qualquer ajuste pelo nome ou por outra palavra para a mesma coisa, em português e em inglês, com ou sem acento. Ela abre a seção, desdobra o que for preciso e acende a linha por um instante. As setas trocam de seção e Tab entra no conteúdo.
 
 | Seção | Conteúdo |
 |---|---|
-| Geral | Atalho principal com teclas grandes, idioma, abrir no login, tela, abrir pronto para digitar, fechar ao clicar fora |
+| Geral | Atalho principal com teclas grandes, os outros numa linha que abre, idioma, abrir no login, tela, abrir pronto para digitar, fechar ao clicar fora |
 | Aparência | Fundo por miniaturas, transparência com o painel mudando na hora, animações |
-| Inteligência | Provedores juntos, com estado e uma ação; quem responde (modelo e esforço) no assistente e nas reuniões |
+| Inteligência | Provedores juntos, com estado e uma ação; quem responde (modelo e esforço) no assistente e nas reuniões; o resto e as instruções em linhas que abrem |
 | Onde guardar | Este Mac, iCloud Drive, Google Drive, Dropbox, OneDrive, Box ou outra pasta; o que vai para lá |
 | Reuniões | Como te chamam, idioma, o que fazer quando te chamam, imagens automáticas, áudio |
 | Capturas | Ver spec 09 |
 | Notas | Tamanho da letra, pasta própria (um cofre do Obsidian, por exemplo) |
-| Privacidade | Ocultação com o resultado do teste, permissões, apagar dados, versão e licenças |
+| Privacidade | Ocultação com o resultado do teste, o que fica e o que sai, permissões, o que roda sem perguntar, apagar dados. No rodapé: versão, licenças, apresentação e atualização |
 
 - Mudanças valem na hora, sem botão de salvar.
 - Cada linha tem nome e controle. Uma segunda linha só quando a pessoa não teria como saber a consequência.
-- Um provedor aparece uma vez só, com o caminho que funciona: a assinatura pelo CLI, quando ele está instalado e conectado, ou a chave. Ver spec 05.
-- Colar uma chave em qualquer campo de IA reconhece de quem ela é pelo formato, guarda no Keychain e testa. Ela aparece só como "conectado", nunca em texto.
+- Um provedor aparece uma vez só, com o caminho que funciona: a assinatura pelo CLI, quando ele está instalado e conectado, ou a chave. Ver spec 05. Quando falta entrar na conta, "Entrar" copia o comando, abre o Terminal e o app percebe sozinho quando deu certo.
+- Colar uma chave em qualquer campo de IA reconhece de quem ela é pelo formato, guarda no Keychain, testa e a linha ganha um visto. A chave nunca volta a aparecer. Remover a chave também esquece o modelo e o esforço escolhidos naquele serviço.
+- O que pouca gente muda fica atrás de "Mais" ou de uma linha que abre. As licenças têm uma página própria, lida de `THIRD_PARTY_NOTICES.txt`.
 - "Procurar atualização" consulta a página pública de versões do GitHub só quando a pessoa aperta o botão, e leva à página de download. O app não se atualiza sozinho: as janelas de um atualizador pronto (Sparkle) são do sistema e apareceriam em compartilhamentos.
 
 ## Onde guardar
@@ -27,7 +28,7 @@ Uma pasta geral para o app inteiro, com uma subpasta por assunto: Reuniões, Cap
 
 - Os drives aparecem como logos. Os instalados neste Mac estão prontos: um clique escolhe, e o app deles envia para a nuvem. O que não está instalado aparece apagado e leva à página dele. Não há conta para conectar nem chave para guardar.
 - O banco de dados do Nocthly e uma cópia das imagens das reuniões ficam sempre neste Mac. Se o drive estiver fora do ar, nada se perde: o que falta vai quando ele voltar.
-- Trocar de pasta oferece levar o que já existe. Nada é apagado do lugar antigo sem a pessoa pedir.
+- Trocar de pasta oferece uma vez, em uma linha, levar o que já existe. Nada é apagado do lugar antigo sem a pessoa pedir.
 - Capturas e Notas podem ter uma pasta só delas.
 - O contrato é `StorageLocating` e `AppSettings.folder(for:)`, em `NocthlyCore`.
 

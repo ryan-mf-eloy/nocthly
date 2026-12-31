@@ -25,7 +25,7 @@ Para cada item, anote **ok**, **falhou** (com o que apareceu) ou **não testei**
 
 ## 2. Ocultação (8 min)
 
-- [ ] Ajustes > Privacidade > Verificar agora. Anote o resultado e a versão do macOS.
+- [ ] Ajustes > Privacidade > **Testar**. Anote o resultado e a versão do macOS.
 - [ ] Zoom: compartilhe a **tela inteira**, abra o painel, e confira em outro aparelho que ele não aparece. Repita compartilhando só uma janela.
 - [ ] O mesmo no Google Meet (Chrome e Safari) e no Microsoft Teams.
 - [ ] `⌘⇧3`, `⌘⇧5` com gravação e o QuickTime não mostram o painel.
@@ -50,9 +50,10 @@ Faça uma chamada com outra pessoa, ou com você em outro aparelho, e **avise qu
 
 ## 4. IA e contas (8 min)
 
-- [ ] Chave de API: cole, pergunte algo, veja a resposta correr. A chave aparece só como "configurada".
+- [ ] Chave de API: cole, pergunte algo, veja a resposta correr. A chave se salva sozinha ao colar, ganha um visto e não aparece mais.
 - [ ] `claude`, `codex` ou `agy` instalados e logados: aparecem como prontos e respondem. O uso conta na sua assinatura.
-- [ ] Sem login, o app mostra o comando para o Terminal, e nunca uma tela de login própria.
+- [ ] Sem login, **Entrar** copia o comando e abre o Terminal, nunca uma tela de login própria. Depois de entrar, a linha fica pronta sozinha.
+- [ ] Busque "obsidian" nos Ajustes: a linha certa aparece e acende.
 - [ ] "Crie um lembrete para amanhã às 9h" pede aprovação antes.
 - [ ] Notion, Granola, Linear e Higgsfield: um clique, login no navegador, volta sozinho. Pergunte algo que esteja lá e veja o widget.
 - [ ] Um servidor customizado e o Obsidian (plugin Local REST API), se você usa.

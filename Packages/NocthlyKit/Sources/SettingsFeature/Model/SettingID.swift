@@ -1,0 +1,159 @@
+import Foundation
+import NocthlyCore
+
+/// Settings that are only shown after a click.
+nonisolated enum SettingsFold: Hashable, Sendable {
+    case shortcuts, instructions, answers, meetings, recordings, erasure
+}
+
+/// Every setting that can be looked for: where it is, what it is called and what people may call it instead.
+nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
+    // Geral
+    case mainShortcut, otherShortcuts, language, openAtLogin, screen, opensWithKeyboard, outsideClick
+    // Aparência
+    case background, translucency, motion
+    // Inteligência
+    case claude, chatGPT, gemini, onThisMac, assistantModel, meetingModel, otherModels, instructions
+    // Onde guardar
+    case place, meetingImages, captureFiles, noteFiles
+    // Reuniões
+    case name, meetingLanguage, calledByName, automaticImages, audio, noticesMeetings, insights, meetingNote, transcription
+    // Capturas
+    case imageFormat, opensEditor, copies, screenshotPointer, quality, systemSound, microphone, frameRate, recordingPointer, captureFolder
+    // Notas
+    case textSize, notesFolder
+    // Privacidade
+    case hiding, closesInCalls, dataFlow, permissions, allowedTools, erasure, updates, licences, introduction
+
+    var section: SettingsSection {
+        switch self {
+        case .mainShortcut, .otherShortcuts, .language, .openAtLogin, .screen, .opensWithKeyboard, .outsideClick: .general
+        case .background, .translucency, .motion: .appearance
+        case .claude, .chatGPT, .gemini, .onThisMac, .assistantModel, .meetingModel, .otherModels, .instructions: .ai
+        case .place, .meetingImages, .captureFiles, .noteFiles: .storage
+        case .name, .meetingLanguage, .calledByName, .automaticImages, .audio, .noticesMeetings, .insights, .meetingNote, .transcription: .meetings
+        case .imageFormat, .opensEditor, .copies, .screenshotPointer, .quality, .systemSound, .microphone, .frameRate, .recordingPointer,
+             .captureFolder: .capture
+        case .textSize, .notesFolder: .notes
+        case .hiding, .closesInCalls, .dataFlow, .permissions, .allowedTools, .erasure, .updates, .licences, .introduction: .privacy
+        }
+    }
+
+    /// What has to be open for it to be seen.
+    var fold: SettingsFold? {
+        switch self {
+        case .otherShortcuts: .shortcuts
+        case .otherModels: .answers
+        case .instructions: .instructions
+        case .noticesMeetings, .insights, .meetingNote, .transcription: .meetings
+        case .frameRate, .recordingPointer, .screenshotPointer: .recordings
+        case .erasure: .erasure
+        default: nil
+        }
+    }
+
+    /// In the language of the interface.
+    var title: String {
+        let words = words
+        return L(words.portuguese, words.english)
+    }
+
+    struct Words {
+        var portuguese: String
+        var english: String
+        /// Other words for the same thing, in both languages.
+        var others: String
+
+        init(_ portuguese: String, _ english: String, _ others: String = "") {
+            self.portuguese = portuguese
+            self.english = english
+            self.others = others
+        }
+    }
+
+    var words: Words {
+        switch self {
+        case .mainShortcut: Words("Abrir ou fechar", "Open or close", "atalho principal tecla teclado chamar hotkey shortcut keyboard key main")
+        case .otherShortcuts: Words("Outros atalhos", "Other shortcuts", "tecla teclado perguntar nota rápida capturar gravar esconder pânico hotkey keyboard ask quick note capture record hide panic")
+        case .language: Words("Idioma", "Language", "língua português inglês tradução portuguese english translation locale")
+        case .openAtLogin: Words("Abrir ao iniciar sessão", "Open at login", "login ligar iniciar automático startup launch boot start")
+        case .screen: Words("Tela", "Screen", "monitor display ponteiro externo pointer external")
+        case .opensWithKeyboard: Words("Abrir pronto para digitar", "Open ready to type", "teclado foco escrever cursor keyboard focus write")
+        case .outsideClick: Words("Fechar ao clicar fora", "Close when clicking outside", "sumir esconder dismiss hide")
+        case .background: Words("Fundo", "Background", "preto gradiente cor tema aparência black gradient colour color theme solid")
+        case .translucency: Words("Transparência", "Transparency", "translucidez vidro opacidade desfoque glass opacity blur translucency")
+        case .motion: Words("Animações", "Animations", "movimento reduzir transições motion reduce transitions")
+        case .claude: Words("Claude", "Claude", "anthropic chave api assinatura conta provedor key subscription account provider")
+        case .chatGPT: Words("ChatGPT", "ChatGPT", "openai codex gpt chave api assinatura conta provedor key subscription account provider")
+        case .gemini: Words("Gemini", "Gemini", "google antigravity chave api assinatura conta provedor key subscription account provider")
+        case .onThisMac: Words("Neste Mac", "On this Mac", "apple intelligence local offline aparelho device")
+        case .assistantModel: Words("Assistente", "Assistant", "modelo esforço raciocínio pensar ia inteligência model effort reasoning think ai intelligence")
+        case .meetingModel: Words("Reuniões", "Meetings", "modelo esforço resposta resumo ia model effort answer summary ai")
+        case .otherModels: Words("Outras tarefas", "Other tasks", "modelo resumo título rápidas model summary titles quick")
+        case .instructions: Words("Instruções", "Instructions", "personalizar tom prompt sistema custom tone system")
+        case .place: Words("Onde guardar", "Where to save", "pasta nuvem drive dropbox google icloud onedrive box obsidian folder cloud storage location")
+        case .meetingImages: Words("Imagens das reuniões", "Meeting images", "fotos slides telas photos screenshots")
+        case .captureFiles: Words("Capturas e gravações", "Captures and recordings", "arquivos pasta files folder")
+        case .noteFiles: Words("Notas em Markdown", "Notes as Markdown", "md arquivos exportar obsidian files export")
+        case .name: Words("Como chamam você", "What people call you", "nome apelido name nickname alias")
+        case .meetingLanguage: Words("Idioma falado", "Spoken language", "língua transcrição reunião transcription meeting")
+        case .calledByName: Words("Avisar quando chamarem você", "Tell me when I am called", "nome alerta resposta name alert answer")
+        case .automaticImages: Words("Imagens automáticas", "Automatic images", "fotos captura tela compartilhada slides photos screenshots shared screen")
+        case .audio: Words("Guardar o áudio", "Keep the audio", "som gravação voz sound recording voice")
+        case .noticesMeetings: Words("Perceber reuniões", "Notice meetings", "detectar chamada automático detect call zoom meet teams")
+        case .insights: Words("Ideias ao vivo", "Live insights", "sugestões suggestions")
+        case .meetingNote: Words("Criar nota com o resumo", "Create a note with the summary", "ata resumo minutes recap")
+        case .transcription: Words("Transcrição", "Transcription", "motor multilíngue vozes nemotron engine multilingual voices speech")
+        case .imageFormat: Words("Formato", "Format", "png jpeg heic imagem image")
+        case .opensEditor: Words("Abrir o editor", "Open the editor", "editar anotar edit annotate markup")
+        case .copies: Words("Copiar na hora", "Copy right away", "área de transferência clipboard")
+        case .screenshotPointer: Words("Ponteiro nas capturas", "Pointer in screenshots", "cursor mouse seta arrow")
+        case .quality: Words("Qualidade", "Quality", "vídeo tamanho gravação video size recording")
+        case .systemSound: Words("Som do Mac", "Mac's sound", "áudio sistema audio system")
+        case .microphone: Words("Microfone", "Microphone", "voz som mic voice sound")
+        case .frameRate: Words("Quadros por segundo", "Frames per second", "fps vídeo fluidez video smooth")
+        case .recordingPointer: Words("Ponteiro nas gravações", "Pointer in recordings", "cursor mouse seta arrow")
+        case .captureFolder: Words("Pasta das capturas", "Captures folder", "salvar onde local save where location")
+        case .textSize: Words("Tamanho da letra", "Text size", "fonte texto maior font bigger")
+        case .notesFolder: Words("Pasta das notas", "Notes folder", "espelho markdown obsidian cofre mirror vault")
+        case .hiding: Words("Ocultar o Nocthly", "Hide Nocthly", "invisível compartilhar tela captura testar invisible share screen capture test stealth")
+        case .closesInCalls: Words("Fechar quando uma chamada começar", "Close when a call starts", "recolher reunião collapse meeting")
+        case .dataFlow: Words("O que sai deste Mac", "What leaves this Mac", "dados local nuvem envia data cloud sends")
+        case .permissions: Words("Permissões", "Permissions", "microfone tela calendário acesso microphone screen calendar access")
+        case .allowedTools: Words("Sem perguntar", "Without asking", "ferramentas aprovação sempre permitir ações tools approval always allow actions")
+        case .erasure: Words("Apagar dados", "Erase data", "excluir limpar histórico delete clear history remove")
+        case .updates: Words("Procurar atualização", "Check for update", "versão nova version new")
+        case .licences: Words("Licenças", "Licences", "código aberto créditos terceiros open source credits third party licenses")
+        case .introduction: Words("Rever a apresentação", "See the introduction again", "começo tutorial início start onboarding welcome")
+        }
+    }
+}
+
+/// Finds settings by the start of the words of their names, in either language and with or without accents.
+nonisolated enum SettingsSearch {
+    static func results(for query: String) -> [SettingID] {
+        let wanted = words(in: query)
+        guard !wanted.isEmpty else { return [] }
+        return SettingID.allCases.enumerated()
+            .compactMap { index, id in rank(of: id, for: wanted).map { (id: id, rank: $0, index: index) } }
+            .sorted { ($0.rank, $0.index) < ($1.rank, $1.index) }
+            .map(\.id)
+    }
+
+    /// The name on the screen comes before the one in the other language, and both before the other words.
+    private static func rank(of id: SettingID, for wanted: [String]) -> Int? {
+        let own = words(in: id.title), names = words(in: id.words.portuguese + " " + id.words.english)
+        if matches(wanted, own) { return own.first.map { $0.hasPrefix(wanted[0]) } == true ? 0 : 1 }
+        if matches(wanted, names) { return 2 }
+        return matches(wanted, names + words(in: id.words.others) + words(in: id.section.title)) ? 3 : nil
+    }
+
+    private static func matches(_ wanted: [String], _ words: [String]) -> Bool {
+        wanted.allSatisfy { start in words.contains { $0.hasPrefix(start) } }
+    }
+
+    private static func words(in text: String) -> [String] {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+            .split { !$0.isLetter && !$0.isNumber }.map(String.init)
+    }
+}

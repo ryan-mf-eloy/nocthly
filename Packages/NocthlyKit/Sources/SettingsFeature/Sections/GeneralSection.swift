@@ -9,21 +9,32 @@ struct GeneralSection: View {
     var body: some View {
         @Bindable var settings = model.settings
         SettingsPage {
-            SettingsGroup {
-                SettingsRow(L("Idioma", "Language")) {
-                    NPicker(languages, selection: $settings.settings.general.language, label: L("Idioma", "Language"))
+            SettingsLines {
+                shortcut
+                others
+                SettingsRow(SettingID.language.title) {
+                    NPicker(languages, selection: $settings.settings.general.language, label: SettingID.language.title)
                 }
+                .setting(.language)
                 login
-                SettingsRow(L("Tela", "Screen"), detail: L("Onde o Nocthly aparece", "Where Nocthly shows up")) {
+                SettingsRow(SettingID.screen.title) {
                     NSegmented(
-                        [NOption(false, L("Com o notch", "With the notch")), NOption(true, L("Com o ponteiro", "With the pointer"))],
-                        selection: $settings.settings.general.followsPointerScreen, label: L("Tela", "Screen")
+                        [NOption(false, L("Do notch", "With the notch")), NOption(true, L("Do ponteiro", "With the pointer"))],
+                        selection: $settings.settings.general.followsPointerScreen, label: SettingID.screen.title
                     )
                 }
-                NToggle(L("Fechar ao clicar fora", "Close when clicking outside"), isOn: $settings.settings.general.closesOnOutsideClick)
+                .setting(.screen)
+                NToggle(
+                    SettingID.opensWithKeyboard.title,
+                    detail: L("O teclado vem para cá ao abrir", "The keyboard comes here when it opens"),
+                    isOn: $settings.settings.general.opensWithKeyboard
+                )
+                .settingsLine()
+                .setting(.opensWithKeyboard)
+                NToggle(SettingID.outsideClick.title, isOn: $settings.settings.general.closesOnOutsideClick)
                     .settingsLine()
+                    .setting(.outsideClick)
             }
-            shortcuts
         }
     }
 
@@ -33,39 +44,46 @@ struct GeneralSection: View {
         ]
     }
 
+    // MARK: Shortcuts
+
+    private var shortcut: some View {
+        let isMissing = model.hotkeys[.toggle] == nil
+        return SettingsRow(
+            SettingID.mainShortcut.title,
+            detail: isMissing
+                ? L("Sem ele, só o Finder ou o Spotlight abrem.", "Without it, only Finder or Spotlight opens it.")
+                : L("Clique nas teclas para trocar", "Click the keys to change them"),
+            isWarning: isMissing
+        ) {
+            NShortcutRecorder(hotkey: .toggle, size: .medium, store: model.hotkeys, preview: model.recorderPreview)
+        }
+        .padding(.bottom, NTheme.Space.xs)
+        .setting(.mainShortcut)
+    }
+
+    private var others: some View {
+        let hotkeys = Hotkey.allCases.filter { $0 != .toggle }
+        return SettingsFoldRow(title: SettingID.otherShortcuts.title, value: "\(hotkeys.count)", isOpen: $model.unfolded[isOpen: .shortcuts]) {
+            ForEach(hotkeys, id: \.self) { hotkey in
+                SettingsRow(hotkey.title) { NShortcutRecorder(hotkey: hotkey, store: model.hotkeys) }
+            }
+            if !Hotkey.allCases.allSatisfy(model.hotkeys.isDefault) {
+                NButton(L("Restaurar padrões", "Restore defaults"), kind: .ghost, size: .small) { model.hotkeys.resetAll() }
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .settingsLine()
+            }
+        }
+        .setting(.otherShortcuts)
+    }
+
     private var login: some View {
-        VStack(alignment: .leading, spacing: NTheme.Space.s) {
-            NToggle(L("Abrir ao iniciar sessão", "Open at login"), isOn: $model.launchesAtLogin)
+        VStack(alignment: .leading, spacing: 0) {
+            NToggle(SettingID.openAtLogin.title, isOn: $model.launchesAtLogin)
             if let problem = model.loginProblem { ProblemText(problem) }
         }
         .settingsLine()
         .nAnimation(.control, value: model.loginProblem)
         .onAppear { model.readLaunchAtLogin() }
-    }
-
-    private var shortcuts: some View {
-        SettingsGroup(
-            L("Atalhos", "Shortcuts"),
-            footer: L("Funcionam em qualquer app. Clique em um para trocar.", "They work in any app. Click one to change it.")
-        ) {
-            ForEach(Hotkey.allCases, id: \.self) { hotkey in
-                SettingsRow(hotkey.title, detail: detail(of: hotkey), isWarning: isOnlyWayMissing(hotkey)) {
-                    NShortcutRecorder(hotkey: hotkey, store: model.hotkeys)
-                }
-            }
-        } trailing: {
-            if !Hotkey.allCases.allSatisfy(model.hotkeys.isDefault) {
-                NButton(L("Restaurar padrões", "Restore defaults"), kind: .ghost, size: .small) { model.hotkeys.resetAll() }
-            }
-        }
-    }
-
-    private func isOnlyWayMissing(_ hotkey: Hotkey) -> Bool { hotkey == .toggle && model.hotkeys[.toggle] == nil }
-
-    private func detail(of hotkey: Hotkey) -> String? {
-        if isOnlyWayMissing(hotkey) {
-            return L("Sem ele, só dá para abrir pelo Finder ou pelo Spotlight.", "Without it, only Finder or Spotlight opens it.")
-        }
-        return hotkey == .panic ? L("Some na hora, com tudo o que estiver aberto", "Gone at once, with everything that is open") : nil
+        .setting(.openAtLogin)
     }
 }

@@ -119,7 +119,7 @@ private struct DoneStep: View {
                 title: L("Pronto", "All set"),
                 text: L("Para abrir ou fechar, em qualquer app, use o atalho.", "To open or close it, in any app, use the shortcut.")
             )
-            NKeyCaps(keys, size: .large)
+            NKeycaps(keys.joined())
         }
         .padding(.top, 214)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

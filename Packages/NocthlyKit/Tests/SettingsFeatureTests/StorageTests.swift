@@ -1,0 +1,172 @@
+import Foundation
+import NocthlyCore
+import NocthlyDemo
+import Testing
+@testable import SettingsFeature
+
+@MainActor
+@Suite("Where to save")
+struct StorageTests {
+    private struct Failed: LocalizedError { var errorDescription: String? { "disk full" } }
+
+    private func place(_ id: String, in model: SettingsModel) throws -> StorageLocation {
+        try #require(model.storage.places.first { $0.id == id })
+    }
+
+    @Test func thisMacIsTheUsualPlace() async throws {
+        let model = makeModel()
+        #expect(model.storage.chosen == nil)
+        await model.storage.load()
+        #expect(model.storage.chosen?.id == StorageLocation.macID)
+        #expect(model.storage.isAvailable == true)
+    }
+
+    @Test func oneClickChoosesADriveAndThisMacGoesBack() async throws {
+        let model = makeModel()
+        await model.storage.load()
+        let drive = try place("google-drive", in: model)
+        model.choose(drive)
+        #expect(model.settings.settings.storage.folder == drive.folder)
+        #expect(model.storage.chosen == drive)
+        model.choose(try place("mac", in: model))
+        #expect(model.settings.settings.storage.folder == nil)
+    }
+
+    @Test func aFolderInsideADriveBelongsToIt() async throws {
+        let model = makeModel()
+        await model.storage.load()
+        let root = try #require(try place("google-drive", in: model).root)
+        model.storage.use(root.appending(path: "Trabalho/Nocthly"))
+        #expect(model.storage.chosen?.id == "google-drive")
+        // The same start of a name is not the same folder.
+        model.storage.use(URL(filePath: root.path + " antigo/Nocthly"))
+        #expect(model.storage.chosen?.id == "mac")
+        // Choosing the place it is already in keeps the folder.
+        model.storage.use(root.appending(path: "Trabalho"))
+        model.choose(try place("google-drive", in: model))
+        #expect(model.storage.folder.lastPathComponent == "Trabalho")
+    }
+
+    @Test func aDriveThatIsNotHereLeadsToItsPage() async throws {
+        let system = FakeSystem()
+        let model = makeModel { $0.system = system }
+        await model.storage.load()
+        let box = try place("box", in: model)
+        model.choose(box)
+        #expect(system.opened == [box.website])
+        #expect(model.settings.settings.storage.folder == nil)
+    }
+
+    @Test func saysWhenTheDriveIsOffline() async throws {
+        let model = makeModel()
+        await model.storage.load()
+        model.choose(try place("dropbox", in: model))
+        #expect(model.storage.isAvailable == nil)
+        await model.storage.check()
+        #expect(model.storage.isAvailable == false)
+    }
+
+    @Test func offersToBringTheFilesOnlyWhenItCan() async throws {
+        let old = AppSettings.standardStorageFolder, new = URL(filePath: "/tmp/new")
+        let without = makeModel()
+        without.storage.use(new)
+        #expect(without.storage.offer == nil)
+
+        let moved = MutexBox<[URL]>([])
+        let model = makeModel(moving: { from, to in
+            moved.withLock { $0 = [from, to] }
+            return 12
+        })
+        model.storage.use(new)
+        #expect(model.storage.offer?.from == old && model.storage.offer?.to == new)
+        #expect(await model.storage.move() == 12)
+        #expect(moved.withLock { $0 } == [old, new])
+        #expect(model.storage.offer == nil)
+    }
+
+    @Test func goingBackLeavesNothingToBring() {
+        let model = makeModel(moving: { _, _ in 0 })
+        model.storage.use(URL(filePath: "/tmp/new"))
+        model.storage.use(nil)
+        #expect(model.storage.offer == nil)
+        model.storage.use(URL(filePath: "/tmp/new"))
+        model.storage.dismissOffer()
+        #expect(model.storage.offer == nil)
+    }
+
+    /// Nothing went yet, so the files are still where they were at first.
+    @Test func changingTwiceBringsFromTheFirstFolder() {
+        let model = makeModel(moving: { _, _ in 0 })
+        model.storage.use(URL(filePath: "/tmp/one"))
+        model.storage.use(URL(filePath: "/tmp/two"))
+        #expect(model.storage.offer?.from == AppSettings.standardStorageFolder)
+        #expect(model.storage.offer?.to == URL(filePath: "/tmp/two"))
+    }
+
+    @Test func aMoveThatEndsLeavesTheNextOfferAlone() async {
+        let model = makeModel(moving: { _, _ in
+            try await Task.sleep(for: .milliseconds(40))
+            return 3
+        })
+        let one = URL(filePath: "/tmp/one"), two = URL(filePath: "/tmp/two")
+        model.storage.use(one)
+        async let count = model.storage.move()
+        await settle { model.storage.offer?.isMoving == true }
+        model.storage.use(two)
+        #expect(await count == 3)
+        #expect(model.storage.offer?.from == one && model.storage.offer?.to == two)
+    }
+
+    @Test func aMoveThatFailsCanBeTriedAgain() async {
+        let model = makeModel(moving: { _, _ in throw Failed() })
+        model.storage.use(URL(filePath: "/tmp/new"))
+        #expect(await model.storage.move() == nil)
+        #expect(model.storage.offer?.problem == "disk full")
+        #expect(model.storage.offer?.isMoving == false)
+    }
+
+    @Test func capturesOutsideTheGeneralFolderNeedOneOfTheirOwn() async {
+        let system = FakeSystem()
+        let model = makeModel { $0.system = system }
+        // Without a folder nothing changes.
+        model.capturesInGeneralFolder = false
+        await settle { !model.notch.isPinned }
+        #expect(model.capturesInGeneralFolder)
+        system.folder = URL(filePath: "/tmp/prints")
+        model.capturesInGeneralFolder = false
+        await settle { !model.capturesInGeneralFolder }
+        #expect(model.settings.settings.capture.folder == system.folder)
+        model.capturesInGeneralFolder = true
+        #expect(model.settings.settings.capture.folder == nil)
+    }
+
+    @Test func forgettingTheNotesFolderCanBeUndone() {
+        let model = makeModel()
+        let folder = URL(filePath: "/tmp/vault")
+        model.settings.settings.notes.mirrorFolder = folder
+        model.forgetNotesFolder()
+        #expect(model.settings.settings.notes.mirrorFolder == nil)
+        #expect(model.toast != nil)
+    }
+}
+
+@Suite("Folder text")
+struct FolderTextTests {
+    private let home = URL(filePath: "/Users/bia/")
+
+    @Test func foldersReadLikeInFinder() {
+        #expect(FolderText.path(URL(filePath: "/Users/bia/Notes/"), home: home) == "~/Notes")
+        #expect(FolderText.path(URL(filePath: "/Users/bia"), home: home) == "~")
+        #expect(FolderText.path(URL(filePath: "/Users/biaggi/Notes"), home: home) == "/Users/biaggi/Notes")
+        #expect(FolderText.path(URL(filePath: "/Volumes/Disk"), home: home) == "/Volumes/Disk")
+    }
+
+    @Test func thePathStartsAtTheDriveOrAtTheHomeFolder() {
+        let root = URL(filePath: "/Users/bia/Library/CloudStorage/GoogleDrive-bia/My Drive")
+        #expect(FolderText.crumbs(root.appending(path: "Work/Nocthly"), from: root, home: home) == ["My Drive", "Work", "Nocthly"])
+        #expect(FolderText.crumbs(URL(filePath: "/Users/bia/Pictures/Nocthly"), from: nil, home: home) == ["Pictures", "Nocthly"])
+        // Outside the drive it says it is in.
+        #expect(FolderText.crumbs(URL(filePath: "/Users/bia/Pictures"), from: root, home: home) == ["Pictures"])
+        #expect(FolderText.crumbs(URL(filePath: "/Volumes/Disk/Work"), from: nil, home: home) == ["Volumes", "Disk", "Work"])
+    }
+}

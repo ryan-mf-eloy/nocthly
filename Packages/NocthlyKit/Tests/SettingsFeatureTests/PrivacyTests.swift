@@ -137,10 +137,10 @@ struct ErasureTests {
 
     @Test func warnsAboutTheMirroredFilesOnlyWhenTheyGo() {
         inLanguage(.portuguese) {
-            #expect(ErasureText.consequence(.notes, count, isMirrored: true).contains("pasta espelho"))
-            #expect(!ErasureText.consequence(.notes, count, isMirrored: false).contains("pasta espelho"))
-            #expect(!ErasureText.consequence(.meetings, count, isMirrored: true).contains("pasta espelho"))
-            #expect(!ErasureText.consequence(.everything, StoredDataCount(), isMirrored: true).contains("pasta espelho"))
+            #expect(ErasureText.consequence(.notes, count, isMirrored: true).contains("Markdown"))
+            #expect(!ErasureText.consequence(.notes, count, isMirrored: false).contains("Markdown"))
+            #expect(!ErasureText.consequence(.meetings, count, isMirrored: true).contains("Markdown"))
+            #expect(!ErasureText.consequence(.everything, StoredDataCount(), isMirrored: true).contains("Markdown"))
         }
     }
 

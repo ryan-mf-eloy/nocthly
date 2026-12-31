@@ -10,136 +10,111 @@ struct AISection: View {
     var body: some View {
         @Bindable var settings = model.settings
         SettingsPage {
-            group(L("Chaves de API", "API keys"), footer: L(
-                "A chave fica nas Chaves do macOS e só é enviada ao próprio serviço.",
-                "The key stays in the macOS Keychain and is only sent to its own service."
-            )) { $0.usesKey }
-            group(L("Assinaturas", "Subscriptions"), footer: L(
-                "O Nocthly usa o programa oficial instalado no Mac e nunca lê a sua senha nem o seu login.",
-                "Nocthly uses the official program installed on your Mac and never reads your password or sign-in."
-            )) { $0.usesSubscription }
-            group(L("Neste Mac", "On this Mac"), footer: nil) { !$0.usesKey && !$0.usesSubscription }
-            ModelsGroup(providers: providers, settings: model.settings)
-            instructions($settings.settings.ai.instructions)
+            VStack(alignment: .leading, spacing: NTheme.Space.xs) {
+                SettingsLines {
+                    ForEach(providers.families) { ProviderRow(family: $0, model: model).setting($0.setting) }
+                }
+                if usesClaudeAgent, let note = BackendID.claudeCLI.billingNote { CaptionText(note).transition(.opacity) }
+            }
+            .nAnimation(.control, value: usesClaudeAgent)
+            SettingsGroup(L("Quem responde", "Who answers")) {
+                WhoAnswers(purpose: .assistant, model: model).setting(.assistantModel)
+                WhoAnswers(purpose: .meetingAnswer, model: model).setting(.meetingModel)
+                SettingsFoldRow(title: SettingID.otherModels.title, isOpen: $model.unfolded[isOpen: .answers]) {
+                    WhoAnswers(purpose: .summary, model: model)
+                    WhoAnswers(purpose: .quick, model: model)
+                }
+                .setting(.otherModels)
+                instructions($settings.settings.ai.instructions)
+            }
         }
         .task { await providers.load() }
+        .task(id: providers.signingIn) { await providers.followSignIn() }
         .modifier(KeyRemoval(providers: providers))
     }
 
-    @ViewBuilder
-    private func group(_ title: String, footer: String?, where isIncluded: (BackendID) -> Bool) -> some View {
-        let ids = providers.ids.filter(isIncluded)
-        if !ids.isEmpty {
-            SettingsGroup(title, footer: footer) {
-                ForEach(ids, id: \.self) { id in
-                    ProviderCard(id: id, providers: providers, system: model.services.system)
-                }
-            }
+    /// Whoever answers through the subscription has to know what it means.
+    private var usesClaudeAgent: Bool {
+        switch providers.states[.claudeCLI] {
+        case .ready, .needsLogin: true
+        default: false
         }
     }
 
     private func instructions(_ text: Binding<String>) -> some View {
-        VStack(alignment: .leading, spacing: NTheme.Space.s) {
-            NSectionHeader(L("Instruções para a IA", "Instructions for the AI")).padding(.horizontal, NTheme.Space.xs)
-            DraftArea(L("Ex.: seja breve e me chame de Bia", "E.g. be brief and call me Bea"), text: text, lines: 3...7)
-            Text(L("Vão junto em todos os pedidos.", "They go with every request."))
-                .font(NTheme.Fonts.caption).foregroundStyle(NTheme.textSecondary).padding(.horizontal, NTheme.Space.xs)
-        }
-    }
-}
-
-/// Asks before a key is deleted: the person may not have it anywhere else.
-struct KeyRemoval: ViewModifier {
-    @Bindable var providers: ProvidersModel
-
-    func body(content: Content) -> some View {
-        let id = providers.removing
-        content.nConfirm(
-            isPresented: $providers.isAskingToRemove,
-            title: L("Remover a chave de \(id?.displayName ?? "")?", "Remove the \(id?.displayName ?? "") key?"),
-            message: L("Ela sai das Chaves do macOS. Para usar de novo, você vai precisar colar a chave.",
-                       "It leaves the macOS Keychain. To use it again, you will need to paste the key."),
-            confirmTitle: L("Remover", "Remove"), isDestructive: true
+        let written = text.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        return SettingsFoldRow(
+            title: SettingID.instructions.title, value: written.isEmpty ? nil : String(written.prefix(40)),
+            isOpen: $model.unfolded[isOpen: .instructions]
         ) {
-            guard let id else { return }
-            Task { await providers.removeKey(of: id) }
+            DraftArea(L("Seja breve e me chame de Bia", "Be brief and call me Bea"), text: text, lines: 2...6)
+                .padding(.vertical, NTheme.Space.s)
         }
+        .setting(.instructions)
     }
 }
 
-/// Which model does what.
-private struct ModelsGroup: View {
-    let providers: ProvidersModel
-    @Bindable var settings: SettingsStore
+/// The model for one kind of work, and how much it thinks.
+private struct WhoAnswers: View {
+    let purpose: ModelPurpose
+    @Bindable var model: SettingsModel
+
+    private var providers: ProvidersModel { model.providers }
+    private var ai: AppSettings.AI { model.settings.settings.ai }
+    private var isOpen: Bool { model.choosing == purpose }
+    private var own: ModelRef? { ai.models[purpose] }
+
+    /// Meetings and summaries follow the assistant until they have a model of their own. Small tasks have another rule.
+    private var used: ModelRef? { purpose == .quick ? own : model.settings.settings.model(for: purpose) }
 
     var body: some View {
-        SettingsGroup(L("Qual modelo usar", "Which model to use")) {
-            ForEach(ModelPurpose.allCases, id: \.self) { purpose in
-                SettingsRow(ModelChoices.title(of: purpose), detail: detail(of: purpose), isWarning: isUnready(purpose)) {
-                    ModelPicker(purpose: purpose, providers: providers, selection: $settings.settings.ai.models[purpose])
-                }
-            }
+        SettingsRow(ModelChoices.title(of: purpose), detail: problem, isWarning: true) {
+            NModelChip(model: used.map(info), effort: used.flatMap { ai.efforts[$0] }, isOpen: isOpen) { model.choosing = isOpen ? nil : purpose }
+                .opacity(own == nil && used != nil && !isOpen ? 0.6 : 1)
+                .padding(.trailing, -10)
+                .nPopover(isPresented: $model.choosing[is: purpose], alignment: .trailing) { picker }
         }
+    }
+
+    private var picker: some View {
+        NModelPicker(
+            providers: providers.ids.map { NModelProvider(id: $0, name: $0.displayName, isReady: providers.isReady($0)) },
+            selection: $model.choices[purpose], effort: $model.choices[effortOf: purpose],
+            models: { await models(of: $0) },
+            onConnect: { connect($0) }
+        )
+    }
+
+    private func info(_ ref: ModelRef) -> ModelInfo { fitting(ModelChoices.info(of: ref, in: providers.models)) }
+    private func models(of id: BackendID) async -> [ModelInfo] { await providers.models(of: id).map(fitting) }
+
+    /// Small tasks always think as little as possible, so they have no level to choose.
+    private func fitting(_ info: ModelInfo) -> ModelInfo {
+        guard purpose == .quick else { return info }
+        var info = info
+        info.efforts = []
+        return info
+    }
+
+    /// The way to connect is in the lines above.
+    private func connect(_ id: BackendID) {
+        model.choosing = nil
+        let family = AIFamily(id)
+        model.seek(family.setting)
+        if case .pasteKey(let key) = providers.presentation(for: family).action { model.editKey(of: key) }
     }
 
     /// The chosen provider was asked and is not ready.
-    private func isUnready(_ purpose: ModelPurpose) -> Bool {
-        guard let id = settings.settings.ai.models[purpose]?.backend, providers.states[id] != nil else { return false }
-        return !providers.isReady(id)
-    }
-
-    private func detail(of purpose: ModelPurpose) -> String {
-        guard isUnready(purpose), let id = settings.settings.ai.models[purpose]?.backend else { return ModelChoices.detail(of: purpose) }
+    private var problem: String? {
+        guard let id = used?.backend, providers.states[id] != nil, !providers.isReady(id) else { return nil }
         return L("\(id.displayName) não está pronto", "\(id.displayName) is not ready")
     }
 }
 
-/// The models of the providers that are ready, grouped by provider.
-private struct ModelPicker: View {
-    let purpose: ModelPurpose
-    let providers: ProvidersModel
-    @Binding var selection: ModelRef?
-
-    var body: some View {
-        NMenu(items, label: ModelChoices.title(of: purpose), width: 264, alignment: .trailing) { isOpen in
-            HStack(spacing: NTheme.Space.s) {
-                Text(title).lineLimit(1).truncationMode(.middle)
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.system(size: 9, weight: .semibold)).foregroundStyle(NTheme.textSecondary)
-            }
-            .font(NTheme.Fonts.body)
-            .padding(.horizontal, NTheme.Space.m)
-            .frame(minHeight: 32)
-            .background(isOpen ? NTheme.surfaceActive : NTheme.surface, in: shape)
-            .overlay { shape.strokeBorder(NTheme.line) }
-        }
-        .frame(maxWidth: 230, alignment: .trailing)
-        .accessibilityValue(title)
-    }
-
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: NTheme.Radius.control, style: .continuous) }
-
-    private var title: String {
-        selection.map { ModelChoices.name(of: $0, in: providers.models) } ?? ModelChoices.automatic(for: purpose)
-    }
-
-    private var items: [NMenuItem] {
-        var items = [NMenuItem(
-            ModelChoices.automatic(for: purpose), detail: ModelChoices.automaticDetail(for: purpose), isSelected: selection == nil
-        ) { selection = nil }]
-        for id in providers.ready {
-            items.append(.header(id.displayName))
-            let models = providers.models[id] ?? []
-            let fallback = ModelRef(backend: id, model: "")
-            if !models.contains(where: { $0.ref == fallback }) {
-                items.append(item(fallback, L("Padrão do serviço", "Service default")))
-            }
-            items += models.map { item($0.ref, $0.name) }
-        }
-        return items
-    }
-
-    private func item(_ ref: ModelRef, _ title: String) -> NMenuItem {
-        NMenuItem(title, isSelected: selection == ref) { selection = ref }
+private extension Optional where Wrapped == ModelPurpose {
+    /// Whether this is the one, for a binding that opens it and closes it.
+    subscript(is purpose: ModelPurpose) -> Bool {
+        get { self == purpose }
+        set { if newValue { self = purpose } else if self == purpose { self = nil } }
     }
 }

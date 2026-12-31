@@ -195,7 +195,7 @@ struct OnboardingModelTests {
         let model = OnboardingModel(shared: makeModel(), progress: .none, step: .ai)
         model.shared.providers.edit(.openAIAPI)
         #expect(model.mood == .sleeping)
-        model.shared.providers.draft = "sk-ant-x"
+        model.shared.providers.draft = "two words"
         _ = model.shared.providers.checkDraft()
         #expect(model.mood == .error)
     }

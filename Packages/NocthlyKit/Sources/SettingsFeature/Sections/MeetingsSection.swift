@@ -3,97 +3,90 @@ import NocthlyDesign
 import SwiftUI
 
 struct MeetingsSection: View {
-    @Bindable var settings: SettingsStore
+    @Bindable var model: SettingsModel
 
-    private var hasName: Bool { !settings.settings.general.userName.trimmingCharacters(in: .whitespaces).isEmpty }
+    private var hasName: Bool { !model.settings.settings.general.userName.trimmingCharacters(in: .whitespaces).isEmpty }
 
     var body: some View {
+        @Bindable var settings = model.settings
         SettingsPage {
-            identity
-            transcription
-            during
-            SettingsGroup(L("Depois", "Afterwards")) {
+            SettingsLines {
+                identity($settings.settings.general)
+                SettingsRow(SettingID.meetingLanguage.title) {
+                    NPicker(
+                        MeetingLanguages.options(current: settings.settings.meetings.locale), selection: $settings.settings.meetings.locale,
+                        label: SettingID.meetingLanguage.title
+                    )
+                }
+                .setting(.meetingLanguage)
                 NToggle(
-                    L("Criar uma nota com o resumo", "Create a note with the summary"),
-                    detail: L("Decisões, tarefas e perguntas em aberto", "Decisions, tasks and open questions"),
-                    isOn: $settings.settings.meetings.createsNote
+                    SettingID.calledByName.title,
+                    detail: hasName ? nil : L("Precisa do seu nome", "Needs your name"),
+                    isOn: $settings.settings.meetings.answersWhenCalled
+                )
+                .disabled(!hasName)
+                .settingsLine()
+                .setting(.calledByName)
+                NToggle(
+                    SettingID.automaticImages.title,
+                    detail: L("Guarda as telas e usa no resumo", "Keeps the screens for the summary"),
+                    isOn: $settings.settings.meetings.capturesSharedScreen
                 )
                 .settingsLine()
+                .setting(.automaticImages)
                 NToggle(
-                    L("Guardar o áudio", "Keep the audio"),
-                    detail: L("Desligado, o som é descartado assim que vira texto", "When off, the sound is discarded as soon as it becomes text"),
+                    SettingID.audio.title, detail: L("Sem isto, fica só o texto", "Without it, only the text stays"),
                     isOn: $settings.settings.meetings.keepsAudio
                 )
                 .settingsLine()
+                .setting(.audio)
+                more($settings.settings.meetings)
             }
         }
+        .nAnimation(.control, value: hasName)
     }
 
-    private var identity: some View {
-        SettingsGroup(
-            L("Como chamam você", "What people call you"),
-            footer: L("Em reuniões, o Nocthly presta atenção nestes nomes.", "In meetings, Nocthly listens for these names.")
-        ) {
-            VStack(alignment: .leading, spacing: NTheme.Space.m) {
-                DraftField(L("Seu nome", "Your name"), text: $settings.settings.general.userName, label: L("Nome", "Name"))
-                AliasEditor(aliases: $settings.settings.general.userAliases, name: settings.settings.general.userName)
+    private func identity(_ general: Binding<AppSettings.General>) -> some View {
+        VStack(alignment: .leading, spacing: NTheme.Space.m) {
+            HStack(spacing: NTheme.Space.xl) {
+                Text(SettingID.name.title).nText(.body, NTheme.textPrimary).lineLimit(1).fixedSize()
+                DraftField(L("Seu nome", "Your name"), text: general.userName).accessibilityLabel(L("Seu nome", "Your name"))
             }
-            .padding(.vertical, NTheme.Space.xs)
-            .settingsLine()
+            if hasName { AliasEditor(aliases: general.userAliases, name: general.wrappedValue.userName).transition(.opacity) }
         }
+        .settingsLine()
+        .setting(.name)
     }
 
-    private var transcription: some View {
-        SettingsGroup(L("Transcrição", "Transcription"), footer: L("O áudio nunca sai deste Mac.", "The audio never leaves this Mac.")) {
-            VStack(spacing: NTheme.Space.s) {
-                EngineChoice(engine: .apple, selection: $settings.settings.meetings.engine)
-                EngineChoice(engine: .multilingual, selection: $settings.settings.meetings.engine)
-            }
+    private func more(_ meetings: Binding<AppSettings.Meetings>) -> some View {
+        SettingsFoldRow(title: L("Mais", "More"), isOpen: $model.unfolded[isOpen: .meetings]) {
+            NToggle(
+                SettingID.noticesMeetings.title, detail: L("E pergunta antes de acompanhar", "And asks before following along"),
+                isOn: meetings.detectsMeetings
+            )
             .settingsLine()
-            SettingsRow(L("Idioma das reuniões", "Meeting language"), detail: languageDetail) {
-                NPicker(
-                    MeetingLanguages.options(current: settings.settings.meetings.locale), selection: $settings.settings.meetings.locale,
-                    label: L("Idioma das reuniões", "Meeting language")
+            .setting(.noticesMeetings)
+            NToggle(
+                SettingID.insights.title, detail: L("Envia trechos à sua IA", "Sends parts of the text to your AI"), isOn: meetings.liveInsights
+            )
+            .settingsLine()
+            .setting(.insights)
+            NToggle(SettingID.meetingNote.title, isOn: meetings.createsNote).settingsLine().setting(.meetingNote)
+            SettingsRow(SettingID.transcription.title, detail: consequence(of: meetings.wrappedValue.engine)) {
+                NSegmented(
+                    [NOption(.apple, "Apple"), NOption(.multilingual, L("Multilíngue", "Multilingual"))], selection: meetings.engine,
+                    label: SettingID.transcription.title
                 )
             }
+            .setting(.transcription)
         }
     }
 
-    private var languageDetail: String {
-        settings.settings.meetings.engine == .apple
-            ? L("Um por reunião", "One per meeting")
-            : L("Serve de apoio: o motor reconhece a língua sozinho", "Only a hint: the engine recognises the language itself")
-    }
-
-    private var during: some View {
-        SettingsGroup(L("Durante a reunião", "During the meeting")) {
-            NToggle(
-                L("Perceber quando uma reunião começa", "Notice when a meeting starts"),
-                detail: L("O Nocthly pergunta antes de acompanhar", "Nocthly asks before it follows along"),
-                isOn: $settings.settings.meetings.detectsMeetings
-            )
-            .settingsLine()
-            NToggle(
-                L("Avisar quando chamarem você", "Tell me when someone calls me"),
-                detail: hasName
-                    ? L("E já trazer uma sugestão de resposta", "And bring a suggested answer")
-                    : L("Escreva o seu nome acima para usar", "Write your name above to use it"),
-                isOn: $settings.settings.meetings.answersWhenCalled
-            )
-            .disabled(!hasName)
-            .settingsLine()
-            NToggle(
-                L("Mostrar ideias ao vivo", "Show live insights"),
-                detail: L("Envia trechos do texto à IA que você escolheu", "Sends parts of the text to the AI you chose"),
-                isOn: $settings.settings.meetings.liveInsights
-            )
-            .settingsLine()
-            NToggle(
-                L("Guardar a tela compartilhada", "Keep the shared screen"),
-                detail: L("Uma imagem a cada mudança, também enviada à IA", "One image per change, also sent to the AI"),
-                isOn: $settings.settings.meetings.capturesSharedScreen
-            )
-            .settingsLine()
+    /// The size is what nobody would guess.
+    private func consequence(of engine: TranscriptionEngineID) -> String {
+        switch engine {
+        case .apple: L("Leve, uma língua por reunião", "Light, one language per meeting")
+        case .multilingual: L("Várias línguas e vozes. Baixa 864 MB.", "Several languages and voices. Downloads 864 MB.")
         }
     }
 }
@@ -113,51 +106,5 @@ nonisolated enum MeetingLanguages {
     static func name(of identifier: String) -> String {
         let name = AppLanguage.current.locale.localizedString(forIdentifier: identifier) ?? identifier
         return name.prefix(1).uppercased() + name.dropFirst()
-    }
-}
-
-/// One of the two transcription engines, with what it costs.
-private struct EngineChoice: View {
-    let engine: TranscriptionEngineID
-    @Binding var selection: TranscriptionEngineID
-
-    private var isSelected: Bool { selection == engine }
-
-    var body: some View {
-        SurfaceButton(isSelected: isSelected, radius: NTheme.Radius.control + 2) {
-            selection = engine
-        } label: { isHovered in
-            HStack(alignment: .top, spacing: NTheme.Space.m) {
-                Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
-                    .foregroundStyle(isSelected ? NTheme.accentText : NTheme.textTertiary)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(title).font(NTheme.Fonts.label)
-                    CaptionText(detail)
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(NTheme.Space.m)
-            .background(isSelected || isHovered ? NTheme.surface : .clear, in: shape)
-            .overlay { shape.strokeBorder(isSelected ? NTheme.accent.opacity(0.8) : NTheme.line) }
-        }
-    }
-
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: NTheme.Radius.control + 2, style: .continuous) }
-
-    private var title: String {
-        switch engine {
-        case .apple: L("Apple", "Apple")
-        case .multilingual: L("Multilíngue", "Multilingual")
-        }
-    }
-
-    private var detail: String {
-        switch engine {
-        case .apple:
-            L("Leve e rápido, com o modelo do próprio macOS.", "Light and fast, with the model that macOS provides.")
-        case .multilingual:
-            L("Entende línguas misturadas e separa as vozes. Baixa 864 MB na primeira reunião. Modelos Nemotron da NVIDIA, licença OpenMDW-1.1.",
-              "Understands mixed languages and tells voices apart. Downloads 864 MB in the first meeting. NVIDIA Nemotron models, OpenMDW-1.1 licence.")
-        }
     }
 }
