@@ -54,6 +54,7 @@ public enum MeetingAnswering {
             // The title of a tool is something to do, "Search notes". This is where the answer was found.
             switch tool.name {
             case "find_tools", "meeting_current": return nil
+            case "knowledge_search": return L("Conhecimento", "Knowledge")
             case "notes_search", "notes_read": return L("Notas", "Notes")
             case "meetings_search": return L("Reuniões", "Meetings")
             case "calendar_events": return L("Agenda", "Calendar")

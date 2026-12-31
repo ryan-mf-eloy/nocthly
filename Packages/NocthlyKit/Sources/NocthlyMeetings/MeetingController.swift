@@ -16,6 +16,7 @@ public actor MeetingController: MeetingControlling {
     let capture: any CaptureService
     let screenTools: MeetingScreenTools
     let calendar: any CalendarService
+    let glossary: (any GlossaryRepository)?
     let settings: @Sendable () -> AppSettings
     let clock: any MeetingClock
 
@@ -53,12 +54,13 @@ public actor MeetingController: MeetingControlling {
 
     /// - Parameters:
     ///   - settings: `SettingsStore.reader`.
+    ///   - glossary: what the recogniser should expect to hear, and what corrects what it wrote.
     ///   - answerer: runs a read-only agent turn. See `MeetingAnswerer`.
     public init(
         transcriber: any MeetingTranscribing, detector: any MeetingDetecting, meetings: any MeetingsRepository,
         notes: any NotesRepository, projects: any ProjectsRepository, text: any TextGenerating, capture: any CaptureService,
-        screenTools: MeetingScreenTools, calendar: any CalendarService, settings: @escaping @Sendable () -> AppSettings,
-        clock: any MeetingClock = SystemMeetingClock(), answerer: @escaping MeetingAnswerer
+        screenTools: MeetingScreenTools, calendar: any CalendarService, glossary: (any GlossaryRepository)? = nil,
+        settings: @escaping @Sendable () -> AppSettings, clock: any MeetingClock = SystemMeetingClock(), answerer: @escaping MeetingAnswerer
     ) {
         self.transcriber = transcriber
         self.detector = detector
@@ -69,6 +71,7 @@ public actor MeetingController: MeetingControlling {
         self.capture = capture
         self.screenTools = screenTools
         self.calendar = calendar
+        self.glossary = glossary
         self.settings = settings
         self.clock = clock
         self.answerer = answerer
@@ -115,6 +118,7 @@ public actor MeetingController: MeetingControlling {
         publish(session)
         answerAgain(in: session)
         move(session, to: id)
+        await readGlossary(of: session)
     }
 
     // MARK: Start

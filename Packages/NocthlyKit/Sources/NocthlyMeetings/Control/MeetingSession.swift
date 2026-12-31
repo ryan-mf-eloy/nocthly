@@ -35,6 +35,9 @@ final class MeetingSession {
     /// What was said after that. It only belongs to the meeting if the call comes back.
     var heardAfterCall: [TranscriptEvent] = []
     var people: MeetingPeople
+    /// Of the glossary, and what corrects the transcript with them.
+    var terms: [GlossaryTerm] = []
+    var corrector = GlossaryCorrector()
     /// The calendar event was given or already looked for.
     var hasLookedForEvent = false
 
