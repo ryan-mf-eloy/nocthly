@@ -87,7 +87,7 @@ struct ConnectionDetailPage: View {
 // MARK: - Summary
 
 private struct ConnectionSummary: View {
-    let model: ConnectionsModel
+    @Bindable var model: ConnectionsModel
     let state: ConnectionState
 
     var body: some View {
@@ -110,7 +110,7 @@ private struct ConnectionSummary: View {
                     Spacer(minLength: NTheme.Space.s)
                     NToggle(
                         label: L("Usar \(state.config.name)", "Use \(state.config.name)"),
-                        isOn: Binding(get: { state.config.isEnabled }, set: { @MainActor [model, id = state.id] isOn in model.setEnabled(isOn, id) })
+                        isOn: $model[isEnabled: state.id]
                     )
                 }
             }

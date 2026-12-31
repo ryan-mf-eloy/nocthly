@@ -199,7 +199,7 @@ actor TranscriptionSession {
     /// Counts from the moment the microphone is being opened: the permission dialog may take as long as it wants.
     private func limitMicrophoneLead() {
         Task {
-            try await Task.sleep(for: microphoneLead)
+            try? await Task.sleep(for: microphoneLead)
             settleMicrophone()
         }
     }

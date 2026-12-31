@@ -343,6 +343,12 @@ final class ConnectionsModel {
 
     func setEnabled(_ isEnabled: Bool, _ id: UUID) { change(id) { $0.isEnabled = isEnabled } }
 
+    /// For the switch of a connection. `Binding(get:set:)` here crashes the compiler of Xcode 26.
+    subscript(isEnabled id: UUID) -> Bool {
+        get { state(id)?.config.isEnabled ?? false }
+        set { setEnabled(newValue, id) }
+    }
+
     func reconnect(_ id: UUID) {
         Task { [connections = services.connections] in await connections.connect(id: id) }
     }
