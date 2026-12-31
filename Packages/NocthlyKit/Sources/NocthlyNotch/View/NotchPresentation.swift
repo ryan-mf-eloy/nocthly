@@ -24,6 +24,18 @@ final class NotchPresentation {
     /// How far the fingers pushed the bottom of the panel up.
     private(set) var lift: CGFloat = 0
 
+    /// The closed notch in the fingers of the person.
+    struct Pull: Equatable {
+        /// How far its bottom is below its place, which is this far from the top of the screen.
+        var drop: CGFloat
+        var place: CGFloat
+        /// Letting go now opens the panel.
+        var isEnough: Bool
+    }
+
+    private(set) var pull: Pull?
+    @ObservationIgnored private(set) var isSwollen = false
+
     @ObservationIgnored var reducesMotion = false
     /// Size of the navigation pill, measured by the container.
     @ObservationIgnored var navigationSize: CGSize = .zero {
@@ -61,8 +73,10 @@ final class NotchPresentation {
             self.phase = phase
             self.panelHeight = panelHeight
             lift = 0
+            pull = nil
             metrics = target
         }
+        isSwollen = false
         return motion.settleTime
     }
 
@@ -79,6 +93,27 @@ final class NotchPresentation {
         metrics.height = max(metrics.height - distance, notchSize.height)
     }
 
+    /// The closed notch comes down with the fingers, at once.
+    func pull(by distance: CGFloat, isEnough: Bool) {
+        var transaction = Transaction()
+        // The spring that comes next, to open or to go back, starts with the speed the fingers had.
+        transaction.tracksVelocity = true
+        withTransaction(transaction) {
+            pull = Pull(drop: distance, place: restingMetrics.height, isEnough: isEnough)
+            metrics = restingMetrics.dropped(by: distance)
+        }
+        isSwollen = false
+    }
+
+    /// The closed notch grows a little, or goes back: the sign that it can be pulled.
+    func swell(_ isSwollen: Bool) {
+        guard isSwollen != self.isSwollen else { return }
+        self.isSwollen = isSwollen
+        withAnimation(.spring(response: isSwollen ? 0.24 : 0.42, dampingFraction: 0.72)) {
+            metrics = isSwollen ? restingMetrics.swollen : restingMetrics
+        }
+    }
+
     /// The fingers left, and what they held goes back to its place.
     /// - Returns: how long the movement takes to end.
     func letGo() -> TimeInterval {
@@ -86,6 +121,7 @@ final class NotchPresentation {
         withAnimation(motion.animation) {
             slides[phase.contentKey] = 0
             lift = 0
+            pull = nil
             metrics = restingMetrics
         }
         return motion.settleTime
@@ -121,9 +157,11 @@ final class NotchPresentation {
             self.panelHeight = panelHeight
             slides = [:]
             lift = 0
+            pull = nil
             metrics = restingMetrics
             isSettled = true
         }
+        isSwollen = false
     }
 
     /// The screen under the notch changed.

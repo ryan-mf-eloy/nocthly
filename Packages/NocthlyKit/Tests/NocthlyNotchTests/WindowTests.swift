@@ -16,6 +16,8 @@ struct WindowTests {
     @Test func everyWindowIsBornWithItsSharingType() {
         #expect(NotchPanel(frame: frame, hiddenFromCapture: true).sharingType == .none)
         #expect(NotchPanel(frame: frame, hiddenFromCapture: false).sharingType == .readOnly)
+        #expect(PullPanel(frame: frame, hiddenFromCapture: true).sharingType == .none)
+        #expect(PullPanel(frame: frame, hiddenFromCapture: false).sharingType == .readOnly)
         #expect(OverlayPanel(frame: frame, hiddenFromCapture: true).sharingType == .none)
         #expect(EditorPanel(frame: frame, hiddenFromCapture: true).sharingType == .none)
     }
@@ -178,7 +180,7 @@ struct WindowTests {
         controller.start()
         defer { controller.stop() }
         let panel = try #require(factory.live.first?.panel)
-        #expect(factory.live.count == 1)
+        #expect(factory.live.count == (model.hasPhysicalNotch ? 2 : 1), "over a camera housing there is one more, to pull it")
         #expect(panel.sharingType == .none)
         #expect(panel.isVisible == model.hasPhysicalNotch)
         #expect(!panel.canBecomeKey)

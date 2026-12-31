@@ -124,6 +124,24 @@ public final class NotchPanel: StealthPanel {
     }
 }
 
+/// As large as the camera housing and exactly over it, to notice two fingers there while the notch is closed. The panel
+/// itself cannot: it reaches over the menus, and takes the pointer everywhere or nowhere. Nothing is drawn here.
+final class PullPanel: StealthPanel {
+    init(frame: CGRect, hiddenFromCapture: Bool) {
+        super.init(frame: frame, styleMask: .borderless, hiddenFromCapture: hiddenFromCapture)
+        level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 4)
+        collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+        isOpaque = false
+        backgroundColor = .clear
+        hasShadow = false
+        isMovable = false
+        // Set explicitly: otherwise what happens on fully transparent pixels falls through to the menu bar.
+        ignoresMouseEvents = false
+        // Movements over it are of no use, and each would wake the app.
+        acceptsMouseMovedEvents = false
+    }
+}
+
 /// Covers one screen, menu bar and notch included, to select what to capture.
 public final class OverlayPanel: StealthPanel {
     init(frame: CGRect, hiddenFromCapture: Bool) {
@@ -339,6 +357,13 @@ public final class StealthWindowFactory {
 
     public func makeNotchWindow(frame: CGRect) -> StealthWindow {
         register(StealthWindow(frame: frame, factory: self) { NotchPanel(frame: $0, hiddenFromCapture: $1) })
+    }
+
+    /// Over the camera housing. See `PullPanel`.
+    func makePullWindow(frame: CGRect, content: PullArea) -> StealthWindow {
+        let window = register(StealthWindow(frame: frame, factory: self) { PullPanel(frame: $0, hiddenFromCapture: $1) })
+        window.panel.contentView = content
+        return window
     }
 
     /// One window per screen, covering all of it. Show them with `show(takingKeyboard:)`, giving the

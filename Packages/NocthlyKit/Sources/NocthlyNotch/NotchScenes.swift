@@ -21,6 +21,11 @@ public enum NotchScenes {
         return [
             scene("notch-disguised", .disguised, height: 120),
             scene("notch-disguised-external", .disguised, isPhysical: false, height: 120),
+            scene("notch-rested-on", .disguised, height: 120) { $0.swell(true) },
+            scene("notch-pulled", .disguised, height: 160) { $0.pull(by: 34, isEnough: false) },
+            scene("notch-pulled-enough", .disguised, height: 160) { $0.pull(by: 62, isEnough: true) },
+            scene("notch-pulled-external", .disguised, isPhysical: false, height: 160) { $0.pull(by: 62, isEnough: true) },
+            scene("notch-pulled-meeting", .compact(meeting), height: 160) { $0.pull(by: 62, isEnough: true) },
             scene("notch-compact-meeting", .compact(meeting), height: 120),
             scene("notch-compact-recording-external", .compact(recording), isPhysical: false, height: 120),
             scene("notch-peek", .peek(notice), height: 240),
@@ -33,10 +38,12 @@ public enum NotchScenes {
     }
 
     private static func scene(
-        _ name: String, _ phase: NotchPhase, isPhysical: Bool = true, height: CGFloat
+        _ name: String, _ phase: NotchPhase, isPhysical: Bool = true, height: CGFloat, hold: (NotchPresentation) -> Void = { _ in }
     ) -> SnapshotScene {
         let notch = isPhysical ? sampleNotch : CGSize(width: NotchGeometry.virtualWidth, height: 24)
-        return scene(name, phase, notch: notch, isPhysical: isPhysical, height: height, slots: sampleSlots(notch: notch))
+        let presentation = NotchPresentation(phase: phase, notchSize: notch, hasPhysicalNotch: isPhysical)
+        hold(presentation)
+        return scene(name, presentation, height: height, slots: sampleSlots(notch: notch))
     }
 
     /// The camera housing of a 14-inch MacBook Pro.
@@ -48,13 +55,19 @@ public enum NotchScenes {
         _ name: String, _ phase: NotchPhase, notch: CGSize = sampleNotch, isPhysical: Bool = true, height: CGFloat,
         model: NotchModel? = nil, slots: NotchSlots
     ) -> SnapshotScene {
-        let size = CGSize(width: NotchLayout.canvas.width, height: height)
         let presentation = NotchPresentation(phase: phase, notchSize: notch, hasPhysicalNotch: isPhysical)
         // The part of the window layer, which is not here.
         model?.onFit = { [weak model] in _ = presentation.fit(model?.panelHeight) }
+        return scene(name, presentation, height: height, slots: slots)
+    }
+
+    private static func scene(
+        _ name: String, _ presentation: NotchPresentation, height: CGFloat, slots: NotchSlots
+    ) -> SnapshotScene {
+        let size = CGSize(width: NotchLayout.canvas.width, height: height), notch = presentation.notchSize
         return SnapshotScene(name, size: size) {
             ZStack(alignment: .top) {
-                SampleDesktop(menuBarHeight: notch.height, notch: isPhysical ? notch : nil)
+                SampleDesktop(menuBarHeight: notch.height, notch: presentation.hasPhysicalNotch ? notch : nil)
                 NotchContainer(presentation: presentation, slots: slots)
             }
             .frame(width: size.width, height: size.height, alignment: .top)

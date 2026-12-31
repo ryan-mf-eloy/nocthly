@@ -33,6 +33,13 @@ public final class NotchController: NSObject {
     private var isPressing = false
     private var pressTask: Task<Void, Never>?
     private var gesture = Gesture.none
+    private var opensWithPull = false
+    /// What two fingers do over the notch while it is closed.
+    private var pull = NotchPull()
+    private var pullAreas = PullAreas()
+    private let pullArea = PullArea(frame: .zero)
+    private var pullWindow: StealthWindow?
+    private var hintTask: Task<Void, Never>?
     /// Who had the keyboard before, in case the app itself was activated, e.g. by a file picker.
     private var previousApp: NSRunningApplication?
     /// When a text view last took an Esc, in seconds since the Mac started.
@@ -65,8 +72,17 @@ public final class NotchController: NSObject {
             return self.handleLocal(event)
         }
         monitors.onGlobal = { [weak self] event in self?.handleGlobal(event) }
+        monitors.onGlobalScroll = { [weak self] event in self?.handleGlobalScroll(event) }
+        pullArea.onScroll = { [weak self] event in self?.handlePull(event) }
+        pullArea.onClick = { [weak self] in self?.openWhatIsThere() }
+        pullArea.onPointer = { [weak self] isInside in self?.hint(isInside) }
         presentation.onNavigationResize = { [weak self] in self?.followPointer() }
         presentation.onUnusedEscape = { [weak self] in self?.window?.panel.escapeWasNotUsed() }
+    }
+
+    /// How two fingers over the closed notch are noticed now, to say with the measurements what they include.
+    public var pullWatch: [String] {
+        (pullWindow?.panel.isVisible == true ? ["area"] : []) + (monitors.watchesScrolling ? ["scrolling"] : [])
     }
 
     /// The screen the notch is on, `nil` when no display is connected.
@@ -115,6 +131,10 @@ public final class NotchController: NSObject {
         transitionTask?.cancel()
         endPress()
         monitors.watch(.none)
+        monitors.watchScrolling(false)
+        hintTask?.cancel()
+        pullWindow?.close()
+        pullWindow = nil
         NotificationCenter.default.removeObserver(self)
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         window?.close()
@@ -150,6 +170,8 @@ public final class NotchController: NSObject {
         updateKeyboardRule()
         updateReducedMotion(settings)
         factory.setHidesFromCapture(settings.privacy.hidesFromCapture)
+        opensWithPull = settings.general.opensWithPull
+        watchForPull()
     }
 
     /// VoiceOver reads the window that has the keyboard.
@@ -205,6 +227,8 @@ public final class NotchController: NSObject {
         transitionTask?.cancel()
         monitors.watch(.none)
         endPress()
+        pull = NotchPull()
+        watchForPull()
         guard let panel = window?.panel else { return }
         panel.acceptsKey = false
         panel.ignoresMouseEvents = true
@@ -245,6 +269,7 @@ public final class NotchController: NSObject {
             endPress()
             window.panel.ignoresMouseEvents = true
         }
+        watchForPull()
     }
 
     private func hideIfNothingToDraw() {
@@ -284,9 +309,19 @@ public final class NotchController: NSObject {
             // Spaces and display changes can leave the panel behind other windows.
             updateWindow()
             followPointer()
-        } else if presentation.isSettled {
-            window?.hide()
+        } else {
+            if presentation.isSettled { window?.hide() }
+            watchForPull()
         }
+    }
+
+    private func notch(on screen: NSScreen) -> NotchGeometry {
+        var geometry = NotchGeometry.resolve(ScreenMetrics(screen: screen))
+        if let simulatedHousing, !geometry.isPhysical {
+            geometry.size = simulatedHousing
+            geometry.isPhysical = true
+        }
+        return geometry
     }
 
     /// Chooses the screen and moves the window there.
@@ -304,14 +339,11 @@ public final class NotchController: NSObject {
             screenID = nil
             monitors.watch(.none)
             window?.hide()
+            watchForPull()
             return false
         }
 
-        var resolved = NotchGeometry.resolve(ScreenMetrics(screen: screen))
-        if let simulatedHousing, !resolved.isPhysical {
-            resolved.size = simulatedHousing
-            resolved.isPhysical = true
-        }
+        let resolved = notch(on: screen)
         let moved = screenID != nil && screenID != screen.displayID
         screenID = screen.displayID
         let frame = resolved.canvasFrame(size: NotchLayout.canvas)
@@ -423,7 +455,10 @@ public final class NotchController: NSObject {
             if event.type == .leftMouseUp, event.window === window?.panel { lendToSelection() }
             return event
         case .scrollWheel:
-            return event.window === window?.panel ? handleScroll(event) : event
+            guard event.window === window?.panel else { return event }
+            guard opensWithPull, case .compact = model.state.phase else { return handleScroll(event) }
+            handlePull(event)
+            return nil
         case .magnify:
             return event.window === window?.panel ? handlePinch(event) : event
         default:
@@ -453,10 +488,9 @@ public final class NotchController: NSObject {
         case .none, .left, .pinch: return event
         case .done: return nil
         case .swipe(var swipe, var waiting):
-            // The fingers, whatever the person chose as natural.
-            let sign: CGFloat = event.isDirectionInvertedFromDevice ? 1 : -1
-            let before = swipe.goal
-            let answer = swipe.move(x: sign * event.scrollingDeltaX, y: sign * event.scrollingDeltaY, at: event.timestamp)
+            let fingers = FingerMove(event), before = swipe.goal, wasLow = swipe.isLow
+            let answer = swipe.move(x: fingers.x, y: fingers.y, at: fingers.time)
+            var ticks = swipe.goal != before
             switch answer {
             case .wait: waiting.append(event)
             case .leave:
@@ -465,9 +499,12 @@ public final class NotchController: NSObject {
                 return event
             case .slide(let offset): presentation.slide(to: offset)
             case .lift(let distance): if floatingNotice == nil { presentation.lift(to: distance) }
+            case .drop(let distance):
+                comeDown(by: distance, isEnough: swipe.isLow)
+                ticks = swipe.isLow && !wasLow
             }
             gesture = .swipe(swipe, waiting: waiting)
-            if swipe.goal != before { tick() }
+            if ticks { tick() }
             if event.phase == .ended || event.phase == .cancelled {
                 let goal = event.phase == .ended ? swipe.goal : nil
                 // A tap of two fingers, or a movement too small to be one: the views may still want it.
@@ -509,6 +546,8 @@ public final class NotchController: NSObject {
             // What was there when the fingers came may be gone.
             guard let tab = tab(goal == .next ? 1 : -1) else { return settle(after: presentation.letGo()) }
             model.send(.open(NotchRoute(tab: tab)))
+        case .open:
+            openWhatIsThere()
         }
     }
 
@@ -517,6 +556,11 @@ public final class NotchController: NSObject {
 
     /// The phase changed under the fingers, e.g. by a shortcut. What they held goes back to its place.
     private func endGesture() {
+        if pull.isHeld {
+            pull = NotchPull()
+            gesture = .done
+            _ = presentation.letGo()
+        }
         switch gesture {
         case .swipe, .pinch:
             gesture = .done
@@ -547,6 +591,10 @@ public final class NotchController: NSObject {
         )
         guard let content = window?.panel.contentView else { return ground }
         let point = event.locationInWindow
+        // Below the menu bar a notice is only a notice.
+        if opensWithPull, case .peek = model.state.phase {
+            ground.canOpen = content.bounds.height - point.y <= (geometry?.size.height ?? 0)
+        }
         ground.scrollsSideways = content.scrolls(.horizontal, at: point)
         // The strip beside the camera closes the panel over any screen.
         let isInHeader = content.bounds.height - point.y < (geometry?.size.height ?? 0) + NTheme.Space.s
@@ -556,6 +604,114 @@ public final class NotchController: NSObject {
 
     private func tick() {
         NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+    }
+
+    // MARK: - Pulling the closed notch
+
+    /// While the panel lets everything through, something else has to notice the fingers: a window exactly over the camera
+    /// housing and, on screens without one, where it would take the clicks of the menus, a look at what is scrolled.
+    private func watchForPull() {
+        var areas = PullAreas()
+        if opensWithPull, let geometry, !plan.takesPointer {
+            areas = PullAreas(
+                screens: NSScreen.screens.map { PullAreas.Screen(id: $0.displayID, notch: notch(on: $0)) }, shown: screenID,
+                width: NotchLayout.size(for: model.state.phase, notch: geometry.size).width,
+                followsPointer: settings.settings.general.followsPointerScreen
+            )
+        }
+        pullAreas = areas
+        monitors.watchScrolling(!areas.pills.isEmpty)
+        guard let housing = areas.housing else {
+            hint(false)
+            pullWindow?.hide()
+            return
+        }
+        let window = pullWindow ?? factory.makePullWindow(frame: housing, content: pullArea)
+        pullWindow = window
+        if window.panel.frame != housing { window.panel.setFrame(housing, display: false) }
+        window.show()
+    }
+
+    /// Something is scrolled somewhere on this Mac, and nearly never here: the first questions are the cheap ones.
+    private func handleGlobalScroll(_ event: NSEvent) {
+        if !pull.isHeld {
+            let phase = event.fingerPhase
+            guard phase == .began || phase == .wheel else { return }
+            let point = NSEvent.mouseLocation
+            guard pullAreas.isOverPill(point), isFree(point) else { return }
+        }
+        handlePull(event)
+    }
+
+    /// Whether the menu bar is in front there. When it hides, or an app is in full screen, what the app shows would move
+    /// with the fingers.
+    private func isFree(_ point: CGPoint) -> Bool {
+        let number = NSWindow.windowNumber(at: point, belowWindowWithWindowNumber: 0)
+        guard number > 0, let id = UInt32(exactly: number), let window = ScreenWindow.onScreen(id: id) else { return true }
+        return PullAreas.isFree(level: window.layer, menuBar: NSWindow.Level.mainMenu.rawValue...NSWindow.Level.statusBar.rawValue)
+    }
+
+    private func handlePull(_ event: NSEvent) {
+        switch pull.take(FingerMove(event)) {
+        case .nothing:
+            break
+        case .drop(let distance, let isEnough, let ticks):
+            comeDown(by: distance, isEnough: isEnough)
+            if ticks { tick() }
+        case .letGo:
+            finishGesture(nil)
+        case .open:
+            finishGesture(.open)
+        }
+    }
+
+    private func comeDown(by distance: CGFloat, isEnough: Bool) {
+        if presentation.pull == nil {
+            hintTask?.cancel()
+            transitionTask?.cancel()
+            // It opens on the screen the fingers are on.
+            if place(isOpening: true) { presentation.cut(to: model.state.phase) }
+            // Without a housing the panel was not on screen, and views do not animate there.
+            window?.show()
+        }
+        presentation.pull(by: distance, isEnough: isEnough)
+    }
+
+    /// The player for what plays, what a notice is about, or the screen the person left.
+    private func openWhatIsThere() {
+        switch model.state.phase {
+        case .compact(.playing):
+            model.send(.open(.player))
+        case .peek(let peek):
+            guard let route = peek.route else { return model.send(.toggle) }
+            model.send(.open(route))
+            model.send(.dismissPeek(id: peek.id))
+        case .disguised, .compact:
+            model.send(.toggle)
+        case .expanded:
+            break
+        }
+    }
+
+    /// The pointer that comes to rest on the camera housing finds it a little larger for a moment: there is something to
+    /// pull.
+    private func hint(_ isInside: Bool) {
+        hintTask?.cancel()
+        presentation.swell(false)
+        guard isInside, canHint else { return }
+        hintTask = Task { [weak self] in
+            // Passing by on the way to a menu is not resting.
+            try? await Task.sleep(for: .milliseconds(220))
+            guard !Task.isCancelled, let self, self.canHint else { return }
+            self.presentation.swell(true)
+            try? await Task.sleep(for: .milliseconds(180))
+            if !Task.isCancelled { self.presentation.swell(false) }
+        }
+    }
+
+    private var canHint: Bool {
+        geometry?.isPhysical == true && presentation.isSettled && presentation.pull == nil && !presentation.reducesMotion
+            && !model.state.isPanicked
     }
 
     // MARK: - Keys
