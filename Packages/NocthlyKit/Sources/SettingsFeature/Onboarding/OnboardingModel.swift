@@ -119,7 +119,8 @@ final class OnboardingModel {
         // Without it, the only way in would be Finder or Spotlight, and nobody chose that on purpose here.
         if hotkeys[.toggle] == nil { hotkeys.reset(.toggle) }
         shared.settings.settings.general.didOnboard = true
-        shared.notch.send(.close)
+        // Not only closed, or the shortcut would open the first run again.
+        shared.notch.send(.leave)
         shared.notch.greet()
     }
 

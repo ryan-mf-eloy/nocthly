@@ -187,6 +187,8 @@ public struct NotchState: Hashable, Sendable {
         case toggle
         case open(NotchRoute)
         case close
+        /// Closes for good what was open: the next opening starts from home. For the end of the first run.
+        case leave
         case escape
         case outsideClick
         /// The keyboard comes, because the person pointed at a place to write.
@@ -250,6 +252,9 @@ public struct NotchState: Hashable, Sendable {
             open(route)
         case .close:
             close()
+        case .leave:
+            close()
+            route = .home
         case .escape:
             // Onboarding has its own way out, and Esc there would strand a first-time user.
             guard isExpanded, route != .onboarding else { return }

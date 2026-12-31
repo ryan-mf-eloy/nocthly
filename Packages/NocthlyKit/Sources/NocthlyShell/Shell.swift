@@ -95,13 +95,18 @@ public final class Shell {
         hotkeys.on(.screenshot) { [foundation] in foundation.actions.beginScreenshot() }
         hotkeys.on(.record) { [foundation] in foundation.actions.beginRecording() }
         startGuide()
-        if !settings.settings.general.didOnboard {
-            notch.send(.open(.onboarding))
-        } else if let route = guide.takeReturn() {
+        if let route = Self.firstScreen(didOnboard: settings.settings.general.didOnboard, returning: guide.takeReturn()) {
             notch.send(.open(route))
         } else {
             notch.greet()
         }
+    }
+
+    /// - Parameter returning: where the person was when macOS closed the app to give it the screen. They may have ended the
+    ///   first run after that, and then it does not come back.
+    static func firstScreen(didOnboard: Bool, returning: NotchRoute?) -> NotchRoute? {
+        guard didOnboard else { return .onboarding }
+        return returning == .onboarding ? nil : returning
     }
 
     private func startGuide() {
