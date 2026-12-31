@@ -26,7 +26,8 @@ import Testing
         let defaults = UserDefaults(suiteName: "capture-flow-\(UUID().uuidString)") ?? .standard
         let flow: CaptureFlow
 
-        init(screen: PermissionStatus = .granted, repository: (any CapturesRepository)? = nil, holdsPauses: Bool = false) {
+        init(screen: PermissionStatus = .granted, repository: (any CapturesRepository)? = nil, holdsPauses: Bool = false, isInCall: Bool = false,
+             recovered: [CaptureItem] = []) {
             capture = FakeCapture(mac: mac.url) { [reader = settings.reader] in reader().storageFolder }
             settings.settings.storage.folder = folder.url
             permissions = FakePermissions(screen: screen)
@@ -35,6 +36,8 @@ import Testing
             services.system = system
             services.captures = repository ?? captures
             services.permissions = permissions
+            services.meetingControl = FakeCall(isRunning: isInCall)
+            capture.state.withLock { $0.recovered = recovered }
             var dependencies = CaptureFlow.Dependencies()
             let pauses = pauses
             dependencies.pause = { duration in
@@ -396,7 +399,7 @@ import Testing
         #expect(await eventually { bench.peek != nil })
         #expect(bench.stage.overlays == 0)
         #expect(bench.flow.phase == .idle)
-        #expect(bench.actions == [.allowScreen])
+        #expect(bench.actions == [.allowScreen, .pickWithSystem])
         guard case .peek = bench.notch.state.phase else {
             Issue.record("the notice must not hide behind the panel")
             return
@@ -404,6 +407,63 @@ import Testing
         try bench.press(.allowScreen)
         #expect(await eventually { bench.permissions.requested.withLock(\.count) == 1 })
         #expect(bench.permissions.requested.withLock(\.first) == .screenRecording)
+    }
+
+    // MARK: The picker of macOS
+
+    @Test func withoutPermissionThePickerOfMacOSTakesTheScreenshot() async throws {
+        let bench = Bench(screen: .denied)
+        bench.capture.state.withLock { $0.picked = .success(.window(id: 7)) }
+        bench.flow.beginScreenshot()
+        #expect(await eventually { bench.actions.contains(.pickWithSystem) })
+        try bench.press(.pickWithSystem)
+        #expect(await eventually { bench.captures.captures(limit: 9).count == 1 && bench.flow.phase == .idle })
+        #expect(bench.capture.state.withLock(\.stills) == [.window(id: 7)])
+        #expect(bench.permissions.requested.withLock(\.count) == 0)
+        #expect(bench.stage.overlays == 0)
+    }
+
+    @Test func withoutPermissionThePickerOfMacOSRecords() async throws {
+        let bench = Bench(screen: .denied)
+        bench.capture.state.withLock { $0.picked = .success(.display(id: 1)) }
+        bench.flow.beginRecording()
+        #expect(await eventually { bench.actions.contains(.pickWithSystem) })
+        try bench.press(.pickWithSystem)
+        #expect(await eventually { bench.flow.isRecording && bench.flow.phase == .idle })
+        #expect(bench.capture.state.withLock(\.started) == [.display(id: 1)])
+    }
+
+    @Test func choosingNothingInThePickerEndsThere() async throws {
+        let bench = Bench(screen: .denied)
+        bench.flow.beginScreenshot()
+        #expect(await eventually { bench.actions.contains(.pickWithSystem) })
+        try bench.press(.pickWithSystem)
+        #expect(await eventually { bench.capture.state.withLock(\.picks) == 1 && bench.flow.phase == .idle })
+        #expect(bench.capture.state.withLock(\.stills) == [])
+    }
+
+    @Test func inAMeetingItWarnsBeforeThePickerShows() async throws {
+        let bench = Bench(screen: .denied, isInCall: true)
+        bench.capture.state.withLock { $0.picked = .success(.window(id: 7)) }
+        bench.flow.beginScreenshot()
+        #expect(await eventually { bench.actions.contains(.pickWithSystem) })
+        try bench.press(.pickWithSystem)
+        #expect(await eventually { bench.actions == [.pickWithSystemAnyway] && bench.flow.phase == .idle })
+        #expect(bench.capture.state.withLock(\.picks) == 0)
+        try bench.press(.pickWithSystemAnyway)
+        #expect(await eventually { bench.captures.captures(limit: 9).count == 1 })
+    }
+
+    @Test func aPickerThatDoesNotHelpIsNotOfferedAgain() async throws {
+        let bench = Bench(screen: .denied)
+        bench.capture.state.withLock {
+            $0.picked = .success(.window(id: 7))
+            $0.still = .failure(.screenPermissionDenied)
+        }
+        bench.flow.beginScreenshot()
+        #expect(await eventually { bench.actions.contains(.pickWithSystem) })
+        try bench.press(.pickWithSystem)
+        #expect(await eventually { bench.actions == [.allowScreen] && bench.flow.phase == .idle })
     }
 
     @Test func aPermissionRevokedMeanwhileIsNoticedToo() async throws {
@@ -418,7 +478,7 @@ import Testing
         let bench = Bench(screen: .unknown)
         bench.capture.state.withLock { $0.windows = .failure(.screenPermissionDenied) }
         bench.flow.beginScreenshot(.window)
-        #expect(await eventually { bench.actions == [.allowScreen] })
+        #expect(await eventually { bench.actions.contains(.allowScreen) })
         bench.capture.state.withLock { $0.windows = .success([]) }
         try bench.press(.allowScreen)
         #expect(try await bench.choosing().mode == .window)
@@ -431,7 +491,7 @@ import Testing
         bench.flow.beginRecording()
         try await bench.drawArea()
         bench.flow.picker?.confirm()
-        #expect(await eventually { bench.actions == [.allowScreen] && bench.flow.phase == .idle })
+        #expect(await eventually { bench.actions.contains(.allowScreen) && bench.flow.phase == .idle })
         try bench.press(.allowScreen)
         #expect(try await bench.choosing().purpose == .recording)
     }
@@ -454,7 +514,7 @@ import Testing
         let bench = Bench(screen: .unknown)
         bench.capture.state.withLock { $0.windows = .failure(.screenPermissionDenied) }
         bench.flow.beginScreenshot()
-        #expect(await eventually { bench.actions == [.allowScreen] })
+        #expect(await eventually { bench.actions.contains(.allowScreen) })
         bench.capture.state.withLock { $0.windows = .success([]) }
         try bench.press(.allowScreen)
         bench.flow.beginScreenshot(.window)
@@ -631,11 +691,36 @@ import Testing
 
         // The next one, with the folder back, has nothing to tell.
         try FileManager.default.removeItem(at: gone)
-        let next = try bench.folder.recording(named: "outra")
+        try FileManager.default.createDirectory(at: gone, withIntermediateDirectories: true)
+        var next = try bench.folder.recording(named: "outra")
+        next.fileURL = gone.appending(path: "outra.mp4")
         bench.capture.state.withLock { $0.stop = .success(next) }
         try await bench.startRecording()
         bench.flow.stopRecording()
         #expect(await eventually { bench.peek?.title == CapturePeeks.recording(next).title })
+    }
+
+    @Test func aFolderThatGoesAwayDuringTheRecordingIsTold() async throws {
+        let bench = Bench()
+        let own = bench.folder.url.appending(path: "own", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: own, withIntermediateDirectories: true)
+        bench.settings.settings.capture.folder = own
+        try await bench.startRecording()
+        let item = try bench.folder.recording()
+        bench.capture.state.withLock { $0.stop = .success(item) }
+        bench.flow.stopRecording()
+        #expect(await eventually { bench.peek?.title == CapturePeeks.savedElsewhere(item).title })
+    }
+
+    @Test func whatACrashLeftIsKeptAndShown() async throws {
+        let folder = TemporaryFolder()
+        let items = [try folder.recording(named: "a"), try folder.recording(named: "b")]
+        let bench = Bench(recovered: items)
+        #expect(await eventually { bench.peek != nil })
+        #expect(bench.peek?.title == CapturePeeks.recovered(items[1]).title)
+        #expect(Set(bench.captures.captures(limit: 9).map(\.id)) == Set(items.map(\.id)))
+        try bench.press(.open)
+        #expect(bench.notch.state.phase == .expanded(.captures(capture: items[1].id)))
     }
 
     @Test func aRecordingThatEndsByItselfIsKeptAndExplained() async throws {

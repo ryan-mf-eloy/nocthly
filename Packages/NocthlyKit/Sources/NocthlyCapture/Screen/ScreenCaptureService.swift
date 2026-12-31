@@ -7,13 +7,31 @@ import ScreenCaptureKit
 public final class ScreenCaptureService: CaptureService {
     public let files: CaptureFiles
     private let recorder: RecordingCoordinator
+    private let shelf: RecordingShelf
+    private let keeper: RecordingKeeper
     private let haste = Promise<Void>()
+    /// What the person chose in the picker of macOS, until it is captured.
+    private let choice = MutexBox<PickedContent?>(nil)
 
-    public init(files: CaptureFiles = CaptureFiles()) {
+    public convenience init(files: CaptureFiles = CaptureFiles()) { self.init(files: files, shelf: .standard) }
+
+    init(files: CaptureFiles, shelf: RecordingShelf) {
         self.files = files
-        recorder = RecordingCoordinator { [haste] target, settings in
-            try await StreamRecording(target, settings: settings, files: files, haste: haste)
+        self.shelf = shelf
+        let keeper = RecordingKeeper(files: files, haste: haste)
+        self.keeper = keeper
+        recorder = RecordingCoordinator { [choice] target, settings in
+            try await StreamRecording(target, settings: settings, shelf: shelf, keeper: keeper) { try await Self.source($0, choice) }
         }
+    }
+
+    /// The chosen one counts once, and only for what was chosen.
+    private static func source(_ target: CaptureTarget, _ choice: MutexBox<PickedContent?>) async throws -> CaptureSource {
+        let chosen = choice.withLock { choice -> PickedContent? in
+            defer { if choice?.target == target { choice = nil } }
+            return choice?.target == target ? choice : nil
+        }
+        return if let chosen { try CaptureSource(chosen) } else { try await CaptureSource(target) }
     }
 
     // MARK: Windows
@@ -40,15 +58,37 @@ public final class ScreenCaptureService: CaptureService {
         return entries.compactMap { ($0[kCGWindowNumber as String] as? NSNumber)?.uint32Value }
     }
 
+    /// Whether a window or a display is still there. Asks nobody for permission.
+    static func exists(_ target: CaptureTarget) -> Bool {
+        switch target {
+        case .window(let id):
+            let list = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] ?? []
+            return list.contains { ($0[kCGWindowNumber as String] as? NSNumber)?.uint32Value == id }
+        case .display(let id), .region(let id, _): return CGDisplayIsOnline(id) != 0
+        }
+    }
+
+    // MARK: The picker of macOS
+
+    /// Lets the person choose a window or a display in the picker of macOS, which needs no Screen Recording permission. It is
+    /// a window of the system: whoever sees the screen sees it.
+    /// - Returns: what to capture next, or `nil` if nothing was chosen.
+    public func pickWithSystem() async throws -> CaptureTarget? {
+        choice.withLock { $0 = nil }
+        let picked = try await SystemPicker.pick()
+        choice.withLock { $0 = picked }
+        return picked?.target
+    }
+
     // MARK: Stills
 
     /// At the full pixel density of the display.
     public func still(_ target: CaptureTarget, showsCursor: Bool) async throws -> CapturedImage {
-        let source = try await CaptureSource(target)
+        let source = try await Self.source(target, choice)
         let configuration = try source.stillConfiguration(showsCursor: showsCursor)
         do {
             let image = try await SCScreenshotManager.captureImage(contentFilter: source.filter, configuration: configuration)
-            return CapturedImage(image: image, scale: source.scale)
+            return withExtendedLifetime(source.choice) { CapturedImage(image: image, scale: source.scale) }
         } catch {
             throw CaptureError(screenCapture: error)
         }
@@ -76,6 +116,21 @@ public final class ScreenCaptureService: CaptureService {
 
     /// Recordings that ended by themselves, with whatever could be saved. The app stores the item and tells the person.
     public func recordingInterruptions() -> AsyncStream<RecordingInterruption> { recorder.interruptionStream() }
+
+    /// Videos of recordings that were cut short because the app or the Mac went down, up to the last seconds. Each is returned
+    /// once; what no folder takes now waits for the next time.
+    public func recoverRecordings(settings: AppSettings.Capture) async -> [CaptureItem] {
+        var items: [CaptureItem] = []
+        for (slot, startedAt) in shelf.abandoned() {
+            do {
+                items.append(try await keeper.keep(slot, startedAt: startedAt, settings: settings))
+            } catch CaptureError.unreadableVideo {
+                // It ended before the first fragment. The bin, because nobody saw it.
+                if (try? FileManager.default.trashItem(at: slot.movie, resultingItemURL: nil)) != nil { slot.remove() }
+            } catch {}
+        }
+        return items
+    }
 
     // MARK: Text
 

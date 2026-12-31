@@ -7,6 +7,11 @@ struct VideoFile: Sendable {
     let size: PixelSize
     let duration: TimeInterval
 
+    init(size: PixelSize, duration: TimeInterval) {
+        self.size = size
+        self.duration = duration
+    }
+
     init(url: URL) async throws {
         do {
             let asset = AVURLAsset(url: url)

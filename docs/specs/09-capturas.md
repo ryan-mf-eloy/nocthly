@@ -16,6 +16,8 @@ As imagens falam por si: um mosaico de fileiras inteiras (`Mosaic`), por dia, se
 
 Uma faixa só: o que capturar, imagem ou vídeo e, no vídeo, a sua voz (com o nível ao vivo), o som do Mac, a contagem e o botão vermelho. O nível do microfone só é lido com a faixa na tela e com a permissão já dada, e nada é gravado.
 
+**Sem a permissão.** O aviso que pede a Gravação de Tela oferece também "Escolher só desta vez": o seletor do próprio macOS (`SCContentSharingPicker`), em que a escolha de uma janela ou tela já é a permissão ("your app is not required to obtain separate permission", [WWDC23](https://developer.apple.com/videos/play/wwdc2023/10053/)). Não faz área, não tem contagem e é uma janela do sistema, que aparece em compartilhamentos: em uma reunião, o app avisa antes. Com a permissão dada, vale a camada do Nocthly, que faz mais e fica fora das capturas. Se o macOS pedir a permissão mesmo assim, o app não oferece de novo.
+
 ## Depois da captura
 
 A captura é salva e copiada. O aviso mostra a própria imagem, com anotar, copiar o texto e perguntar ao assistente; sai sozinho em 5 segundos. Com o painel aberto ele aparece dentro do painel, menos na biblioteca, que já mostra a imagem nova. Abrir direto no editor é um ajuste, desligado de fábrica.
@@ -32,7 +34,14 @@ A imagem ocupa tudo, no painel ou em uma janela. Uma faixa de ferramentas flutua
 
 ## Gravação
 
-`SCStream` com `SCRecordingOutput`. Área, janela ou tela; microfone e áudio do sistema; cursor. Durante a gravação, o notch compacto mostra o tempo e um botão de parar.
+`SCStream` gravado por `AVAssetWriter`. Área, janela ou tela; microfone e áudio do sistema; cursor. Durante a gravação, o notch compacto mostra o tempo e um botão de parar.
+
+**Nada se perde no caminho.** A gravação é escrita sempre neste Mac (`Application Support/Nocthly/Recordings`), em um filme QuickTime em fragmentos: "a partially written movie" abre até o último ([`movieFragmentInterval`](https://developer.apple.com/documentation/avfoundation/avassetwriter/moviefragmentinterval)). O `SCRecordingOutput` não documenta o que sobra de uma gravação interrompida, por isso não é usado para escrever.
+
+- Só inteira ela vira MP4, com uma trilha de som, e vai para a pasta. Vai com outro nome até a cópia acabar. Se o drive sumiu, encheu ou não responde, fica na pasta geral ou neste Mac, com aviso.
+- Se o app ou o Mac cair, perdem-se no máximo uns segundos do fim. Ao abrir, o app guarda o que sobrou e mostra "Vídeo recuperado". Uma trava do sistema em cada gravação diz se alguém ainda a está fazendo.
+- Ao encerrar o app no meio, o filme vai como está, em MOV, porque não há tempo para mais.
+- Tela parada não manda quadros: o último é repetido a cada segundo, para a imagem não ficar atrás do som.
 
 No fim, o vídeo toca no lugar, com as alças de corte na própria tira de quadros. **Pronto** salva o corte como um vídeo novo; substituir o original pergunta antes. O corte continua se o painel fechar.
 

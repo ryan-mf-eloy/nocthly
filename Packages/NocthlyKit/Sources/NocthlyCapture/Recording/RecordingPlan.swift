@@ -29,7 +29,7 @@ struct RecordingPlan: Hashable, Sendable {
         guard native.width >= 2, native.height >= 2 else { throw CaptureError.emptyRegion }
 
         codec = supportsHEVC ? .hevc : .h264
-        // ScreenCaptureKit chooses the bit rate from the size and the codec, so quality is the size.
+        // The encoder chooses the bit rate from the size and the codec, so quality is the size.
         let limit = switch quality {
         case .high: codec == .hevc ? (8192, 4320) : (4096, 2304)
         case .balanced: (2560, 1440)
