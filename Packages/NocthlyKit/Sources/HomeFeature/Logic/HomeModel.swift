@@ -298,7 +298,10 @@ final class HomeModel {
         switch choice {
         case .ask: ask()
         case .note: try await createNote()
-        case .open(let id): if let result = results.first(where: { $0.id == id }) { open(result.item.route) }
+        case .open(let id):
+            guard let result = results.first(where: { $0.id == id }) else { return }
+            dictation.forget()
+            open(result.item.route)
         }
     }
 

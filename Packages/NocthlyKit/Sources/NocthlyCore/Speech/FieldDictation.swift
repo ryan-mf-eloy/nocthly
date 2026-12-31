@@ -140,6 +140,12 @@ public final class FieldDictation {
         stop()
     }
 
+    /// The words did what they were for, so they do not come back with the next view of the field.
+    public func forget() {
+        stop()
+        kept = nil
+    }
+
     public func dismissProblem() { problem = nil }
 
     // MARK: The field

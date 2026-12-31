@@ -10,7 +10,7 @@ A versão para quem usa o app: [PRIVACIDADE.md](../PRIVACIDADE.md) e [PRIVACY.md
 | A transcrição inteira, com título e convidados | Provedor escolhido | No fim de toda reunião, para o resumo. Só não sai com o modelo da Apple |
 | Trechos da transcrição | Provedor escolhido | Insights e chamados, se ligados, e perguntas sobre a reunião |
 | Trechos de notas, outras reuniões e conexões | Provedor escolhido | Quando a resposta precisa, também a que é sugerida sozinha em um chamado |
-| O áudio das reuniões | Deepgram ou ElevenLabs | Só se a pessoa escolher esse motor, com a própria chave. O consentimento de cada reunião diz qual. Ver spec 07 |
+| O áudio das reuniões, e os nomes de quem participa para acertar a grafia | Deepgram ou ElevenLabs | Só se a pessoa escolher esse motor, com a própria chave. O consentimento de cada reunião diz qual. Ver spec 07 |
 | Imagens | Provedor escolhido | Só se anexadas ou se a captura da reunião estiver ligada |
 | Reuniões, capturas e notas em arquivos | A nuvem do drive, pelo app dele | Só se a pessoa escolher uma pasta em um drive |
 | Chamadas de ferramentas | Servidor MCP | Quando o agente usa a ferramenta |

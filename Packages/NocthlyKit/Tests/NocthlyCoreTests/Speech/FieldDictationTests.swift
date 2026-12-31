@@ -112,6 +112,18 @@ struct FieldDictationTests {
         #expect(last.text.isEmpty)
     }
 
+    /// Such as a search, once one of its results was opened.
+    @Test func wordsThatServedDoNotComeBack() async {
+        let line = Line(), next = Line()
+        let voice = await listening(in: line, keepsText: true)
+        service.send(.text(settled: "", volatile: "contrato"))
+        await eventually("the words") { !line.text.isEmpty }
+        voice.forget()
+        voice.leave(line.id)
+        voice.enter(next.field)
+        #expect(!voice.isOn && next.text.isEmpty)
+    }
+
     @Test func anotherConversationDoesNotGetTheWords() async {
         let line = Line(), other = Line()
         let voice = await listening(in: line)
