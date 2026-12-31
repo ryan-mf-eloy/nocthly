@@ -39,8 +39,9 @@ extension NSView {
         for view in subviews.reversed() {
             if let zone = view.keyboardZone(at: point) { return zone }
         }
-        // `visibleRect` leaves out what was scrolled under the edge of a list.
-        guard visibleRect.contains(convert(point, from: nil)) else { return nil }
+        // `visibleRect` leaves out what was scrolled under the edge of a list, but goes past the bounds in a view that does not clip.
+        let local = convert(point, from: nil)
+        guard bounds.contains(local), visibleRect.contains(local) else { return nil }
         if let zone = self as? KeyboardZoneView { return zone.takes }
         if self is any TakesKeyboard { return true }
         if let text = self as? NSText { return text.isEditable ? true : nil }

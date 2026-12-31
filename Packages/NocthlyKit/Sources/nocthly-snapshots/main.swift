@@ -14,7 +14,7 @@ import NotesFeature
 import SettingsFeature
 import SwiftUI
 
-// Renders every scene to <output>/<language>/<name>.png. Usage: nocthly-snapshots <output> [name filter]
+// Renders every scene to <output>/<language>/<name>.png. Usage: nocthly-snapshots <output> [names or parts of names, separated by commas]
 
 let output = URL(fileURLWithPath: CommandLine.arguments.dropFirst().first ?? "artifacts/snapshots")
 let filter = CommandLine.arguments.dropFirst(2).first
@@ -32,12 +32,20 @@ func allScenes() -> [SnapshotScene] {
 /// The screen itself is captured when macOS allows it. Off by default, because it covers the desktop while it runs.
 let usesScreen = ProcessInfo.processInfo.environment["NOCTHLY_SNAPSHOTS_ON_SCREEN"] == "1"
 
+/// Pixels per point of what is drawn off screen, such as 2 for the pictures of the README. The virtual displays of the CI only have 1.
+let scale = ProcessInfo.processInfo.environment["NOCTHLY_SNAPSHOTS_SCALE"].flatMap(Double.init)
+
+/// Draws as if it were on a display of another density.
+final class ScaledWindow: NSWindow {
+    override var backingScaleFactor: CGFloat { scale ?? super.backingScaleFactor }
+}
+
 func render(_ scene: SnapshotScene, to url: URL) async throws {
     let margin: CGFloat = 24
     let size = CGSize(width: scene.size.width + 2 * margin, height: scene.size.height + margin)
     let screen = NSScreen.screens.first?.frame ?? .zero
     let origin = usesScreen ? CGPoint(x: 0, y: screen.maxY - size.height) : CGPoint(x: -10_000, y: -10_000)
-    let window = NSWindow(contentRect: CGRect(origin: origin, size: size), styleMask: .borderless, backing: .buffered, defer: false)
+    let window = ScaledWindow(contentRect: CGRect(origin: origin, size: size), styleMask: .borderless, backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
     window.level = .screenSaver
     let host = NSHostingView(rootView: scene.view
@@ -83,7 +91,7 @@ Task { @MainActor in
         AppLanguage.current = language
         let folder = output.appending(path: language.rawValue)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        for scene in allScenes() where filter.map({ scene.name.contains($0) }) ?? true {
+        for scene in allScenes() where filter.map({ $0.split(separator: ",").contains { scene.name.contains($0) } }) ?? true {
             do {
                 try await render(scene, to: folder.appending(path: "\(scene.name).png"))
                 print("rendered \(language.rawValue)/\(scene.name)")
