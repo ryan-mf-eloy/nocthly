@@ -8,19 +8,23 @@ public enum AssistantScenes {
     public static func all() -> [SnapshotScene] {
         [
             scene("assistant-start", AppServices.demo()),
-            scene("assistant-start-nothing-connected", AppServices.demo(isEmpty: true)),
+            scene("assistant-start-nothing", AssistantSamples.withNothing()),
             scene("assistant-start-no-ai", AssistantSamples.withoutAI()),
             scene("assistant-conversation", AppServices.demo(), route: DemoData.conversationID),
             running("assistant-thinking", []),
+            running("assistant-working", AssistantSamples.working),
             running("assistant-writing", AssistantSamples.writing),
-            running("assistant-tools", AssistantSamples.toolStates),
+            running("assistant-sources-open", AssistantSamples.toolStates + AssistantSamples.shortAnswer, showsSteps: true),
             approval("assistant-approval", DemoData.approval),
+            approval("assistant-approval-keyboard", DemoData.approval, hasKeyboard: true),
             approval("assistant-approval-destructive", AssistantSamples.destructiveApproval),
             running("assistant-error-key", [], error: AgentError.missingKey(.anthropicAPI)),
             running("assistant-error-limit", AssistantSamples.writing, error: AgentError.rateLimited(retryAfter: 20)),
             running("assistant-cut", AssistantSamples.writing + [.finished(.maxTokens)]),
             composer("assistant-composer", AssistantSamples.fullDraft),
             editing("assistant-editing"),
+            scene("assistant-picker", AppServices.demo(), route: DemoData.conversationID, opensPicker: true),
+            scene("assistant-picker-maximum", AppServices.demo(), route: DemoData.conversationID, effort: .max, opensPicker: true),
             scene("assistant-history", AssistantSamples.withHistory(), isHistoryOpen: true),
             scene("assistant-history-no-match", AssistantSamples.withHistory(), isHistoryOpen: true, query: "xyz"),
             scene("assistant-history-empty", AppServices.demo(isEmpty: true), isHistoryOpen: true),
@@ -29,13 +33,15 @@ public enum AssistantScenes {
     }
 
     private static func scene(
-        _ name: String, _ services: AppServices, route: UUID? = nil, isHistoryOpen: Bool = false, query: String = "",
+        _ name: String, _ services: AppServices, route: UUID? = nil, effort: ReasoningEffort? = nil, isHistoryOpen: Bool = false,
+        opensPicker: Bool = false, showsSteps: Bool = false, hasKeyboard: Bool = false, query: String = "",
         prepare: (AssistantSession) -> Void = { _ in }
     ) -> SnapshotScene {
         let notch = NotchModel()
         notch.send(.open(.assistant(conversation: route)))
         let settings = SettingsStore(fileURL: nil)
-        settings.settings.ai.models[.assistant] = ModelRef(backend: .anthropicAPI, model: "smart")
+        settings.settings.ai.models[.assistant] = DemoModels.standard
+        settings.settings.ai.efforts[DemoModels.standard] = effort
         let session = AssistantSession(
             services: services, notch: notch, settings: settings, widget: { _, _, _ in DemoData.listWidget }, now: { DemoData.now }
         )
@@ -44,22 +50,28 @@ public enum AssistantScenes {
         let history = HistoryModel(repository: services.conversations, now: { DemoData.now })
         history.query = query
         return SnapshotScene(name, size: NotchLayout.size(for: .assistant(conversation: nil))) {
-            AssistantRootView(services: services, notch: notch, session: session, history: history, isHistoryOpen: isHistoryOpen)
-                .nocthlyEnvironment()
+            AssistantRootView(
+                services: services, notch: notch, session: session, history: history, isHistoryOpen: isHistoryOpen, opensPicker: opensPicker
+            )
+            .environment(\.showsAssistantSteps, showsSteps)
+            .environment(\.nHasKeyboard, hasKeyboard)
+            .nocthlyEnvironment()
         }
     }
 
-    private static func running(_ name: String, _ updates: [AssistantUpdate], error: AgentError? = nil) -> SnapshotScene {
+    private static func running(
+        _ name: String, _ updates: [AssistantUpdate], error: AgentError? = nil, showsSteps: Bool = false
+    ) -> SnapshotScene {
         var services = AppServices.demo()
         services.assistant = SampleAssistant(updates: updates, error: error)
-        return scene(name, services) { $0.accept(AssistantDraft(text: AssistantSamples.question, sendsNow: true)) }
+        return scene(name, services, showsSteps: showsSteps) { $0.accept(AssistantDraft(text: AssistantSamples.question, sendsNow: true)) }
     }
 
-    private static func approval(_ name: String, _ request: ApprovalRequest) -> SnapshotScene {
+    private static func approval(_ name: String, _ request: ApprovalRequest, hasKeyboard: Bool = false) -> SnapshotScene {
         var services = AppServices.demo()
         services.assistant = SampleAssistant(updates: [.toolStarted(request.call, request.tool)])
         let approvals = services.approvals
-        return scene(name, services) {
+        return scene(name, services, hasKeyboard: hasKeyboard) {
             $0.accept(AssistantDraft(text: AssistantSamples.request, sendsNow: true))
             Task { _ = await approvals.decide(request) }
         }
@@ -96,7 +108,7 @@ private enum AssistantSamples {
             .message(ChatMessage(role: .assistant, parts: [.text(L(
                 "Faltam **dois itens** antes de quinta:\n\n1. Gravar o vídeo de demonstração. O roteiro está pronto desde ontem.\n2. Publicar as notas da versão, que",
                 "**Two items** are left before Thursday:\n\n1. Record the demo video. The script has been ready since yesterday.\n2. Publish the release notes, which"
-            ))], createdAt: DemoData.now, model: ModelRef(backend: .anthropicAPI, model: "smart"))),
+            ))], createdAt: DemoData.now, model: DemoModels.standard)),
         ]
     }
 
@@ -104,20 +116,36 @@ private enum AssistantSamples {
         ToolCall(id: "notes", name: "notes_search", arguments: ["query": .string(L("lançamento", "launch"))])
     }
 
-    /// One tool in each state, the last one still running.
+    /// Has looked in the notes and looks in Notion now.
+    static var working: [AssistantUpdate] {
+        [
+            .toolStarted(notes, nil), .toolFinished(.text("1", callID: notes.id), nil),
+            .toolStarted(ToolCall(id: "call_1", name: "notion_search", arguments: ["query": .string(L("lançamento", "launch"))]), DemoData.notionTool),
+        ]
+    }
+
+    static var shortAnswer: [AssistantUpdate] {
+        [
+            .message(ChatMessage(role: .assistant, parts: [.text(L(
+                "Falta gravar o vídeo. A agenda não abriu, então não sei se há horário livre hoje.",
+                "The video is still to be recorded. The calendar did not open, so I can't tell if there is free time today."
+            ))], createdAt: DemoData.now, model: DemoModels.standard)),
+            .finished(.endTurn),
+        ]
+    }
+
+    /// How each tool can end.
     static var toolStates: [AssistantUpdate] {
         let search = ToolCall(id: "call_1", name: "notion_search", arguments: ["query": .string(L("lançamento", "launch"))])
         let agenda = ToolCall(id: "agenda", name: "calendar_events", arguments: ["from": "2027-01-15"])
         let message = DemoData.approval.call
-        let meetings = ToolCall(id: "meetings", name: "meetings_search", arguments: ["query": .string(L("taxa de erro", "error rate"))])
         return [
-            .toolStarted(search, DemoData.notionTool), .toolFinished(DemoData.searchResult, DemoData.listWidget),
+            .toolStarted(search, DemoData.notionTool), .toolFinished(DemoData.searchResult, nil),
             .toolStarted(notes, nil), .toolFinished(.text("1", callID: notes.id), nil),
             .toolStarted(agenda, nil),
             .toolFinished(.text(L("O acesso ao calendário está desligado.", "Calendar access is off."), callID: agenda.id, isError: true), nil),
             .toolStarted(message, DemoData.slackTool),
             .toolFinished(.interrupted(.notAllowed, "The person did not allow this action.", callID: message.id), nil),
-            .toolStarted(meetings, nil),
         ]
     }
 
@@ -146,6 +174,13 @@ private enum AssistantSamples {
                 images: [ImageAttachment(data: picture, mimeType: "image/png"), ImageAttachment(data: picture, mimeType: "image/png")]
             )
         )
+    }
+
+    /// An AI and nothing else.
+    static func withNothing() -> AppServices {
+        var services = AppServices.demo(isEmpty: true)
+        services.backends = AppServices.demo().backends
+        return services
     }
 
     static func withoutAI() -> AppServices {

@@ -4,6 +4,8 @@ import NocthlyCore
 /// Tool names and arguments in words a person reads.
 nonisolated enum ToolText {
     struct Field: Hashable, Sendable {
+        /// The argument. Empty when the arguments have no names.
+        var key: String
         var label: String
         var value: String
     }
@@ -56,14 +58,14 @@ nonisolated enum ToolText {
     /// Every argument, required ones first. Nothing is left out: the person decides from what they read here.
     static func fields(of arguments: JSONValue, schema: JSONValue = .null) -> [Field] {
         guard let object = arguments.objectValue else {
-            return arguments.isNull ? [] : [Field(label: L("Conteúdo", "Content"), value: text(of: arguments))]
+            return arguments.isNull ? [] : [Field(key: "", label: L("Conteúdo", "Content"), value: text(of: arguments))]
         }
         let required = schema["required"]?.arrayValue?.compactMap(\.stringValue) ?? []
         let keys = required.filter { object[$0] != nil } + object.keys.sorted().filter { !required.contains($0) }
         return keys.compactMap { key in
             guard let value = object[key], !value.isNull else { return nil }
             let title = schema["properties"]?[key]?["title"]?.stringValue
-            return Field(label: label(of: key) ?? title ?? humanized(key), value: text(of: value))
+            return Field(key: key, label: label(of: key) ?? title ?? humanized(key), value: text(of: value))
         }
     }
 

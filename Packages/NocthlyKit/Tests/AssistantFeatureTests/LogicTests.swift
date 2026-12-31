@@ -103,6 +103,86 @@ struct TurnTests {
         #expect(before?.blocks.map(\.id) == [0])
         #expect(after?.blocks.map(\.id) == [0, 1])
     }
+
+    @Test func whatWasDoneForOneTextIsToldTogether() {
+        let catalog = ToolCatalog(states: DemoData.connections)
+        let search = ToolCall(id: "1", name: "notion_search", arguments: [:]), notes = ToolCall(id: "2", name: "notes_search", arguments: [:])
+        let messages = [
+            ChatMessage.user("Hello"),
+            ChatMessage(role: .assistant, parts: [.reasoning(text: "Hmm", signature: nil), .toolCall(search)]),
+            ChatMessage(role: .tool, parts: [.toolResult(.text("ok", callID: "1"))]),
+            ChatMessage(role: .assistant, parts: [.reasoning(text: "More", signature: nil), .toolCall(notes)]),
+            ChatMessage(role: .tool, parts: [.toolResult(.text("ok", callID: "2"))]),
+            ChatMessage(role: .assistant, parts: [.text("Done")]),
+        ]
+        let tools = [search, notes].compactMap { call in catalog.activity(for: call).map { (call.id, $0) } }
+        let turn = Turn(messages[...], tools: Dictionary(uniqueKeysWithValues: tools))
+        #expect(turn?.sections.count == 2)
+        guard case .work(let work)? = turn?.sections.first?.content else { return #expect(Bool(false), "The work comes first") }
+        #expect(work.steps.count == 4)
+        #expect(work.tools.map(\.id) == ["1", "2"])
+        #expect(turn?.sections.last?.content == .answer("Done"))
+        #expect(turn?.sections.first?.id == turn?.blocks.first?.id)
+    }
+}
+
+struct WorkTests {
+    private let catalog = ToolCatalog(states: DemoData.connections)
+
+    private func work(_ tools: (name: String, state: ToolActivity.State)...) -> Work {
+        Work(steps: tools.enumerated().compactMap { index, tool in
+            guard var activity = catalog.activity(for: ToolCall(id: "\(index)", name: tool.name, arguments: [:])) else { return nil }
+            activity.state = tool.state
+            return .tool(activity)
+        })
+    }
+
+    @Test func namesEachSourceOnceAndNotTheOnesNeverReached() {
+        let work = work(("notion_search", .done), ("notes_search", .done), ("notion_search", .failed), ("slack_send_message", .notAllowed))
+        #expect(work.sources.map(\.name) == ["Notion", L("Notas", "Notes")])
+    }
+
+    @Test func saysWhatDidNotGoAsAsked() {
+        #expect(work(("notion_search", .done)).problems.isEmpty)
+        #expect(work(("notion_search", .failed), ("notes_search", .notAllowed), ("notes_search", .notAllowed)).problems
+            == L("1 falhou, 2 não permitidas", "1 failed, 2 not allowed"))
+    }
+
+    @Test func talksFirstAboutWhatWaitsForThePerson() {
+        #expect(work(("slack_send_message", .waiting), ("notion_search", .running)).active?.name == "slack_send_message")
+        #expect(work(("notion_search", .running), ("notes_search", .running)).active?.name == "notes_search")
+        #expect(work(("notion_search", .done)).active == nil)
+    }
+
+    @Test func tellsWhatIsHappening() throws {
+        #expect(ActionText.progress(of: try #require(work(("notion_search", .running)).active)) == L("Buscando no Notion", "Searching Notion"))
+        #expect(ActionText.progress(of: try #require(work(("notes_read", .running)).active)) == L("Lendo a nota", "Reading the note"))
+        #expect(ActionText.progress(of: try #require(work(("slack_send_message", .waiting)).active)) == L("Esperando você", "Waiting for you"))
+    }
+}
+
+struct NextStepTests {
+    @Test(arguments: [
+        ("Faltam dois itens.\n\nQuer que eu reserve 16h hoje?", "Reserve 16h hoje"),
+        ("All set. Want me to book 4 pm today?", "Book 4 pm today"),
+        ("Done.\n\n**Would you like me to add it to `Launch`?**", "Add it to Launch"),
+        ("O arquivo v2.1 está pronto. Posso enviar para a Marina?", "Enviar para a Marina"),
+    ])
+    func readsTheOfferAtTheEnd(answer: String, title: String) throws {
+        let next = try #require(NextStep(answer: answer))
+        #expect(next.title == title)
+        // What is asked is what the button said.
+        #expect(next.question.contains(title))
+    }
+
+    @Test(arguments: [
+        "Faltam dois itens.", "Quer que eu reserve 16h? Ainda dá tempo.", "What do you think?", "",
+        "Want me to book today or tomorrow?", "Quer que eu envie ou prefere esperar?",
+        "Should I rewrite the whole launch plan with everything that was agreed in the meeting?",
+    ])
+    func offersNothingWhenYesWouldNotBeClear(answer: String) {
+        #expect(NextStep(answer: answer) == nil)
+    }
 }
 
 struct ToolTests {
@@ -152,8 +232,18 @@ struct ToolTests {
         #expect(fields.count == 5)
     }
 
+    private func request(_ name: String, _ arguments: JSONValue, title: String = "Send message", access: ToolAccess = .write) -> ApprovalRequest {
+        ApprovalRequest(
+            tool: ToolDescriptor(
+                name: name, title: title, description: "", inputSchema: nil, access: access, origin: .connection(id: DemoData.slackID, toolName: name)
+            ),
+            call: ToolCall(id: "1", name: name, arguments: arguments), destination: "Slack"
+        )
+    }
+
     @Test func asksInPlainWords() {
-        #expect(ApprovalText.question(for: DemoData.approval) == L("Enviar mensagem no Slack?", "Send message in Slack?"))
+        #expect(ApprovalText.question(for: DemoData.approval) == L("Enviar em #lancamento?", "Send to #lancamento?"))
+        #expect(ApprovalText.verb(for: DemoData.approval) == L("Enviar", "Send"))
         var request = DemoData.approval
         request.tool = DemoData.notionTool
         request.destination = "Notion"
@@ -161,6 +251,40 @@ struct ToolTests {
         request.tool = ToolDescriptor(name: "notes_create", title: "", description: "", inputSchema: nil, access: .write)
         request.destination = "Notes"
         #expect(ApprovalText.question(for: request) == "Notes create?")
+    }
+
+    @Test func namesWhoReceivesItOnlyWhenAPersonCanReadIt() {
+        #expect(ApprovalText.question(for: request("chat_postMessage", ["channel": "#general"])) == L("Enviar em #general?", "Send to #general?"))
+        #expect(ApprovalText.question(for: request("send_email", ["to": ["ana@example.com"]])) == L("Enviar para ana@example.com?", "Send to ana@example.com?"))
+        // Several people, numbers and long texts are listed below the question instead.
+        for arguments: JSONValue in [["channel": "C024BE91L"], ["to": ["a@x.com", "b@x.com"]], ["to": .string(String(repeating: "a", count: 60))], ["channel": "a\nb"]] {
+            #expect(ApprovalText.target(of: request("send_message", arguments)) == nil)
+            #expect(ApprovalText.question(for: request("send_message", arguments)) == L("Send message no Slack?", "Send message in Slack?"))
+        }
+        // It does not go to someone, so the title says what it does.
+        #expect(ApprovalText.target(of: request("create_channel", ["channel": "#general"])) == nil)
+    }
+
+    @Test func everythingThatGoesIsShown() {
+        let request = request("send_message", ["channel": "#general", "text": "Hi", "thread": "42"])
+        // The question has the channel.
+        #expect(Set(ApprovalText.fields(of: request, undrawn: nil).map(\.key)) == ["text", "thread"])
+        #expect(ApprovalText.fields(of: request, undrawn: ["thread"]).map(\.key) == ["thread"])
+        #expect(ApprovalText.fields(of: request, undrawn: ["channel"]).map(\.key) == ["channel"])
+        #expect(ApprovalText.fields(of: self.request("send_message", "Hi"), undrawn: []).map(\.value) == ["Hi"])
+        // A name that reads differently from what it is.
+        let turned = self.request("send_message", ["channel": "#gen\u{202E}lare"])
+        #expect(ApprovalText.target(of: turned) == nil)
+        #expect(ApprovalText.fields(of: turned, undrawn: nil).count == 1)
+    }
+
+    @Test func buttonsSayWhatTheyDo() {
+        #expect(ActionVerb(toolName: "delete-page") == .delete)
+        #expect(ActionVerb(toolName: "createPullRequest") == .create)
+        #expect(ActionVerb(toolName: "chat_postMessage") == .send)
+        // Words inside other words do not count.
+        #expect(ActionVerb(toolName: "addendum_settings") == nil)
+        #expect(ApprovalText.verb(for: request("frobnicate", [:])) == L("Permitir", "Allow"))
     }
 }
 
@@ -199,7 +323,7 @@ struct SuggestionTests {
 
     @Test func comeFromWhatIsAtHand() {
         let made = Suggestion.make(from: facts, now: now)
-        #expect(made.map(\.id) == ["live", "event", "meeting", "note"])
+        #expect(made.map(\.id) == ["live", "event", "meeting"])
         var quiet = facts
         quiet.live = nil
         quiet.meetings = []

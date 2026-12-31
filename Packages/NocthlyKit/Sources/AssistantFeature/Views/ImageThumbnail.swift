@@ -25,7 +25,7 @@ struct ImageThumbnail: View {
         .clipShape(shape)
         .overlay { shape.strokeBorder(NTheme.line) }
         .overlay(alignment: .topTrailing) {
-            if let onRemove { remove(onRemove).offset(x: 6, y: -6) }
+            if let onRemove { remove(onRemove).offset(x: 8, y: -8) }
         }
         .onHover { isHovered = $0 }
         .animation(NMotion.fade, value: thumbnail == nil)
@@ -37,12 +37,12 @@ struct ImageThumbnail: View {
     private func remove(_ action: @escaping @MainActor () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: "xmark")
-                .font(.system(size: 8, weight: .bold))
+                .font(NTheme.Fonts.symbol(8, weight: .bold))
                 .foregroundStyle(NTheme.textOnLight)
                 .frame(width: 16, height: 16)
                 .background(NTheme.textPrimary, in: Circle())
                 // Larger than it looks, so it is easy to hit.
-                .padding(4)
+                .padding(6)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

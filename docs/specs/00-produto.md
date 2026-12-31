@@ -35,6 +35,10 @@ O Nocthly é um copiloto de IA para macOS que vive no notch. Fechado, é indisti
 | R19 | Calendário, Lembretes e Atalhos da Apple | 07, 10 |
 | R20 | Interface em pt-BR e inglês | 10 |
 
+## Início
+
+Uma linha para escrever e uma coisa em foco. A linha pergunta à IA, encontra notas, reuniões e conversas e cria nota com o mesmo texto. O foco é o que mais importa agora, nesta ordem: aprovação pendente, reunião, gravação, resposta em andamento, próximo evento, agenda do dia. Ao lado, os recentes. Nota, captura e gravação novas ficam no cabeçalho.
+
 ## Fora desta versão
 
 - Comandos de voz e controle do Mac (estilo Skydive). A camada de agentes já trata a entrada como texto vindo de qualquer origem, então a voz entra sem mudar o resto.
