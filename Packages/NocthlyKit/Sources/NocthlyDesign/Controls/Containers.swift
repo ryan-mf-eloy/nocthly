@@ -35,6 +35,7 @@ public struct NRow<Leading: View, Trailing: View, Actions: View>: View {
     @State private var isHovered = false
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.nForcedState) private var forced
+    @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
 
     /// - Parameters:
     ///   - subtitle: what helps to tell this row from the others. Leave out what the person already knows.
@@ -44,7 +45,8 @@ public struct NRow<Leading: View, Trailing: View, Actions: View>: View {
     ///   - leading: an icon or image.
     ///   - trailing: part of the button when there is an action, so put only text or icons in it. Without an
     ///     action it can hold controls.
-    ///   - actions: buttons that take the place of `trailing` while the pointer is over the row or the row is selected.
+    ///   - actions: buttons that take the place of `trailing` while the pointer is over the row or the row is selected. With
+    ///     VoiceOver, which has no pointer, they are always there, beside it.
     public init(
         _ title: String, subtitle: String? = nil, isInline: Bool = false, isSelected: Bool = false, showsDivider: Bool = false,
         action: (@MainActor () -> Void)? = nil,
@@ -115,7 +117,7 @@ public struct NRow<Leading: View, Trailing: View, Actions: View>: View {
                 VStack(alignment: .leading, spacing: 1) { texts }
             }
             Spacer(minLength: NTheme.Space.s)
-            if !showsActions { trailing.nText(.caption, NTheme.textTertiary) }
+            if !showsActions || !isPointedOut { trailing.nText(.caption, NTheme.textTertiary) }
         }
         .padding(.vertical, 6)
         .frame(maxWidth: .infinity, minHeight: NTheme.Space.row, alignment: .leading)
@@ -129,7 +131,8 @@ public struct NRow<Leading: View, Trailing: View, Actions: View>: View {
     }
 
     private var hovered: Bool { forced?.isHovered ?? isHovered }
-    private var showsActions: Bool { (hovered || isSelected) && isEnabled && Actions.self != EmptyView.self }
+    private var isPointedOut: Bool { hovered || isSelected }
+    private var showsActions: Bool { (isPointedOut || isVoiceOverOn) && isEnabled && Actions.self != EmptyView.self }
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: NTheme.Radius.control, style: .continuous) }
 
     private var background: Color {

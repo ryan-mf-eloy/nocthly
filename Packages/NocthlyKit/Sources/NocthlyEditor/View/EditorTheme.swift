@@ -46,8 +46,8 @@ final class EditorTheme {
 
     nonisolated static let text = NTheme.Palette.textPrimary.withOpacity(0.92).nsColor
     nonisolated static let strong = NTheme.Palette.textPrimary.nsColor
-    nonisolated static let dimmed = NTheme.Palette.textTertiary.nsColor
-    nonisolated static let quiet = NTheme.Palette.textSecondary.nsColor
+    nonisolated static let dimmed = NTheme.Palette.textTertiary.platformColor(increased: NTheme.IncreasedContrast.textTertiary)
+    nonisolated static let quiet = NTheme.Palette.textSecondary.platformColor(increased: NTheme.IncreasedContrast.textSecondary)
     nonisolated static let link = NTheme.Palette.accentText.nsColor
     nonisolated static let caret = NTheme.Palette.textPrimary.nsColor
     nonisolated static let selection = NTheme.Palette.textPrimary.withOpacity(0.24).nsColor

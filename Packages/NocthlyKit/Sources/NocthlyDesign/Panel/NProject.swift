@@ -32,6 +32,7 @@ public struct NProjectMark: View {
 public struct NProjectDot: View {
     private let project: Project?
     private let desk: ProjectDesk
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiates
 
     /// - Parameter project: what has none keeps the place empty, so that the rows line up.
     public init(_ project: Project?, in desk: ProjectDesk) {
@@ -41,10 +42,19 @@ public struct NProjectDot: View {
 
     public var body: some View {
         if desk.hasProjects, desk.current == nil {
-            Circle().fill(project.map(NProject.color) ?? .clear).frame(width: 6, height: 6)
+            dot
                 .accessibilityElement()
                 .accessibilityLabel(project.map { L("Projeto \($0.name)", "Project \($0.name)") } ?? "")
                 .accessibilityHidden(project == nil)
+        }
+    }
+
+    /// With "Differentiate without color" on, the sign of the project takes the place of its colour.
+    @ViewBuilder private var dot: some View {
+        if differentiates {
+            NProjectMark(project, size: 9).opacity(project == nil ? 0 : 1)
+        } else {
+            Circle().fill(project.map(NProject.color) ?? .clear).frame(width: 6, height: 6)
         }
     }
 }

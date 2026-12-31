@@ -8,6 +8,9 @@ nonisolated enum TableLayout {
     struct Columns: Hashable, Sendable {
         var widths: [CGFloat]
         var alignments: [TableRow.Alignment]
+
+        /// Tables wider than the text wrap anyway and are left as typed.
+        func fits(in width: CGFloat) -> Bool { widths.reduce(0, +) <= width * 0.96 }
     }
 
     struct Padding: Hashable, Sendable {
@@ -20,11 +23,10 @@ nonisolated enum TableLayout {
     /// - Parameters:
     ///   - lines: the whole table.
     ///   - gap: air between a column and the next one.
-    ///   - limit: tables wider than this wrap anyway and are left as typed.
     ///   - width: of a cell as it looks at rest.
     /// - Returns: `nil` when there is no point in aligning.
     static func columns(
-        of lines: ClosedRange<Int>, in document: MarkdownDocument, gap: CGFloat = 0, limit: CGFloat, width: (Range<Int>) -> CGFloat
+        of lines: ClosedRange<Int>, in document: MarkdownDocument, gap: CGFloat = 0, width: (Range<Int>) -> CGFloat
     ) -> Columns? {
         var columns = Columns(widths: [], alignments: [])
         for index in lines {
@@ -41,7 +43,7 @@ nonisolated enum TableLayout {
         }
         guard !columns.widths.isEmpty else { return nil }
         for column in columns.widths.indices.dropLast() { columns.widths[column] += gap }
-        return columns.widths.reduce(0, +) <= limit ? columns : nil
+        return columns
     }
 
     /// - Parameter width: of a cell of this line as it looks now. A cell that shows its Markdown may be too wide.

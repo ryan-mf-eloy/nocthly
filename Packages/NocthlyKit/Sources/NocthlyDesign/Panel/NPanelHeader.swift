@@ -82,14 +82,17 @@ public struct NScreen<Actions: View, Accessory: View, Content: View>: View {
     public var body: some View {
         VStack(spacing: 0) {
             NPanelHeader(notch) {
-                if let back {
-                    BackButton(back: back).transition(.opacity.combined(with: .offset(x: 10)))
-                }
-                accessory
-                if let title {
-                    Text(title).nText(.title, NTheme.textPrimary).lineLimit(1).contentTransition(.opacity)
-                        .padding(.leading, Accessory.self == EmptyView.self && back == nil ? headerOverhang : 0)
-                        .accessibilityAddTraits(.isHeader)
+                // Icon buttons have room around the drawing already, and a long name of a project needs the rest.
+                HStack(spacing: NTheme.Space.xs) {
+                    if let back {
+                        BackButton(back: back).transition(.opacity.combined(with: .offset(x: 10)))
+                    }
+                    accessory
+                    if let title {
+                        Text(title).nText(.title, NTheme.textPrimary).lineLimit(1).contentTransition(.opacity)
+                            .padding(.leading, Accessory.self == EmptyView.self && back == nil ? headerOverhang : 0)
+                            .accessibilityAddTraits(.isHeader)
+                    }
                 }
             } trailing: {
                 actions

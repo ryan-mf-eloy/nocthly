@@ -159,6 +159,7 @@ private struct TickShape: Shape {
 /// A state as a small dot. While something is live a ring leaves it, once in a while.
 public struct NStatusDot: View {
     @Environment(\.nocthlyReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiates
     @State private var isPulsing = false
     private let color: Color
     private let isLive: Bool
@@ -172,8 +173,7 @@ public struct NStatusDot: View {
     }
 
     public var body: some View {
-        Circle()
-            .fill(color)
+        dot
             .frame(width: 6, height: 6)
             .background {
                 if isLive, !reduceMotion {
@@ -184,6 +184,23 @@ public struct NStatusDot: View {
             }
             .accessibilityElement()
             .accessibilityLabel(label)
+    }
+
+    /// With "Differentiate without color" on, each state has a shape too.
+    @ViewBuilder private var dot: some View {
+        if differentiates, let symbol = Self.symbol(of: color) {
+            Image(systemName: symbol).font(NTheme.Fonts.symbol(8)).foregroundStyle(color).fixedSize()
+        } else {
+            Circle().fill(color)
+        }
+    }
+
+    static func symbol(of color: Color) -> String? {
+        switch color {
+        case NTheme.warning: "triangle.fill"
+        case NTheme.danger: "square.fill"
+        default: nil
+        }
     }
 }
 

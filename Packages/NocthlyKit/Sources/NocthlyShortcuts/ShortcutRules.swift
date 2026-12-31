@@ -70,8 +70,8 @@ enum ShortcutRules {
         let shortcut = KeyboardShortcuts.Shortcut(press.key, modifiers: press.modifiers)
         let keys = ShortcutKeys.caps(shortcut).joined()
         if let owner = owner(shortcut) { return .reject(.usedByNocthly(keys: keys, owner)) }
-        if isTakenBySystem(shortcut) { return .reject(.usedBySystem(keys: keys)) }
-        if press.modifiers == .command, everydayKeys.contains(press.key) { return .reject(.usedByApps(keys: keys)) }
+        if isTakenBySystem(shortcut) || isFixed(press) { return .reject(.usedBySystem(keys: keys)) }
+        if isEveryday(press) { return .reject(.usedByApps(keys: keys)) }
         return .save(shortcut)
     }
 
@@ -79,8 +79,30 @@ enum ShortcutRules {
         .f1, .f2, .f3, .f4, .f5, .f6, .f7, .f8, .f9, .f10, .f11, .f12, .f13, .f14, .f15, .f16, .f17, .f18, .f19, .f20,
     ]
 
+    /// What macOS keeps for itself and does not list among the shortcuts of System Settings, which are all it tells:
+    /// switching apps, force quitting, logging out, locking the screen and the emoji.
+    private static func isFixed(_ press: ShortcutPress) -> Bool {
+        switch press.key {
+        case .tab: press.modifiers == .command || press.modifiers == [.command, .shift]
+        case .escape: press.modifiers == [.command, .option] || press.modifiers == [.command, .option, .shift]
+        case .q: [[.command, .shift], [.command, .option, .shift], [.command, .control]].contains(press.modifiers)
+        case .space: press.modifiers == [.command, .control]
+        default: false
+        }
+    }
+
+    /// The standard ones of the Human Interface Guidelines that a person would miss in every app.
+    private static func isEveryday(_ press: ShortcutPress) -> Bool {
+        switch press.modifiers {
+        case .command: everydayKeys.contains(press.key)
+        case [.command, .shift]: press.key == .z || press.key == .g || press.key == .s
+        case [.command, .option]: press.key == .h
+        default: false
+        }
+    }
+
     private static let everydayKeys: Set<KeyboardShortcuts.Key> = [
-        .a, .c, .f, .n, .o, .p, .q, .s, .t, .v, .w, .x, .z, .comma,
+        .a, .c, .f, .g, .h, .m, .n, .o, .p, .q, .s, .t, .v, .w, .x, .z, .comma, .period, .backtick,
     ]
 }
 

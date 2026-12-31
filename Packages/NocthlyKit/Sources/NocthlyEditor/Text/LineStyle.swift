@@ -72,6 +72,14 @@ nonisolated struct LineStyle: Hashable, Sendable {
 }
 
 nonisolated extension MarkdownDocument {
+    /// The lines that show a picture, and its path.
+    var pictures: [(line: Int, path: String)] {
+        lines.indices.compactMap { index in
+            guard !lines[index].isCode, units[lines[index].content].contains(Unit.exclamation) else { return nil }
+            return LineStyle.imagePath(of: LineStyle.make(for: index, in: self).links, in: units).map { (index, $0) }
+        }
+    }
+
     /// What a click on a position would open.
     func link(at position: Int) -> InlineLayout.Link? {
         let index = lineIndex(at: position)

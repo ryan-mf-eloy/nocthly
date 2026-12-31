@@ -1,3 +1,4 @@
+import NocthlyCore
 import SwiftUI
 
 /// A small set of choices, one of them on. Left and right arrows move the selection.
@@ -162,6 +163,7 @@ public struct NPill<Value: Hashable>: View {
         .focusable(false)
         .nTooltip(isSelected ? "" : option.title)
         .accessibilityLabel(option.title)
+        .accessibilityValue(option.hasBadge && !isSelected ? L("Novidade", "New") : "")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

@@ -54,6 +54,21 @@ Contraste mínimo de 4,5:1 para o que se lê. O terciário é só para apoio. Tu
 - A pílula abaixo do painel mostra só ícones. O da tela aberta se abre em ícone e nome.
 - Listas usam `NRow`, com ícone, nome e, na mesma linha ou abaixo, no máximo um apoio. O destaque do ponteiro passa 12 pt do texto dos dois lados, então o texto fica alinhado com o resto da tela.
 
+## Acessibilidade
+
+- **Aumentar contraste:** os textos secundário e terciário, os fundos de controle e os fios ficam mais fortes (`NTheme.IncreasedContrast`), com 7:1 nos textos sobre o preto.
+- **Diferenciar sem cor:** o ponto de estado vira triângulo no aviso e quadrado no erro; o do projeto vira o símbolo dele.
+- **VoiceOver:** o foco fica na lista ou na pergunta inteira, então o app anuncia o item que a seta destaca, a pergunta e o botão que o Return aciona, e o erro de um campo quando aparece. As ações de uma linha, que só surgem com o ponteiro, ficam sempre à mostra. Um aviso com botão dura 30 s.
+- **Reduzir movimento e transparência:** ver "Movimento" e "Fundos".
+
+## Atalhos globais
+
+O gravador recusa, e diz por quê, o que já é do Nocthly, o que o macOS lista nos Ajustes do Sistema, o que ele guarda sem listar (⌘Tab, ⌥⌘Esc, ⇧⌘Q, ⌃⌘Q, ⌃⌘Espaço) e os padrões de quase todo app (⌘C, ⌘H, ⇧⌘Z). O macOS não diz se outro app já usa uma combinação, e deixa dois apps com a mesma: nesse caso os dois respondem.
+
+## Imagens dentro de um resultado
+
+Uma imagem `data:` aparece como as outras, mas não abre no navegador. Só base64 de PNG, JPEG, GIF, WebP ou HEIC, conferido nos bytes e não no nome, até 10 MB e 64 milhões de pontos. SVG nunca.
+
 ## Marcas
 
 Os logos de serviços e provedores são vetores, sem placa e na cor deles. Marcas que são pretas no original aparecem em branco. Um serviço fora do catálogo é reconhecido pelas palavras do nome ou do endereço; se não for, ganha a inicial numa cor estável. As marcas são de seus donos e só identificam o serviço (ver `docs/THIRD_PARTY.md`).
@@ -72,6 +87,8 @@ O tempo é uma linha, e os eventos são pequenos notches pendurados nela: cantos
 
 - **Sólido:** `#000`.
 - **Gradiente:** preto opaco até abaixo do notch e transição para preto translúcido sobre `NSVisualEffectView` (`.behindWindow`), recortado pela mesma forma. A translucidez ajusta a opacidade final de 86% a 40%. O desfoque só existe enquanto o painel está aberto. Com "Reduzir transparência" ligado, usa o sólido.
+
+A página de um app (MCP) fica sempre sobre o preto do painel. O `WKWebView` não tem API pública para ser translúcido no Mac, e o `WebView` do SwiftUI, que tem, abre janelas que escapam da ocultação. No sólido não se vê diferença; no gradiente, as bordas do preto se desfazem. Página feita para fundo branco ganha branco.
 
 ## Rosto e ícone
 

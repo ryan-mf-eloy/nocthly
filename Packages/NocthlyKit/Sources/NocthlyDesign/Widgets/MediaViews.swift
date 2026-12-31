@@ -136,10 +136,16 @@ private struct MediaTile: View {
                 .focusRing(state.isFocused, in: Rectangle().inset(by: 4))
                 .animation(NMotion.hover, value: state)
         }
-        .disabled(item.state != nil && rest == 0)
+        // A picture that came inside the result has no page to open.
+        .disabled((item.state != nil || item.url.isInlineImage) && rest == 0)
         .nAnimation(.route, value: item.state)
         .accessibilityLabel(spoken)
-        .accessibilityHint(rest > 0 ? "" : waitsForClick ? L("Carrega a imagem", "Loads the picture") : L("Abre no navegador", "Opens in the browser"))
+        .accessibilityHint(hint)
+    }
+
+    private var hint: String {
+        if rest > 0 || item.url.isInlineImage { return "" }
+        return waitsForClick ? L("Carrega a imagem", "Loads the picture") : L("Abre no navegador", "Opens in the browser")
     }
 
     private var waitsForClick: Bool { pictureNeedsClick && !isAllowed && item.state == nil }

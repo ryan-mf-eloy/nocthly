@@ -177,4 +177,10 @@ struct UnitsTests {
         }
         #expect(Array("ação".utf16).string(1..<3) == "çã")
     }
+
+    @Test func findsTheLinesThatShowAPicture() {
+        let document = MarkdownDocument("Oi!\n![a](Fotos/um%20dois.png)\n```\n![](b.png)\n```\n[c](d) !\n- ![](e.png)")
+        #expect(document.pictures.map(\.line) == [1, 6])
+        #expect(document.pictures.map(\.path) == ["Fotos/um dois.png", "e.png"])
+    }
 }

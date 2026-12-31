@@ -1,3 +1,4 @@
+import Accessibility
 import NocthlyCore
 import SwiftUI
 
@@ -374,6 +375,7 @@ struct MenuList: View {
     }
 
     private func handle(_ press: KeyPress) -> KeyPress.Result {
+        let before = navigator.highlighted
         switch press.key {
         case .upArrow: navigator.move(.up)
         case .downArrow, .tab: navigator.move(press.modifiers.contains(.shift) ? .up : .down)
@@ -390,6 +392,8 @@ struct MenuList: View {
             }
         }
         keyboardTarget = navigator.highlighted
+        // The focus stays on the whole list, so VoiceOver has to be told what is highlighted.
+        if let index = navigator.highlighted, index != before { AccessibilityNotification.Announcement(items[index].title).post() }
         return .handled
     }
 }

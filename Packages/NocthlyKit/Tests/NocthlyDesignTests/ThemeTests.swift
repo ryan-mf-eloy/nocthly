@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 @testable import NocthlyDesign
@@ -18,6 +19,29 @@ struct ColorValueTests {
     func rejectsWhatIsNotAColor(_ text: String) {
         #expect(NColorValue(hex: text) == nil)
     }
+
+    @Test func increasedContrastIsEnoughOnThePanel() {
+        let panel = NTheme.Palette.panel
+        for (usual, increased) in [
+            (NTheme.Palette.textSecondary, NTheme.IncreasedContrast.textSecondary),
+            (NTheme.Palette.textTertiary, NTheme.IncreasedContrast.textTertiary),
+        ] {
+            #expect(increased.over(panel).contrast(on: panel) >= 7)
+            #expect(increased.opacity > usual.opacity)
+        }
+        #expect(NTheme.IncreasedContrast.line.over(panel).contrast(on: panel) >= 3)
+    }
+
+    #if os(macOS)
+    @Test func followsTheContrastOfTheAppearance() throws {
+        let color = NColorValue(white: 1, opacity: 0.25).platformColor(increased: NColorValue(white: 1, opacity: 0.75))
+        for (name, opacity) in [(NSAppearance.Name.darkAqua, 0.25), (.accessibilityHighContrastDarkAqua, 0.75)] {
+            var found: CGFloat?
+            try #require(NSAppearance(named: name)).performAsCurrentDrawingAppearance { found = color.usingColorSpace(.sRGB)?.alphaComponent }
+            #expect(abs((found ?? 0) - opacity) < 0.01)
+        }
+    }
+    #endif
 
     @Test func contrastMatchesTheStandard() {
         let black = NColorValue(white: 0)
