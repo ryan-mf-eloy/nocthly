@@ -2,6 +2,22 @@ import AppKit
 import NocthlyCore
 import SwiftUI
 
+/// Keys that do something else than edit where a line to type in drives a list.
+public nonisolated enum NFieldKey: Sendable {
+    case up, down, optionReturn, escape
+
+    /// - Parameter command: the name of the command AppKit makes of the key.
+    init?(command: String) {
+        switch command {
+        case "moveUp:": self = .up
+        case "moveDown:": self = .down
+        case "insertNewlineIgnoringFieldEditor:": self = .optionReturn
+        case "cancelOperation:": self = .escape
+        default: return nil
+        }
+    }
+}
+
 /// A text box that grows with its content. Return submits and Shift-Return breaks the line.
 public struct NTextArea: View {
     private let placeholder: String
@@ -12,6 +28,7 @@ public struct NTextArea: View {
     private let autofocus: Bool
     private let externalFocus: Binding<Bool>?
     private let onPasteImage: (@MainActor (Data) -> Void)?
+    private let onKey: (@MainActor (NFieldKey) -> Bool)?
     private let onSubmit: (@MainActor () -> Void)?
     @State private var contentHeight: CGFloat = 0
     @State private var isFocused = false
@@ -25,11 +42,13 @@ public struct NTextArea: View {
     ///   - style: the size of the text.
     ///   - isBordered: a quiet surface behind it, for long text such as instructions.
     ///   - onPasteImage: PNG data of an image pasted into the box. Without it, images are ignored.
+    ///   - onKey: asked before the text uses one of these keys. True when it was used. Never while a word is composed.
     ///   - onSubmit: Return. Without it, Return breaks the line.
     public init(
         _ placeholder: String, text: Binding<String>, lines: ClosedRange<Int> = 1...8, style: NTextStyle = .body, isBordered: Bool = true,
         autofocus: Bool = false, isFocused: Binding<Bool>? = nil,
-        onPasteImage: (@MainActor (Data) -> Void)? = nil, onSubmit: (@MainActor () -> Void)? = nil
+        onPasteImage: (@MainActor (Data) -> Void)? = nil, onKey: (@MainActor (NFieldKey) -> Bool)? = nil,
+        onSubmit: (@MainActor () -> Void)? = nil
     ) {
         self.placeholder = placeholder
         _text = text
@@ -39,13 +58,14 @@ public struct NTextArea: View {
         self.autofocus = autofocus
         externalFocus = isFocused
         self.onPasteImage = onPasteImage
+        self.onKey = onKey
         self.onSubmit = onSubmit
     }
 
     public var body: some View {
         ComposerText(
             text: $text, height: $contentHeight, isFocused: $isFocused, placeholder: placeholder, style: style,
-            isEnabled: isEnabled, onPasteImage: onPasteImage, onSubmit: onSubmit
+            isEnabled: isEnabled, onPasteImage: onPasteImage, onKey: onKey, onSubmit: onSubmit
         )
         .frame(height: height)
         .overlay(alignment: .topLeading) {
@@ -104,6 +124,7 @@ private struct ComposerText: NSViewRepresentable {
     let style: NTextStyle
     let isEnabled: Bool
     let onPasteImage: (@MainActor (Data) -> Void)?
+    let onKey: (@MainActor (NFieldKey) -> Bool)?
     let onSubmit: (@MainActor () -> Void)?
 
     static func lineHeight(_ style: NTextStyle) -> CGFloat { NSLayoutManager().defaultLineHeight(for: style.platformFont) }
@@ -196,6 +217,15 @@ private struct ComposerText: NSViewRepresentable {
         }
 
         func undoManager(for view: NSTextView) -> UndoManager? { history }
+
+        func textView(_ textView: NSTextView, doCommandBy command: Selector) -> Bool {
+            guard let onKey = parent.onKey, let key = NFieldKey(command: NSStringFromSelector(command)) else { return false }
+            if onKey(key) { return true }
+            guard key == .escape else { return false }
+            // The text view would keep it and do nothing. Passed on, it reaches whoever has a use for it.
+            textView.nextResponder?.doCommand(by: command)
+            return true
+        }
 
         func textDidChange(_ notification: Notification) {
             parent.text = textView.string

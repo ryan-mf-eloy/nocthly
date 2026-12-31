@@ -2,7 +2,7 @@ import NocthlyCore
 import NocthlyDesign
 import SwiftUI
 
-/// Conversations with the assistant. Made for 640 × 460 points, including the strip beside the camera housing.
+/// Conversations with the assistant, one at a time. The past ones are a page of the same screen.
 public struct AssistantRootView: View {
     private let services: AppServices
     private let notch: NotchModel
@@ -13,6 +13,9 @@ public struct AssistantRootView: View {
     /// The last conversation shown, so nothing changes while the panel moves to another screen.
     @State private var conversation: UUID?
     @State private var toast: NToastItem?
+    private let opensPicker: Bool
+
+    private enum Page: Hashable { case conversation, history }
 
     /// - Parameter session: the one the app keeps. Without it, answers stop being followed when the view goes away.
     public init(services: AppServices, notch: NotchModel, settings: SettingsStore, session: AssistantSession? = nil) {
@@ -23,9 +26,13 @@ public struct AssistantRootView: View {
         )
     }
 
-    init(services: AppServices, notch: NotchModel, session: AssistantSession, history: HistoryModel, isHistoryOpen: Bool = false) {
+    init(
+        services: AppServices, notch: NotchModel, session: AssistantSession, history: HistoryModel, isHistoryOpen: Bool = false,
+        opensPicker: Bool = false
+    ) {
         self.services = services
         self.notch = notch
+        self.opensPicker = opensPicker
         _session = State(initialValue: session)
         _history = State(initialValue: history)
         _attacher = State(initialValue: ImageAttacher(services: services))
@@ -35,22 +42,11 @@ public struct AssistantRootView: View {
 
     public var body: some View {
         let thread = session.thread(for: shown)
-        VStack(spacing: 0) {
-            header(thread)
-            ZStack {
-                if isHistoryOpen {
-                    HistoryView(
-                        model: history, session: session, onClose: { isHistoryOpen = false }, onOpen: open, onDelete: delete, onFailure: report
-                    )
-                        .transition(.opacity)
-                } else {
-                    ConversationView(thread: thread, session: session, attacher: attacher, onNew: startNew, onToast: { toast = $0 })
-                        .id(thread.id)
-                        .transition(.opacity)
-                }
+        NPages(isHistoryOpen ? Page.history : .conversation, depth: isHistoryOpen ? 1 : 0) { page in
+            switch page {
+            case .conversation: conversation(thread)
+            case .history: past
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .nAnimation(.route, value: isHistoryOpen)
         }
         .background { shortcuts(thread) }
         .nToast($toast)
@@ -65,40 +61,39 @@ public struct AssistantRootView: View {
         .onDisappear { session.hide() }
     }
 
-    // MARK: Header
+    // MARK: Pages
 
-    private func header(_ thread: AssistantThread) -> some View {
-        NPanelHeader(notch) {
-            NIconButton(
-                isHistoryOpen ? "chevron.left" : "clock.arrow.circlepath",
-                label: isHistoryOpen ? L("Voltar à conversa", "Back to the conversation") : L("Conversas", "Conversations")
-            ) { isHistoryOpen.toggle() }
-            .overlay(alignment: .topTrailing) {
-                if !isHistoryOpen, !session.unread.isEmpty {
-                    Circle().fill(NTheme.accent).frame(width: 7, height: 7).offset(x: -3, y: 3).accessibilityHidden(true)
+    private func conversation(_ thread: AssistantThread) -> some View {
+        NScreen(notch, title: thread.title.isEmpty ? L("Nova conversa", "New conversation") : thread.title) {
+            if shown != nil { NIconButton("plus", label: L("Nova conversa", "New conversation"), action: startNew) }
+        } accessory: {
+            NIconButton("sidebar.left", label: L("Conversas", "Conversations")) { isHistoryOpen = true }
+                .overlay(alignment: .topTrailing) {
+                    if !session.unread.isEmpty {
+                        Circle().fill(NTheme.accent).frame(width: 6, height: 6).offset(x: -3, y: 4).accessibilityHidden(true)
+                    }
                 }
-            }
-            .nTooltip(isHistoryOpen ? L("Voltar", "Back") : L("Conversas ⌘F", "Conversations ⌘F"))
-            Text(title(thread))
-                .font(NTheme.Fonts.headline)
-                .foregroundStyle(NTheme.textPrimary)
-                .lineLimit(1)
-                .contentTransition(.opacity)
-                .nAnimation(.control, value: thread.title)
-                .accessibilityAddTraits(.isHeader)
-        } trailing: {
-            if isHistoryOpen || shown != nil {
-                NIconButton("square.and.pencil", label: L("Nova conversa", "New conversation"), action: startNew)
-                    .nTooltip(L("Nova conversa ⌘N", "New conversation ⌘N"))
-            }
+                .accessibilityValue(session.unread.isEmpty ? "" : L("há respostas novas", "there are new answers"))
+        } content: {
+            ConversationView(thread: thread, session: session, attacher: attacher, opensPicker: opensPicker, onNew: startNew)
+            .id(thread.id)
+            .transition(.opacity)
         }
-        .padding(.horizontal, NTheme.Space.l)
+        .nAnimation(.control, value: thread.title)
+        .nAnimation(.route, value: thread.id)
     }
 
-    private func title(_ thread: AssistantThread) -> String {
-        if isHistoryOpen { return L("Conversas", "Conversations") }
-        if !thread.title.isEmpty { return thread.title }
-        return thread.isEmpty ? L("Assistente", "Assistant") : L("Nova conversa", "New conversation")
+    private var past: some View {
+        NScreen(notch, title: L("Conversas", "Conversations"), back: NBack(L("Voltar", "Back")) { isHistoryOpen = false }) {
+            NSearchField(
+                L("Buscar conversas", "Search conversations"), text: $history.query, collapses: true, autofocus: true,
+                onMove: { history.moveSelection(by: $0) }, onSubmit: { if let id = history.selection { open(id) } }
+            )
+        } content: {
+            HistoryView(
+                model: history, session: session, onClose: { isHistoryOpen = false }, onOpen: open, onDelete: delete, onFailure: report
+            )
+        }
     }
 
     // MARK: Keyboard
@@ -148,9 +143,10 @@ public struct AssistantRootView: View {
         session.accept(draft)
     }
 
+    /// A new one is there to be written in at once.
     private func startNew() {
         isHistoryOpen = false
-        if shown != nil { notch.send(.open(.assistant(conversation: nil))) }
+        notch.write(in: .assistant(conversation: nil))
     }
 
     private func open(_ conversation: UUID) {

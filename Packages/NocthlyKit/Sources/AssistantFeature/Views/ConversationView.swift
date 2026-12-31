@@ -2,29 +2,27 @@ import NocthlyCore
 import NocthlyDesign
 import SwiftUI
 
-/// The conversation, and below it the field or the decision that is waiting.
+/// The conversation, and below a hairline the place to write or the decision that is waiting.
 struct ConversationView: View {
     let thread: AssistantThread
     let session: AssistantSession
     let attacher: ImageAttacher
+    var opensPicker = false
     let onNew: @MainActor () -> Void
-    let onToast: @MainActor (NToastItem) -> Void
 
     var body: some View {
         let approvals = session.approvals(for: thread.id)
-        VStack(spacing: NTheme.Space.s) {
+        VStack(spacing: 0) {
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
             Group {
                 if let request = approvals.first {
                     ApprovalDock(request: request, count: approvals.count, session: session, thread: thread)
                         .id(request.id)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        .transition(.opacity.combined(with: .offset(y: 12)))
                 } else if thread.phase == .ready {
-                    ComposerView(thread: thread, session: session, attacher: attacher).transition(.opacity)
+                    ComposerView(thread: thread, session: session, attacher: attacher, opensPicker: opensPicker).transition(.opacity)
                 }
             }
-            .padding(.horizontal, NTheme.Space.l)
-            .padding(.bottom, NTheme.Space.l)
             // The conversation gives way to the field and to a decision.
             .layoutPriority(1)
         }
@@ -36,7 +34,7 @@ struct ConversationView: View {
     private var content: some View {
         switch thread.phase {
         case .loading:
-            NSpinner(size: 18, color: NTheme.textSecondary)
+            LateSpinner()
         case .failed:
             NEmptyState(
                 L("Não foi possível abrir esta conversa", "This conversation could not be opened"), symbol: "exclamationmark.triangle",
@@ -50,7 +48,7 @@ struct ConversationView: View {
         case .ready where thread.isEmpty:
             StartView(thread: thread, session: session)
         case .ready:
-            TranscriptView(thread: thread, session: session, onToast: onToast)
+            TranscriptView(thread: thread, session: session)
         }
     }
 }

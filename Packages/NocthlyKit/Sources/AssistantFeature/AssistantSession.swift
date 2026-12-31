@@ -248,14 +248,17 @@ public final class AssistantSession {
     // MARK: Peeks
 
     private func peek(for request: ApprovalRequest) -> Peek {
-        Peek(
-            id: request.id, symbol: "hand.raised", title: ApprovalText.question(for: request),
-            message: ToolText.mainValue(of: request.call.arguments) ?? "",
+        let thread = thread(waitingFor: request)
+        // The name is enough to find the mark of a service that did not come from the catalog.
+        let service = (thread ?? fresh).catalog.service(of: request).iconID ?? (request.tool.origin == .native ? nil : request.destination)
+        return Peek(
+            id: request.id, symbol: "hand.raised", service: service,
+            title: ApprovalText.question(for: request), message: ToolText.mainValue(of: request.call.arguments) ?? "",
             actions: [
-                Peek.Action(id: PeekAction.review, title: L("Revisar", "Review"), isPrimary: true),
-                Peek.Action(id: PeekAction.deny, title: L("Negar", "Deny")),
+                Peek.Action(id: PeekAction.review, title: L("Ver", "Review"), isPrimary: true),
+                Peek.Action(id: PeekAction.deny, title: L("Agora não", "Not now")),
             ],
-            route: .assistant(conversation: thread(waitingFor: request)?.id), duration: nil
+            route: .assistant(conversation: thread?.id), duration: nil
         )
     }
 
@@ -266,16 +269,6 @@ public final class AssistantSession {
         }
         let title = thread.title.isEmpty ? L("Resposta pronta", "Answer ready") : thread.title
         return Peek(symbol: "text.bubble", title: title, message: PlainText.preview(of: thread.turns.last?.answer ?? ""), route: route, duration: 8)
-    }
-}
-
-nonisolated enum ApprovalText {
-    /// "Enviar mensagem no Slack?", or only "Criar nota?" for what stays in Nocthly.
-    static func question(for request: ApprovalRequest) -> String {
-        let action = request.tool.title.isEmpty ? ToolText.humanized(request.tool.name) : request.tool.title
-        guard request.tool.origin != .native, !request.destination.isEmpty, !action.localizedCaseInsensitiveContains(request.destination)
-        else { return "\(action)?" }
-        return L("\(action) no \(request.destination)?", "\(action) in \(request.destination)?")
     }
 }
 

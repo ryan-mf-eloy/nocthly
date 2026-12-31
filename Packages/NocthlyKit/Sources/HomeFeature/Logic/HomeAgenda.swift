@@ -15,10 +15,9 @@ nonisolated enum HomeAgenda: Equatable, Sendable {
     static let lateness: TimeInterval = 15 * 60
 
     /// The event that matters now: the one that just started, or the next one.
-    /// - Parameter assisted: calendar id of the meeting already being assisted, which has its own card.
-    static func next(in events: [CalendarEvent], now: Date, assisted: String? = nil) -> CalendarEvent? {
+    static func next(in events: [CalendarEvent], now: Date) -> CalendarEvent? {
         let open = events
-            .filter { !$0.isAllDay && $0.end > now && $0.id != assisted }
+            .filter { !$0.isAllDay && $0.end > now }
             .sorted { ($0.start, $0.end, $0.title) < ($1.start, $1.end, $1.title) }
         let upcoming = open.first { $0.start > now }
         guard let running = open.last(where: { $0.start <= now }) else { return upcoming }

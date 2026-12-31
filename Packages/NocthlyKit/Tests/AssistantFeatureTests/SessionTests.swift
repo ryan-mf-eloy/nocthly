@@ -112,7 +112,7 @@ struct SessionTests {
         let call = ToolCall(id: "call_1", name: "notion_search", arguments: ["query": "launch"])
         assistant.sent[0].continuation.yield(.toolStarted(call, DemoData.notionTool))
         await wait { thread.turns.last?.tools.first?.state == .running }
-        #expect(session.activity == .agentWorking(conversation: thread.id, label: DemoData.notionTool.title))
+        #expect(session.activity == .agentWorking(conversation: thread.id, label: L("Buscando no Notion", "Searching Notion")))
         // The message with the call can come after the tool started; it is still one tool.
         assistant.sent[0].continuation.yield(.message(ChatMessage(role: .assistant, parts: [.toolCall(call)])))
         assistant.sent[0].continuation.yield(.toolFinished(DemoData.searchResult, DemoData.listWidget))
@@ -357,6 +357,7 @@ struct SessionTests {
         let peek = try #require(notch.state.peeks.first)
         #expect(peek.id == DemoData.approval.id)
         #expect(peek.duration == nil)
+        #expect(peek.service?.lowercased() == "slack")
         #expect(session.hasNews)
         #expect(!session.perform(Peek.Action(id: "someone.else", title: ""), of: peek))
 
@@ -430,8 +431,34 @@ struct ModelChoicesTests {
         models.selection = ModelRef(backend: .claudeCLI, model: "opus")
         #expect(settings.settings.ai.models[.assistant]?.backend == .claudeCLI)
         #expect(models.title == "Claude Opus 5.6")
+        #expect(models.current?.ref == models.selection)
         models.selection = nil
         #expect(settings.settings.ai.models[.assistant] == nil)
+        #expect(models.current == nil)
+    }
+
+    @Test func effortBelongsToTheModel() {
+        let settings = SettingsStore(fileURL: nil)
+        let models = ModelChoices(backends: AppServices.demo().backends, settings: settings)
+        // There is no model to give it to.
+        models.effort = .high
+        #expect(settings.settings.ai.efforts.isEmpty)
+        let opus = ModelRef(backend: .claudeCLI, model: "opus"), other = ModelRef(backend: .anthropicAPI, model: "other")
+        models.selection = opus
+        models.effort = .high
+        #expect(settings.settings.ai.efforts == [opus: .high])
+        models.selection = other
+        #expect(models.effort == nil)
+        models.selection = opus
+        #expect(models.effort == .high)
+    }
+
+    @Test func noProviderIsMissingBeforeItAnswered() async {
+        let models = ModelChoices(backends: AppServices.demo().backends, settings: SettingsStore(fileURL: nil))
+        #expect(models.providers.filter(\.isReady).count == AppServices.demo().backends.count)
+        await models.load()
+        #expect(models.providers.filter(\.isReady).map(\.id) == models.groups?.map(\.backend))
+        #expect(models.providers.count == AppServices.demo().backends.count)
     }
 
     @Test func aKeyAddedOrRemovedCountsAtOnce() async {

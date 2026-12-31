@@ -7,22 +7,27 @@ import SwiftUI
 public enum HomeScenes {
     public static func all() -> [SnapshotScene] {
         [
-            // A meeting being assisted, the next event beside it.
-            scene("home-meeting", HomeSamples.services()),
-            // Four minutes to the next call: joining is the obvious thing to do.
-            scene("home-next-event", HomeSamples.services(live: nil, events: [HomeSamples.nextCall], captures: HomeSamples.captures)),
-            scene("home-quiet", HomeSamples.services(live: nil, events: [])),
-            scene("home-recording", HomeSamples.services(live: nil, recordingSince: DemoData.now.addingTimeInterval(-74))),
+            // At rest, with the keyboard in another app: no caret, and the keys that bring it.
+            scene("home-next-event", HomeSamples.services(events: [HomeSamples.nextCall], captures: HomeSamples.captures)),
+            scene("home-later-event", HomeSamples.services(events: [HomeSamples.laterCall])),
+            scene("home-free", HomeSamples.services(events: [])),
+            scene("home-meeting", HomeSamples.services(live: DemoData.live)),
+            scene("home-recording", HomeSamples.services(recordingSince: DemoData.now.addingTimeInterval(-74))),
             scene("home-approval", HomeSamples.services(), activities: [HomeSamples.working], approval: DemoData.approval),
-            scene("home-working", HomeSamples.services(live: nil), activities: [HomeSamples.working]),
-            scene("home-long-question", HomeSamples.services(live: nil), question: HomeSamples.longQuestion),
-            scene("home-first-run", HomeSamples.firstRun()),
+            scene("home-working", HomeSamples.services(), activities: [HomeSamples.working]),
+            // The line at work.
+            scene("home-ready", HomeSamples.services(events: [HomeSamples.nextCall]), hasKeyboard: true),
+            scene("home-typing", HomeSamples.services(), question: L("lança", "launch"), height: 36 + 6 + 40 + 8 + 5 * 36 + 9 + 20),
+            scene("home-long-question", HomeSamples.services(), question: HomeSamples.longQuestion, height: 36 + 6 + 120 + 8 + 2 * 36 + 9 + 20),
+            // Without an AI it still finds and takes notes.
+            scene("home-first-run", HomeSamples.firstRun(), hasModel: false),
             scene("home-error", HomeSamples.broken()),
         ]
     }
 
     private static func scene(
-        _ name: String, _ services: AppServices, activities: [LiveActivity] = [], approval: ApprovalRequest? = nil, question: String = ""
+        _ name: String, _ services: AppServices, activities: [LiveActivity] = [], approval: ApprovalRequest? = nil, question: String = "",
+        hasModel: Bool = true, hasKeyboard: Bool = false, height: CGFloat? = nil
     ) -> SnapshotScene {
         let notch = NotchModel()
         notch.send(.open(.home))
@@ -31,12 +36,14 @@ public enum HomeScenes {
             let approvals = services.approvals
             Task { _ = await approvals.decide(approval) }
         }
-        let model = HomeModel(services: services, notch: notch, settings: SettingsStore(fileURL: nil), fixedNow: DemoData.now)
+        let settings = SettingsStore(fileURL: nil)
+        if hasModel { settings.settings.ai.models[.assistant] = DemoModels.standard }
+        let model = HomeModel(services: services, notch: notch, settings: settings, fixedNow: DemoData.now)
         model.question = question
-        return SnapshotScene(name, size: NotchLayout.size(for: .home)) {
-            HomeRootView(model: model)
-                // The strip beside the camera, which the app shell keeps.
-                .padding(.top, 32)
+        let size = NotchLayout.size(for: .home)
+        return SnapshotScene(name, size: CGSize(width: size.width, height: height ?? size.height)) {
+            HomeRootView(model: model, askShortcut: "⌃⌥P")
+                .environment(\.nHasKeyboard, hasKeyboard || !question.isEmpty)
                 .nocthlyEnvironment()
         }
     }
@@ -45,8 +52,7 @@ public enum HomeScenes {
 /// Situations the shared demo data does not cover.
 private enum HomeSamples {
     static func services(
-        live: LiveMeeting? = DemoData.live, events: [CalendarEvent] = DemoData.events, captures: [CaptureItem] = [],
-        recordingSince: Date? = nil
+        live: LiveMeeting? = nil, events: [CalendarEvent] = DemoData.events, captures: [CaptureItem] = [], recordingSince: Date? = nil
     ) -> AppServices {
         var services = AppServices.demo()
         services.meetingControl = DemoMeetingControl(live: live)
@@ -85,7 +91,16 @@ private enum HomeSamples {
             id: "next", title: L("Revisão de preços com a Northwind", "Pricing review with Northwind"),
             start: DemoData.now.addingTimeInterval(240), end: DemoData.now.addingTimeInterval(2940),
             calendarName: L("Trabalho", "Work"), colorHex: "#34D399", attendees: ["Marina Alves", "Theo Brandt", "Priya Nair"],
-            joinURL: URL(string: "https://meet.example.com/northwind")
+            joinURL: URL(string: "https://meet.google.com/abc-defg-hij")
+        )
+    }
+
+    static var laterCall: CalendarEvent {
+        CalendarEvent(
+            id: "later", title: L("Weekly de design", "Design weekly"),
+            start: DemoData.now.addingTimeInterval(4680), end: DemoData.now.addingTimeInterval(8280),
+            calendarName: L("Trabalho", "Work"), colorHex: "#8B7CFF", attendees: ["Marina Alves", "Theo Brandt", "Caio Prado", "Lia Sato", "Priya Nair"],
+            joinURL: URL(string: "https://us02web.zoom.us/j/123456789")
         )
     }
 

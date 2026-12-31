@@ -314,7 +314,7 @@ final class AssistantThread: Identifiable {
     }
 
     private var currentProgress: String {
-        if let tool = turns.last?.tools.last(where: \.isActive) { return tool.title }
+        if let tool = turns.last?.tools.last(where: \.isActive) { return ActionText.progress(of: tool) }
         if case .answer = turns.last?.blocks.last?.content { return L("Escrevendo a resposta", "Writing the answer") }
         return L("Pensando", "Thinking")
     }

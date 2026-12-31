@@ -22,15 +22,13 @@ struct ShellContext {
     let askToQuit: @MainActor () -> Void
 }
 
-/// The open panel: the strip beside the camera housing and, below it, one screen.
+/// The open panel: one screen, whose header is beside the camera housing.
 struct PanelView: View {
     let context: ShellContext
     let route: NotchRoute
 
     var body: some View {
         VStack(spacing: 0) {
-            // The other screens put their header beside the camera housing.
-            if route == .home { Color.clear.frame(height: context.notch.notchSize.height) }
             screen.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .overlay(alignment: .top) { PanelNotice(context: context) }

@@ -1,5 +1,6 @@
 import Foundation
 import NocthlyCore
+import NocthlyDesign
 import Observation
 
 /// The models the person can pick, and the one in use.
@@ -27,6 +28,29 @@ final class ModelChoices {
     var selection: ModelRef? {
         get { settings.settings.ai.models[.assistant] }
         set { settings.settings.ai.models[.assistant] = newValue }
+    }
+
+    /// The level saved for the model in use. `nil` leaves it to the service.
+    var effort: ReasoningEffort? {
+        get { selection.flatMap { settings.settings.ai.efforts[$0] } }
+        set { if let selection { settings.settings.ai.efforts[selection] = newValue } }
+    }
+
+    /// The model in use. Until its provider answered, only its name is known.
+    var current: ModelInfo? {
+        selection.map { ref in info(ref) ?? ModelInfo(ref: ref, name: name(of: ref)) }
+    }
+
+    /// Every provider, for the picker. While they are being asked, none is said to be missing.
+    var providers: [NModelProvider] {
+        backends.map { backend in
+            NModelProvider(id: backend.id, name: backend.id.displayName, isReady: groups?.contains { $0.backend == backend.id } ?? true)
+        }
+    }
+
+    func models(of backend: BackendID) async -> [ModelInfo] {
+        if groups == nil { await load() }
+        return groups?.first { $0.backend == backend }?.models ?? []
     }
 
     /// False only when it is known that nobody can answer.

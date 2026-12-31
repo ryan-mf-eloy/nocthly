@@ -11,7 +11,7 @@ nonisolated struct Suggestion: Hashable, Identifiable, Sendable {
     var question: String
     var notes: [String] = []
 
-    static let limit = 4
+    static let limit = 3
 
     struct Facts: Sendable {
         var live: LiveMeeting?
