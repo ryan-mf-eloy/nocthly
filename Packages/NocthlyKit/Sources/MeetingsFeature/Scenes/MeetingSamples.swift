@@ -142,11 +142,16 @@ nonisolated enum MeetingSamples {
         return [
             record(meeting(30, L("Papo semanal com Marina", "Weekly chat with Marina"), "FaceTime", daysAgo: 0, hoursAgo: 1.6, minutes: 28, ["Marina Alves"]), tasks: 3),
             past,
-            record(meeting(32, L("Entrevista com cliente", "Customer interview"), "Zoom", daysAgo: 2, minutes: 46, ["Lia Prado", "Theo Brandt"]), decisions: 1),
+            record(meeting(32, L("Entrevista com cliente", "Customer interview"), "Zoom", daysAgo: 2, minutes: 46, ["Lia Prado", "Theo Brandt"], in: DemoData.clientProjectID), decisions: 1),
             withoutSummary,
-            record(meeting(34, L("Demonstração para vendas", "Demo for sales"), "Microsoft Teams", daysAgo: 8, minutes: 61, ["Priya Nair", "Jonas Weber", "Sam Ito", "Lia Prado"]), tasks: 1),
-            record(meeting(35, L("Suporte do beta", "Beta support"), "Slack", daysAgo: 11, minutes: 17, ["Theo Brandt"])),
+            record(meeting(34, L("Demonstração para vendas", "Demo for sales"), "Microsoft Teams", daysAgo: 8, minutes: 61, ["Priya Nair", "Jonas Weber", "Sam Ito", "Lia Prado"], in: DemoData.clientProjectID), tasks: 1),
+            record(meeting(35, L("Suporte do beta", "Beta support"), "Slack", daysAgo: 11, minutes: 17, ["Theo Brandt"], in: DemoData.launchProjectID)),
         ]
+    }
+
+    /// Where the calls and events belong, as the meetings before them would tell.
+    static var places: [String: UUID] {
+        ["s1": DemoData.launchProjectID, "s3": DemoData.clientProjectID, call.bundleID: DemoData.launchProjectID]
     }
 
     static var call: DetectedMeeting {
@@ -158,10 +163,11 @@ nonisolated enum MeetingSamples {
     }
 
     private static func meeting(
-        _ number: Int, _ title: String, _ app: String, daysAgo: Double, hoursAgo: Double = 0, minutes: Double, _ people: [String]
+        _ number: Int, _ title: String, _ app: String, daysAgo: Double, hoursAgo: Double = 0, minutes: Double, _ people: [String],
+        in project: UUID? = nil
     ) -> Meeting {
         let start = DemoData.now.addingTimeInterval(-daysAgo * 86_400 - hoursAgo * 3600)
-        return Meeting(id: id(number), title: title, appName: app, startedAt: start, endedAt: start.addingTimeInterval(minutes * 60), attendees: people)
+        return Meeting(id: id(number), title: title, appName: app, startedAt: start, endedAt: start.addingTimeInterval(minutes * 60), attendees: people, projectID: project)
     }
 }
 
@@ -171,10 +177,15 @@ nonisolated struct SampleMeetingControl: MeetingControlling {
     var call: DetectedMeeting?
     var answer = ""
     var finishesAnswer = true
+    /// By the id of an event or the program of a call.
+    var places: [String: UUID] = [:]
 
     func live() -> AsyncStream<LiveMeeting?> { AsyncStream { $0.yield(current) } }
     func mentions() -> AsyncStream<MeetingMention> { AsyncStream { _ in } }
     func detected() -> AsyncStream<DetectedMeeting?> { AsyncStream { $0.yield(call) } }
+    func suggestedProject(for meeting: DetectedMeeting?, event: CalendarEvent?) -> UUID? {
+        [event?.id, meeting?.bundleID].compactMap(\.self).compactMap { places[$0] }.first
+    }
     func start(_ meeting: DetectedMeeting?, event: CalendarEvent?, project: UUID?) -> UUID { DemoData.meetingID }
     func stop() {}
     func takeShot() {}

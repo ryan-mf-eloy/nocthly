@@ -21,6 +21,12 @@ nonisolated struct NoteItem: Hashable, Identifiable, Sendable {
         self.excerpt = excerpt
     }
 
+    func moved(to project: UUID?) -> NoteItem {
+        var note = note
+        note.projectID = project
+        return NoteItem(note: note, headline: headline, excerpt: excerpt)
+    }
+
     func pinned(_ isPinned: Bool) -> NoteItem {
         var note = note
         note.isPinned = isPinned

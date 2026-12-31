@@ -66,7 +66,7 @@ struct LiveMeetingView: View {
     }
 }
 
-/// Where the meeting is, how it is called, that it hears, for how long, and how to end it.
+/// Where the meeting is, how it is called, its project, that it hears, for how long, and how to end it.
 private struct LiveHeader: View {
     let model: MeetingsModel
     let live: LiveMeetingModel
@@ -78,6 +78,7 @@ private struct LiveHeader: View {
                 .keyboardShortcut("[", modifiers: .command)
             if let service = CallService.id(of: live.meeting) { ServiceIcon(id: service, name: live.meeting.appName, size: 15) }
             EditableTitle(title: MeetingText.title(of: live.meeting), style: .label) { title in Task { await live.rename(title) } }
+            NProjectChip(model.projects, selected: live.meeting.projectID, isCompact: true) { project in Task { await live.move(to: project) } }
         } trailing: {
             if live.status == .finishing {
                 Text(L("Escrevendo o resumo", "Writing the summary")).nText(.label, NTheme.textSecondary).lineLimit(1).nShimmer()

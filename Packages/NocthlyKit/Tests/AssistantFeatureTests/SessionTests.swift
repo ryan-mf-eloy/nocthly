@@ -6,7 +6,7 @@ import Testing
 @testable import AssistantFeature
 
 /// An assistant whose turns are written by the test. It saves like the real one: the question first, under its own id.
-private final class ScriptedAssistant: AssistantService {
+final class ScriptedAssistant: AssistantService {
     struct Sent: Sendable {
         var text: String
         var conversation: UUID
@@ -31,7 +31,7 @@ private final class ScriptedAssistant: AssistantService {
     func send(_ text: String, in conversationID: UUID, context: AssistantContext) -> AsyncThrowingStream<AssistantUpdate, any Error> {
         let (stream, continuation) = AsyncThrowingStream.makeStream(of: AssistantUpdate.self, throwing: (any Error).self)
         if savesQuestions {
-            if repository.conversation(id: conversationID) == nil { repository.save(Conversation(id: conversationID, title: text)) }
+            if repository.conversation(id: conversationID) == nil { repository.save(Conversation(id: conversationID, title: text, projectID: context.projectID)) }
             repository.save(.user(text), in: conversationID)
         }
         continuation.onTermination = { [weak self] in if case .cancelled = $0 { self?.stops.withLock { $0 += 1 } } }

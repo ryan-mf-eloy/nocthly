@@ -21,17 +21,6 @@ extension DemoData {
         ]
     }
 
-    /// The meeting, the note and the conversation of the launch.
-    public static var projectItems: [UUID: [ProjectItem]] {
-        [
-            launchProjectID: [
-                ProjectItem(id: .meeting(meetingID), title: meeting.title, date: meeting.startedAt),
-                ProjectItem(id: .note(noteID), title: L("Checklist de lançamento", "Launch checklist"), date: now.addingTimeInterval(-600)),
-                ProjectItem(id: .conversation(conversationID), title: conversation.title, date: conversation.updatedAt),
-            ],
-        ]
-    }
-
     public static var clips: [(clip: Clip, payload: ClipPayload)] {
         let mail = Clip.Source(bundleID: "com.apple.mail", name: "Mail"), safari = Clip.Source(bundleID: "com.apple.Safari", name: "Safari")
         let figma = Clip.Source(bundleID: "com.figma.Desktop", name: "Figma"), finder = Clip.Source(bundleID: "com.apple.finder", name: "Finder")
@@ -79,14 +68,22 @@ extension DemoData {
     }
 }
 
+/// What is in a project is read from the repositories that hold it, as the store does.
 public final class DemoProjects: ProjectsRepository {
     private let all: MutexBox<[UUID: Project]>
-    private let members: MutexBox<[UUID: [ProjectItem]]>
+    private let notes: DemoNotes
+    private let conversations: DemoConversations
+    private let meetings: DemoMeetings
     private let broadcaster = ChangeBroadcaster<Void>()
 
-    public init(_ projects: [Project], items: [UUID: [ProjectItem]] = [:]) {
+    public init(
+        _ projects: [Project], notes: DemoNotes = DemoNotes([]), conversations: DemoConversations = DemoConversations(isEmpty: true),
+        meetings: DemoMeetings = DemoMeetings([])
+    ) {
         all = MutexBox(Dictionary(uniqueKeysWithValues: projects.map { ($0.id, $0) }))
-        members = MutexBox(items)
+        self.notes = notes
+        self.conversations = conversations
+        self.meetings = meetings
     }
 
     public func projects() -> [Project] {
@@ -95,23 +92,26 @@ public final class DemoProjects: ProjectsRepository {
     public func project(id: UUID) -> Project? { all.withLock { $0[id] } }
     public func save(_ project: Project) { all.withLock { $0[project.id] = project }; broadcaster.send(()) }
     public func delete(id: UUID) {
+        for item in items(in: id, limit: .max) { move(item.id, to: nil) }
         all.withLock { $0[id] = nil }
-        members.withLock { $0[id] = nil }
         broadcaster.send(())
     }
     public func items(in projectID: UUID, limit: Int) -> [ProjectItem] {
-        Array(members.withLock { $0[projectID] ?? [] }.sorted { $0.date > $1.date }.prefix(limit))
+        let items = notes.notes(in: projectID).map { ProjectItem(id: .note($0.id), title: $0.title, date: $0.updatedAt) }
+            + conversations.conversations(in: projectID, limit: .max).map { ProjectItem(id: .conversation($0.id), title: $0.title, date: $0.updatedAt) }
+            + meetings.meetings(in: projectID, limit: .max).map { ProjectItem(id: .meeting($0.id), title: $0.title, date: $0.startedAt) }
+        return Array(items.sorted { $0.date > $1.date }.prefix(limit))
     }
     public func assign(_ item: ProjectItemID, to projectID: UUID?) {
-        members.withLock { all in
-            var moved = ProjectItem(id: item, title: "", date: DemoData.now)
-            for (id, items) in all {
-                if let known = items.first(where: { $0.id == item }) { moved = known }
-                all[id] = items.filter { $0.id != item }
-            }
-            if let projectID { all[projectID, default: []].append(moved) }
-        }
+        move(item, to: projectID)
         broadcaster.send(())
+    }
+    private func move(_ item: ProjectItemID, to projectID: UUID?) {
+        switch item {
+        case .note(let id): notes.move(id, to: projectID)
+        case .conversation(let id): conversations.move(id, to: projectID)
+        case .meeting(let id): meetings.move(id, to: projectID)
+        }
     }
     public func changes() -> AsyncStream<Void> { broadcaster.stream() }
 }

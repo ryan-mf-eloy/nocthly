@@ -19,15 +19,24 @@ public enum HomeScenes {
             scene("home-ready", HomeSamples.services(events: [HomeSamples.nextCall]), hasKeyboard: true),
             scene("home-typing", HomeSamples.services(), question: L("lança", "launch"), height: 36 + 6 + 40 + 8 + 5 * 36 + 9 + 20),
             scene("home-long-question", HomeSamples.services(), question: HomeSamples.longQuestion, height: 36 + 6 + 120 + 8 + 2 * 36 + 9 + 20),
+            // With projects: everything together, one of them in use, and one with nothing in it.
+            scene("home-projects", HomeSamples.services(events: [HomeSamples.nextCall]), projects: .everything),
+            scene("home-project", HomeSamples.services(events: DemoData.events), projects: .one(DemoData.launchProjectID)),
+            scene("home-project-free", HomeSamples.newProject(), projects: .one(HomeSamples.newProjectID)),
+            scene("home-project-typing", HomeSamples.services(), question: L("lança", "launch"), projects: .everything, height: 36 + 6 + 40 + 8 + 5 * 36 + 9 + 20),
+            scene("home-switcher", HomeSamples.services(events: [HomeSamples.nextCall]), projects: .open, height: 36 + 24 + 10 + 4 * 32 + 11 + 24),
             // Without an AI it still finds and takes notes.
             scene("home-first-run", HomeSamples.firstRun(), hasModel: false),
             scene("home-error", HomeSamples.broken()),
         ]
     }
 
+    /// How much of the projects a picture shows.
+    private enum Projects: Equatable { case none, everything, one(UUID), open }
+
     private static func scene(
         _ name: String, _ services: AppServices, activities: [LiveActivity] = [], approval: ApprovalRequest? = nil, question: String = "",
-        hasModel: Bool = true, hasKeyboard: Bool = false, height: CGFloat? = nil
+        hasModel: Bool = true, hasKeyboard: Bool = false, projects: Projects = .none, height: CGFloat? = nil
     ) -> SnapshotScene {
         let notch = NotchModel()
         notch.send(.open(.home))
@@ -40,11 +49,14 @@ public enum HomeScenes {
         if hasModel { settings.settings.ai.models[.assistant] = DemoModels.standard }
         let model = HomeModel(services: services, notch: notch, settings: settings, fixedNow: DemoData.now)
         model.question = question
-        let size = NotchLayout.size(for: .home)
+        let size = NotchLayout.size(for: .home), desk = services.projectDesk
+        if case .one(let id) = projects { desk.use(id) }
         return SnapshotScene(name, size: CGSize(width: size.width, height: height ?? size.height)) {
             HomeRootView(model: model, askShortcut: "⌃⌥P")
                 .environment(\.nHasKeyboard, hasKeyboard || !question.isEmpty)
+                .environment(\.nShowsProjects, projects == .open)
                 .nocthlyEnvironment()
+                .task { if projects != .none { await desk.reload() } }
         }
     }
 }
@@ -61,6 +73,17 @@ private enum HomeSamples {
         let store = DemoCaptures()
         captures.forEach(store.save)
         services.captures = store
+        return services
+    }
+
+    static let newProjectID = UUID()
+
+    static func newProject() -> AppServices {
+        var services = services(events: [])
+        services.projects = DemoProjects(DemoData.projects + [
+            Project(id: newProjectID, name: L("Reforma", "Renovation"), symbol: "🏡", colorHex: Project.colors[3]),
+        ])
+        services.projectDesk = ProjectDesk(services.projects)
         return services
     }
 

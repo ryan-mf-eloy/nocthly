@@ -40,6 +40,7 @@ struct ConsentView: View {
         .nAnimation(.control, value: consent.problem)
         .fitsPanel(model.notch, height: fittingHeight)
         .task { await consent.followPermissions() }
+        .task { await consent.findPlace() }
     }
 
     /// Nothing of this may be below the edge, so the panel stretches when a message or a long name needs it.
@@ -50,11 +51,21 @@ struct ConsentView: View {
 
     private var title: some View {
         HStack(spacing: NTheme.Space.m) {
-            if let service = consent.service { ServiceIcon(id: service, name: consent.disclosure.appName ?? service, size: 22) }
-            Text(consent.form.request.title).nText(.display, NTheme.textPrimary).lineLimit(1).minimumScaleFactor(0.8)
+            HStack(spacing: NTheme.Space.m) {
+                if let service = consent.service { ServiceIcon(id: service, name: consent.disclosure.appName ?? service, size: 22) }
+                Text(consent.form.request.title).nText(.display, NTheme.textPrimary).lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            // Already chosen, so it asks nothing.
+            if let place = consent.place {
+                NProjectChip(model.projects, selected: place.project, maximum: 180, alignment: .trailing) { consent.choose($0) }
+                    .padding(.trailing, -9)
+                    .transition(.opacity)
+            }
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
+        .nAnimation(.control, value: consent.place)
     }
 }
 

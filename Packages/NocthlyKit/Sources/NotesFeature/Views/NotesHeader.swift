@@ -32,6 +32,10 @@ struct NotesToolbar: View {
             }
             if let document = model.document, !isSearching {
                 HStack(spacing: NTheme.Space.xs) {
+                    // The header says which project is in use. This note is of another one.
+                    if let project = model.desk.project(document.note.projectID), project.id != model.projectID {
+                        NProjectChip(model.desk, selected: project.id, isCompact: true, alignment: .trailing) { model.move(document.id, to: $0) }
+                    }
                     FaceButton(isOn: document.assist.isOpen, label: keyed(L("Pedir à IA", "Ask AI"), "⌘J", if: hasKeyboard)) {
                         model.toggleAssist()
                     }
@@ -60,8 +64,14 @@ private struct NoteMenu {
     let hasKeyboard: Bool
 
     var items: [NMenuItem] {
-        if document.isBlank { return document.isStored ? [folder, .separator, delete] : [folder] }
-        return [.header(about), pin, find] + travel + [.separator, ask, copy, folder] + destinations + [.separator, delete]
+        if document.isBlank { return [folder] + project + (document.isStored ? [.separator, delete] : []) }
+        return [.header(about), pin, find] + travel + [.separator, ask, copy, folder] + destinations + project + [.separator, delete]
+    }
+
+    /// Where to put it or, while there are no projects, the way to the first one.
+    private var project: [NMenuItem] {
+        let places = NProject.menu(model.desk, selected: document.note.projectID) { model.move(document.id, to: $0) }
+        return [.separator] + (places.isEmpty ? [NProject.newItem(model.notch)] : places)
     }
 
     private var about: String {

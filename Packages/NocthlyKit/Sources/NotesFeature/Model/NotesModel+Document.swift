@@ -23,12 +23,10 @@ extension NotesModel {
         document.saveNow()
         let title = document.note.title
         let body = document.text.count > Self.sharedTextLimit ? document.text.prefix(Self.sharedTextLimit) + "\n[…]" : document.text
-        services.handoff.ask(
-            AssistantDraft(
-                text: request(title), context: AssistantContext(notes: ["Note “\(title)” (id \(document.id.uuidString)):\n\(body)"])
-            ),
-            in: notch
+        let context = AssistantContext(
+            notes: ["Note “\(title)” (id \(document.id.uuidString)):\n\(body)"], projectID: document.note.projectID ?? projectID
         )
+        services.handoff.ask(AssistantDraft(text: request(title), context: context), in: notch)
     }
 
     func copyMarkdown() {

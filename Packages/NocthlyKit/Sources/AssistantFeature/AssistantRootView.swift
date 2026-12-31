@@ -22,7 +22,7 @@ public struct AssistantRootView: View {
         self.init(
             services: services, notch: notch,
             session: session ?? AssistantSession(services: services, notch: notch, settings: settings),
-            history: HistoryModel(repository: services.conversations)
+            history: HistoryModel(services: services)
         )
     }
 
@@ -65,6 +65,9 @@ public struct AssistantRootView: View {
 
     private func conversation(_ thread: AssistantThread) -> some View {
         NScreen(notch, title: thread.title.isEmpty ? L("Nova conversa", "New conversation") : thread.title) {
+            NProjectSwitcher(services.projectDesk, notch: notch)
+            let menu = menu(of: thread)
+            if !menu.isEmpty { NMenu(icon: "ellipsis", label: L("Mais ações", "More actions"), items: menu) }
             if shown != nil { NIconButton("plus", label: L("Nova conversa", "New conversation"), action: startNew) }
         } accessory: {
             NIconButton("sidebar.left", label: L("Conversas", "Conversations")) { isHistoryOpen = true }
@@ -75,7 +78,9 @@ public struct AssistantRootView: View {
                 }
                 .accessibilityValue(session.unread.isEmpty ? "" : L("há respostas novas", "there are new answers"))
         } content: {
-            ConversationView(thread: thread, session: session, attacher: attacher, opensPicker: opensPicker, onNew: startNew)
+            ConversationView(
+                thread: thread, session: session, attacher: attacher, opensPicker: opensPicker, onNew: startNew, onFailure: report
+            )
             .id(thread.id)
             .transition(.opacity)
         }
@@ -83,16 +88,30 @@ public struct AssistantRootView: View {
         .nAnimation(.route, value: thread.id)
     }
 
+    /// What is not worth a button of its own.
+    private func menu(of thread: AssistantThread) -> [NMenuItem] {
+        let desk = services.projectDesk
+        guard desk.hasProjects else { return [NProject.newItem(notch)] }
+        guard thread.phase == .ready, !thread.isEmpty else { return [] }
+        return NProject.menu(desk, selected: thread.projectID, none: L("Tudo", "Everything")) { project in
+            Task { do { try await thread.move(to: project) } catch { report(error) } }
+        }
+    }
+
     private var past: some View {
-        NScreen(notch, title: L("Conversas", "Conversations"), back: NBack(L("Voltar", "Back")) { isHistoryOpen = false }) {
+        // The header has no room for the name of the page and of a project, and the list says what it is.
+        let title = services.projectDesk.hasProjects ? nil : L("Conversas", "Conversations")
+        return NScreen(notch, title: title, back: NBack(L("Voltar", "Back")) { isHistoryOpen = false }) {
             NSearchField(
                 L("Buscar conversas", "Search conversations"), text: $history.query, collapses: true, autofocus: true,
                 onMove: { history.moveSelection(by: $0) }, onSubmit: { if let id = history.selection { open(id) } }
             )
+        } accessory: {
+            NProjectSwitcher(services.projectDesk, notch: notch)
         } content: {
             HistoryView(
                 model: history, session: session, onClose: { isHistoryOpen = false }, onNew: startNew, onOpen: open, onDelete: delete,
-                onFailure: report
+                onMove: move, onFailure: report
             )
         }
     }
@@ -147,7 +166,7 @@ public struct AssistantRootView: View {
     /// A new one is there to be written in at once.
     private func startNew() {
         isHistoryOpen = false
-        notch.write(in: .assistant(conversation: nil))
+        session.startNew()
     }
 
     private func open(_ conversation: UUID) {
@@ -166,6 +185,20 @@ public struct AssistantRootView: View {
                     notch.send(.open(.assistant(conversation: nil)))
                 }
                 toast = NToastItem(L("Conversa apagada", "Conversation deleted")) {
+                    Task { do { try await undo() } catch { report(error) } }
+                }
+            } catch { report(error) }
+        }
+    }
+
+    private func move(_ conversation: Conversation, to project: UUID?) {
+        guard conversation.projectID != project else { return }
+        Task {
+            do {
+                let undo = try await history.move(conversation, to: project)
+                let name = services.projectDesk.project(project)?.name
+                let message = name.map { L("Agora em \($0)", "Now in \($0)") } ?? L("Fora do projeto", "Out of the project")
+                toast = NToastItem(message, symbol: "checkmark") {
                     Task { do { try await undo() } catch { report(error) } }
                 }
             } catch { report(error) }

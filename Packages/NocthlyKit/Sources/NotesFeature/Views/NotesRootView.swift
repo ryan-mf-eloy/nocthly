@@ -32,6 +32,7 @@ public struct NotesRootView: View {
                 // The view stays for a moment while the panel closes. The text does not wait for it.
                 if !isExpanded { model.saveNow() }
             }
+            .onChange(of: model.projectID) { model.followProject() }
             .onDisappear { model.leave() }
     }
 }
@@ -43,14 +44,12 @@ private struct NotesScreen: View {
     @State private var isSearchFocused = false
 
     var body: some View {
-        NScreen(model.notch, title: back == nil ? L("Notas", "Notes") : nil, back: back) {
+        NScreen(model.notch, back: back) {
             NotesToolbar(model: model, isSearchFocused: $isSearchFocused, mirrorFolder: settings.mirrorFolder)
         } accessory: {
-            if model.hasList {
-                ListButton(model: model).transition(.opacity)
-            } else {
-                // Keeps the title where it is on a screen without buttons before it.
-                Color.clear.frame(width: 0, height: 1).padding(.trailing, -NTheme.Space.xs)
+            if model.hasList { ListButton(model: model).transition(.opacity) }
+            if back == nil {
+                NProjectHeading(L("Notas", "Notes"), desk: model.desk, notch: model.notch, isFirst: !model.hasList).transition(.opacity)
             }
         } content: {
             content

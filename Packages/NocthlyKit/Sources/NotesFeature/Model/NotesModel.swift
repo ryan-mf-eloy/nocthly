@@ -24,6 +24,7 @@ final class NotesModel {
     }
 
     private(set) var phase: Phase = .loading
+    /// Every note, also those outside the project in use: links reach them, and one of them may be open.
     private(set) var items: [NoteItem] = []
     private(set) var document: NoteDocument?
     /// Usually the open note. It runs ahead of it while an arrow key is held down.
@@ -53,6 +54,7 @@ final class NotesModel {
 
     let notch: NotchModel
     let services: AppServices
+    let desk: ProjectDesk
     @ObservationIgnored let now: () -> Date
     @ObservationIgnored private let instructions: () -> String
     @ObservationIgnored private let autosaveDelay: Duration
@@ -82,6 +84,7 @@ final class NotesModel {
         self.autosaveDelay = autosaveDelay
         self.searchDelay = searchDelay
         self.settleDelay = settleDelay
+        desk = services.projectDesk
         session = NotesSession.current(for: services, defaults: defaults)
         showsList = session.showsList
     }
@@ -92,7 +95,7 @@ final class NotesModel {
     private var isListOpen: Bool { hasList && showsList && !isMakingRoom && !isAlone }
 
     /// There is something to choose from. A first note is just a page.
-    var hasList: Bool { !items.isEmpty }
+    var hasList: Bool { items.contains { isListed($0.note) } }
 
     private var isAlone: Bool { if case .notes(.some) = notch.state.route { true } else { false } }
 
@@ -102,8 +105,56 @@ final class NotesModel {
     /// What the list shows. A new note is there from the start, before it has anything to save.
     var visibleItems: [NoteItem] {
         if isSearching, let hits { return hits }
-        guard let document, !document.isStored else { return items }
-        return items.placing(document.note)
+        let listed = projectID == nil ? items : items.filter { isListed($0.note) }
+        guard let document, !document.isStored, isListed(document.note) else { return listed }
+        return listed.placing(document.note)
+    }
+
+    // MARK: Project
+
+    /// `nil` lists everything.
+    var projectID: UUID? { desk.current?.id }
+
+    private func isListed(_ note: Note) -> Bool { projectID == nil || note.projectID == projectID }
+
+    /// Only told where the notes of every project are together.
+    func project(of item: NoteItem) -> Project? { projectID == nil ? desk.project(item.note.projectID) : nil }
+
+    /// Another project is in use. What is open stays open until the person leaves it, but a page with nothing in it
+    /// belongs nowhere yet.
+    func followProject() {
+        if isSearching { search(after: .zero) }
+        guard phase == .ready, let document, !document.isStored, document.isBlank else { return }
+        if hasList, !notch.hasKeyboard { openDefault() } else { document.setProject(projectID) }
+    }
+
+    /// Moves at once on the screen, and offers the way back for a few seconds.
+    func move(_ id: UUID, to project: UUID?) {
+        let isOpen = document?.id == id
+        guard let note = isOpen ? document?.note : items.first(where: { $0.id == id })?.note, note.projectID != project else { return }
+        if isOpen { document?.setProject(project) }
+        // It is written with its project when there is something to write.
+        if isOpen, document?.isStored == false { return }
+        place(id, in: project)
+        let name = desk.project(project)?.name
+        toast = NToastItem(name.map { L("Agora em \($0)", "Now in \($0)") } ?? L("Fora do projeto", "Out of the project"), symbol: "checkmark") {
+            [weak self] in self?.move(id, to: note.projectID)
+        }
+        Task {
+            // The repository only moves what it already has.
+            await saver.finish()
+            do {
+                try await services.projects.assign(.note(id), to: project)
+            } catch {
+                toast = NToastItem(L("Não foi possível mover a nota", "The note could not be moved"), symbol: "exclamationmark.triangle")
+                await reload()
+            }
+        }
+    }
+
+    private func place(_ id: UUID, in project: UUID?) {
+        items = items.map { $0.id == id ? $0.moved(to: project) : $0 }
+        hits = hits?.map { $0.id == id ? $0.moved(to: project) : $0 }.filter { isListed($0.note) }
     }
 
     // MARK: Loading
@@ -206,7 +257,7 @@ final class NotesModel {
             if let item = items.first(where: { $0.id == id }) {
                 open(item.note)
             } else {
-                open(Note(id: id, createdAt: now(), updatedAt: now()), isStored: false)
+                open(Note(id: id, createdAt: now(), updatedAt: now(), projectID: projectID), isStored: false)
             }
         }
         focus(.editor)
@@ -347,9 +398,10 @@ final class NotesModel {
 
     /// The note left open last time. Without notes there is a blank page, which is not kept while nothing is written.
     private func openDefault() {
-        let last = session.lastNote.flatMap { id in items.first { $0.id == id } }
-        if let item = last ?? items.max(by: { $0.note.updatedAt < $1.note.updatedAt }) { return open(item.note) }
-        open(Note(createdAt: now(), updatedAt: now()), isStored: false)
+        let listed = items.filter { isListed($0.note) }
+        let last = session.lastNote.flatMap { id in listed.first { $0.id == id } }
+        if let item = last ?? listed.max(by: { $0.note.updatedAt < $1.note.updatedAt }) { return open(item.note) }
+        open(Note(createdAt: now(), updatedAt: now(), projectID: projectID), isStored: false)
         // The list would push the text aside at the first word.
         isMakingRoom = true
     }
@@ -399,7 +451,7 @@ final class NotesModel {
     /// What the search looks for and no note is called.
     var titleToCreate: String? {
         let words = query.trimmingCharacters(in: .whitespaces)
-        guard isSearching, hits != nil, searchFailure == nil, NoteLink(words).target(in: items) == nil else { return nil }
+        guard isSearching, hits != nil, searchFailure == nil, NoteLink(words).target(in: items.filter { isListed($0.note) }) == nil else { return nil }
         return words
     }
 
@@ -408,8 +460,11 @@ final class NotesModel {
         trail = []
         query = ""
         // A blank page is as good as another.
-        if title.isEmpty, let document, !document.isStored, document.isBlank { return write() }
-        start(Note(body: title.isEmpty ? "" : "# \(title)\n\n", createdAt: now(), updatedAt: now()))
+        if title.isEmpty, let document, !document.isStored, document.isBlank {
+            document.setProject(projectID)
+            return write()
+        }
+        start(Note(body: title.isEmpty ? "" : "# \(title)\n\n", createdAt: now(), updatedAt: now(), projectID: projectID))
     }
 
     private func start(_ note: Note) {
@@ -441,7 +496,8 @@ final class NotesModel {
             open(target)
             focus(.editor)
         } else {
-            start(Note(body: link.newBody, createdAt: now(), updatedAt: now()))
+            // It continues the note that points to it.
+            start(Note(body: link.newBody, createdAt: now(), updatedAt: now(), projectID: document?.note.projectID ?? projectID))
         }
         if let origin, items.contains(where: { $0.id == origin }) { trail.append(origin) }
     }
@@ -517,7 +573,7 @@ final class NotesModel {
             if delay > .zero { try? await Task.sleep(for: delay) }
             guard !Task.isCancelled else { return }
             do {
-                let found = try await services.notes.search(query.trimmingCharacters(in: .whitespaces), limit: 60)
+                let found = try await services.notes.search(query.trimmingCharacters(in: .whitespaces), in: projectID, limit: 60)
                 guard !Task.isCancelled else { return }
                 searchFailure = nil
                 hits = found.map { hit in

@@ -285,7 +285,14 @@ private struct AgendaFocus: View {
         case .loading:
             Color.clear
         case .events:
-            HeroNumber(digits: L("Livre", "Free")) { Text(L("hoje e amanhã", "today and tomorrow")) }
+            if let project = model.desk.current {
+                // Free would be a promise: what belongs to the other projects is not here.
+                HeroNumber(digits: L("Nada", "Nothing")) {
+                    Text(L("de \(project.name) até amanhã", "from \(project.name) until tomorrow")).lineLimit(1)
+                }
+            } else {
+                HeroNumber(digits: L("Livre", "Free")) { Text(L("hoje e amanhã", "today and tomorrow")) }
+            }
         case .needsPermission(let canAsk):
             VStack(alignment: .leading, spacing: NTheme.Space.s) {
                 NButton(L("Mostrar minha agenda", "Show my calendar"), symbol: "calendar", kind: .secondary) {

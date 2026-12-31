@@ -1,0 +1,122 @@
+import NocthlyCore
+import NocthlyDesign
+import SwiftUI
+
+/// What the assistant is told about the project, and the connections it may use there.
+struct ProjectSide: View {
+    @Bindable var model: ProjectModel
+    @Binding var showsConnections: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: NTheme.Space.xl) {
+            VStack(alignment: .leading, spacing: NTheme.Space.xs) {
+                NSectionHeader(L("Contexto", "Context")) {
+                    if model.isUnsaved {
+                        PlainButton { Task { await model.saveContext() } } label: { isHovered in
+                            Text(L("Não foi salvo. Tentar de novo", "Not saved. Try again")).nText(.caption, isHovered ? NTheme.textPrimary : NTheme.warning)
+                        }
+                        .transition(.opacity)
+                    }
+                }
+                context
+            }
+            VStack(alignment: .leading, spacing: NTheme.Space.xs) {
+                NSectionHeader(L("Conexões", "Connections"))
+                connections
+            }
+        }
+        .nAnimation(.control, value: model.isUnsaved)
+    }
+
+    private var context: some View {
+        NTextArea(L("O que o assistente deve saber", "What the assistant should know"), text: $model.context, lines: 4...10, isBordered: false)
+            .overlay(alignment: .topLeading) {
+                if model.context.isEmpty {
+                    // Below the first line, which is the name of the field.
+                    Text(L(
+                        "Quem é o cliente, o que as siglas querem dizer, prazos, o que importa.",
+                        "Who the client is, what the acronyms mean, deadlines, what matters."
+                    ))
+                    .nText(.body, NTheme.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 20)
+                    .allowsHitTesting(false)
+                }
+            }
+    }
+
+    // MARK: Connections
+
+    @ViewBuilder private var connections: some View {
+        if model.connections.isEmpty {
+            NButton(L("Conectar um serviço", "Connect a service"), kind: .ghost, size: .small) { model.showConnections() }
+                .padding(.leading, -NTheme.Space.s)
+        } else {
+            PlainButton { showsConnections.toggle() } label: { isHovered in
+                HStack(spacing: NTheme.Space.s) {
+                    marks
+                    Text(summary).nText(.body, isHovered || showsConnections ? NTheme.textPrimary : NTheme.textSecondary).lineLimit(1)
+                        .contentTransition(.opacity)
+                    Image(systemName: "chevron.down").font(NTheme.Fonts.symbol(9, weight: .semibold)).foregroundStyle(NTheme.textTertiary)
+                        .rotationEffect(.degrees(showsConnections ? 180 : 0))
+                }
+                .frame(minHeight: NTheme.minimumTarget)
+            }
+            .nAnimation(.control, value: model.allowed)
+            .nAnimation(.control, value: showsConnections)
+            .accessibilityLabel(L("Conexões permitidas", "Allowed connections"))
+            .accessibilityValue(([summary] + (model.usesEveryConnection ? [] : model.allowed.map(\.name))).joined(separator: ", "))
+            .nPopover(isPresented: $showsConnections, alignment: .trailing) { ConnectionChoice(model: model) }
+        }
+    }
+
+    /// A few of them: how many there are is in the words.
+    private var marks: some View {
+        HStack(spacing: 5) {
+            ForEach(model.allowed.prefix(4)) { connection in
+                ServiceIcon(id: connection.catalogID, name: connection.name, size: 16).transition(.opacity.combined(with: .scale(scale: 0.7)))
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private var summary: String {
+        let allowed = model.allowed
+        if model.usesEveryConnection { return L("Todas", "All of them") }
+        if allowed.isEmpty { return L("Nenhuma", "None") }
+        if allowed.count == 1 { return allowed[0].name }
+        return L("\(allowed.count) de \(model.connections.count)", "\(allowed.count) of \(model.connections.count)")
+    }
+}
+
+/// Every connection with its switch, below the one that allows them all.
+private struct ConnectionChoice: View {
+    @Bindable var model: ProjectModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: NTheme.Space.xs) {
+            NToggle(L("Todas", "All of them"), detail: L("Também as que você conectar depois", "Also those you connect later"), isOn: $model[allows: nil])
+            NDivider().padding(.vertical, NTheme.Space.xs)
+            ViewThatFits(in: .vertical) {
+                lines
+                NScroll { lines }
+            }
+            .frame(maxHeight: 200)
+        }
+        .padding(.horizontal, NTheme.Space.l)
+        .padding(.vertical, NTheme.Space.m)
+        .frame(width: 252)
+    }
+
+    private var lines: some View {
+        VStack(spacing: 0) {
+            ForEach(model.connections) { connection in
+                HStack(spacing: NTheme.Space.m) {
+                    ServiceIcon(id: connection.catalogID, name: connection.name, size: 18).accessibilityHidden(true)
+                    NToggle(connection.name, isOn: $model[allows: connection.id])
+                }
+                .frame(minHeight: NTheme.Space.row)
+            }
+        }
+    }
+}

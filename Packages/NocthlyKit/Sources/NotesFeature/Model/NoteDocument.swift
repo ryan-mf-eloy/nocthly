@@ -170,6 +170,9 @@ final class NoteDocument: Identifiable {
 
     func setPinned(_ isPinned: Bool) { note.isPinned = isPinned }
 
+    /// Only what this page believes. Whoever calls it tells the repository, once the note is there.
+    func setProject(_ id: UUID?) { note.projectID = id }
+
     /// Takes a version changed outside the screen, unless it would replace text the person has just written.
     /// The saver then finds the other version when it writes, and keeps it.
     func adopt(_ stored: Note) {

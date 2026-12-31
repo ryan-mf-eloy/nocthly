@@ -43,6 +43,9 @@ nonisolated struct HomeTime: Sendable {
         return day.replacingOccurrences(of: "-feira", with: "")
     }
 
+    /// "31 de dez.", where there is no room for all of it.
+    var shortToday: String { now.formatted(style.day().month(.abbreviated)) }
+
     /// From ten minutes before the start until the end.
     func isJoinable(_ event: CalendarEvent) -> Bool {
         event.start.addingTimeInterval(-600) <= now && now < event.end

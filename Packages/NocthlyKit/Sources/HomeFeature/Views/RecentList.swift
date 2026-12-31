@@ -18,8 +18,13 @@ struct RecentList: View {
                 ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                     RecentRow(item: item, model: model).staggeredAppear(index: index)
                 }
+                if items.isEmpty, let project = model.desk.current {
+                    Text(L("Nada em \(project.name) ainda", "Nothing in \(project.name) yet")).nText(.body, NTheme.textTertiary).lineLimit(1)
+                        .frame(minHeight: NTheme.Space.row)
+                }
             }
         }
+        .nAnimation(.control, value: model.recents)
     }
 }
 
@@ -29,16 +34,19 @@ private struct RecentRow: View {
 
     var body: some View {
         // Read once: a list of recent things does not need to age while it is looked at.
-        let age = HomeTime(now: model.now()).age(of: item.date)
+        let age = HomeTime(now: model.now()).age(of: item.date), project = model.project(of: item)
         NRow(item.title) {
             model.open(item.route)
         } leading: {
             RecentMark(kind: item.kind).frame(width: 16)
         } trailing: {
-            Text(age)
+            HStack(spacing: NTheme.Space.s) {
+                if let project { NProjectDot(project) }
+                Text(age)
+            }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(item.kindName): \(item.title), \(age)")
+        .accessibilityLabel("\(item.kindName): \([item.title, project?.name, age].compactMap(\.self).joined(separator: ", "))")
     }
 }
 

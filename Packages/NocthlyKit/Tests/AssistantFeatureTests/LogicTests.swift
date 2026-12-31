@@ -390,6 +390,12 @@ struct SuggestionTests {
 
 @MainActor
 struct HistoryTests {
+    private func history(of repository: DemoConversations) -> HistoryModel {
+        var services = AppServices.demo(isEmpty: true)
+        services.conversations = repository
+        return HistoryModel(services: services, now: { now })
+    }
+
     private func conversation(_ title: String, daysAgo: Double) -> Conversation {
         let date = now.addingTimeInterval(-daysAgo * 86_400)
         return Conversation(title: title, createdAt: date, updatedAt: date)
@@ -409,7 +415,7 @@ struct HistoryTests {
     @Test func searchesAndMovesTheSelection() async {
         let repository = DemoConversations(isEmpty: true)
         for (index, title) in ["Café da manhã", "Preços", "Cafeteira"].enumerated() { repository.save(conversation(title, daysAgo: Double(index))) }
-        let model = HistoryModel(repository: repository, now: { now })
+        let model = history(of: repository)
         await model.load()
         #expect(model.selection == nil)
         model.query = "cafe"
@@ -423,7 +429,7 @@ struct HistoryTests {
 
     @Test func renamesWithoutTouchingTheRest() async throws {
         let repository = DemoConversations(isEmpty: false)
-        let model = HistoryModel(repository: repository, now: { now })
+        let model = history(of: repository)
         await model.load()
         model.beginRenaming(DemoData.conversation)
         model.newTitle = "  New \n name "
@@ -438,7 +444,7 @@ struct HistoryTests {
 
     @Test func deletingCanBeUndone() async throws {
         let repository = DemoConversations(isEmpty: false)
-        let model = HistoryModel(repository: repository, now: { now })
+        let model = history(of: repository)
         let undo = try await model.delete(DemoData.conversation)
         #expect(repository.conversations(in: nil, limit: 9).isEmpty)
         try await undo()

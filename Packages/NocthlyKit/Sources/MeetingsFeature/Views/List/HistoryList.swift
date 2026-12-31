@@ -44,6 +44,7 @@ private struct HistoryRow: View {
     let list: MeetingListModel
     let meeting: Meeting
     let showsDivider: Bool
+    @State private var isMoving = false
 
     var body: some View {
         let facts = list.facts[meeting.id]
@@ -55,17 +56,23 @@ private struct HistoryRow: View {
             HStack(spacing: NTheme.Space.m) {
                 let people = facts?.people ?? meeting.attendees
                 if !people.isEmpty { NAvatarStack(people, side: 18, limit: 3) }
+                if let project = model.project(of: meeting) { NProjectDot(project) }
                 Text(MeetingFacts.telling(facts, of: meeting)).font(NTheme.Fonts.number(11, weight: .regular))
                     .foregroundStyle(facts.map { $0.openTasks > 0 } == true ? NTheme.textPrimary : NTheme.textSecondary)
                     .contentTransition(.opacity)
                     .frame(width: HistoryGrid.number, alignment: .trailing)
             }
         } actions: {
+            if model.projects.hasProjects { NIconButton("folder", label: moving) { isMoving = true } }
             NIconButton("trash", label: L("Apagar reunião", "Delete meeting")) { model.delete(meeting) }
         }
+        .nProjectMenu(isPresented: $isMoving, model.projects, selected: meeting.projectID) { model.move(meeting, to: $0) }
+        .accessibilityActions { if model.projects.hasProjects { Button(moving) { isMoving = true } } }
         .nAnimation(.control, value: facts)
         .task(id: Reading(id: meeting.id, turn: list.factsTurn)) { await list.loadFacts(of: meeting.id) }
     }
+
+    private var moving: String { L("Mover para um projeto", "Move to a project") }
 }
 
 private struct WhenLabel: View {
@@ -119,6 +126,8 @@ private struct SearchResultRows: View {
                 action: open
             ) {
                 WhenLabel(meeting: result.meeting, clock: model.clock)
+            } trailing: {
+                if let project = model.project(of: result.meeting) { NProjectDot(project) }
             }
             ForEach(result.moments) { moment in
                 QuietButton(action: { model.open(result.id, at: moment.start, query: list.query) }) { passage(moment, isHovered: $0) }

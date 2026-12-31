@@ -17,12 +17,15 @@ public nonisolated enum MeetingPeeks {
     public static let detectedID = UUID(uuidString: "6E6F6374-686C-4D65-8574-696E67000001") ?? UUID()
 
     /// "Meeting on Zoom. Assist?"
-    public static func detected(_ call: DetectedMeeting) -> Peek {
+    /// - Parameter project: where the meeting will go. The step after the notice can change it.
+    public static func detected(_ call: DetectedMeeting, in project: Project? = nil) -> Peek {
         let title = call.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let question = project.map { L("Quer que o Nocthly acompanhe em \($0.name)?", "Should Nocthly assist in \($0.name)?") }
+            ?? L("Quer que o Nocthly acompanhe?", "Should Nocthly assist?")
         return Peek(
             id: detectedID, symbol: "video.fill", service: CallService.id(of: call),
             title: call.appName.isEmpty ? L("Reunião detectada", "Meeting detected") : L("Reunião no \(call.appName)", "\(call.appName) meeting"),
-            message: title.isEmpty ? L("Quer que o Nocthly acompanhe?", "Should Nocthly assist?") : title,
+            message: title.isEmpty ? question : [title, project?.name].compactMap(\.self).joined(separator: " · "),
             actions: [
                 Peek.Action(id: ActionID.assist, title: L("Acompanhar", "Assist"), isPrimary: true),
                 Peek.Action(id: ActionID.ignore, title: L("Agora não", "Not now")),
@@ -62,6 +65,14 @@ public nonisolated enum MeetingPeeks {
     @MainActor
     public static func announce(_ call: DetectedMeeting?, in notch: NotchModel) {
         if let call { notch.send(.show(detected(call))) } else { notch.send(.dismissPeek(id: detectedID)) }
+    }
+
+    /// The same, and the notice says where the meeting will go.
+    @MainActor
+    public static func announce(_ call: DetectedMeeting?, services: AppServices, in notch: NotchModel) async {
+        guard let call else { return announce(nil, in: notch) }
+        let project = await MeetingPlace.project(for: MeetingStartRequest(call: call), services: services)
+        notch.send(.show(detected(call, in: project)))
     }
 
     /// Shows that the person was called, and later replaces it with the answer. Feed it every value of

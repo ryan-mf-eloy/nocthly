@@ -7,6 +7,9 @@ import SwiftUI
 public struct HomeRootView: View {
     @State private var model: HomeModel
     @State private var toast: NToastItem?
+    @State private var contentHeight: CGFloat = 0
+    /// Of the list of projects, while it is open.
+    @State private var listHeight: CGFloat = 0
     private let askShortcut: String
 
     /// - Parameter askShortcut: the keys that bring the caret here from any app, e.g. "⌃⌥P". Empty when there are none.
@@ -23,10 +26,7 @@ public struct HomeRootView: View {
         NScreen(model.notch) {
             HomeActions(model: model, onFailure: report)
         } accessory: {
-            Text(HomeTime(now: model.now()).today)
-                .nText(.caption, NTheme.textSecondary)
-                .lineLimit(1)
-                .padding(.leading, 6)
+            HomePlace(model: model) { listHeight = $0 }
         } content: {
             VStack(alignment: .leading, spacing: 0) {
                 AskLine(model: model, shortcut: askShortcut, onFailure: report)
@@ -45,15 +45,18 @@ public struct HomeRootView: View {
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fit($0) }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
             .padding(.horizontal, NTheme.Space.inset)
             .padding(.top, NTheme.Space.s - 2)
             .frame(maxHeight: .infinity, alignment: .top)
             .nAnimation(.control, value: model.isTyping)
         }
         .nToast($toast)
+        .onChange(of: contentHeight) { fit() }
+        .onChange(of: listHeight) { fit() }
         .task { await model.run() }
-        .task(id: model.question) {
+        .onChange(of: model.projectID) { Task { await model.followProject() } }
+        .task(id: model.query) {
             // A word is written faster than this.
             if !model.results.isEmpty || model.isTyping { try? await Task.sleep(for: .milliseconds(90)) }
             if !Task.isCancelled { await model.search() }
@@ -62,14 +65,40 @@ public struct HomeRootView: View {
     }
 
     /// The panel is as tall as what it holds.
-    private func fit(_ content: CGFloat) {
+    private func fit() {
         let header = max(model.notch.notchSize.height, 30) + NTheme.Space.xs
-        let height = header + NTheme.Space.s - 2 + content + NTheme.Space.xl
+        let content = NTheme.Space.s - 2 + contentHeight + NTheme.Space.xl
+        let list = listHeight == 0 ? 0 : listHeight + 2 * NTheme.Space.m
+        let height = header + max(content, min(list, 380))
         model.notch.fitPanel(height: height > NotchLayout.size(for: .home).height ? height : nil)
     }
 
     private func report(_ error: any Error) {
         toast = NToastItem(error.localizedDescription, symbol: "exclamationmark.triangle")
+    }
+}
+
+/// The day and the project in use. A long name takes the room of the day, which any clock tells.
+private struct HomePlace: View {
+    let model: HomeModel
+    let onRoom: @MainActor (CGFloat) -> Void
+
+    var body: some View {
+        let time = HomeTime(now: model.now())
+        HStack(spacing: NTheme.Space.s) {
+            ViewThatFits(in: .horizontal) {
+                day(time.today)
+                day(time.shortToday)
+                Color.clear.frame(width: 0, height: 1)
+            }
+            NProjectSwitcher(model.desk, notch: model.notch, onRoom: onRoom).layoutPriority(1)
+        }
+        .nAnimation(.control, value: model.desk.hasProjects)
+        .nAnimation(.control, value: model.projectID)
+    }
+
+    private func day(_ text: String) -> some View {
+        Text(text).nText(.caption, NTheme.textSecondary).lineLimit(1).padding(.leading, 6)
     }
 }
 
@@ -95,5 +124,6 @@ private struct HomeActions: View {
                 Task { do { try await model.stopRecording() } catch { onFailure(error) } }
             }
         }
+        NProjectStart(model.desk, notch: model.notch)
     }
 }

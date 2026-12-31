@@ -12,8 +12,8 @@ enum NotesSamples {
     static var notes: [Note] {
         // The demo's meeting note gives way to a longer one about the same subject.
         DemoData.notes.filter { $0.id != UUID(uuidString: "00000000-0000-4000-8000-000000000007") } + [
-            note(meetingNoteID, meetingBody, age: 5_200, meeting: DemoData.pastMeeting.id),
-            note(draftID, draftBody, age: 8_900),
+            note(meetingNoteID, meetingBody, age: 5_200, meeting: DemoData.pastMeeting.id, in: DemoData.launchProjectID),
+            note(draftID, draftBody, age: 8_900, in: DemoData.launchProjectID),
             note(tableID, tableBody, age: 96_000),
             note(nil, L(
                 "# Ideias para o blog\nPor que escolhemos o notch e não a barra de menus.",
@@ -26,7 +26,7 @@ enum NotesSamples {
             note(nil, L(
                 "# Perguntas para a Priya\nComo medimos retenção na primeira semana do beta?",
                 "# Questions for Priya\nHow do we measure retention in the first week of the beta?"
-            ), age: 420_000),
+            ), age: 420_000, in: DemoData.clientProjectID),
             note(nil, L(
                 "# Convites do beta\nVinte pessoas, metade delas designers.",
                 "# Beta invites\nTwenty people, half of them designers."
@@ -38,13 +38,15 @@ enum NotesSamples {
             note(nil, L(
                 "# Roteiro do vídeo\nAbrir com o notch parado por dois segundos.",
                 "# Video script\nOpen on the idle notch for two seconds."
-            ), age: 1_700_000),
+            ), age: 1_700_000, in: DemoData.launchProjectID),
         ]
     }
 
-    private static func note(_ id: UUID?, _ body: String, age: TimeInterval, meeting: UUID? = nil) -> Note {
+    private static func note(_ id: UUID?, _ body: String, age: TimeInterval, meeting: UUID? = nil, in project: UUID? = nil) -> Note {
         let date = DemoData.now.addingTimeInterval(-age)
-        return Note(id: id ?? UUID(), body: body, createdAt: date.addingTimeInterval(-3_600), updatedAt: date, meetingID: meeting)
+        return Note(
+            id: id ?? UUID(), body: body, createdAt: date.addingTimeInterval(-3_600), updatedAt: date, meetingID: meeting, projectID: project
+        )
     }
 
     private static var meetingBody: String {

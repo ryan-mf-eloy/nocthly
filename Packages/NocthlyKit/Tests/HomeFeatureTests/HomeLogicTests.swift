@@ -414,4 +414,58 @@ struct HomeModelTests {
         #expect(try await services.notes.note(id: id) != nil)
         #expect(notch.state.phase == .expanded(.notes(note: id)))
     }
+
+    // MARK: Projects
+
+    private func recent(_ model: HomeModel) -> [RecentItem] { if case .items(let items) = model.recents { items } else { [] } }
+
+    @Test func aProjectInUseIsAllThatHomeShows() async throws {
+        let services = AppServices.demo()
+        try await services.captures.save(CaptureItem(kind: .screenshot, fileURL: URL(fileURLWithPath: "/a.png"), createdAt: DemoData.now, pixelWidth: 1, pixelHeight: 1))
+        await services.projectDesk.reload()
+        let model = model(services)
+        await model.followProject()
+        #expect(recent(model).contains { $0.kindName == L("Captura", "Screenshot") })
+        let note = try #require(recent(model).first { $0.projectID == DemoData.launchProjectID })
+        #expect(model.project(of: note)?.id == DemoData.launchProjectID)
+
+        services.projectDesk.use(DemoData.clientProjectID)
+        await model.followProject()
+        #expect(!recent(model).isEmpty && recent(model).allSatisfy { $0.projectID == DemoData.clientProjectID })
+        // The whole screen is about it, so no line has to say so.
+        #expect(recent(model).allSatisfy { model.project(of: $0) == nil })
+        model.question = L("lança", "launch")
+        await model.search()
+        #expect(model.results.isEmpty)
+    }
+
+    @Test func theNextEventIsNotOneOfAnotherProject() async {
+        var services = AppServices.demo()
+        services.meetingControl = DemoMeetingControl(live: nil, projects: ["e1": DemoData.launchProjectID, "e3": DemoData.clientProjectID])
+        await services.projectDesk.reload()
+        let model = model(services)
+        func shown() async -> [String] {
+            await model.loadAgenda()
+            return if case .events(let events) = model.agenda { events.map(\.id) } else { [] }
+        }
+        #expect(await shown() == ["e1", "e2", "e3"])
+        services.projectDesk.use(DemoData.clientProjectID)
+        // Nobody knows where "e2" belongs, so it is not hidden.
+        #expect(await shown() == ["e2", "e3"])
+    }
+
+    @Test func whatStartsFromHomeIsBornInTheProject() async throws {
+        let services = AppServices.demo()
+        await services.projectDesk.reload()
+        services.projectDesk.use(DemoData.clientProjectID)
+        let model = model(services)
+        model.question = "Draft the proposal"
+        let id = try await model.createNote()
+        #expect(try await services.notes.note(id: id)?.projectID == DemoData.clientProjectID)
+        model.question = "What is left?"
+        model.ask()
+        #expect(services.handoff.take()?.context.projectID == DemoData.clientProjectID)
+        model.ask(withImage: Data([1]))
+        #expect(services.handoff.take()?.context.projectID == DemoData.clientProjectID)
+    }
 }

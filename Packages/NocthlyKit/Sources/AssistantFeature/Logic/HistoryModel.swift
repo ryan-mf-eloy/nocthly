@@ -35,7 +35,7 @@ nonisolated struct HistoryGroup: Equatable, Identifiable, Sendable {
     }
 }
 
-/// The list of past conversations.
+/// The list of past conversations, those of the project in use.
 @Observable
 final class HistoryModel {
     enum Phase: Equatable { case loading, loaded, failed }
@@ -52,13 +52,22 @@ final class HistoryModel {
     var query = "" { didSet { if query != oldValue { arrange() } } }
 
     @ObservationIgnored private var all: [Conversation] = []
+    @ObservationIgnored let desk: ProjectDesk
     @ObservationIgnored private let repository: any ConversationsRepository
+    @ObservationIgnored private let projects: any ProjectsRepository
     @ObservationIgnored private let now: () -> Date
 
-    init(repository: any ConversationsRepository, now: @escaping () -> Date = { Date() }) {
-        self.repository = repository
+    init(services: AppServices, now: @escaping () -> Date = { Date() }) {
+        repository = services.conversations
+        projects = services.projects
+        desk = services.projectDesk
         self.now = now
     }
+
+    var projectID: UUID? { desk.current?.id }
+
+    /// Only told where the conversations of every project are together.
+    func project(of conversation: Conversation) -> Project? { projectID == nil ? desk.project(conversation.projectID) : nil }
 
     func follow() async {
         // First, so a change made during the first reading is not missed.
@@ -68,12 +77,16 @@ final class HistoryModel {
     }
 
     func load() async {
+        let project = projectID
         do {
-            all = try await repository.conversations(limit: Self.limit)
+            let found = try await repository.conversations(in: project, limit: Self.limit)
+            // Another project may be in use by now, and it is being read too.
+            guard project == projectID else { return }
+            all = found
             phase = .loaded
             arrange()
         } catch {
-            if !Task.isCancelled { phase = .failed }
+            if !Task.isCancelled, project == projectID { phase = .failed }
         }
     }
 
@@ -121,6 +134,12 @@ final class HistoryModel {
         guard !title.isEmpty, var conversation = try await repository.conversation(id: id), conversation.title != title else { return }
         conversation.title = title
         try await repository.save(conversation)
+    }
+
+    /// - Returns: what brings it back.
+    func move(_ conversation: Conversation, to project: UUID?) async throws -> () async throws -> Void {
+        try await projects.assign(.conversation(conversation.id), to: project)
+        return { [projects] in try await projects.assign(.conversation(conversation.id), to: conversation.projectID) }
     }
 
     /// Deletes a conversation and returns what brings it back.

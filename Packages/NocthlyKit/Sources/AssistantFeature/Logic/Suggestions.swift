@@ -94,18 +94,24 @@ nonisolated struct Suggestion: Hashable, Identifiable, Sendable {
 
 extension Suggestion.Facts {
     /// Reads what is at hand. Whatever fails is left out: a suggestion is never worth an error.
-    init(services: AppServices, now: Date) async {
+    /// - Parameter project: leaves out what is not of this one, and the connections it does not allow.
+    init(services: AppServices, project: Project?, now: Date) async {
         async let states = services.connections.currentStates()
-        async let meetings = services.meetings.meetings(limit: 5)
-        async let notes = services.notes.notes()
+        async let meetings = services.meetings.meetings(in: project?.id, limit: 5)
+        async let notes = services.notes.notes(in: project?.id)
         for await meeting in services.meetingControl.live() {
-            live = meeting
+            if project == nil || meeting?.record.meeting.projectID == project?.id { live = meeting }
             break
         }
         if await services.permissions.status(of: .calendar) == .granted {
             events = (try? await services.calendar.events(from: now, to: now.addingTimeInterval(12 * 3600))) ?? []
+            if let project {
+                var own: [CalendarEvent] = []
+                for event in events where await services.meetingControl.suggestedProject(for: nil, event: event) == project.id { own.append(event) }
+                events = own
+            }
         }
-        self.connections = await states
+        connections = await states.filter { project?.connections?.contains($0.id) ?? true }
         self.meetings = (try? await meetings) ?? []
         self.notes = (try? await notes) ?? []
     }

@@ -332,6 +332,8 @@ import Testing
         }
         await screen.reopen()
         screen.repository.state.withLock { $0.failsToWrite = false }
+        // A test beside this one may be quitting, which tries again what failed in every session.
+        await screen.model.session.saver.finish()
         screen.model.document?.retrySaving()
         await screen.model.session.saver.finish()
         #expect(screen.repository.log == ["save v3"])

@@ -114,7 +114,9 @@ final class NoteSaver {
         guard let expected = known[note.id], let stored = try await notes.note(id: note.id),
               stored.body != expected, stored.body != note.body
         else { return }
-        try await notes.save(.conflictCopy(of: stored.body, updatedAt: stored.updatedAt, meetingID: stored.meetingID))
+        try await notes.save(
+            .conflictCopy(of: stored.body, updatedAt: stored.updatedAt, meetingID: stored.meetingID, projectID: stored.projectID)
+        )
         known[note.id] = stored.body
         onConflict?()
     }

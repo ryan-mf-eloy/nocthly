@@ -8,10 +8,21 @@ import Observation
 final class AssistantThread: Identifiable {
     enum Phase: Equatable { case loading, ready, missing, failed }
 
+    /// Which project the conversation belongs to, and so what its answers can see.
+    private enum Reach: Equatable {
+        /// Nothing was asked yet: it goes into the project in use.
+        case inUse
+        /// Chosen before the first question. Using another project counts as changing one's mind.
+        case chosen(UUID?, whileUsing: UUID?)
+        case own(UUID?)
+    }
+
     struct Dependencies {
         var assistant: any AssistantService
         var conversations: any ConversationsRepository
         var connections: any ConnectionManaging
+        var projects: any ProjectsRepository
+        var desk: ProjectDesk
         /// Rebuilds the widgets of a stored conversation.
         var widget: AssistantSession.WidgetBuilder?
         var now: () -> Date
@@ -22,6 +33,7 @@ final class AssistantThread: Identifiable {
     let id: UUID
     private(set) var phase: Phase
     private(set) var title = ""
+    private var reach: Reach
     private(set) var turns: [Turn] = [] { didSet { if isEmpty != turns.isEmpty { isEmpty = turns.isEmpty } } }
     /// Nothing was asked yet. Stored, so what only needs this is not drawn again with every word that arrives.
     private(set) var isEmpty = true
@@ -57,6 +69,42 @@ final class AssistantThread: Identifiable {
         self.id = id
         self.dependencies = dependencies
         phase = isNew ? .ready : .loading
+        reach = isNew ? .inUse : .own(nil)
+    }
+
+    // MARK: Project
+
+    /// `nil` is everything.
+    var projectID: UUID? {
+        let used = dependencies.desk.current?.id
+        switch reach {
+        case .inUse: return used
+        case .chosen(let id, let before): return before == used ? id : used
+        case .own(let id): return id
+        }
+    }
+
+    /// Where a conversation that was not asked anything yet will go.
+    func choose(_ project: UUID?) {
+        if case .own = reach { return }
+        reach = .chosen(project, whileUsing: dependencies.desk.current?.id)
+    }
+
+    /// Leaves that to the project in use again.
+    func followProject() {
+        if case .own = reach { return }
+        reach = .inUse
+    }
+
+    /// Its answers see the other project from the next question on.
+    func move(to project: UUID?) async throws {
+        guard case .own(let before) = reach else { return choose(project) }
+        reach = .own(project)
+        guard isStored || isRunning else { return }
+        do { try await dependencies.projects.assign(.conversation(id), to: project) } catch {
+            reach = .own(before)
+            throw error
+        }
     }
 
     // MARK: Stored conversation
@@ -78,6 +126,7 @@ final class AssistantThread: Identifiable {
             }
             isStored = true
             title = conversation.title
+            reach = .own(conversation.projectID)
             messages = stored
             tools = past
             turns = Turn.turns(stored, tools: past)
@@ -88,7 +137,7 @@ final class AssistantThread: Identifiable {
         }
     }
 
-    /// Takes the title, which is written after the first answer and can be changed in the list. When the
+    /// Takes the title, which is written after the first answer and can be changed in the list, and the project. When the
     /// conversation was erased, such as in the privacy settings, nothing of it stays.
     func refresh() async {
         guard phase == .ready else { return }
@@ -98,6 +147,7 @@ final class AssistantThread: Identifiable {
         if let found {
             isStored = true
             if title != found.title { title = found.title }
+            if reach != .own(found.projectID) { reach = .own(found.projectID) }
         } else if isStored {
             clear()
         }
@@ -218,7 +268,10 @@ final class AssistantThread: Identifiable {
     }
 
     private func start(_ question: ComposerDraft, after preparation: (() async throws -> Void)? = nil) {
-        let text = question.question, context = question.context
+        let text = question.question
+        var context = question.context
+        context.projectID = projectID
+        reach = .own(projectID)
         lastContext = context
         outcome = nil
         isRunning = true

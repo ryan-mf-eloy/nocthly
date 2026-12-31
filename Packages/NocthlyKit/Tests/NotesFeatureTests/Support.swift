@@ -61,7 +61,12 @@ final class RecordingNotes: NotesRepository {
     func note(id: UUID) async throws -> Note? { stored(id) }
 
     func save(_ note: Note) async throws {
-        try await write("save \(note.body)\(note.isPinned ? " (pinned)" : "")") { $0[note.id] = note }
+        try await write("save \(note.body)\(note.isPinned ? " (pinned)" : "")") { notes in
+            var note = note
+            // As the store does: only `assign` moves a note that exists.
+            if let known = notes[note.id] { note.projectID = known.projectID }
+            notes[note.id] = note
+        }
     }
 
     func delete(id: UUID) async throws {
@@ -81,7 +86,7 @@ final class RecordingNotes: NotesRepository {
     func search(_ query: String, in projectID: UUID?, limit: Int) async throws -> [NoteSearchHit] {
         state.withLock { state in
             state.searches.append(query)
-            return state.notes.values.filter { $0.body.localizedCaseInsensitiveContains(query) }
+            return state.notes.values.filter { $0.body.localizedCaseInsensitiveContains(query) && (projectID == nil || $0.projectID == projectID) }
                 .sorted { $0.updatedAt > $1.updatedAt }.prefix(limit).map { NoteSearchHit(note: $0, snippet: "") }
         }
     }
@@ -194,12 +199,19 @@ final class Screen {
     private(set) var model: NotesModel
     private var running: Task<Void, Never>?
 
-    init(
+    convenience init(
         _ notes: [Note] = [], route: UUID? = nil, text: any TextGenerating = FakeWriter(), adjust: (inout AppServices) -> Void = { _ in }
+    ) {
+        self.init(notes, route: route, text: text) { services, _ in adjust(&services) }
+    }
+
+    /// - Parameter adjust: also receives the repository, for services that need the notes.
+    init(
+        _ notes: [Note], route: UUID?, text: any TextGenerating = FakeWriter(), adjust: (inout AppServices, RecordingNotes) -> Void
     ) {
         repository = RecordingNotes(notes)
         var services = AppServices.demo(isEmpty: true)
-        adjust(&services)
+        adjust(&services, repository)
         services.notes = repository
         services.text = text
         self.services = services
