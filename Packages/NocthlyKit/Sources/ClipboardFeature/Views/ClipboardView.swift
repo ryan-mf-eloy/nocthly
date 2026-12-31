@@ -95,7 +95,7 @@ struct ClipboardView: View {
                 case .blocked:
                     NEmptyState(
                         L("O macOS está bloqueando", "macOS is blocking this"),
-                        message: L("Libere o Nocthly nos Ajustes do Sistema para ele ver o que você copia.", "Allow Nocthly in System Settings so it can see what you copy."),
+                        message: L("Permita sempre o Nocthly nos Ajustes do Sistema para ele ver o que você copia.", "Always allow Nocthly in System Settings so it can see what you copy."),
                         symbol: "hand.raised", actionTitle: L("Abrir Ajustes do Sistema", "Open System Settings")
                     ) { model.services.clipboard.openSettings() }
                 case .paused:

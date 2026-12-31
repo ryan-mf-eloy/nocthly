@@ -1,21 +1,86 @@
-/// The 2048 words that wallets make recovery phrases of, in English. From BIP-39, MIT licence.
+/// The words that wallets make recovery phrases of, in the ten languages of BIP-39. MIT licence.
 enum RecoveryWords {
-    /// - Parameter word: as `packed` writes it.
-    static func contains(_ word: UInt64) -> Bool { all.contains(word) }
+    /// One bit for each list a word is in.
+    typealias Lists = UInt16
+    static let listCount = 10
 
-    /// A word of up to eight letters in one number, whatever its case. `nil` for anything else.
-    static func packed(_ word: ArraySlice<UInt8>) -> UInt64? {
-        guard (3...8).contains(word.count) else { return nil }
-        var number: UInt64 = 0
-        for byte in word {
-            guard byte.isLetter else { return nil }
-            number = number << 8 | UInt64(byte | 0x20)
-        }
-        return number
+    /// - Parameter word: letters of any language, one after the other, in any case and with or without accents.
+    static func lists(with word: ArraySlice<UInt8>) -> Lists {
+        guard let first = word.first, word.count >= 3 else { return 0 }
+        // From here on the languages have an alphabet of their own.
+        if first >= 0xE1 { return word.count <= 48 ? others[String(decoding: word, as: UTF8.self)] ?? 0 : 0 }
+        return packed(word).flatMap { latin[$0] } ?? 0
     }
 
-    private static let all = Set(Array(text.utf8).split(whereSeparator: \.isBlank).compactMap(packed))
+    /// A word of up to nine letters in one number, whatever its case and its accents. `nil` for anything else.
+    private static func packed(_ word: ArraySlice<UInt8>) -> UInt64? {
+        guard word.count <= 24 else { return nil }
+        var number: UInt64 = 0, count = 0, index = word.startIndex
+        while index < word.endIndex {
+            var letter = word[index]
+            index += 1
+            if letter >= 0x80 {
+                guard index < word.endIndex else { return nil }
+                let second = word[index]
+                index += 1
+                // The accent by itself, after its letter.
+                if letter == 0xCC || letter == 0xCD { continue }
+                guard letter == 0xC3, let plain = unaccented(second | 0x20) else { return nil }
+                letter = plain
+            }
+            guard letter.isLetter, count < 9 else { return nil }
+            number = number << 5 | UInt64(letter & 0x1F)
+            count += 1
+        }
+        return count >= 3 ? number : nil
+    }
 
+    /// - Parameter byte: the second one of a small letter in Latin-1, as in "\u{e9}".
+    private static func unaccented(_ byte: UInt8) -> UInt8? {
+        switch byte {
+        case 0xA0...0xA5: UInt8(ascii: "a")
+        case 0xA7: UInt8(ascii: "c")
+        case 0xA8...0xAB: UInt8(ascii: "e")
+        case 0xAC...0xAF: UInt8(ascii: "i")
+        case 0xB1: UInt8(ascii: "n")
+        case 0xB2...0xB6: UInt8(ascii: "o")
+        case 0xB9...0xBC: UInt8(ascii: "u")
+        default: nil
+        }
+    }
+
+    private static let latin: [UInt64: Lists] = {
+        var words: [UInt64: Lists] = [:]
+        words.reserveCapacity(12_288)
+        for word in Array(text.utf8).split(whereSeparator: \.isBlank) { if let number = packed(word) { words[number, default: 0] |= 1 } }
+        let lists = [RecoveryLists.spanish, RecoveryLists.french, RecoveryLists.italian, RecoveryLists.portuguese, RecoveryLists.czech]
+        for (index, list) in lists.enumerated() {
+            unfold(list) { word in if let number = packed(Array(word.utf8)[...]) { words[number, default: 0] |= 2 << index } }
+        }
+        return words
+    }()
+
+    /// By text and not by bytes, since the same letter can be written in one piece or in two.
+    private static let others: [String: Lists] = {
+        var words: [String: Lists] = [:]
+        for (index, list) in [RecoveryLists.japanese, RecoveryLists.korean].enumerated() { unfold(list) { words[$0, default: 0] |= 64 << index } }
+        for character in RecoveryLists.chinese + RecoveryLists.simplifiedChinese { words[String(character), default: 0] |= 256 }
+        for character in RecoveryLists.chinese + RecoveryLists.traditionalChinese { words[String(character), default: 0] |= 512 }
+        return words
+    }()
+
+    /// Every word of a list written as in `RecoveryLists`.
+    private static func unfold(_ list: String, _ take: (String) -> Void) {
+        var word: [Character] = []
+        for character in list where !character.isNewline {
+            guard let shared = character.wholeNumberValue, character.isASCII else { word.append(character); continue }
+            if !word.isEmpty { take(String(word)) }
+            word.removeSubrange(min(shared, word.count)...)
+        }
+        take(String(word))
+    }
+
+    /// In English.
     private static let text = """
         abandon ability able about above absent absorb abstract absurd abuse access accident account accuse achieve acid acoustic acquire across
         act action actor actress actual adapt add addict address adjust admit adult advance advice aerobic affair afford afraid again age agent

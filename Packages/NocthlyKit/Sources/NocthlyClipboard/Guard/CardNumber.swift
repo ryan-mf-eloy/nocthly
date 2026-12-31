@@ -5,19 +5,24 @@ enum CardNumber {
         while let start = bytes[index...].firstIndex(where: \.isDigit) {
             let (groups, end) = groups(in: bytes, from: start)
             if isApart(start..<end, in: bytes), isCard(groups) { return true }
+            // "4111 1111 1111 1111 12/30 123", all that is written on it in one line.
+            if groups.count > 4, groups[4].count == 2, isApart(start..<groups[3].endIndex, in: bytes), isCard(Array(groups.prefix(4))) { return true }
             index = end
         }
         return false
     }
 
-    /// Digits with single spaces or hyphens between them.
+    /// Digits with a space, two, a hyphen or a dot between them, the same from the first to the last.
     private static func groups(in bytes: [UInt8], from start: Int) -> (groups: [ArraySlice<UInt8>], end: Int) {
-        var groups: [ArraySlice<UInt8>] = [], index = start
+        var groups: [ArraySlice<UInt8>] = [], index = start, sign: ArraySlice<UInt8>?
         while true {
             let group = bytes[index...].prefix(while: \.isDigit)
             groups.append(group)
-            let next = group.endIndex + 1
-            guard next < bytes.count, bytes[next].isDigit, " -".utf8.contains(bytes[next - 1]) else { return (groups, group.endIndex) }
+            let between = bytes[group.endIndex...].prefix(3).prefix { " -.".utf8.contains($0) }, next = between.endIndex
+            guard next < bytes.count, bytes[next].isDigit, sign == nil || sign == between,
+                  between.count == 1 || between.elementsEqual("  ".utf8)
+            else { return (groups, group.endIndex) }
+            sign = between
             index = next
         }
     }

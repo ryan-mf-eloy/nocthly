@@ -97,8 +97,9 @@ nonisolated enum ClipWords {
             L("Uma senha não foi guardada", "A password was not saved"),
             app.map { L("Veio do \($0)", "It came from \($0)") } ?? L("Veio de um app de senhas", "It came from a password app")
         )
+        // The field can be of an app in the background, which left it on. Then it is no password that was copied.
         case .passwordField: (
-            L("Uma senha não foi guardada", "A password was not saved"), L("Um campo de senha estava aberto", "A password field was open")
+            L("Isto não foi guardado", "This was not saved"), L("Há um campo de senha ativo em algum app", "A password field is active in some app")
         )
         case .excludedApp: (
             L("Isto não foi guardado", "This was not saved"),

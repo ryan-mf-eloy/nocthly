@@ -11,20 +11,36 @@ enum RecoveryKey {
 
     // MARK: Phrases
 
-    /// Twelve or more words of the list, one after the other, numbered or not.
+    /// Twelve or more words of one list, one after the other, numbered or not.
     private static func hasPhrase(_ bytes: [UInt8]) -> Bool {
-        var index = 0, words = 0
+        var index = 0, counts = [Int](repeating: 0, count: RecoveryWords.listCount), isCounting = false
+        var recent: [ArraySlice<UInt8>] = []
+        func reset() {
+            guard isCounting else { return }
+            for list in counts.indices { counts[list] = 0 }
+            isCounting = false
+            recent = []
+        }
         while index < bytes.count {
             let byte = bytes[index]
-            guard byte.isLetter else {
-                if !byte.isBlank, !byte.isDigit, !".):".utf8.contains(byte) { words = 0 }
+            // The wide space of Japanese.
+            if byte == 0xE3, bytes[index...].starts(with: [0xE3, 0x80, 0x80]) { index += 3; continue }
+            guard byte.isLetter || byte >= 0x80 else {
+                if !byte.isBlank, !byte.isDigit, !".):".utf8.contains(byte) { reset() }
                 index += 1
                 continue
             }
-            let word = bytes[index...].prefix(while: \.isLetter)
-            words = RecoveryWords.packed(word).map(RecoveryWords.contains) == true ? words + 1 : 0
-            if words == 12 { return true }
-            index = word.endIndex
+            var end = index
+            while end < bytes.count, bytes[end].isLetter || bytes[end] >= 0x80, !(bytes[end] == 0xE3 && bytes[end...].starts(with: [0xE3, 0x80, 0x80])) { end += 1 }
+            let word = bytes[index..<end], lists = RecoveryWords.lists(with: word)
+            index = end
+            guard lists != 0 else { reset(); continue }
+            isCounting = true
+            if recent.count == 12 { recent.removeFirst() }
+            recent.append(word)
+            for list in counts.indices { counts[list] = lists & 1 << list == 0 ? 0 : counts[list] + 1 }
+            // A column that says "open" in every row is of a sheet.
+            if counts.contains(where: { $0 >= 12 }), Set(recent).count >= 6 { return true }
         }
         return false
     }
@@ -112,6 +128,7 @@ enum RecoveryKey {
     /// The codes that are left when the phone is not, below what their page calls them: "1. 1234 5678", "bbac4560f7e6f121".
     private static func areBackupCodes(_ bytes: [UInt8]) -> Bool {
         guard bytes.count <= 2_000 else { return false }
+        if areBareCodes(bytes) { return true }
         let lowercased = bytes.map { $0.isUpper ? $0 + 0x20 : $0 }
         guard titles.contains(where: { lowercased.firstRange(of: $0) != nil }) else { return false }
         let words = bytes.split(whereSeparator: \.isBlank)
@@ -119,6 +136,29 @@ enum RecoveryKey {
             word.count >= 4 && word.contains(where: \.isDigit) && word.allSatisfy { $0.isAlphanumeric || $0 == UInt8(ascii: "-") }
         }
         return codes >= 6 && codes * 3 >= words.count
+    }
+
+    /// The same without a title: one in each line and nothing else, eight characters each. Orders, dates and telephones look like
+    /// this too, but those of a list start alike or come in order.
+    private static func areBareCodes(_ bytes: [UInt8]) -> Bool {
+        let codes = bytes.split(whereSeparator: { $0 == 0x0A || $0 == 0x0D }).map { line -> [UInt8] in
+            let words = line.split(whereSeparator: \.isBlank)
+            // "1. 1234 5678"
+            let rest = words.count > 1 && words[0].last == UInt8(ascii: ".") ? words.dropFirst() : words[...]
+            return rest.count == 1 || rest.count == 2 && rest.allSatisfy { $0.count == 4 } ? Array(rest.joined()) : []
+        }.filter { !$0.isEmpty }
+        guard (8...20).contains(codes.count), codes.allSatisfy({ $0.count == 8 && $0.allSatisfy(\.isAlphanumeric) }),
+              codes.count == bytes.split(whereSeparator: { $0 == 0x0A || $0 == 0x0D }).count(where: { !$0.allSatisfy(\.isBlank) }),
+              Set(codes.map { $0[0] }).count >= 5
+        else { return false }
+        let all = codes.joined()
+        if all.allSatisfy(\.isDigit) {
+            let areDates = codes.allSatisfy { ["19", "20"].contains(String(decoding: $0[4..<6], as: UTF8.self)) }
+            let areInOrder = zip(codes, codes.dropFirst()).allSatisfy { $0.lexicographicallyPrecedes($1) }
+            return codes.count >= 10 && !areDates && !areInOrder
+        }
+        let shape = WordShape(String(decoding: Array(all), as: UTF8.self))
+        return shape.hasDigit && shape.hasLower != shape.hasUpper && shape.averageRun < 2.6
     }
 
     private static let titles: [StaticString] = [
