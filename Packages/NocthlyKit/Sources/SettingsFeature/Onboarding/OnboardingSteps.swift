@@ -117,7 +117,7 @@ private struct DoneStep: View {
         VStack(spacing: NTheme.Space.xl) {
             CentredText(
                 title: L("Pronto", "All set"),
-                text: L("Para abrir de novo, use o atalho ou clique no notch.", "To open it again, use the shortcut or click the notch.")
+                text: L("Para abrir ou fechar, em qualquer app, use o atalho.", "To open or close it, in any app, use the shortcut.")
             )
             NKeyCaps(keys, size: .large)
         }

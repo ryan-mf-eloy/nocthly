@@ -29,7 +29,7 @@ struct ConversationView: View {
             .layoutPriority(1)
         }
         .nAnimation(.route, value: approvals.first?.id)
-        .task { await thread.follow() }
+        .task { await thread.load() }
     }
 
     @ViewBuilder
@@ -47,7 +47,7 @@ struct ConversationView: View {
                 L("Esta conversa não existe mais", "This conversation no longer exists"), symbol: "bubble.left",
                 actionTitle: L("Nova conversa", "New conversation"), action: onNew
             )
-        case .ready where thread.turns.isEmpty:
+        case .ready where thread.isEmpty:
             StartView(thread: thread, session: session)
         case .ready:
             TranscriptView(thread: thread, session: session, onToast: onToast)

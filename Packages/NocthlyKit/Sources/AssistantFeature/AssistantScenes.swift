@@ -116,7 +116,7 @@ private enum AssistantSamples {
             .toolStarted(agenda, nil),
             .toolFinished(.text(L("O acesso ao calendário está desligado.", "Calendar access is off."), callID: agenda.id, isError: true), nil),
             .toolStarted(message, DemoData.slackTool),
-            .toolFinished(.text("The person did not allow this action.", callID: message.id, isError: true), nil),
+            .toolFinished(.interrupted(.notAllowed, "The person did not allow this action.", callID: message.id), nil),
             .toolStarted(meetings, nil),
         ]
     }

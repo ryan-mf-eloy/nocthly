@@ -25,6 +25,9 @@ struct ProviderCard: View {
                 if !isEditing { action.layoutPriority(1) }
             }
             if !isEditing, let detail = state.detail { CaptionText(detail) }
+            if providers.stuckKey == id {
+                ProblemText(L("Não deu para remover a chave das Chaves do macOS.", "Could not remove the key from the macOS Keychain."))
+            }
             if case .copyCommand(let command) = state.action { CommandLine(command: command, system: system) }
             if isEditing { KeyEntry(id: id, providers: providers, system: system).transition(.opacity) }
             if let note = id.billingNote, !isCompact || state.tone != .off { CaptionText(note) }
@@ -32,6 +35,7 @@ struct ProviderCard: View {
         .settingsLine()
         .nAnimation(.control, value: isEditing)
         .nAnimation(.control, value: state)
+        .nAnimation(.control, value: providers.stuckKey)
     }
 
     @ViewBuilder

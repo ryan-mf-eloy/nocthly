@@ -15,11 +15,11 @@ struct ScrollFollowTests {
     @Test func goesToTheEndAsTextArrives() {
         var follow = ScrollFollow()
         let moves1 = follow.update(position(0, 500))
-        #expect(moves1)
+        #expect(moves1 == .end)
         let moves2 = follow.update(position(300, 500))
-        #expect(!moves2)
+        #expect(moves2 == nil)
         let moves3 = follow.update(position(300, 540))
-        #expect(moves3)
+        #expect(moves3 == .end)
     }
 
     @Test func stopsWhenThePersonScrollsUp() {
@@ -29,7 +29,7 @@ struct ScrollFollowTests {
         _ = follow.update(position(290, 510))
         #expect(!follow.isFollowing)
         let moves4 = follow.update(position(290, 900))
-        #expect(!moves4)
+        #expect(moves4 == nil)
     }
 
     @Test func followsAgainNearTheEndOrOnRequest() {
@@ -44,6 +44,21 @@ struct ScrollFollowTests {
         #expect(follow.isFollowing)
     }
 
+    @Test func keepsThePlaceWhenOlderTurnsAppear() {
+        var follow = ScrollFollow()
+        _ = follow.update(position(300, 500))
+        _ = follow.update(position(0, 500))
+        follow.reveal()
+        let revealed = follow.update(position(0, 1700))
+        #expect(revealed == .offset(1200))
+        let settled = follow.update(position(1200, 1700))
+        #expect(settled == nil)
+        #expect(!follow.isFollowing)
+        // Only once: text that arrives later is below.
+        let later = follow.update(position(1200, 1900))
+        #expect(later == nil)
+    }
+
     @Test func ignoresBouncesAndLayoutChanges() {
         var follow = ScrollFollow()
         _ = follow.update(position(300, 500))
@@ -55,7 +70,7 @@ struct ScrollFollowTests {
         #expect(follow.isFollowing)
         // The field grew.
         let moves5 = follow.update(position(200, 400, 150))
-        #expect(moves5)
+        #expect(moves5 == .end)
     }
 }
 
@@ -113,8 +128,10 @@ struct ToolTests {
     @Test func readsHowAToolEnded() {
         #expect(ToolActivity.state(of: .text("ok", callID: "1")) == .done)
         #expect(ToolActivity.state(of: .text("Server error", callID: "1", isError: true)) == .failed)
-        #expect(ToolActivity.state(of: .text("The person did not allow this action. Do not", callID: "1", isError: true)) == .denied)
-        #expect(ToolActivity.state(of: .text("Cancelled.", callID: "1", isError: true)) == .cancelled)
+        #expect(ToolActivity.state(of: .interrupted(.notAllowed, "No", callID: "1")) == .notAllowed)
+        #expect(ToolActivity.state(of: .interrupted(.cancelled, "Stop", callID: "1")) == .cancelled)
+        // A server's own words prove nothing.
+        #expect(ToolActivity.state(of: .text("Cancelled by the server", callID: "1", isError: true)) == .failed)
     }
 
     @Test func humanizesNames() {

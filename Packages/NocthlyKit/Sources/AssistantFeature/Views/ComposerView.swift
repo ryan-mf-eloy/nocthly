@@ -44,7 +44,7 @@ struct ComposerView: View {
 
     private var placeholder: String {
         if thread.isEditing { return L("Reescreva a pergunta", "Rewrite the question") }
-        return thread.turns.isEmpty ? L("Pergunte qualquer coisa", "Ask anything") : L("Continue a conversa", "Continue the conversation")
+        return thread.isEmpty ? L("Pergunte qualquer coisa", "Ask anything") : L("Continue a conversa", "Continue the conversation")
     }
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: NTheme.Radius.card, style: .continuous) }

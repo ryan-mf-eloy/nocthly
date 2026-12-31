@@ -63,7 +63,7 @@ struct GeneralSection: View {
 
     private func detail(of hotkey: Hotkey) -> String? {
         if isOnlyWayMissing(hotkey) {
-            return L("Sem ele, só dá para abrir com o ponteiro no notch.", "Without it, only the pointer on the notch opens it.")
+            return L("Sem ele, só dá para abrir pelo Finder ou pelo Spotlight.", "Without it, only Finder or Spotlight opens it.")
         }
         return hotkey == .panic ? L("Some na hora, com tudo o que estiver aberto", "Gone at once, with everything that is open") : nil
     }

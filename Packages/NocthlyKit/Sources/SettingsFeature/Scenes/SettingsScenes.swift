@@ -148,6 +148,9 @@ public enum SettingsScenes {
                 services.backends[0] = SceneBackend(id: .anthropicAPI, behaviour: .refusesKey)
             },
             scene("ai-key-remove", .ai) { _ in } prepare: { $0.providers.removing = .anthropicAPI },
+            scene("ai-key-stuck", .ai) { $0.secrets = SceneSecrets() } prepare: { model in
+                Task { await model.providers.removeKey(of: .anthropicAPI) }
+            },
         ]
     }
 

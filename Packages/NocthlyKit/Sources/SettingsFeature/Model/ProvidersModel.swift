@@ -16,6 +16,8 @@ final class ProvidersModel {
     var draft = ""
     private(set) var draftProblem: String?
     private(set) var isSaving = false
+    /// The Keychain did not let go of this provider's key.
+    private(set) var stuckKey: BackendID?
     /// The provider whose key is about to be removed.
     var removing: BackendID?
     var isAskingToRemove: Bool {
@@ -101,6 +103,7 @@ final class ProvidersModel {
         editing = id
         draft = ""
         draftProblem = nil
+        stuckKey = nil
     }
 
     /// Whether what was typed can be this provider's key. Explains the problem when it cannot.
@@ -126,7 +129,9 @@ final class ProvidersModel {
 
     /// Purposes that used this provider go back to automatic, or they would fail without the key.
     func removeKey(of id: BackendID) async {
-        guard await Self.store(nil, for: id, in: secrets) else { return }
+        let isGone = await Self.store(nil, for: id, in: secrets)
+        stuckKey = isGone ? nil : id
+        guard isGone else { return }
         refusals[id] = nil
         models[id] = nil
         settings.settings.ai.models = settings.settings.ai.models.filter { $0.value.backend != id }

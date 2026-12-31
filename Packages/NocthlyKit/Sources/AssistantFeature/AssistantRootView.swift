@@ -98,7 +98,7 @@ public struct AssistantRootView: View {
     private func title(_ thread: AssistantThread) -> String {
         if isHistoryOpen { return L("Conversas", "Conversations") }
         if !thread.title.isEmpty { return thread.title }
-        return thread.turns.isEmpty ? L("Assistente", "Assistant") : L("Nova conversa", "New conversation")
+        return thread.isEmpty ? L("Assistente", "Assistant") : L("Nova conversa", "New conversation")
     }
 
     // MARK: Keyboard
@@ -158,14 +158,15 @@ public struct AssistantRootView: View {
         notch.send(.open(.assistant(conversation: conversation)))
     }
 
-    private func delete(_ conversation: Conversation) {
+    private func delete(_ deleted: Conversation) {
         Task {
             do {
-                session.forget(conversation.id)
-                let undo = try await history.delete(conversation)
-                if shown == conversation.id {
+                session.forget(deleted.id)
+                let undo = try await history.delete(deleted)
+                if shown == deleted.id {
+                    // Set first, or following the route would close the list the person is in.
+                    conversation = nil
                     notch.send(.open(.assistant(conversation: nil)))
-                    isHistoryOpen = true
                 }
                 toast = NToastItem(L("Conversa apagada", "Conversation deleted")) {
                     Task { do { try await undo() } catch { report(error) } }

@@ -199,6 +199,24 @@ struct SessionTests {
         #expect(repository.messages(in: conversation.id) == [old, reply])
     }
 
+    /// The first retry is stopped while it still waits for the stopped answer to be saved.
+    @Test func retryingAfterAStoppedRetryReplacesTheAnswer() async {
+        let clock = Mutex(Date())
+        let session = AssistantSession(
+            services: services, notch: notch, settings: SettingsStore(fileURL: nil), now: { clock.withLock { $0 } }, settling: .milliseconds(30)
+        )
+        let thread = session.fresh
+        thread.ask("Hello")
+        await wait { assistant.sent.count == 1 }
+        thread.stop()
+        clock.withLock { $0 += 60 }
+        thread.retry()
+        thread.stop()
+        thread.retry()
+        await wait { assistant.sent.count == 2 }
+        #expect(repository.messages(in: thread.id).map(\.text) == ["Hello"])
+    }
+
     @Test func editingReplacesTheQuestionAndGivesTheDraftBack() async {
         let thread = await ask("Helo")
         answer("Hi")
@@ -239,6 +257,32 @@ struct SessionTests {
         let gone = session.thread(for: UUID())
         await gone.load()
         #expect(gone.phase == .missing)
+    }
+
+    @Test func aConversationErasedElsewhereLeavesNothingBehind() async {
+        let thread = await ask("Secret")
+        answer("Very secret")
+        await wait { thread.turns.last?.answer.isEmpty == false && thread.title == "Secret" }
+        repository.delete(id: thread.id)
+        await wait { thread.phase == .missing }
+        #expect(thread.turns.isEmpty)
+        #expect(thread.title.isEmpty)
+        #expect(!thread.isRunning)
+        await wait { assistant.stopped == 1 }
+        #expect(notch.state.peeks.isEmpty)
+    }
+
+    @Test func theMarkOfAnErasedAnswerGoesWithIt() async {
+        let thread = await ask("Secret")
+        notch.send(.close)
+        session.hide()
+        answer("Very secret")
+        finish()
+        await wait { session.hasNews }
+        #expect(notch.state.peeks.count == 1)
+        repository.delete(id: thread.id)
+        await wait { !session.hasNews }
+        #expect(notch.state.peeks.isEmpty)
     }
 
     // MARK: Drafts
@@ -339,6 +383,21 @@ struct SessionTests {
         #expect(session.thread(waitingFor: DemoData.approval) === thread)
     }
 
+    /// Command-line agents ask through the bridge, which can be faster than their own report of the call.
+    @Test func anApprovalThatComesBeforeItsToolFindsIt() async {
+        let thread = await ask("Tell them")
+        session.hide()
+        notch.send(.close)
+        let decision = Task { await services.approvals.decide(DemoData.approval) }
+        await wait { notch.state.peeks.first?.route == .assistant(conversation: nil) }
+        let call = DemoData.approval.call
+        assistant.sent[0].continuation.yield(.toolStarted(ToolCall(id: "toolu_9", name: call.name, arguments: call.arguments), DemoData.slackTool))
+        await wait { thread.turns.last?.tools.first?.state == .waiting }
+        #expect(notch.state.peeks.map(\.route) == [.assistant(conversation: thread.id)])
+        session.answer(DemoData.approval, .deny)
+        #expect(await decision.value == .deny)
+    }
+
     @Test func deletingStopsTheAnswer() async {
         let thread = await ask("Hello")
         session.forget(thread.id)
@@ -347,6 +406,16 @@ struct SessionTests {
         #expect(!session.hasNews)
         #expect(session.thread(for: thread.id) !== thread)
     }
+}
+
+/// Ready while it has a key.
+private struct KeyedBackend: AgentBackend {
+    let secrets: InMemorySecretStore
+    var id: BackendID { .openAIAPI }
+    var runsToolLoop: Bool { false }
+    func availability() -> BackendAvailability { secrets.secret(for: id.rawValue) == nil ? .needsKey : .ready(detail: nil) }
+    func models() -> [ModelInfo] { [] }
+    func stream(_ request: AgentRequest) -> AsyncThrowingStream<AgentEvent, any Error> { AsyncThrowingStream { $0.finish() } }
 }
 
 @MainActor
@@ -360,9 +429,24 @@ struct ModelChoicesTests {
         #expect(models.title == L("Automático", "Automatic"))
         models.selection = ModelRef(backend: .claudeCLI, model: "smart")
         #expect(settings.settings.ai.models[.assistant]?.backend == .claudeCLI)
-        #expect(models.title == "Claude Agent · smart")
+        #expect(models.title == "Claude Agent · " + L("inteligente", "smart"))
         models.selection = nil
         #expect(settings.settings.ai.models[.assistant] == nil)
+    }
+
+    @Test func aKeyAddedOrRemovedCountsAtOnce() async {
+        let secrets = InMemorySecretStore()
+        let models = ModelChoices(
+            backends: [DemoBackend(id: .claudeCLI, state: .ready(detail: nil)), KeyedBackend(secrets: secrets)], settings: SettingsStore(fileURL: nil)
+        )
+        await models.load()
+        #expect(models.groups?.map(\.backend) == [.claudeCLI])
+        secrets.setSecret("key", for: "openAIAPI")
+        await models.load()
+        #expect(models.groups?.map(\.backend) == [.claudeCLI, .openAIAPI])
+        secrets.setSecret(nil, for: "openAIAPI")
+        await models.load()
+        #expect(models.groups?.map(\.backend) == [.claudeCLI])
     }
 
     @Test func knowsWhenNobodyCanAnswer() async {
