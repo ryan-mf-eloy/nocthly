@@ -93,6 +93,7 @@ nonisolated struct MeetingDisclosure: Hashable, Sendable {
     }
 
     var appName: String?
+    var isInBrowser: Bool
     var keepsAudio: Bool
     /// What the others share is kept as images. Without this, only the ones the person saves by hand.
     var keepsImages: Bool
@@ -101,6 +102,7 @@ nonisolated struct MeetingDisclosure: Hashable, Sendable {
     init(settings: AppSettings, request: MeetingStartRequest) {
         let app = request.call?.appName ?? ""
         appName = app.isEmpty ? nil : app
+        isInBrowser = request.call.map(CallService.isInBrowser) ?? false
         keepsAudio = settings.meetings.keepsAudio
         keepsImages = settings.meetings.capturesSharedScreen
         let backends = [ModelPurpose.summary, .quick, .meetingAnswer].compactMap { settings.model(for: $0)?.backend }
@@ -116,7 +118,10 @@ nonisolated struct MeetingDisclosure: Hashable, Sendable {
     }
 
     /// Whose sound is heard besides the person's.
-    var sound: String { appName.map { L("som do \($0)", "\($0) sound") } ?? L("todo o som deste Mac", "all the sound of this Mac") }
+    var sound: String {
+        if isInBrowser { return L("todo o som do navegador", "all the sound of the browser") }
+        return appName.map { L("som do \($0)", "\($0) sound") } ?? L("todo o som deste Mac", "all the sound of this Mac")
+    }
 
     /// The way of the audio.
     var audio: String {

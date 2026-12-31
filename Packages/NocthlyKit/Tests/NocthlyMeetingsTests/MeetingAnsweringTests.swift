@@ -69,6 +69,16 @@ private struct FakeAssistant: AssistantService {
         #expect(try await answer(assistant).sources == ["Linear"])
     }
 
+    /// "Search notes" is something to do, and not where the answer was found.
+    @Test func whatIsPartOfNocthlyIsNamedAsAPlace() async throws {
+        let names = ["notes_search", "notes_read", "meeting_current", "calendar_events"]
+        let assistant = FakeAssistant(updates: names.flatMap { name -> [AssistantUpdate] in
+            let tool = ToolDescriptor(name: name, title: "Search", description: "", inputSchema: [:], access: .read)
+            return [.toolStarted(ToolCall(id: name, name: name, arguments: [:]), tool), .toolFinished(.text("ok", callID: name), nil)]
+        } + [said("Pronto.")])
+        #expect(try await answer(assistant).sources == [L("Notas", "Notes"), L("Agenda", "Calendar")])
+    }
+
     @Test func recordedSpeechTravelsAsContextOfAReadOnlyTurn() async throws {
         let assistant = FakeAssistant(updates: [said("Ok.")])
         _ = try await answer(assistant)

@@ -48,6 +48,36 @@ struct MeetingWindowPickerTests {
         #expect(sight([window(5, "Reunião de pais", chrome)], chrome, title: "Reunião no Google Meet") == .none)
     }
 
+    /// One tab away from the meeting there is often its own document, with the same name.
+    @Test(arguments: [
+        "Revisão da beta - Google Docs", "Revisão da beta – Figma", "Invitation: Revisão da beta - ana@example.com - Gmail", "Revisão da beta",
+        "Zoom Meeting - ana@example.com - Example Mail", "Como gravar no Google Meet: um guia", "Reunião com fornecedores - Google Docs",
+        "Meeting with Ana - Notion", "Settings screen – Figma", "Tela de login – Figma",
+    ])
+    func thePersonsOwnPagesAreNotTheMeeting(title: String) {
+        for bundleID in [chrome, nil] {
+            #expect(sight([window(1, title, chrome)], bundleID, title: "Revisão da beta") == .none)
+        }
+        #expect(sight([window(1, title, "com.apple.iWork.Keynote")], nil, title: "Revisão da beta") == .none)
+    }
+
+    @Test(arguments: [
+        "Meet – Revisão da beta", "Meet - abc-defg-hij - Google Chrome", "Revisão da beta - Google Meet", "Revisão da beta | Microsoft Teams",
+        "Revisão da beta - Zoom", "Zoom Meeting",
+    ])
+    func thePageOfTheMeetingIs(title: String) {
+        for bundleID in [chrome, nil] {
+            #expect(sight([window(1, title, chrome)], bundleID, title: "Revisão da beta") == .windows([.init(id: 1, isCertain: true)]))
+        }
+    }
+
+    @Test func aChannelIsNotTheCallNamedAfterIt() {
+        let discord = "com.hnc.Discord", slack = "com.tinyspeck.slackmacgap"
+        #expect(sight([window(1, "#general | Equipe - Discord", discord)], discord, title: "#general") == .windows([.init(id: 1, isCertain: false)]))
+        #expect(sight([window(1, "general (Channel) - Equipe - Slack", slack)], slack, title: "general (Channel)") == .none)
+        #expect(ids(sight([window(1, "Huddle with Ana - Equipe - Slack", slack)], slack)) == [1])
+    }
+
     @Test func messagesAndAgendaAreNotTheMeeting() {
         for title in ["Chat | Ana Souza | Microsoft Teams", "Calendário | Microsoft Teams", "Microsoft Teams"] {
             #expect(sight([window(1, title, teams)], teams, title: "Ana Souza") == .none)
@@ -117,6 +147,14 @@ struct ShareWordsTests {
         #expect(ShareWords("Mute  Camera  Share  Leave").showsCallControls)
         #expect(ShareWords("Câmera  Mudo  Compartilhar  Sair").showsCallControls)
         #expect(!ShareWords("Sair da conta e editar o perfil").showsCallControls)
+    }
+
+    @Test func whatIsInsideThePictureIsNotTheApp() {
+        let chat = "Ana is sharing the numbers. I have to leave, can you turn on the video?"
+        #expect(ShareWords(chat).showsCallControls && ShareWords(chat).saysSomebodyShares)
+        let outside = ShareWords("general  Inbox\n" + chat, outside: chat)
+        #expect(!outside.showsCallControls && !outside.saysSomebodyShares)
+        #expect(ShareWords("Mute  Video  Leave\n" + chat, outside: chat).showsCallControls)
     }
 
     @Test func namesAndButtonsAreNotContent() {

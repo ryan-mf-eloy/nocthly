@@ -5,8 +5,12 @@ nonisolated struct AnswerSource: Hashable, Identifiable, Sendable {
     let service: String
     let title: String
     var id: String { "\(service): \(title)" }
-    /// As in the catalog of services: "Google Calendar" is "google-calendar".
-    var serviceID: String { service.lowercased().replacing(" ", with: "-") }
+    /// As in the catalog of services: "Google Calendar" is "google-calendar". What is part of Nocthly was written in the
+    /// language of that moment.
+    var serviceID: String {
+        let name = service.lowercased().replacing(" ", with: "-")
+        return ["notas": "notes", "reuniões": "meetings", "agenda": "calendar"][name] ?? name
+    }
 
     static func parse(_ sources: [String]) -> [AnswerSource] {
         var seen: Set<AnswerSource> = []

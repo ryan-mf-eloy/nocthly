@@ -84,6 +84,28 @@ final class AskedPermissions: PermissionsService {
     func openSettings(for kind: PermissionKind) {}
 }
 
+/// Refuses reminders until somebody asks for the permission.
+final class LockedReminders: CalendarService, PermissionsService {
+    private struct Denied: LocalizedError { var errorDescription: String? { "Access to Reminders is off." } }
+
+    let created = MutexBox<[String]>([])
+    private let isAllowed = MutexBox(false)
+
+    func events(from start: Date, to end: Date) -> [CalendarEvent] { [] }
+    func addReminder(title: String, notes: String?, due: Date?) throws {
+        guard isAllowed.withLock({ $0 }) else { throw Denied() }
+        created.withLock { $0.append(title) }
+    }
+    func changes() -> AsyncStream<Void> { AsyncStream { $0.finish() } }
+
+    func status(of kind: PermissionKind) -> PermissionStatus { isAllowed.withLock { $0 } ? .granted : .notDetermined }
+    func request(_ kind: PermissionKind) -> PermissionStatus {
+        isAllowed.withLock { $0 = true }
+        return .granted
+    }
+    func openSettings(for kind: PermissionKind) {}
+}
+
 /// Waits for work that other tasks finish, without a fixed pause.
 @MainActor
 func eventually(_ condition: () async -> Bool, sourceLocation: SourceLocation = #_sourceLocation) async {

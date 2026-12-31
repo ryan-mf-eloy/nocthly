@@ -115,6 +115,14 @@ extension MeetingsFeatureSuite {
             }
         }
 
+        /// The tap hears the browser, whatever the service of the call is.
+        @Test func aCallInABrowserSaysThatAllOfItIsHeard() {
+            let meet = DetectedMeeting(bundleID: "com.google.Chrome", appName: "Google Meet", title: "Review")
+            let model = consent(MeetingStartRequest(call: meet))
+            #expect(model.service == "google-meet")
+            #expect(inLanguage(.english) { model.disclosure.sound } == "all the sound of the browser")
+        }
+
         @Test func anUnknownProviderIsNotHidden() {
             let disclosure = MeetingDisclosure(settings: AppSettings(), request: MeetingStartRequest())
             #expect(disclosure.destination == .providers([]))
@@ -142,6 +150,11 @@ extension MeetingsFeatureSuite {
             #expect(waiting.actions.map(\.id) == ["meeting.open"])
             #expect(answered.actions.map(\.id) == ["meeting.copyAnswer", "meeting.open"])
             #expect(answered.title == "What was the rate?" && answered.message == "0.8%")
+        }
+
+        /// The notice is plain text, and what is copied from it goes to a chat.
+        @Test func theNoticeSaysTheAnswerWithoutItsMarks() {
+            #expect(MeetingPeeks.called(mention("It was **0.8%** [23:58], see [the notes](https://example.com).")).message == "It was 0.8%, see the notes.")
         }
 
         @Test func thereIsNothingToCopyWithoutAnAnswer() {

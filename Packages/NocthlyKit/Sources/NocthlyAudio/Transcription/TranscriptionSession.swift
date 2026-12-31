@@ -41,6 +41,8 @@ actor TranscriptionSession {
     private var warnings: [(origin: WarningOrigin, warning: MeetingWarning)] = []
     private var microphoneReady: CheckedContinuation<Void, Never>?
     private var isMicrophoneSettled = false
+    /// The microphone waits to be allowed, so whatever happens to the others is all there is.
+    private var isMicrophoneDenied = false
 
     init(
         engine: any TranscriptionEngine, capture: any AudioCapturing, audioFolder: URL?,
@@ -178,14 +180,15 @@ actor TranscriptionSession {
                 try await capture.capture(id, into: ring, report: report)
             } catch {
                 guard !Task.isCancelled else { return }
-                await self.captureFailed(id, error)
+                await self.captureFailed(id)
             }
         }
     }
 
-    private func handle(_ event: CaptureEvent, from id: AudioSource, at time: UInt64) {
+    private func handle(_ event: CaptureEvent, from id: AudioSource, at time: UInt64) async {
         guard !isStopping else { return }
         if id == .me {
+            isMicrophoneDenied = event == .microphoneDenied
             if event == .opening { limitMicrophoneLead() } else { settleMicrophone() }
         }
         if event == .started, !isListening {
@@ -194,6 +197,7 @@ actor TranscriptionSession {
             emit(.listening)
         }
         if event != .opening { warn(event.warning, about: .capture(id)) }
+        if isMicrophoneDenied, failed.contains(.others) { await fail(.me) }
     }
 
     /// Counts from the moment the microphone is being opened: the permission dialog may take as long as it wants.
@@ -204,14 +208,8 @@ actor TranscriptionSession {
         }
     }
 
-    private func captureFailed(_ id: AudioSource, _ error: any Error) async {
+    private func captureFailed(_ id: AudioSource) async {
         let warning = switch id {
-        case .me where error is CaptureFailure:
-            MeetingWarning(
-                L("Sem acesso ao microfone, só os outros são transcritos.",
-                  "Without access to the microphone, only the others are transcribed."),
-                permission: .microphone
-            )
         case .me:
             MeetingWarning(L("Não foi possível abrir o microfone. Os outros continuam sendo transcritos.",
                              "The microphone could not be opened. The others are still transcribed."))
@@ -226,8 +224,9 @@ actor TranscriptionSession {
     }
 
     /// One source ends; the other goes on. When both are gone, `run()` throws instead of warning.
-    private func fail(_ id: AudioSource, _ warning: MeetingWarning) async {
+    private func fail(_ id: AudioSource, _ warning: MeetingWarning? = nil) async {
         guard failed.insert(id).inserted else { return }
+        if id == .others, isMicrophoneDenied { await fail(.me) }
         if failed.count < AudioSource.allCases.count { warn(warning, about: .capture(id)) }
         if id == .me { settleMicrophone() }
         sources[id]?.capture?.cancel()

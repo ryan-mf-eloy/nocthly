@@ -97,6 +97,24 @@ struct ScreenWatcherTests {
         #expect(capture.state.withLock { $0.glances } == 0)
     }
 
+    /// Some apps have one window for calls and for messages, and these can talk about sharing and leaving.
+    @Test func aConversationIsNotASharedScreen() async throws {
+        let discord = ScreenWatcher.Subject(bundleID: "com.hnc.Discord", title: "#geral")
+        let messages = "Ana is sharing the numbers of the quarter. I have to leave now, turn on your video tomorrow and send the plan"
+        capture.state.withLock { state in
+            state.windows = [WindowSnapshot(
+                id: 3, title: "#geral | Equipe - Discord", bundleID: "com.hnc.Discord", frame: CGRect(x: 0, y: 0, width: 1200, height: 800)
+            )]
+        }
+        capture.show(.share(1), text: messages, around: "geral  anúncios  suporte")
+        for time in [0.0, 5, 25, 45] { #expect(try await watcher.look(at: discord) { time }.snapshots == .waiting) }
+        #expect(shots.isEmpty)
+
+        capture.show(.share(2), text: Self.schedule, around: "Mute  Video  Leave")
+        _ = try await watcher.look(at: discord) { 65 }
+        #expect(try await watcher.look(at: discord) { 70 }.shot != nil)
+    }
+
     @Test func aHiddenWindowPauses() async throws {
         capture.state.withLock { $0.windows = [] }
         #expect(try await look(at: 0).snapshots == .waiting)

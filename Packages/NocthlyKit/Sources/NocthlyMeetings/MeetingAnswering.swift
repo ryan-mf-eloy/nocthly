@@ -49,8 +49,17 @@ public enum MeetingAnswering {
     }
 
     private static func source(of tool: ToolDescriptor?, widget: WidgetModel?) -> String? {
-        guard let tool, tool.name != "find_tools" else { return nil }
-        guard let widget else { return tool.title }
+        guard let tool else { return nil }
+        guard let widget else {
+            // The title of a tool is something to do, "Search notes". This is where the answer was found.
+            switch tool.name {
+            case "find_tools", "meeting_current": return nil
+            case "notes_search", "notes_read": return L("Notas", "Notes")
+            case "meetings_search": return L("Reuniões", "Meetings")
+            case "calendar_events": return L("Agenda", "Calendar")
+            default: return tool.title
+            }
+        }
         return widget.title.isEmpty || widget.title == widget.serviceName
             ? widget.serviceName : "\(widget.serviceName): \(widget.title)"
     }

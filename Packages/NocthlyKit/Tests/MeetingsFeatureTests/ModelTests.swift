@@ -1,6 +1,7 @@
 import Foundation
 import NocthlyCore
 import NocthlyDemo
+@testable import NocthlyDesign
 import Testing
 @testable import MeetingsFeature
 
@@ -122,6 +123,21 @@ extension MeetingsFeatureSuite {
             // The decision comes back, and the task stays away.
             notices.first?.undo?()
             await eventually { model.found.map(\.text) == ["Decision"] }
+        }
+
+        @Test func aReminderIsCreatedOnceItIsAllowed() async {
+            var services = AppServices.demo()
+            let reminders = LockedReminders()
+            services.calendar = reminders
+            services.permissions = reminders
+            let task = MeetingInsight(kind: .actionItem, text: "Record the video", time: 10)
+            var notices: [Notice] = []
+            let model = InsightsModel(meetingID: UUID(), services: services, desk: MeetingsDesk()) { notices.append($0) }
+            await model.remind(task, meetingTitle: "Review")
+            #expect(!model.hasReminder(task.id) && notices.count == 1)
+            notices.first?.item.action?()
+            await eventually { model.hasReminder(task.id) }
+            #expect(reminders.created.withLock { $0 } == ["Record the video"])
         }
 
         /// Also when the answer failed while the panel was closed, and nobody saw the notice.
@@ -392,6 +408,34 @@ extension MeetingsFeatureSuite {
             second.cancelConsent()
             #expect(second.screen.id == "list")
             #expect(screen(after: 61).screen.id == "list")
+        }
+
+        /// The notice in the chat says what was chosen, so coming back may not change it.
+        @Test func theImagesStayOffAfterPastingTheNotice() async {
+            let call = DetectedMeeting(bundleID: "us.zoom.xos", appName: "Zoom")
+            func consent(after wait: TimeInterval, ask request: MeetingStartRequest? = nil) -> (MeetingsModel, ConsentModel?) {
+                let model = model(after: wait)
+                model.receive(nil)
+                if let request { model.ask(request) }
+                guard case .consent(let consent) = model.screen else { return (model, nil) }
+                return (model, consent)
+            }
+            let (first, chosen) = consent(after: 0, ask: MeetingStartRequest(call: call))
+            chosen?.keepsImages = false
+            chosen?.noticeLanguage = chosen?.noticeLanguage == .english ? .portuguese : .english
+            let pasted = chosen?.notice
+            first.leave()
+
+            // Whether the area just opens again or the notice of the call is what opens it.
+            #expect(consent(after: 60).1?.notice == pasted)
+            let (second, back) = consent(after: 90, ask: MeetingStartRequest(call: call))
+            #expect(back?.keepsImages == false && back?.notice == pasted)
+            await second.confirmConsent()
+            #expect(control.snapshots.withLock { $0 } == [false])
+
+            // Only for that meeting.
+            second.back()
+            #expect(consent(after: 120, ask: MeetingStartRequest(call: call)).1?.keepsImages == true)
         }
 
         @Test func aRunningMeetingWinsOverANewRequest() {

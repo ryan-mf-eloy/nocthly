@@ -6,6 +6,8 @@ enum CaptureEvent: Hashable, Sendable {
     case opening
     /// Audio arrives, for the first time or again.
     case started
+    /// The person said no, now or before. It can still change.
+    case microphoneDenied
     case noInputDevice
     case microphoneStopped
     /// The meeting app has no audio process to listen to.
@@ -19,12 +21,19 @@ enum CaptureEvent: Hashable, Sendable {
     /// `nil` when there is nothing to tell the person.
     var warning: MeetingWarning? {
         guard let message else { return nil }
-        return MeetingWarning(message, permission: self == .onlySilence || self == .notAllowed ? .systemAudio : nil)
+        let permission: PermissionKind? = switch self {
+        case .microphoneDenied: .microphone
+        case .onlySilence, .notAllowed: .systemAudio
+        default: nil
+        }
+        return MeetingWarning(message, permission: permission)
     }
 
     private var message: String? {
         switch self {
         case .opening, .started: nil
+        case .microphoneDenied:
+            L("Sem acesso ao microfone, só os outros são transcritos.", "Without access to the microphone, only the others are transcribed.")
         case .noInputDevice:
             L("Nenhum microfone conectado. Conecte um e a sua voz entra na transcrição.",
               "No microphone connected. Connect one and your voice joins the transcript.")

@@ -9,8 +9,6 @@ protocol AudioCapturing: Sendable {
     ) async throws
 }
 
-enum CaptureFailure: Error { case microphoneDenied }
-
 /// The microphone for the person and a tap for everybody else.
 struct MeetingCapture: AudioCapturing {
     /// Bundle id of the app to hear; `nil` hears everything but this process.
@@ -22,7 +20,11 @@ struct MeetingCapture: AudioCapturing {
     ) async throws {
         switch source {
         case .me:
-            guard await AVAudioApplication.requestRecordPermission() else { throw CaptureFailure.microphoneDenied }
+            if await !AVAudioApplication.requestRecordPermission() {
+                // The warning has a button that leads to the switch, and nothing tells when it was turned on.
+                report(.microphoneDenied)
+                while AVAudioApplication.shared.recordPermission != .granted { try await Task.sleep(for: .seconds(2)) }
+            }
             try Task.checkCancellation()
             report(.opening)
             try await MicrophoneCapture(ring: ring, report: report).run()

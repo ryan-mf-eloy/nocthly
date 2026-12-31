@@ -175,19 +175,34 @@ struct TranscriptionSessionTests {
         #expect(updates.events.contains { $0.source == .others && $0.isFinal })
     }
 
-    @Test func deniedMicrophoneLeavesTheOthers() async throws {
+    @Test func aMicrophoneAllowedDuringTheMeetingJoinsTheOthers() async throws {
+        let allowed = AsyncStream.makeStream(of: Void.self)
         let capture = FakeCapture { source, ring, report in
-            if source == .me { throw CaptureFailure.microphoneDenied }
+            if source == .me {
+                report(.microphoneDenied)
+                for await _ in allowed.stream { break }
+            }
             try await FakeCapture.healthy.script(source, ring, report)
         }
         let meeting = Meeting(capture)
         let updates = await meeting.collect { _, all in
-            if all.guesses(.others) > 0 { await meeting.session.stop() }
+            if all.guesses(.others) == 1 { allowed.continuation.yield() }
+            if all.guesses(.me) > 0 { await meeting.session.stop() }
         }
         try await meeting.task.value
-        #expect(updates.warnings.count == 1)
-        #expect(updates.events.map(\.source).allSatisfy { $0 == .others })
-        #expect(updates.contains(.listening))
+        #expect(updates.warnings.map(\.permission) == [.microphone])
+        #expect(updates.last { if case .warning = $0 { true } else { false } } == .warning(nil))
+        #expect(updates.firstIndex(of: .listening) ?? .max < updates.firstIndex { [$0].guesses(.me) > 0 } ?? 0)
+    }
+
+    @Test func aDeniedMicrophoneAndNoOthersIsNoMeeting() async {
+        let meeting = Meeting(FakeCapture { source, _, report in
+            guard source == .me else { throw Failure() }
+            report(.microphoneDenied)
+            await FakeCapture.untilCancelled()
+        })
+        _ = await meeting.collect { _, _ in }
+        await #expect(throws: TranscriptionFailure.noAudio) { try await meeting.task.value }
     }
 
     @Test func throwsWhenNothingCanBeHeard() async {

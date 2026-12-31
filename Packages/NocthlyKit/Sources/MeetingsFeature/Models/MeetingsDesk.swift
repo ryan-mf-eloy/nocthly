@@ -20,7 +20,7 @@ public final class MeetingsDesk {
     private(set) var remindedInsights: Set<UUID> = []
     /// Tasks put aside. They are stored as done; this keeps them out of sight until the app quits.
     private(set) var dismissedInsights: Set<UUID> = []
-    @ObservationIgnored private var asking: (request: MeetingStartRequest, since: Date)?
+    @ObservationIgnored private var asking: (request: MeetingStartRequest, choices: ConsentModel.Choices, since: Date)?
     @ObservationIgnored private var askModels: [UUID: AskModel] = [:]
     @ObservationIgnored private var askOrder: [UUID] = []
 
@@ -44,8 +44,16 @@ public final class MeetingsDesk {
     }
 
     /// Pasting the notice in the call's chat is a click outside, which closes the panel. The question has to be there
-    /// when the person comes back; the confirmation is not kept.
-    func keepAsking(_ request: MeetingStartRequest, at now: Date) { asking = (request, now) }
+    /// when the person comes back, with what they chose, because that is what the notice in the chat says. The
+    /// confirmation is not kept.
+    func keepAsking(_ request: MeetingStartRequest, choices: ConsentModel.Choices, at now: Date) { asking = (request, choices, now) }
+
+    /// What was chosen for this same call, whichever button brought the person back to it.
+    func choices(for request: MeetingStartRequest, at now: Date) -> ConsentModel.Choices {
+        guard let known = isAsking(at: now), known.call?.bundleID == request.call?.bundleID else { return ConsentModel.Choices() }
+        if let event = request.event, let other = known.event, event.id != other.id { return ConsentModel.Choices() }
+        return asking?.choices ?? ConsentModel.Choices()
+    }
 
     func stopAsking() { asking = nil }
 

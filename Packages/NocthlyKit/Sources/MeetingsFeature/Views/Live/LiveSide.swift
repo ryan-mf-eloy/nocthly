@@ -139,7 +139,7 @@ private struct ShotCorner: View {
     private var words: String {
         let hasShots = !live.shots.all.isEmpty
         return switch live.snapshots {
-        case .taking: L("Tirando fotos", "Taking pictures")
+        case .taking: hasShots ? L("Guardando novas", "Saving new ones") : L("Guardando imagens", "Saving images")
         case .waiting: hasShots ? L("Automáticas", "Automatic") : L("Imagens automáticas", "Automatic images")
         case .paused: hasShots ? L("Em pausa", "Paused") : L("Imagens em pausa", "Images paused")
         case .off: L("Imagens desligadas", "Images off")
