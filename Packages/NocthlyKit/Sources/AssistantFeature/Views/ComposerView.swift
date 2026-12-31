@@ -76,7 +76,7 @@ struct ComposerView: View {
     /// The project of this conversation, which the one in use does not change.
     private var project: some View {
         NProjectChip(
-            session.services.projectDesk, selected: thread.projectID, none: L("Tudo", "Everything"), maximum: 130, alignment: .trailing
+            session.services.projectDesk, selected: thread.projectID, none: L("Tudo", "Everything"), alignment: .trailing
         ) { id in
             Task { do { try await thread.move(to: id) } catch { onFailure(error) } }
         }

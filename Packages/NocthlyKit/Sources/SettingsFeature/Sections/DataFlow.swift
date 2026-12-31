@@ -10,7 +10,7 @@ struct DataFlow: View {
         HStack(alignment: .top, spacing: NTheme.Space.xl) {
             list(L("Fica neste Mac", "Stays on this Mac"), [
                 ("waveform", L("Áudio das reuniões", "Meeting audio")),
-                ("clock.arrow.circlepath", L("Conversas e histórico", "Chats and history")),
+                ("clock.arrow.circlepath", L("Conversas e copiados", "Chats and clipboard")),
                 ("key", L("Chaves", "Keys")),
             ])
             list(L("Vai para a sua IA e as conexões", "Goes to your AI and connections"), leaving)

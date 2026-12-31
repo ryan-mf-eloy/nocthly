@@ -161,7 +161,7 @@ private struct LeftOutApps: View {
                 SettingsText(SettingID.clipboardApps.title, detail: L("Os de senhas, sempre", "Password managers, always"))
                 Spacer(minLength: NTheme.Space.s)
                 NButton(L("Adicionar", "Add"), size: .small) { options.isChoosing.toggle() }
-                    .accessibilityLabel(L("Adicionar um app de fora", "Add an app to leave out"))
+                    .accessibilityLabel(L("Deixar um app de fora", "Add an app to leave out"))
                     .nPopover(isPresented: $options.isChoosing, alignment: .trailing) { AppChooser(options: options) }
             }
             // The names come with the apps, so nothing is shown with half of them.

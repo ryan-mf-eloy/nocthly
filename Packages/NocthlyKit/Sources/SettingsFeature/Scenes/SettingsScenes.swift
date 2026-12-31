@@ -70,7 +70,7 @@ public enum SettingsScenes {
             scene("general", .general),
             scene("general-shortcuts", .general) { _ in } prepare: { model in
                 model.unfolded = [.shortcuts]
-                model.hotkeys.set(.init(.k, modifiers: [.control, .option]), for: .ask)
+                model.hotkeys.set(.init(.j, modifiers: [.control, .option]), for: .ask)
             },
             scene("general-recording", .general) { _ in } prepare: { $0.recorderPreview = .recording(held: ["⌃", "⌥"]) },
             scene("general-no-shortcut", .general) { _ in } prepare: { $0.hotkeys.set(nil, for: .toggle) },
@@ -90,7 +90,7 @@ public enum SettingsScenes {
                 recorderRow(L("Gravando", "Recording"), store, .recording(held: []))
                 recorderRow(L("Teclas seguradas", "Keys held"), store, .recording(held: ["⌃", "⌥"]))
                 recorderRow(L("Sem modificador", "No modifier"), store, .rejected(.needsModifier))
-                recorderRow(L("Do macOS", "Taken by macOS"), store, .rejected(.usedBySystem(keys: "⌘Space")))
+                recorderRow(L("Do macOS", "Taken by macOS"), store, .rejected(.usedBySystem(keys: L("⌘Espaço", "⌘Space"))))
                 recorderRow(L("Repetido", "Repeated"), store, .rejected(.usedByNocthly(keys: "⌃⌥5", .record)))
             }
             .padding(NTheme.Space.xl)

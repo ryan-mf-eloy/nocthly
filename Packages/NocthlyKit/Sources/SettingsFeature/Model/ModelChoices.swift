@@ -19,7 +19,7 @@ nonisolated enum ModelChoices {
     /// The chosen model's name, or its id while the names are not known.
     static func name(of ref: ModelRef, in models: [BackendID: [ModelInfo]]) -> String {
         if let info = models[ref.backend]?.first(where: { $0.ref.model == ref.model }) { return info.name }
-        return ref.model.isEmpty ? L("Padrão de \(ref.backend.displayName)", "\(ref.backend.displayName) default") : ref.model
+        return ref.model.isEmpty ? L("Padrão do \(ref.backend.displayName)", "\(ref.backend.displayName) default") : ref.model
     }
 
     /// The summary of a meeting follows its answers until it gets a model of its own.

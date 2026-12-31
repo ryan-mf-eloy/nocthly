@@ -89,6 +89,7 @@ Enquanto o macOS pergunta, o painel se recolhe para não cobrir o aviso e o notc
 | Capturas, reunião vista na tela, autoteste de ocultação | Gravação de Tela | Aviso do macOS e uma chave nos Ajustes do Sistema, com o guia |
 | Agenda | Calendário | Aviso do macOS, pedido na agenda vazia |
 | Lembretes | Lembretes | Aviso do macOS, ao salvar o primeiro |
+| Música e Spotify, só no caminho alternativo do player | Automação | Aviso do macOS, no primeiro comando. Ver spec 15 |
 
 A transcrição roda no Mac com o `SpeechAnalyzer`, que não pede a permissão de Reconhecimento de Fala. Ela não existe no app.
 

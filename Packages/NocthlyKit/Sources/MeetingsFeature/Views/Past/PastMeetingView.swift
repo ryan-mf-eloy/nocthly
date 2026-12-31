@@ -124,7 +124,9 @@ private struct PastTitle: View {
                     EditableTitle(title: MeetingText.title(of: meeting)) { title in Task { await past.rename(title) } }
                     HStack(spacing: NTheme.Space.s) {
                         if let service = CallService.id(of: meeting) { ServiceIcon(id: service, name: meeting.appName, size: 12) }
+                        // Gets its room first. A stack halves what is left, which cut the name of the project with room to spare.
                         Text(MeetingText.moment(of: meeting, clock: model.clock)).nText(.caption, NTheme.textSecondary).lineLimit(1)
+                            .layoutPriority(1)
                         if !past.people.isEmpty {
                             NAvatarStack(past.people, side: 16, limit: 5).nTooltip(past.people.joined(separator: ", "))
                         }

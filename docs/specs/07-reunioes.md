@@ -2,7 +2,7 @@
 
 ## Fluxo
 
-1. **Detecção.** `MeetingDetector` dorme até um processo ou dispositivo começar ou parar de usar áudio, ou um app abrir. Só relê a cada 3 s, por causa das asserções de energia dos navegadores, enquanto há uma chamada ou um app com o microfone. Fica ligado com "perceber reuniões" ou com "fechar quando uma chamada começar". Ao começar uma chamada: aviso "Reunião no Zoom. Assistir?".
+1. **Detecção.** `MeetingDetector` dorme até um processo ou dispositivo começar ou parar de usar áudio, ou um app abrir. Só relê a cada 3 s, por causa das asserções de energia dos navegadores, enquanto há uma chamada ou um app com o microfone. Fica ligado com "perceber reuniões" ou com "fechar quando uma chamada começar". Ao começar uma chamada: aviso "Reunião no Zoom", com o título da chamada ou a pergunta "Quer que o Nocthly acompanhe?", e o botão "Acompanhar".
 2. **Consentimento.** Em cada reunião, a pessoa confirma que avisou os participantes. O app nunca começa sozinho e nunca lembra da resposta (ver "Telas").
 3. **Escuta.** Microfone é `me`; o áudio do app da reunião é `others`.
 4. **Ao vivo.** Transcrição, insights e avisos de chamado. Fechado, o notch mostra onda e tempo.

@@ -12,14 +12,6 @@ public struct NotchContainer: View {
         self.slots = slots
     }
 
-    /// A phase at rest, for previews and snapshots.
-    public init(phase: NotchPhase, notchSize: CGSize, hasPhysicalNotch: Bool, slots: NotchSlots) {
-        self.init(
-            presentation: NotchPresentation(phase: phase, notchSize: notchSize, hasPhysicalNotch: hasPhysicalNotch),
-            slots: slots
-        )
-    }
-
     public var body: some View {
         // The outgoing drawing keeps the values it had while it leaves, so they are passed, not observed.
         ZStack(alignment: .top) {

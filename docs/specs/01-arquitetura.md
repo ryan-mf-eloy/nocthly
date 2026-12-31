@@ -59,7 +59,7 @@ Cada feature também expõe `public enum <Nome>Scenes { public static func all()
 
 ## Arquivos em disco
 
-`~/Library/Application Support/Nocthly/`: `nocthly.sqlite`, `settings.json`, `Attachments/`, `Meetings/<id>/`, `Clips/<id>/`, `exports.json`, `bridge.sock`. Capturas vão para a pasta escolhida; padrão `~/Pictures/Nocthly`.
+`~/Library/Application Support/Nocthly/`: `nocthly.sqlite`, `settings.json`, `Attachments/`, `Meetings/<id>/`, `Clips/<id>/`, `exports.json`, `cli/`, `bridge.sock`. Capturas vão para a pasta escolhida; padrão `~/Pictures/Nocthly`.
 
 ## Decisões
 

@@ -59,7 +59,7 @@ Cada assunto no seu lugar: um cliente, um produto, a casa nova. Um projeto tem a
 | Copiados | Tocando agora |
 |---|---|
 | ![O que foi copiado: um link, uma cor, código, uma imagem, arquivos](docs/assets/screenshots/clipboard.webp) | ![O player com a capa, a linha do tempo e os controles](docs/assets/screenshots/player.webp) |
-| Texto, links, imagens, arquivos e cores, cada um com a sua cara. Um clique copia de novo, e dá para arrastar para fora. **Senhas ficam de fora**: o que vem marcado como secreto, o que vem de um app de senhas, o que é copiado com um campo de senha aberto e o que parece chave ou cartão. Desligado até você ligar, guardado só neste Mac. | Músicas, vídeos e podcasts de qualquer app, com a capa, uma linha do tempo que se arrasta e os controles que aquele app aceita. Fechado, o notch mostra a capa pequena e as barras em movimento. |
+| Texto, links, imagens, arquivos e cores, cada um com a sua cara. Um clique copia de novo, e dá para arrastar para fora. **Senhas ficam de fora**: o que vem marcado como secreto, o que vem de um app de senhas, o que é copiado com um campo de senha aberto e o que parece chave ou cartão. É uma rede, não uma garantia. Desligado até você ligar, guardado só neste Mac. | Músicas, vídeos e podcasts de qualquer app, com a capa, uma linha do tempo que se arrasta e os controles que aquele app aceita. Fechado, o notch mostra a capa pequena e as barras em movimento. |
 
 ## Como usar
 
@@ -142,7 +142,8 @@ Toda janela pede ao macOS para ficar fora das capturas, e o app **testa no seu M
 | Chamadas de ferramentas | O serviço conectado | Quando o assistente o usa |
 | Arquivos | A pasta que você escolheu | Ao salvar. Na pasta de um drive, é ele que envia para a nuvem |
 | Áudio | Nenhum lugar. É descartado por padrão | |
-| O que você copiou e o que está tocando | Nenhum lugar. O assistente não enxerga | Um item só vai para a IA quando você pergunta sobre ele |
+| O que você copiou | Nenhum lugar. O assistente não enxerga | Um item só vai para a IA quando você pergunta sobre ele |
+| O que está tocando | Nenhum lugar. O assistente não enxerga | Se este macOS fechar o caminho de sempre, a capa de uma faixa do Spotify é buscada no servidor do próprio Spotify |
 
 Texto de reuniões, ferramentas, web e tela é tratado como não confiável: nunca causa uma ação sem a sua aprovação. Detalhes em [docs/specs/11-privacidade-e-seguranca.md](docs/specs/11-privacidade-e-seguranca.md).
 

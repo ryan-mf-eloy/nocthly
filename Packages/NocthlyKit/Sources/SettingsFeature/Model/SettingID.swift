@@ -126,7 +126,7 @@ nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
         case .clipboardPause: Words("Pausar", "Pause", "parar copiados suspender hora stop hour hold")
         case .clipboardDays: Words("Apagar depois de", "Erase after", "dias prazo guardar por tempo limite itens days keep for limit items")
         case .clipboardSecrets: Words("O que parece segredo", "What looks like a secret", "senha chave token cartão password key card")
-        case .clipboardApps: Words("Apps de fora", "Apps left out", "excluir ignorar senhas 1password bitwarden aplicativos exclude ignore passwords applications")
+        case .clipboardApps: Words("Apps que ficam de fora", "Apps left out", "excluir ignorar senhas 1password bitwarden aplicativos exclude ignore passwords applications")
         case .clipboardErasure: Words("Apagar o histórico", "Erase the history", "limpar excluir copiados clear delete remove")
         case .player: Words("Mostrar o que está tocando", "Show what is playing", "player música vídeo podcast tocando capa desligar music video song cover turn off")
         case .playerWhenClosed: Words("Mostrar com o notch fechado", "Show with the notch closed", "capa barras música tocando cover bars music playing")
