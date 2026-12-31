@@ -211,7 +211,10 @@ public struct ClipStore: ClipsRepository {
         if clip.text.isEmpty {
             for item in payload.items { if let first = item.representations.first { hash.add(first.data) } }
         } else {
-            hash.add(Data(clip.text.utf8))
+            // The text of a long one is only its beginning.
+            let whole = payload.items.lazy.flatMap(\.representations).first { $0.type == "public.utf8-plain-text" }?.data
+            let text = Data(clip.text.utf8)
+            hash.add(whole.flatMap { $0.count > text.count && text.count >= 50_000 ? $0 : nil } ?? text)
         }
         return "\(clip.kind.rawValue) \(hash.value)"
     }

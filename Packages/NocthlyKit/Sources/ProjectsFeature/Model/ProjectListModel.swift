@@ -66,15 +66,10 @@ final class ProjectListModel {
         guard !isCreating else { return }
         isCreating = true
         defer { isCreating = false }
-        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        // The name of one that was put away brings it back, instead of making a second one.
-        if let known = desk.archived.first(where: { $0.name.compare(name, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame }) {
-            try await restore(known)
-            desk.use(known.id)
-            return open(known.id)
-        }
+        let known = Set((desk.projects + desk.archived).map(\.id))
         guard var project = try await desk.create(named: name) else { return }
-        if let symbol {
+        // One that existed keeps its look.
+        if let symbol, !known.contains(project.id) {
             project.symbol = symbol
             try await services.projects.save(project)
             await desk.reload()

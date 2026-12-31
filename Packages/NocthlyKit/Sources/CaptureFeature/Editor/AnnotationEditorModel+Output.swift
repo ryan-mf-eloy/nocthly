@@ -136,7 +136,9 @@ extension AnnotationEditorModel {
                 note.body = text.isEmpty ? link + "\n" : text + "\n\n" + link + "\n"
                 note.updatedAt = Date()
             } else {
-                note = Note(body: "# \(L("Captura", "Screenshot")) \(CaptureText.moment(item.createdAt))\n\n\(link)\n")
+                note = Note(
+                    body: "# \(L("Captura", "Screenshot")) \(CaptureText.moment(item.createdAt))\n\n\(link)\n", projectID: services.projectDesk.current?.id
+                )
             }
             try await services.notes.save(note)
             let (saved, notch) = (note, notch)

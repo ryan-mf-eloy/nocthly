@@ -36,13 +36,19 @@ public final class ShellActions: SystemActions {
     public func open(_ url: URL) { NSWorkspace.shared.open(url) }
 
     public func copyToClipboard(_ text: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+        copy { $0.setString(text, forType: .string) }
     }
 
     public func copyImageToClipboard(_ png: Data) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setData(png, forType: .png)
+        copy { $0.setData(png, forType: .png) }
+    }
+
+    /// Says who copied: the app in front is another one, and the history of copies would name it.
+    private func copy(_ write: (NSPasteboard) -> Void) {
+        let board = NSPasteboard.general
+        board.clearContents()
+        write(board)
+        if let id = Bundle.main.bundleIdentifier { board.setString(id, forType: NSPasteboard.PasteboardType("org.nspasteboard.source")) }
     }
 
     public func revealInFinder(_ url: URL) { NSWorkspace.shared.activateFileViewerSelecting([url]) }

@@ -80,6 +80,8 @@ public final class ClipboardWatcher: ClipboardService {
         self.compress = compress
     }
 
+    public nonisolated func alwaysLeavesOut(_ bundleID: String) -> Bool { PasswordApps.name(of: bundleID) != nil }
+
     // MARK: Life cycle
 
     /// Follows the settings from now on.

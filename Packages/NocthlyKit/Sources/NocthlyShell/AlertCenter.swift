@@ -42,7 +42,7 @@ final class AlertCenter {
         notch.onPeekAction = { [weak self] peek, action in self?.perform(action, on: peek) }
         tasks = [
             Task { [weak self, stream = services.meetingControl.detected()] in
-                for await call in stream { self?.callChanged(to: call) }
+                for await call in stream { await self?.callChanged(to: call) }
             },
             Task { [notch, stream = services.meetingControl.mentions()] in
                 for await mention in stream { MeetingPeeks.announce(mention, in: notch) }
@@ -69,7 +69,7 @@ final class AlertCenter {
                 ? L("Há anotações não salvas", "Some annotations are not saved") : L("Encerrar o Nocthly?", "Quit Nocthly?"),
             message: losesAnnotations
                 ? L("Se você encerrar agora, elas se perdem.", "If you quit now, they are lost.")
-                : notch.state.activities.isEmpty
+                : notch.state.activities.allSatisfy({ if case .playing = $0 { true } else { false } })
                 ? L("Os atalhos param até você abrir o app de novo.", "The shortcuts stop until you open the app again.")
                 : L("O que está em curso é salvo e termina aqui.", "What is in progress is saved and ends here."),
             actions: losesAnnotations
@@ -99,12 +99,12 @@ final class AlertCenter {
         notch.send(.show(notice))
     }
 
-    private func callChanged(to call: DetectedMeeting?) {
+    private func callChanged(to call: DetectedMeeting?) async {
         let isNew = call != nil && self.call == nil
         self.call = call
         // The screen may be shared in a moment. The first run stays: it is the person's only way in.
         if isNew, settings.settings.privacy.collapsesWhenCallStarts, notch.state.route != .onboarding { notch.send(.close) }
-        MeetingPeeks.announce(settings.settings.meetings.detectsMeetings ? call : nil, in: notch)
+        await MeetingPeeks.announce(settings.settings.meetings.detectsMeetings ? call : nil, services: services, in: notch)
     }
 
     private func perform(_ action: Peek.Action, on peek: Peek) {

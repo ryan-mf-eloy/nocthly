@@ -15,7 +15,7 @@ import Testing
         private(set) var tasks: [Task<Void, Never>] = []
         private var watch: PlayingWatch?
 
-        init(_ playing: NowPlaying?, isInCall: Bool = false, afterPause: Duration = .milliseconds(400), prepare: (Setup) -> Void = { _ in }) {
+        init(_ playing: NowPlaying?, isInCall: Bool = false, afterPause: Duration = .seconds(1), prepare: (Setup) -> Void = { _ in }) {
             media = DemoMedia(playing)
             var services = AppServices.demo()
             services.media = media
@@ -64,7 +64,7 @@ import Testing
         setup.media.set(Self.song("1", isPlaying: false))
         await pause(50)
         setup.media.set(Self.song("1"))
-        await pause(450)
+        await pause(1_050)
         #expect(setup.isShown)
     }
 
@@ -76,13 +76,13 @@ import Testing
         try await until { !setup.isShown }
     }
 
-    @Test func aSongThatWasPausedYesterdayNeverShows() async {
+    @Test func aSongThatWasPausedYesterdayNeverShows() async throws {
         let setup = Setup(Self.song("1", isPlaying: false))
         defer { setup.stop() }
+        // It is what "play again" is about all the same.
+        try await until { setup.memory.last?.id == "1" }
         await pause()
         #expect(!setup.isShown)
-        // It is what "play again" is about all the same.
-        #expect(setup.memory.last?.id == "1")
     }
 
     @Test func theSettingsAreFollowedAtOnce() async throws {
@@ -127,29 +127,29 @@ import Testing
         #expect(setup.notice?.title == "Song 4")
     }
 
-    @Test func theSameTrackAgainIsNoNews() async {
+    @Test func theSameTrackAgainIsNoNews() async throws {
         let setup = Setup(Self.song("1", isPlaying: false))
         defer { setup.stop() }
-        await pause()
+        try await until { setup.memory.last != nil }
         setup.media.set(Self.song("1"))
+        try await until { setup.isShown }
         await pause()
         #expect(setup.notice == nil)
-        #expect(setup.isShown)
     }
 
-    @Test func aVideoIsAlreadyInFrontOfThePerson() async {
+    @Test func aVideoIsAlreadyInFrontOfThePerson() async throws {
         let setup = Setup(Self.song("1"))
         defer { setup.stop() }
-        await pause()
+        try await until { setup.memory.last != nil }
         setup.media.set(Self.song("2", kind: .video))
         await pause()
         #expect(setup.notice == nil)
     }
 
-    @Test func turnedOffNothingIsAnnounced() async {
+    @Test func turnedOffNothingIsAnnounced() async throws {
         let setup = Setup(Self.song("1")) { $0.settings.settings.player.announcesTracks = false }
         defer { setup.stop() }
-        await pause()
+        try await until { setup.memory.last != nil }
         setup.media.set(Self.song("2"))
         await pause()
         #expect(setup.notice == nil)
@@ -158,7 +158,7 @@ import Testing
     @Test func whatWasAskedForInThePlayerIsNotAnnounced() async throws {
         let setup = Setup(Self.song("1")) { $0.notch.send(.open(.player)) }
         defer { setup.stop() }
-        await pause()
+        try await until { setup.memory.last != nil }
         setup.media.set(Self.song("2"))
         await pause()
         #expect(setup.notice == nil)
@@ -174,19 +174,19 @@ import Testing
     }
 
     @Test(arguments: [LiveActivity.meeting(id: UUID(), startedAt: .now), .recording(startedAt: .now)])
-    func nothingMovesDuringAMeetingOrARecording(activity: LiveActivity) async {
+    func nothingMovesDuringAMeetingOrARecording(activity: LiveActivity) async throws {
         let setup = Setup(Self.song("1")) { $0.notch.send(.activities([activity])) }
         defer { setup.stop() }
-        await pause()
+        try await until { setup.memory.last != nil }
         setup.media.set(Self.song("2"))
         await pause()
         #expect(setup.notice == nil)
     }
 
-    @Test func norDuringACallThatIsNotAssisted() async {
+    @Test func norDuringACallThatIsNotAssisted() async throws {
         let setup = Setup(Self.song("1"), isInCall: true)
         defer { setup.stop() }
-        await pause()
+        try await until { setup.memory.last != nil }
         setup.media.set(Self.song("2"))
         await pause()
         #expect(setup.notice == nil)
@@ -195,7 +195,7 @@ import Testing
     @Test func whatNeedsAnAnswerIsNotKeptBehindASong() async throws {
         let setup = Setup(Self.song("1"))
         defer { setup.stop() }
-        await pause()
+        try await until { setup.memory.last != nil }
         setup.media.set(Self.song("2"))
         try await until { setup.notice != nil }
         setup.notch.send(.show(Peek(symbol: "hand.raised", title: "Approval", duration: nil)))
@@ -210,7 +210,7 @@ import Testing
     @Test func openingThePanelPutsItAway() async throws {
         let setup = Setup(Self.song("1"))
         defer { setup.stop() }
-        await pause()
+        try await until { setup.memory.last != nil }
         setup.media.set(Self.song("2"))
         try await until { setup.notice != nil }
         setup.notch.send(.open(.home))

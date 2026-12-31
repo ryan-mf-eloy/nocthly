@@ -31,28 +31,9 @@ nonisolated struct MeetingGroup: Hashable, Identifiable, Sendable {
     }
 }
 
-/// What a line of the list tells about a meeting besides its title.
-nonisolated struct MeetingFacts: Hashable, Sendable {
-    var openTasks = 0
-    var decisions = 0
-    /// Who was invited or, without an invitation, who was heard.
-    var people: [String] = []
-
-    init(_ record: MeetingRecord) {
-        openTasks = record.insights.count { $0.kind == .actionItem && !$0.isDone }
-        decisions = record.insights.count { $0.kind == .decision && !$0.isDone }
-        people = Self.people(in: record)
-    }
-
-    static func people(in record: MeetingRecord) -> [String] {
-        guard record.meeting.attendees.isEmpty else { return record.meeting.attendees }
-        var names: [String] = []
-        for case .named(let name) in record.segments.lazy.map(TranscriptSpeaker.init) where !names.contains(name) { names.append(name) }
-        return names
-    }
-
+nonisolated extension MeetingDigest {
     /// The one number worth saying: what is left to do, what was decided, or how long it took.
-    static func telling(_ facts: MeetingFacts?, of meeting: Meeting) -> String {
+    static func telling(_ facts: MeetingDigest?, of meeting: Meeting) -> String {
         if let tasks = facts?.openTasks, tasks > 0 { return tasks == 1 ? L("1 tarefa", "1 task") : L("\(tasks) tarefas", "\(tasks) tasks") }
         if let decisions = facts?.decisions, decisions > 0 {
             return decisions == 1 ? L("1 decisão", "1 decision") : L("\(decisions) decisões", "\(decisions) decisions")

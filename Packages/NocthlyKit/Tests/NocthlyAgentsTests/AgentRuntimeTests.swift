@@ -260,6 +260,25 @@ import Testing
         #expect(backend.requests.map(\.sessionID) == [nil, "sess-1"])
     }
 
+    @Test func aConversationMovedDuringTheAnswerStartsOverInItsNewProject() async throws {
+        let project = Project(name: "Aurora", symbol: "globe", colorHex: Project.colors[0])
+        try await projects.save(project)
+        let backend = ScriptedBackend(.claudeCLI, runsToolLoop: true, [
+            .event(.session(id: "sess-1")),
+            .run { [conversations, id] in try? await conversations.save(Conversation(id: id, title: "T", projectID: project.id)) },
+            .text("Pronto."), .done(),
+        ])
+        try await conversations.save(Conversation(id: id, title: "T"))
+        let settings = SettingsBox()
+        let runtime = AgentRuntime(
+            conversations: conversations, projects: projects, router: ModelRouter(backends: [backend], settings: settings.reader),
+            tools: ToolHub(ScriptedTools([])), settings: settings.reader, widget: { _, _, _ in nil }
+        )
+        _ = try await send(to: runtime)
+        let after = try #require(try await conversations.conversation(id: id))
+        #expect(after.projectID == project.id && after.backendSessionID == nil)
+    }
+
     @Test func theBridgeFollowsTheRulesOfTheRunningTurn() async throws {
         let tools = ScriptedTools([testTool("read"), testTool("write", .write), testTool("screen_capture")])
         let approvals = ScriptedApprovals(.allowOnce)

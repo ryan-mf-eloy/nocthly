@@ -57,7 +57,7 @@ private struct HistoryRow: View {
                 let people = facts?.people ?? meeting.attendees
                 if !people.isEmpty { NAvatarStack(people, side: 18, limit: 3) }
                 if let project = model.project(of: meeting) { NProjectDot(project) }
-                Text(MeetingFacts.telling(facts, of: meeting)).font(NTheme.Fonts.number(11, weight: .regular))
+                Text(MeetingDigest.telling(facts, of: meeting)).font(NTheme.Fonts.number(11, weight: .regular))
                     .foregroundStyle(facts.map { $0.openTasks > 0 } == true ? NTheme.textPrimary : NTheme.textSecondary)
                     .contentTransition(.opacity)
                     .frame(width: HistoryGrid.number, alignment: .trailing)

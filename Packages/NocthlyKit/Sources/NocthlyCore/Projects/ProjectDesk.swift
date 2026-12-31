@@ -46,13 +46,21 @@ public final class ProjectDesk {
         return projects.first { $0.id == id } ?? archived.first { $0.id == id }
     }
 
-    /// Creates a project and starts using it. A name that exists is just used.
+    /// Creates a project and starts using it. One with this name is just used, and brought back when it was archived.
     /// - Returns: `nil` for an empty name.
     @discardableResult
     public func create(named name: String) async throws -> Project? {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return nil }
         if let known = projects.first(where: { $0.name.compare(name, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame }) {
+            use(known.id)
+            return known
+        }
+        if var known = archived.first(where: { $0.name.compare(name, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame }) {
+            known.isArchived = false
+            known.updatedAt = Date()
+            try await repository.save(known)
+            await reload()
             use(known.id)
             return known
         }

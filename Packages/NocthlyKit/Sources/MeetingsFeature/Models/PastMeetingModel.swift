@@ -59,7 +59,7 @@ final class PastMeetingModel {
 
     var meeting: Meeting? { record?.meeting }
     /// Who was there: the invitation or, without one, the voices that had a name.
-    var people: [String] { record.map(MeetingFacts.people) ?? [] }
+    var people: [String] { record.map { MeetingDigest($0).people } ?? [] }
     /// What the reading shows, next to the tasks and decisions.
     var reading: String { SummaryReading.text(meeting?.summary ?? "", beside: insights.found([.actionItem, .decision])) }
     var history: [AnswerItem] {

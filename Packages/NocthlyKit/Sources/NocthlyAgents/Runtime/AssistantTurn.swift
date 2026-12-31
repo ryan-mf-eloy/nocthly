@@ -21,6 +21,7 @@ final class AssistantTurn {
     private var hasAnswered = false
     /// Set by command-line backends, saved together with the answer it belongs to.
     private var sessionID: String?
+    private var projectID: UUID?
     /// Results reported by a backend that runs its own loop, until the message with their calls is saved.
     private var reported: [ToolResult] = []
     /// What the bridge's calls say they belong to, for such a backend.
@@ -36,6 +37,7 @@ final class AssistantTurn {
     func run(_ text: String, context: AssistantContext) async throws {
         let isNew = try await open(text, context: context)
         let conversation = try await dependencies.conversations.conversation(id: conversationID)
+        projectID = conversation?.projectID
         let choice = try await dependencies.router.choose(
             for: context.purpose, override: conversation?.model, needsImages: !context.images.isEmpty
         )
@@ -336,7 +338,8 @@ final class AssistantTurn {
         hasAnswered = true
         if let session = sessionID {
             sessionID = nil
-            try await dependencies.updates.update(id) { $0.backendSessionID = session }
+            // One that went to another project meanwhile starts over there: its session knows the old one.
+            try await dependencies.updates.update(id) { [projectID] in if $0.projectID == projectID { $0.backendSessionID = session } }
         }
     }
 

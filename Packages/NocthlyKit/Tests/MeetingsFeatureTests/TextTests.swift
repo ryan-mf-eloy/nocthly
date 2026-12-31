@@ -76,7 +76,7 @@ extension MeetingsFeatureSuite {
 
         @Test func aLineTellsWhatIsLeftToDoFirst() {
             var record = MeetingRecord(meeting: Sample.meeting(), segments: [Sample.line("", at: 0), Sample.line("", at: 9), Sample.line("", at: 20, by: "Theo")])
-            func telling() -> String { inLanguage(.english) { MeetingFacts.telling(MeetingFacts(record), of: record.meeting) } }
+            func telling() -> String { inLanguage(.english) { MeetingDigest.telling(MeetingDigest(record), of: record.meeting) } }
             #expect(telling() == "30 min")
             record.insights = [MeetingInsight(kind: .decision, text: "", time: 0), MeetingInsight(kind: .decision, text: "", time: 0)]
             #expect(telling() == "2 decisions")
@@ -85,7 +85,7 @@ extension MeetingsFeatureSuite {
             record.insights[2].isDone = true
             #expect(telling() == "2 decisions")
             // Nobody was invited, so the voices with a name are the people.
-            #expect(MeetingFacts(record).people == ["Marina", "Theo"])
+            #expect(MeetingDigest(record).people == ["Marina", "Theo"])
         }
 
         private let events = [

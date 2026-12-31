@@ -3,9 +3,10 @@ import Network
 import NocthlyAgents
 import NocthlyAudio
 import NocthlyCapture
+import NocthlyClipboard
 import NocthlyCore
-import NocthlyDemo
 import NocthlyMCP
+import NocthlyMedia
 import NocthlyMeetings
 import NocthlyStore
 import NocthlySystem
@@ -26,6 +27,8 @@ final class LiveServices {
     private let storage: SystemStorage
     private let connections: ConnectionManager
     private let meetings: MeetingController
+    private let clipboard: ClipboardWatcher
+    private let media: NowPlayingService
     private let programs: CLIRuntime
     private let bridge: BridgeListener
     private let settings: SettingsStore
@@ -145,10 +148,13 @@ final class LiveServices {
         }
         controller.withLock { $0 = meetings }
 
+        let clips = ClipStore(database: database)
+        let clipboard = ClipboardWatcher(clips: clips, settings: settings)
+        let media = NowPlayingService(adapter: .inside(.main), settings: settings.reader, updates: { settings.updates() })
+
         var services = AppServices(
             notes: notes, conversations: conversations, meetings: meetingStore, captures: CaptureStore(database: database),
-            projects: projects, clips: ClipStore(database: database),
-            clipboard: DemoClipboard(ClipboardStatus()), media: DemoMedia(),
+            projects: projects, clips: clips, clipboard: clipboard, media: media,
             connections: connections, assistant: assistant, text: text, backends: backends, meetingControl: meetings,
             capture: capture, calendar: calendar, permissions: permissions, secrets: secrets, approvals: approvals,
             system: system, noteImages: attachments, storage: storage,
@@ -169,6 +175,8 @@ final class LiveServices {
         self.capture = capture
         self.connections = connections
         self.meetings = meetings
+        self.clipboard = clipboard
+        self.media = media
         self.programs = programs
         self.bridge = bridge
     }
@@ -209,6 +217,8 @@ final class LiveServices {
             await exporter.start()
         }
         Task { [meetings] in await meetings.recover() }
+        clipboard.start()
+        Task { [media] in await media.start() }
         Task(priority: .background) { [database] in
             try? await Task.sleep(for: .seconds(20))
             _ = try? await database.removeOrphanedFiles()
@@ -278,8 +288,10 @@ final class LiveServices {
     func shutdown() async {
         settingsTask?.cancel()
         network.cancel()
-        await withTaskGroup(of: Void.self) { [meetings, programs, connections, mirror, exporter, capture] group in
+        clipboard.stop()
+        await withTaskGroup(of: Void.self) { [meetings, media, programs, connections, mirror, exporter, capture] group in
             group.addTask { await meetings.shutdown() }
+            group.addTask { await media.stop() }
             group.addTask { await programs.terminateAll() }
             group.addTask { await connections.stop() }
             group.addTask { await mirror.stop() }

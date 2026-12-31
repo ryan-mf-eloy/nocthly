@@ -22,6 +22,7 @@ nonisolated struct ThirdParty: Identifiable, Sendable {
         ThirdParty(name: "swift-markdown", license: "Apache-2.0", url: URL(string: "https://github.com/swiftlang/swift-markdown")),
         ThirdParty(name: "swift-cmark", license: "BSD-2-Clause, MIT", url: URL(string: "https://github.com/swiftlang/swift-cmark")),
         ThirdParty(name: "KeyboardShortcuts", license: "MIT", url: URL(string: "https://github.com/sindresorhus/KeyboardShortcuts")),
+        ThirdParty(name: "mediaremote-adapter", license: "BSD-3-Clause", url: URL(string: "https://github.com/ungive/mediaremote-adapter")),
         ThirdParty(name: "FluidAudio", license: "Apache-2.0", url: URL(string: "https://github.com/FluidInference/FluidAudio")),
         ThirdParty(name: "NVIDIA Nemotron", license: "OpenMDW-1.1", url: URL(string: "https://huggingface.co/nvidia")),
     ]

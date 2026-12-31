@@ -140,7 +140,7 @@ extension MeetingsFeatureSuite {
             #expect(meetings.digested.withLock { $0 } == [Set(records.map(\.meeting.id))])
             #expect(meetings.wholeRecords.withLock { $0 } == 0)
             #expect(list.facts.count == 30)
-            #expect(list.facts[records[29].meeting.id] == MeetingFacts(records[29]))
+            #expect(list.facts[records[29].meeting.id] == MeetingDigest(records[29]))
         }
 
         @Test func onlyWhatChangedIsReadAgain() async throws {

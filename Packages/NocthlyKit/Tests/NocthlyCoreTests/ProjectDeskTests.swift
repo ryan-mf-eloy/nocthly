@@ -51,6 +51,16 @@ struct ProjectDeskTests {
         #expect(desk.current?.id == Self.client)
         #expect(try await desk.create(named: "  ") == nil)
     }
+
+    @Test func theNameOfAnArchivedOneBringsItBack() async throws {
+        let desk = await desk()
+        var project = try #require(desk.project(Self.launch))
+        project.isArchived = true
+        repository.save(project)
+        await desk.reload()
+        #expect(try await desk.create(named: "lancamento")?.id == Self.launch)
+        #expect(desk.current?.id == Self.launch && desk.archived.isEmpty && desk.projects.count == 2)
+    }
 }
 
 private final class Shelf: ProjectsRepository {

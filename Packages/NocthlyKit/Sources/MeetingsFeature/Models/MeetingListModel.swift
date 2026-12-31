@@ -13,7 +13,7 @@ final class MeetingListModel {
     private(set) var phase = Phase.loading
     private(set) var groups: [MeetingGroup] = []
     /// What the lines tell besides the title. Read once a line comes into view, and then for all of them.
-    private(set) var facts: [UUID: MeetingFacts] = [:]
+    private(set) var facts: [UUID: MeetingDigest] = [:]
     private(set) var events: [CalendarEvent] = []
     private(set) var calendarAccess: PermissionStatus?
     private(set) var detected: DetectedMeeting?
@@ -107,7 +107,7 @@ final class MeetingListModel {
         }
         // At once, or each line would draw the list again.
         var facts = facts
-        for id in ids { facts[id] = digests[id].map(MeetingFacts.init) }
+        for id in ids { facts[id] = digests[id] }
         if facts != self.facts { self.facts = facts }
     }
 
@@ -210,13 +210,5 @@ final class MeetingListModel {
 
     private func keepSelection() {
         if let selection, !visibleIDs.contains(selection) { self.selection = nil }
-    }
-}
-
-nonisolated extension MeetingFacts {
-    init(_ digest: MeetingDigest) {
-        openTasks = digest.openTasks
-        decisions = digest.decisions
-        people = digest.people
     }
 }

@@ -68,6 +68,14 @@ struct ClipStoreTests {
         #expect(try await store.clips(matching: "", kind: nil, limit: 10).map(\.text) == ["primeiro", "segundo"])
     }
 
+    @Test func longTextsThatOnlyBeginTheSameAreDifferent() async throws {
+        let start = String(repeating: "linha de um relatório\n", count: 5_000)
+        for end in ["um", "dois", "um"] {
+            try await store.save(Clip(kind: .text, text: String(start.prefix(100_000))), payload: payload(Data((start + end).utf8)))
+        }
+        #expect(try await store.clips(matching: "", kind: nil, limit: 10).count == 2)
+    }
+
     @Test func differentImagesAreNotTheSame() async throws {
         for byte in UInt8(0)..<3 { try await store.save(Clip(kind: .image), payload: payload(Data(repeating: byte, count: 9), type: "public.png")) }
         try await store.save(Clip(kind: .image), payload: payload(Data(repeating: 0, count: 10), type: "public.png"))
