@@ -134,4 +134,36 @@ struct ProjectStoreTests {
         try await notes.save(note)
         #expect(try await notes.note(id: note.id)?.projectID == nil)
     }
+
+    @Test func undoingAMoveLeavesTheNoteFiledByHand() async throws {
+        let other = Project(name: "Outro")
+        try await projects.save(other)
+        let meeting = Meeting(title: "Kickoff", appName: "Zoom")
+        try await meetings.save(meeting)
+        let own = Note(body: "Resumo", meetingID: meeting.id), filed = Note(body: "Guardada à mão", meetingID: meeting.id, projectID: launch.id)
+        for note in [own, filed] { try await notes.save(note) }
+
+        let gone = try await projects.move(.meeting(meeting.id), to: launch.id)
+        #expect(Set(gone) == [.meeting(meeting.id), .note(own.id)])
+        try await projects.putBack(gone, in: nil, from: launch.id)
+        #expect(try await meetings.record(id: meeting.id)?.meeting.projectID == nil)
+        #expect(try await notes.note(id: own.id)?.projectID == nil)
+        #expect(try await notes.note(id: filed.id)?.projectID == launch.id)
+
+        // What was filed somewhere else since then stays there too.
+        let again = try await projects.move(.meeting(meeting.id), to: launch.id)
+        try await projects.assign(.note(own.id), to: other.id)
+        try await projects.putBack(again, in: nil, from: launch.id)
+        #expect(try await notes.note(id: own.id)?.projectID == other.id)
+    }
+
+    /// Whoever wrote the summary read the meeting before the person moved it.
+    @Test func aNoteIsBornInTheProjectItsMeetingIsIn() async throws {
+        let meeting = Meeting(title: "Kickoff", appName: "Zoom")
+        try await meetings.save(meeting)
+        try await projects.assign(.meeting(meeting.id), to: launch.id)
+        let note = Note(body: "Resumo", meetingID: meeting.id)
+        try await notes.create(note)
+        #expect(try await notes.note(id: note.id)?.projectID == launch.id)
+    }
 }

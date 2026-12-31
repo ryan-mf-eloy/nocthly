@@ -19,7 +19,7 @@ struct ShareWords: Hashable, Sendable {
         func says(_ phrases: [String]) -> Bool { phrases.contains { all.occurrences(of: " \($0) ") > part.occurrences(of: " \($0) ") } }
         // Words alone would lose the brackets of "Marina (Presenting)".
         let raw = SpeechText.fold(text), rawPart = SpeechText.fold(inner)
-        saysPersonShares = Self.own.contains { all.contains(" \($0) ") }
+        saysPersonShares = Self.own.contains { all.contains(" \($0) ") } || Self.ownElsewhere.contains(where: raw.contains)
         saysSomebodyShares = !saysPersonShares
             && (says(Self.others) || Self.labels.contains { raw.occurrences(of: $0) > rawPart.occurrences(of: $0) })
         showsCallControls = Self.controls.count { says($0) } >= 2
@@ -32,6 +32,23 @@ struct ShareWords: Hashable, Sendable {
         "parar apresentacao", "parar de apresentar", "interromper compartilhamento", "parar compartilhamento", "parar de compartilhar",
         "estas presentando", "estas compartiendo", "dejar de presentar", "dejar de compartir",
     ]
+
+    /// The same in other languages, only of the person: a share of theirs that goes unnoticed is what costs. As Google Meet
+    /// (support.google.com/meet/answer/9308856) and Chromium (chrome/app/resources/generated_resources_*.xtb) write it. Not
+    /// looked for as words, since some of these languages do not separate them.
+    private static let ownElsewhere = [
+        "Vous êtes en train de présenter", "Arrêter la présentation", "Arrêter le partage",
+        "Sie präsentieren", "Du präsentierst", "Präsentation beenden", "Freigabe beenden",
+        "Stai presentando", "Interrompi presentazione", "Interrompi condivisione",
+        "Je presenteert nu", "Presenteren stoppen", "Delen stoppen",
+        "Prezentujesz swój ekran", "Przestań udostępniać ekran", "Zatrzymaj udostępnianie",
+        "Du presenterar", "Avsluta presentationen", "Sluta dela",
+        "Ekranınızı gösteriyorsunuz", "Ekran göstermeyi durdur", "Paylaşmayı durdur",
+        "Ваш экран виден другим участникам", "Остановить показ", "Закрыть доступ",
+        "あなたの画面が共有されています", "画面共有を停止", "共有を停止",
+        "본인이 발표 중입니다", "발표 중지", "공유 중지",
+        "你正在向所有人展示", "停止展示", "停止分享",
+    ].map(SpeechText.fold)
 
     private static let others = [
         "is presenting", "is sharing", "is screen sharing", "s screen", "request control", "request remote control",

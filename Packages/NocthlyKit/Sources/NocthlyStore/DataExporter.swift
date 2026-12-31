@@ -1,0 +1,174 @@
+import Foundation
+import GRDB
+import NocthlyCore
+
+/// Each kind of thing in a folder of its own: Markdown to read, JSON with all of it to take elsewhere.
+public struct DataExporter: DataExporting {
+    /// Meetings one by one, conversations too: they can be large.
+    private struct MeetingFile: Encodable {
+        var meeting: Meeting
+        var segments: [TranscriptSegment]
+        var insights: [MeetingInsight]
+        var shots: [MeetingShot]
+    }
+
+    private struct ConversationFile: Encodable {
+        var conversation: Conversation
+        var messages: [ChatMessage]
+    }
+
+    /// Without its address and command, where people also put keys.
+    private struct ConnectionFile: Encodable {
+        var name: String
+        var catalogID: String?
+        var isEnabled: Bool
+        var policies: [String: ToolPolicy]
+    }
+
+    private let database: NocthlyDatabase
+    private let settings: @Sendable () -> AppSettings
+    private let now: @Sendable () -> Date
+
+    public init(database: NocthlyDatabase, now: @escaping @Sendable () -> Date = { Date() }, settings: @escaping @Sendable () -> AppSettings) {
+        self.database = database
+        self.now = now
+        self.settings = settings
+    }
+
+    public func export(to folder: URL) async throws -> URL {
+        let name = "Nocthly " + String(now().formatted(.iso8601.year().month().day()).prefix(10))
+        let root = try await FolderAccess.run(in: folder) {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            return try Self.makeFolder(named: name, in: folder)
+        }
+        do {
+            try await write(to: root)
+            return root
+        } catch {
+            // It is new, so all that is in it is from here.
+            _ = try? await FolderAccess.run(in: root) { try FileManager.default.removeItem(at: root) }
+            throw error
+        }
+    }
+
+    private func write(to root: URL) async throws {
+        try await writeMeetings(to: root.appending(path: L("Reuniões", "Meetings")))
+        try await writeNotes(to: root.appending(path: L("Notas", "Notes")))
+        try await writeConversations(to: root.appending(path: L("Conversas", "Conversations")))
+        try await writeClips(to: root.appending(path: L("Copiados", "Clipboard")))
+        try await write(ProjectStore(database: database).projects(), named: L("Projetos", "Projects"), in: root)
+        try await write(CaptureStore(database: database).captures(limit: .max), named: L("Capturas", "Captures"), in: root)
+        let connections = try await ConnectionStore(database: database).connections().map {
+            ConnectionFile(name: $0.name, catalogID: $0.catalogID, isEnabled: $0.isEnabled, policies: $0.policies)
+        }
+        try await write(connections, named: L("Conexões", "Connections"), in: root)
+    }
+
+    private func writeMeetings(to folder: URL) async throws {
+        let store = MeetingStore(database: database), userName = settings().general.userName
+        for id in try await ids(of: "meeting") {
+            guard let record = try await store.record(id: id) else { continue }
+            let images = database.meetingsFolder.appending(path: id.uuidString)
+            let data = try Self.json(MeetingFile(meeting: record.meeting, segments: record.segments, insights: record.insights, shots: record.shots))
+            try await work(in: folder) {
+                let place = try Self.makeFolder(named: MeetingFolder.baseName(for: record.meeting), in: folder)
+                var entry = ExportManifest.Entry(root: folder.path, folder: place.lastPathComponent, baseName: place.lastPathComponent)
+                try MeetingFolder(record: record, images: images, userName: userName).write(&entry)
+                _ = try SafeFile.create(data, named: L("Reunião", "Meeting"), extension: "json", in: place)
+            }
+        }
+    }
+
+    private func writeNotes(to folder: URL) async throws {
+        let store = NoteStore(database: database)
+        var notes: [Note] = []
+        for id in try await ids(of: "note") {
+            guard let note = try await store.note(id: id) else { continue }
+            notes.append(note)
+            try await work(in: folder) {
+                _ = try SafeFile.create(Data(note.body.utf8), named: MirrorFileName.base(for: note.body), extension: "md", in: folder)
+            }
+        }
+        guard !notes.isEmpty else { return }
+        try await write(notes, named: "notes", in: folder)
+        // Under the same name, which is how the notes point to them.
+        let attachments = NoteAttachments(database: database).folder
+        guard FolderAccess.isFolder(attachments) else { return }
+        try await work(in: folder) {
+            try FileManager.default.copyItem(at: attachments, to: folder.appending(path: attachments.lastPathComponent))
+        }
+    }
+
+    private func writeConversations(to folder: URL) async throws {
+        let store = ConversationStore(database: database)
+        for id in try await ids(of: "conversation") {
+            guard let conversation = try await store.conversation(id: id) else { continue }
+            let title = MirrorFileName.safe(conversation.title)
+            let data = try Self.json(ConversationFile(conversation: conversation, messages: try await store.messages(in: id)))
+            try await work(in: folder) {
+                _ = try SafeFile.create(data, named: title.isEmpty ? L("Conversa", "Conversation") : title, extension: "json", in: folder)
+            }
+        }
+    }
+
+    private func writeClips(to folder: URL) async throws {
+        let store = ClipStore(database: database)
+        var clips: [Clip] = []
+        for id in try await ids(of: "clip") {
+            guard let clip = try await store.clip(id: id) else { continue }
+            clips.append(clip)
+            // The text is in the list. Here goes what only a file can hold.
+            guard clip.kind == .image, let image = store.imageURL(for: id) else { continue }
+            try await work(in: folder) {
+                try FileManager.default.copyItem(at: image, to: folder.appending(path: "\(id.uuidString).\(Self.imageExtension(of: image))"))
+            }
+        }
+        if !clips.isEmpty { try await write(clips, named: "clips", in: folder) }
+    }
+
+    // MARK: Pieces
+
+    private func ids(of table: String) async throws -> [UUID] {
+        try await database.read { try UUID.fetchAll($0, sql: "SELECT id FROM \(table) ORDER BY pk") }
+    }
+
+    private func write(_ items: [some Encodable], named name: String, in folder: URL) async throws {
+        guard !items.isEmpty else { return }
+        let data = try Self.json(items)
+        try await work(in: folder) { _ = try SafeFile.create(data, named: name, extension: "json", in: folder) }
+    }
+
+    /// Makes the folder too, so that there is none for what does not exist.
+    private func work(in folder: URL, _ work: @escaping @Sendable () throws -> Void) async throws {
+        try Task.checkCancellation()
+        try await FolderAccess.run(in: folder, within: .seconds(120)) {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try work()
+        }
+    }
+
+    private static func makeFolder(named name: String, in folder: URL) throws -> URL {
+        guard let free = MirrorFileName.numbered(name).lazy.map({ folder.appending(path: $0, directoryHint: .isDirectory) }).first(where: { !SafeFile.exists($0) })
+        else { throw CocoaError(.fileWriteUnknown) }
+        try FileManager.default.createDirectory(at: free, withIntermediateDirectories: false)
+        return free
+    }
+
+    private static func json(_ value: some Encodable) throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        encoder.dateEncodingStrategy = .iso8601
+        return try encoder.encode(value)
+    }
+
+    /// What was copied has no name, only what it begins with.
+    private static func imageExtension(of file: URL) -> String {
+        guard let handle = try? FileHandle(forReadingFrom: file) else { return "png" }
+        defer { try? handle.close() }
+        let start = [UInt8]((try? handle.read(upToCount: 4)) ?? Data())
+        if start.starts(with: [0xFF, 0xD8]) { return "jpg" }
+        if start.starts(with: [0x49, 0x49]) || start.starts(with: [0x4D, 0x4D]) { return "tiff" }
+        if start.starts(with: Array("GIF8".utf8)) { return "gif" }
+        return "png"
+    }
+}

@@ -144,6 +144,24 @@ public struct MeetingStore: MeetingsRepository {
             try db.execute(sql: "DELETE FROM meeting WHERE id = ?", arguments: [id])
             try db.execute(sql: "UPDATE note SET meetingID = NULL WHERE meetingID = ?", arguments: [id])
         }
+        await database.forgetWords(in: "segment_search")
+    }
+
+    /// Deletes the finished meetings that ended before `date`, as if the person had deleted each one.
+    /// - Returns: how many.
+    @discardableResult
+    func removeExpired(endedBefore date: Date) async throws -> Int {
+        let old = try await database.read { try UUID.fetchAll($0, sql: "SELECT id FROM meeting WHERE endedAt < ?", arguments: [date.stored]) }
+        guard !old.isEmpty else { return 0 }
+        for id in old { try FileManager.default.removeItemIfPresent(at: path(for: id)) }
+        try await database.write([.meetings, .notes]) { db in
+            for id in old {
+                try db.execute(sql: "DELETE FROM meeting WHERE id = ?", arguments: [id])
+                try db.execute(sql: "UPDATE note SET meetingID = NULL WHERE meetingID = ?", arguments: [id])
+            }
+        }
+        await database.forgetWords(in: "segment_search")
+        return old.count
     }
 
     public func deleteShot(id: UUID, from meetingID: UUID) async throws {

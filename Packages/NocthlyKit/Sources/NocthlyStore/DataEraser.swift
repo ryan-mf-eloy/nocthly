@@ -56,15 +56,15 @@ public struct DataEraser: DataErasing {
             if erasesMeetings {
                 try db.execute(sql: "DELETE FROM meeting")
                 try db.execute(sql: "UPDATE note SET meetingID = NULL WHERE meetingID IS NOT NULL")
-                try db.execute(sql: "INSERT INTO segment_search(segment_search) VALUES ('rebuild')")
+                try NocthlyDatabase.forgetWords(in: "segment_search", db)
             }
             if erasesNotes {
                 try db.execute(sql: "DELETE FROM note")
-                try db.execute(sql: "INSERT INTO note_search(note_search) VALUES ('rebuild')")
+                try NocthlyDatabase.forgetWords(in: "note_search", db)
             }
             if erasesClips {
                 try db.execute(sql: "DELETE FROM clip")
-                try db.execute(sql: "INSERT INTO clip_search(clip_search) VALUES ('rebuild')")
+                try NocthlyDatabase.forgetWords(in: "clip_search", db)
             }
             if isEverything {
                 try db.execute(sql: "DELETE FROM project")

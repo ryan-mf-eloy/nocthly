@@ -7,6 +7,10 @@ enum Schema {
         var migrator = DatabaseMigrator()
         migrator.registerMigration("1") { try $0.execute(sql: version1) }
         migrator.registerMigration("2") { try $0.execute(sql: version2) }
+        // Until here, what was deleted stayed in the search tables. Once: from here on each deletion does it.
+        migrator.registerMigration("3") { db in
+            for index in ["note_search", "segment_search"] { try NocthlyDatabase.forgetWords(in: index, db) }
+        }
         return migrator
     }
 

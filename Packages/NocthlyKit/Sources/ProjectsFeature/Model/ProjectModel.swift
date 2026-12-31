@@ -229,8 +229,8 @@ final class ProjectModel {
 
     /// - Returns: what brings it back.
     func move(_ item: ProjectItem, to project: UUID?) async throws -> () async throws -> Void {
-        try await services.projects.assign(item.id, to: project)
-        return { [id, projects = services.projects] in try await projects.assign(item.id, to: id) }
+        let gone = try await services.projects.move(item.id, to: project)
+        return { [id, projects = services.projects] in try await projects.putBack(gone, in: id, from: project) }
     }
 
     /// A new conversation that belongs to the project, whatever is in use.

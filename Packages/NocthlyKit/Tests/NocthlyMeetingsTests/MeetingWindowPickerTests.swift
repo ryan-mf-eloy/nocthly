@@ -132,6 +132,27 @@ struct MeetingWindowPickerTests {
 }
 
 struct ShareWordsTests {
+    /// What Google Meet and Chromium show in each language.
+    @Test(arguments: [
+        "Vous êtes en train de présenter", "Sie präsentieren", "Stai presentando", "Je presenteert nu", "Prezentujesz swój ekran",
+        "Du presenterar", "Ekranınızı gösteriyorsunuz", "Ваш экран виден другим участникам", "あなたの画面が共有されています",
+        "본인이 발표 중입니다", "你正在向所有人展示", "Arrêter le partage", "停止分享",
+    ]) func theOwnShareIsKnownInOtherLanguages(words: String) {
+        #expect(ShareWords("Marina 10:42\n\(words)\nTheo").saysPersonShares)
+    }
+
+    @Test(arguments: [
+        "Votre écran est partagé par le biais de l'application meet.google.com.", "meet.google.com hat deinen Bildschirm freigegeben.",
+        "meet.google.com sta condividendo il tuo schermo.", "meet.google.com deelt je scherm.", "Aplikacja meet.google.com udostępnia Twój ekran.",
+        "meet.google.com delar din skärm.", "meet.google.com ekranınızı paylaşıyor.", "Приложению meet.google.com предоставлен доступ к вашему экрану.",
+        "meet.google.com が画面を共有しています。", "meet.google.com에서 내 화면을 공유하는 중입니다.", "meet.google.com正在共享您的屏幕。",
+    ]) func theBarOfTheBrowserIsKnownInOtherLanguages(title: String) {
+        let bar = WindowSnapshot(id: 9, title: title, bundleID: "com.google.Chrome", frame: CGRect(x: 0, y: 0, width: 400, height: 40), layer: 25)
+        let call = WindowSnapshot(id: 1, title: "Meet – Semanal", bundleID: "com.google.Chrome", frame: CGRect(x: 0, y: 0, width: 1200, height: 800))
+        #expect(MeetingWindowPicker.sight(in: [bar, call], bundleID: "com.google.Chrome", title: nil) == .own)
+        #expect(MeetingWindowPicker.sight(in: [call], bundleID: "com.google.Chrome", title: nil) != .own)
+    }
+
     @Test func readsWhoShares() {
         #expect(ShareWords("Marina Alves (Presenting)  10:42").saysSomebodyShares)
         #expect(ShareWords("Marina está apresentando").saysSomebodyShares)

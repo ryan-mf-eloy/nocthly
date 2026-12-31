@@ -242,15 +242,36 @@ extension MeetingController {
         }
     }
 
+    /// An answer reads what the project of the meeting reaches. If the meeting moves meanwhile, it starts over: nothing
+    /// that was read in the project it left may stay in it.
     private func answer(
         _ question: String, about meetingID: UUID, onPartial: @escaping @Sendable (String) -> Void
     ) async throws -> String {
-        let record = try await record(of: meetingID)
-        let isRunning = current?.id == meetingID && current?.isRunning == true
-        return try await MeetingAsker(text: text, answerer: answerer).answer(
-            question, about: record, people: MeetingPeople(settings: settings(), attendees: record.meeting.attendees),
-            elapsed: isRunning ? clock.now().timeIntervalSince(record.meeting.startedAt) : nil,
-            folder: try? meetings.folder(for: meetingID), onPartial: onPartial
-        )
+        while true {
+            // Before the reading, or a move right after it would be missed.
+            let changes = meetings.changes()
+            let record = try await record(of: meetingID), project = record.meeting.projectID
+            let isRunning = current?.id == meetingID && current?.isRunning == true
+            let asker = MeetingAsker(text: text, answerer: answerer)
+            let people = MeetingPeople(settings: settings(), attendees: record.meeting.attendees)
+            let elapsed = isRunning ? clock.now().timeIntervalSince(record.meeting.startedAt) : nil
+            let folder = try? meetings.folder(for: meetingID)
+            let writing = Task {
+                try await asker.answer(question, about: record, people: people, elapsed: elapsed, folder: folder, onPartial: onPartial)
+            }
+            let watch = Task {
+                for await _ in changes where await hasMoved(meetingID, from: project) { return writing.cancel() }
+            }
+            let result = await withTaskCancellationHandler { await writing.result } onCancel: { writing.cancel() }
+            watch.cancel()
+            try Task.checkCancellation()
+            guard await hasMoved(meetingID, from: project) else { return try result.get() }
+            onPartial("")
+        }
+    }
+
+    private func hasMoved(_ meetingID: UUID, from project: UUID?) async -> Bool {
+        guard let record = try? await record(of: meetingID) else { return false }
+        return record.meeting.projectID != project
     }
 }
