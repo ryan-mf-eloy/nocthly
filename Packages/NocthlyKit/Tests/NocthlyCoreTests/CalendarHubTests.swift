@@ -135,7 +135,7 @@ private func makeHub(
         google.state.withLock { $0.calendars = [.init(id: "google/1", name: "Família", colorHex: "#000000")] }
         let hub = makeHub(mac: Accounts(mac), own: Accounts(google))
         #expect(try await hub.create(lunch, in: "familia").calendarID == "google/1")
-        #expect(try await hub.create(lunch, in: "Mac").accountID == "mac")
+        #expect(try await hub.create(lunch, in: "Mac").calendarID == "mac")
         await #expect(throws: CalendarFailure.noSuchCalendar("Gym")) { try await hub.create(lunch, in: "Gym") }
         #expect(google.state.withLock { $0.made.count } == 1)
     }

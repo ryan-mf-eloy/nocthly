@@ -9,6 +9,8 @@ struct Thing: Sendable {
         case id, team, site, workspace
         case message, recipients, subject
         case calendar, channel, thread
+        /// The mailbox the call was about, where one sign-in has several.
+        case mailbox
     }
 
     var kind: Kind
@@ -244,12 +246,12 @@ extension ActionRule {
     /// Archiving is what Superhuman calls done, and it wants to know which message was the last one seen.
     private static let superhuman: [ActionRule] = [
         ActionRule(
-            kind: .archive, tools: ["update_thread"], arguments: ["thread_id": .fact(.id), "mark_done": .fixed(true)],
+            kind: .archive, tools: ["update_thread"], arguments: ["thread_id": .fact(.id), "mark_done": .fixed(true), "acting_email?": .known(.mailbox)],
             asks: Asks(subject: .newestMessage("last_message_id"), tools: ["get_thread"], arguments: [
-                "thread_id": .fact(.id), "message_limit?": .fixed(2), "include_comments?": .fixed(false), "include_drafts?": .fixed(false),
+                "thread_id": .fact(.id), "acting_email?": .known(.mailbox), "message_limit?": .fixed(2), "include_comments?": .fixed(false), "include_drafts?": .fixed(false),
             ])
         ),
-        ActionRule(kind: .trash, tools: ["trash_thread"], arguments: ["thread_id": .fact(.id)]),
+        ActionRule(kind: .trash, tools: ["trash_thread"], arguments: ["thread_id": .fact(.id), "acting_email?": .known(.mailbox)]),
     ]
 
     private static let googleCalendar: [ActionRule] = [("accepted", WidgetAction.Kind.accept), ("tentative", .maybe), ("declined", .decline)]

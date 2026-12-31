@@ -139,6 +139,19 @@ struct MeetingChoicesTests {
         await studio.control.stop()
     }
 
+    @Test func oneThatFailsBeforeAnybodyIsHeardIsTakenBack() async throws {
+        let studio = Studio()
+        studio.transcriber.changing.withLock { $0 = { _, _ in throw FakeFailure() } }
+        _ = try await studio.control.start(Studio.zoom, event: nil, project: nil)
+        await eventually("a transcription") { studio.transcriber.requests.count == 1 }
+        let change = Task { await studio.control.setLanguage("en-US") }
+        await studio.eventuallyLive("the warning") { $0.warning != nil }
+        #expect(await studio.live?.record.meeting.language == "pt-BR")
+        await studio.control.stop()
+        change.cancel()
+        #expect(await change.value == false)
+    }
+
     @Test func theLastOfTwoChoicesCounts() async throws {
         let studio = Studio(), first = AsyncStream.makeStream(of: Void.self)
         studio.transcriber.changing.withLock {

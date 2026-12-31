@@ -209,9 +209,9 @@ final class MeetingsModel {
 
     /// The meeting going on changes to it, and the next one begins with it.
     func speak(_ locale: String) {
-        settings.settings.meetings.lastLocale = locale
-        guard let live, live.isRunning else { return }
-        Task { await services.meetingControl.setLanguage(locale) }
+        guard let live, live.isRunning else { return settings.settings.meetings.lastLocale = locale }
+        // One that cannot be used would keep the next meeting from beginning.
+        Task { if await services.meetingControl.setLanguage(locale) { settings.settings.meetings.lastLocale = locale } }
     }
 
     // MARK: Starting

@@ -27,6 +27,8 @@ actor MicrosoftCalendar: CalendarSource {
     private var renewal: Task<MicrosoftSignIn.Tokens, any Error>?
     private var calendars: (list: [MicrosoftEvents.Calendar], time: ContinuousClock.Instant)?
     private var pause: Date?
+    /// What was asked for and not confirmed, with its number.
+    private var unconfirmed: (draft: CalendarDraft, number: String)?
     private var isClosed = false
 
     init(
@@ -142,18 +144,27 @@ actor MicrosoftCalendar: CalendarSource {
         let zone = timeZone(), list = try await list()
         guard let calendar = calendarID == nil ? list.first : list.first(where: { item($0).id == calendarID }) else { throw CalendarFailure.accountGone }
         let path = "/me/calendars/\(Self.escaped(calendar.id))/events"
-        // The same number for every try, so that Microsoft makes it once: https://learn.microsoft.com/graph/api/calendar-post-events
-        let body = MicrosoftEvents.body(for: draft, timeZone: zone, number: UUID().uuidString)
+        // The same number for every try, also when the person asks again, so that Microsoft makes it once:
+        // https://learn.microsoft.com/graph/api/calendar-post-events
+        let number = unconfirmed.flatMap { $0.draft == draft ? $0.number : nil } ?? UUID().uuidString
+        unconfirmed = (draft, number)
         let made: JSONValue
         do {
-            made = try await request(path, body: body, timeZone: zone)
-        } catch let error as Refusal where error.status == 400 {
-            // It does not know the zone of this Mac. See `days`.
-            made = try await request(path, body: MicrosoftEvents.body(for: draft, timeZone: draft.isAllDay ? zone : .gmt, sending: .gmt, number: UUID().uuidString))
+            do {
+                made = try await request(path, body: MicrosoftEvents.body(for: draft, timeZone: zone, number: number), timeZone: zone)
+            } catch let error as Refusal where error.status == 400 {
+                // It does not know the zone of this Mac. See `days`.
+                made = try await request(path, body: MicrosoftEvents.body(for: draft, timeZone: draft.isAllDay ? zone : .gmt, sending: .gmt, number: number))
+            }
+        } catch CalendarSignInFailure.failed {
+            throw CalendarFailure.unconfirmed
+        } catch let error as Refusal where error.status == 409 || error.status >= 500 {
+            throw CalendarFailure.unconfirmed
         }
         guard let event = MicrosoftEvents.events(
             ["value": [made]], in: item(calendar), of: id, canReply: true, timeZone: zone, me: account.name
-        ).first else { throw Refusal(status: 502) }
+        ).first else { throw CalendarFailure.unconfirmed }
+        unconfirmed = nil
         return event
     }
 
@@ -269,5 +280,5 @@ actor MicrosoftCalendar: CalendarSource {
 }
 
 extension URLError {
-    var isOffline: Bool { [.notConnectedToInternet, .networkConnectionLost, .dataNotAllowed, .cannotFindHost, .dnsLookupFailed].contains(code) }
+    var isOffline: Bool { [.notConnectedToInternet, .dataNotAllowed, .cannotFindHost, .dnsLookupFailed].contains(code) }
 }

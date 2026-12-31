@@ -259,6 +259,22 @@ private final class Microsoft: Sendable {
         #expect(sent[0].url?.absoluteString.contains("AAMkMain") == true)
     }
 
+    /// Outlook may have made it and sent the invitations, and only the answer was lost.
+    @Test(arguments: [500, 502, 409]) func anEventWithoutAnAnswerKeepsItsNumber(_ status: Int) async throws {
+        let microsoft = Microsoft()
+        microsoft.on("/events", status, times: 1)
+        microsoft.on("/events", 201, #"{"id":"n1","subject":"x","start":{"dateTime":"2026-01-22T15:00:00","timeZone":"UTC"},"end":{"dateTime":"2026-01-22T15:30:00","timeZone":"UTC"}}"#)
+        let calendar = try await microsoft.calendar()
+        let draft = CalendarDraft(title: "x", start: start, end: start.addingTimeInterval(1800), guests: ["ana@acme.test"])
+        await #expect(throws: CalendarFailure.unconfirmed) { try await calendar.create(draft, in: nil) }
+        _ = try await calendar.create(draft, in: nil)
+        // Confirmed, so the same words are now another event.
+        _ = try await calendar.create(draft, in: nil)
+        let numbers = try microsoft.asked.withLock { $0 }.filter { $0.httpMethod == "POST" }
+            .map { try JSONValue(parsing: String(decoding: $0.httpBody ?? Data(), as: UTF8.self))["transactionId"]?.stringValue }
+        #expect(numbers.count == 3 && numbers[0] == numbers[1] && numbers[1] != numbers[2])
+    }
+
     @Test func aZoneThatMicrosoftDoesNotKnowIsSentInUTC() {
         let draft = CalendarDraft(title: "x", start: start, end: start.addingTimeInterval(60))
         let body = MicrosoftEvents.body(for: draft, timeZone: .gmt, sending: .gmt, number: "1")

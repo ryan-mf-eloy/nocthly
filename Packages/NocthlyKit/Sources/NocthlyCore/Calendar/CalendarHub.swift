@@ -297,7 +297,7 @@ public actor CalendarHub: CalendarService {
                 return .failure(error)
             }
         }
-        guard let result = await waited(for: task, atMost: .seconds(40)) else { throw CalendarFailure.tooSlow }
+        guard let result = await waited(for: task, atMost: .seconds(40)) else { throw CalendarFailure.unconfirmed }
         return try result.get()
     }
 
@@ -316,8 +316,8 @@ public actor CalendarHub: CalendarService {
             for (source, accounts) in found {
                 for account in accounts {
                     if let item = account.calendars.first(where: { isNamed($0.name) || $0.id == place }) { named.append((source, item.id)) }
-                    // Of the many accounts of the Mac, the main calendar is of one of them only.
-                    else if isNamed(account.name) { named.append((source, isMac(source) ? account.calendars.first?.id : nil)) }
+                    // The Mac has many accounts in one source, and knows which calendar of that one takes events.
+                    else if isNamed(account.name) { named.append((source, isMac(source) ? account.id : nil)) }
                 }
             }
             guard let first = named.first(where: { draft.guests.isEmpty || !isMac($0.0) }) else {

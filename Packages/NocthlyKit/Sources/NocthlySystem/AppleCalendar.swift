@@ -61,8 +61,10 @@ public actor AppleCalendar: CalendarSource, CalendarSources {
     public func create(_ draft: CalendarDraft, in calendarID: String?) throws -> CalendarEvent {
         guard Self.isAllowed else { throw CalendarFailure.nowhereToCreate }
         guard draft.guests.isEmpty else { throw CalendarFailure.cannotInvite }
-        let named = calendarID.flatMap { store.calendar(withIdentifier: $0) }
-        guard let calendar = named ?? store.defaultCalendarForNewEvents else { throw CalendarFailure.nowhereToCreate }
+        let main = store.defaultCalendarForNewEvents
+        let named = calendarID.flatMap { id in store.calendar(withIdentifier: id) ?? calendar(ofAccount: id, main: main) }
+        if calendarID != nil, named == nil { throw CalendarFailure.accountGone }
+        guard let calendar = named ?? main else { throw CalendarFailure.nowhereToCreate }
         guard calendar.allowsContentModifications else { throw CalendarError.readOnly(calendar.title) }
         let event = EKEvent(eventStore: store)
         event.title = draft.title
@@ -75,6 +77,14 @@ public actor AppleCalendar: CalendarSource, CalendarSources {
         event.calendar = calendar
         try store.save(event, span: .thisEvent, commit: true)
         return convert(event)
+    }
+
+    /// The main one when it is of this account, or the first that takes events.
+    private func calendar(ofAccount id: String, main: EKCalendar?) -> EKCalendar? {
+        let own = store.sources.filter { MacCalendars.accountID(of: $0.sourceIdentifier, kind: Self.kind(of: $0.sourceType)) == id }
+            .flatMap { $0.calendars(for: .event) }
+        return own.first { $0.calendarIdentifier == main?.calendarIdentifier }
+            ?? own.filter(\.allowsContentModifications).min { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
     }
 
     public nonisolated func changes() -> AsyncStream<Void> {

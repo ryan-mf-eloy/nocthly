@@ -690,7 +690,12 @@ public actor ConnectionManager: ConnectionManaging {
         } catch let error as CancellationError {
             throw error
         } catch {
-            return .text(describe(error, id: tool.connectionID), callID: call.id, isError: true)
+            var text = describe(error, id: tool.connectionID)
+            // Twice is worse than never: an event with its invitations, a message, an issue.
+            if tool.descriptor.access != .read, ConnectionFailure(error).mayHaveArrived {
+                text += " " + L("A ação pode ter sido feita: confira antes de repetir.", "The action may have been done: check before trying again.")
+            }
+            return .text(text, callID: call.id, isError: true)
         }
     }
 

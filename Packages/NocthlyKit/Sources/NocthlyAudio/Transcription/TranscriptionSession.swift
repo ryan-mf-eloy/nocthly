@@ -156,6 +156,8 @@ actor TranscriptionSession {
         let old = (engine: self.engine, preparation: preparation)
         (self.engine, self.rescue, preparation) = (engine, rescue, nil)
         turn += 1
+        // They were about the engine before.
+        for id in listeners.keys { warn(nil, about: .engine(id)) }
         installRescue()
         let running = Array(listeners.values)
         for listener in running { listener.cancel() }

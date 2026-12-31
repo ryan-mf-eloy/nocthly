@@ -155,6 +155,22 @@ struct ConnectionFailure: Sendable {
         }
     }
 
+    /// The call may have reached the service, and only its answer did not come back.
+    var mayHaveArrived: Bool {
+        switch error {
+        case let error as URLError:
+            ![.notConnectedToInternet, .dataNotAllowed, .cannotFindHost, .dnsLookupFailed, .cannotConnectToHost, .secureConnectionFailed].contains(error.code)
+        case let error as HTTPStatusError: error.statusCode >= 500 && error.statusCode != 503
+        case let error as MCPError:
+            switch error {
+            case .connectionClosed, .transportError: true
+            default: false
+            }
+        case is DecodingError: true
+        default: false
+        }
+    }
+
     private static func underlying(_ error: any Error) -> any Error {
         var error = error
         while case .transportError(let inner)? = error as? MCPError { error = inner }
@@ -239,8 +255,8 @@ struct ConnectionFailure: Sendable {
             default: nil
             }
         case is DecodingError:
-            L("O serviço respondeu de um jeito que o Nocthly não entendeu. A ação pode ter sido feita: confira.",
-              "The service answered in a way Nocthly did not understand. The action may have been done: check it.")
+            L("O serviço respondeu de um jeito que o Nocthly não entendeu.",
+              "The service answered in a way Nocthly did not understand.")
         case let error as MCPError:
             switch error {
             case .connectionClosed, .notConnected, .unsupportedProtocolVersion, .transportError: nil

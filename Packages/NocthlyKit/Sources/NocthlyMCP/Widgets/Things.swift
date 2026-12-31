@@ -130,6 +130,7 @@ enum Things {
     static func mail(thread id: String?, messages: [JSONValue]?, labels: [String]? = nil, _ context: WidgetContext) -> Thing? {
         guard ["gmail", "superhuman"].contains(context.service), let id else { return nil }
         var thing = Thing(kind: .mail, id: id, facts: [.id: .string(id)])
+        thing.facts[.mailbox] = context.call.arguments["acting_email"]
         if let messages { thing.facts.merge(answer(to: messages)) { _, new in new } }
         return thing
     }

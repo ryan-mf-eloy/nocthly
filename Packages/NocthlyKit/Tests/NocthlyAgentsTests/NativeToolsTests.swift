@@ -282,10 +282,14 @@ private final class Capture: CaptureService {
         let made = try await run("event_create", [
             "title": "Review", "start": "2026-12-30T12:00", "end": "2026-12-30T12:45", "attendees": ["ana@acme.test"], "video_call": true, "calendar": "Work",
         ])
-        #expect(made.text == "Created \"Review\", Wed 2026-12-30 12:00 to Wed 2026-12-30 12:45 [Work]; https://meet.google.com/abc.")
+        #expect(made.text == "Created \"Review\", Wed 2026-12-30 12:00 to Wed 2026-12-30 12:45 [Work]; invited ana@acme.test; https://meet.google.com/abc.")
         #expect(try made.structured?["events"]?.decode([CalendarEvent].self).map(\.id) == ["new"])
         _ = try await run("event_create", ["title": "Lunch", "start": "2026-12-30T12:00"])
         #expect(try await run("event_create", ["title": "Trip", "start": "2026-12-30", "end": "2026-12-31"]).text.contains("all day"))
+        for written: JSONValue in ["bo@acme.test, cy@acme.test", [["email": "bo@acme.test"], ["email": "cy@acme.test"]]] {
+            _ = try await run("event_create", ["title": "x", "start": "2026-12-30T10:00", "attendees": written])
+            #expect(calendar.drafts.withLock { $0.popLast()?.0.guests } == ["bo@acme.test", "cy@acme.test"])
+        }
         let drafts = calendar.drafts.withLock { $0 }
         #expect(drafts.map(\.1) == ["Work", nil, nil] && drafts[0].0.guests == ["ana@acme.test"] && drafts[0].0.wantsCall)
         #expect(drafts.map { $0.0.end.timeIntervalSince($0.0.start) / 60 } == [45, 60, 2880] && drafts.map(\.0.isAllDay) == [false, false, true])
@@ -294,13 +298,14 @@ private final class Capture: CaptureService {
     @Test func anEventThatMakesNoSenseIsNotCreated() async throws {
         for wrong: JSONValue in [
             ["title": " ", "start": "2026-12-30"], ["title": "x"], ["title": "x", "start": "soon"], ["title": "x", "start": "2026-12-30", "end": "2026-12-30T10:00"],
-            ["title": "x", "start": "2026-12-30T10:00", "end": "2026-12-30T10:00"], ["title": "x", "start": "2026-12-30T10:00", "attendees": ["Ana"]],
+            ["title": "x", "start": "2026-12-30T10:00", "end": "2026-12-30T10:00"], ["title": "x", "start": "2026-12-30T10:00", "attendees": ["Ana"]], ["title": "x", "start": "2026-12-30T10:00", "attendees": 3],
+            ["title": "x", "start": "2026-12-30T10:00", "attendees": [["name": "Ana"]]],
         ] {
             #expect(try await run("event_create", wrong).isError)
         }
         #expect(calendar.drafts.withLock { $0.isEmpty })
         // It may be there already, and twice is worse than never.
-        calendar.failure.withLock { $0 = .tooSlow }
+        calendar.failure.withLock { $0 = .unconfirmed }
         #expect(try await run("event_create", ["title": "x", "start": "2026-12-30T10:00"]).text.contains("before trying again"))
     }
 

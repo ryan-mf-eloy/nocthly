@@ -78,7 +78,12 @@ final class RecordingControl: MeetingControlling {
     }
     func suggestedEvent(for meeting: DetectedMeeting?) -> CalendarEvent? { suggested.withLock { $0 } }
     func link(to event: CalendarEvent?) { links.withLock { $0.append(event) } }
-    func setLanguage(_ locale: String) { languages.withLock { $0.append(locale) } }
+    /// What this Mac cannot hear.
+    let unknownLanguages = MutexBox<Set<String>>([])
+    func setLanguage(_ locale: String) -> Bool {
+        languages.withLock { $0.append(locale) }
+        return !unknownLanguages.withLock { $0.contains(locale) }
+    }
     func setProject(_ id: UUID?) { moves.withLock { $0.append(id) } }
     func start(_ meeting: DetectedMeeting?, event: CalendarEvent?, project: UUID?) async -> UUID {
         await whileStarting.withLock { $0 }?()

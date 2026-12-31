@@ -421,7 +421,7 @@ private let where_ = #""owner":{"type":"string"},"repo":{"type":"string"}"#
     private static let threads = #"{"threads":[{"thread_id":"t1","subject":"Contract","from":"Carla <carla@acme.test>","snippet":"Final version","unread":true}]}"#
 
     @Test func mailCanBeArchivedWhereTheServerTakesIt() throws {
-        let id = #""thread_id":{"type":"string"}"#
+        let id = #""thread_id":{"type":"string"},"acting_email":{"type":"string"}"#
         let service = try Service("superhuman", [
             ("update_thread", #"{"type":"object","properties":{\#(id),"mark_done":{"type":"boolean"},"last_message_id":{"type":"string"}},"required":["thread_id","last_message_id"]}"#),
             ("get_thread", #"{"type":"object","properties":{\#(id),"message_limit":{"type":"integer"}},"required":["thread_id"]}"#),
@@ -437,8 +437,13 @@ private let where_ = #""owner":{"type":"string"},"repo":{"type":"string"}"#
         #expect(ready.arguments == ["thread_id": "t1", "mark_done": true, "last_message_id": "m2"])
         #expect(throws: WidgetActionError.unknown) { try archive.answered(#"{"messages":[]}"#) }
 
-        let other = try Service("superhuman", [("update_thread", #"{"type":"object","properties":{"id":{"type":"string"}}}"#)])
-        #expect(try other.thing("list_threads", Self.threads).actions == nil)
+        // One sign-in can have several mailboxes, and without a word it is the first.
+        let other = try service.thing("list_threads", Self.threads, arguments: ["acting_email": "ana@acme.test"])
+        #expect(try other.action(.trash).arguments == ["thread_id": "t1", "acting_email": "ana@acme.test"])
+        #expect(try other.action(.archive).question?.arguments["acting_email"] == "ana@acme.test")
+
+        let strange = try Service("superhuman", [("update_thread", #"{"type":"object","properties":{"id":{"type":"string"}}}"#)])
+        #expect(try strange.thing("list_threads", Self.threads).actions == nil)
         #expect(service.widget("list_threads", #"{"threads":[],"total":0}"#) == nil)
     }
 }

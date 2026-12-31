@@ -75,6 +75,16 @@ import Testing
         #expect(words(MCPError.transportError(HTTPStatusError(statusCode: 404)), .connecting).contains("MCP"))
     }
 
+    /// Repeating something that only seemed to fail would send it twice.
+    @Test func aLostAnswerIsNotARefusal() {
+        for error in [URLError(.timedOut), URLError(.networkConnectionLost), HTTPStatusError(statusCode: 504), MCPError.connectionClosed] as [any Error] {
+            #expect(ConnectionFailure(error).mayHaveArrived)
+        }
+        for error in [URLError(.notConnectedToInternet), HTTPStatusError(statusCode: 403), MCPError.invalidParams(nil), ConnectionError.toolUnavailable("x")] as [any Error] {
+            #expect(!ConnectionFailure(error).mayHaveArrived)
+        }
+    }
+
     @Test func theReasonOfTheServerIsShown() {
         #expect(words(MCPError.serverError(code: .init(rawValue: -32_050), message: "Only for paid plans."), .connecting).contains("Only for paid plans."))
         let off = "Calendar API has not been used in project 1 before or it is disabled. Enable it by visiting https://console.developers.google.com/apis/api/calendar-json.googleapis.com/overview?project=1 then retry."

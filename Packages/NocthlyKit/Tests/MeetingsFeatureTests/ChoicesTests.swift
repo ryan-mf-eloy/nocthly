@@ -98,6 +98,11 @@ extension MeetingsFeatureSuite {
             model.receive(Sample.live(MeetingRecord(meeting: Sample.meeting("Review", length: nil))))
             model.speak("es-ES")
             await eventually { control.languages.withLock { $0 } == ["es-ES"] }
+            await eventually { settings.settings.meetings.lastLocale == "es-ES" }
+            control.unknownLanguages.withLock { $0 = ["tlh"] }
+            model.speak("tlh")
+            await eventually { control.languages.withLock { $0.count } == 2 }
+            await Task.yield()
             #expect(settings.settings.meetings.lastLocale == "es-ES")
         }
     }

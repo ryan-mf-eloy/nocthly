@@ -108,7 +108,7 @@ public protocol CalendarService: Sendable {
     func forgetProblem(of accountID: String) async
     /// Answers an invitation whose `reply` is not `nil`.
     func reply(_ reply: EventReply, to event: CalendarEvent) async throws
-    /// Makes an event once. A failure does not say that nothing was made when it is `CalendarFailure.tooSlow`.
+    /// Makes an event once. A failure does not say that nothing was made when it is `CalendarFailure.unconfirmed`.
     /// - Parameter place: the name of a calendar, or of an account. `nil` leaves it to the app.
     func create(_ draft: CalendarDraft, in place: String?) async throws -> CalendarEvent
 }

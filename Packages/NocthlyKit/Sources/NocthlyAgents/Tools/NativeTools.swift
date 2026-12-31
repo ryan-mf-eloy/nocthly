@@ -405,7 +405,9 @@ public struct NativeTools: NativeToolProvider {
         }
         let last = isAllDay ? dates.calendar.date(byAdding: .day, value: 1, to: end.date) ?? end.date : end.date
         guard last > start.date else { return .text("`end` must come after `start`.", callID: call.id, isError: true) }
-        let guests = (call.arguments["attendees"]?.arrayValue ?? []).compactMap(\.stringValue).map { $0.trimmingCharacters(in: .whitespaces) }
+        guard let guests = guests(call) else {
+            return .text("`attendees` must be a list of e-mail addresses.", callID: call.id, isError: true)
+        }
         if let wrong = guests.first(where: { $0.wholeMatch(of: /[^\s@]+@[^\s@]+/) == nil }) {
             return .text("\"\(wrong)\" is not an e-mail address. Ask the person for it.", callID: call.id, isError: true)
         }
@@ -416,13 +418,25 @@ public struct NativeTools: NativeToolProvider {
                 title: title, start: start.date, end: last, isAllDay: isAllDay, guests: guests, location: location.isEmpty ? nil : location,
                 notes: notes.isEmpty ? nil : notes, wantsCall: call.arguments["video_call"]?.boolValue == true
             ), in: place.isEmpty ? nil : place)
-        } catch CalendarFailure.tooSlow {
-            return .text("The calendar did not answer in time. The event may have been created: look with calendar_events before trying again.", callID: call.id, isError: true)
+        } catch CalendarFailure.unconfirmed {
+            return .text("The calendar did not confirm. The event may have been created: look with calendar_events before trying again.", callID: call.id, isError: true)
         }
         var line = "Created \"\(event.title)\", \(isAllDay ? "\(dates.text(event.start, withTime: false)), all day" : "\(dates.text(event.start)) to \(dates.text(event.end))")"
         if !event.calendarName.isEmpty { line += " [\(event.calendarName)]" }
+        if !guests.isEmpty { line += "; invited \(guests.joined(separator: ", "))" }
         if let url = event.joinURL { line += "; \(url.absoluteString)" }
         return ToolResult(callID: call.id, content: [.text(line + ".")], structured: ["events": [try JSONValue(encoding: event)]])
+    }
+
+    /// In any of the ways models write them. `nil` when somebody would be left out.
+    private func guests(_ call: ToolCall) -> [String]? {
+        guard let written = call.arguments["attendees"], !written.isNull else { return [] }
+        if let line = written.stringValue {
+            return line.split(whereSeparator: { ",;".contains($0) }).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        }
+        guard let list = written.arrayValue else { return nil }
+        let guests = list.compactMap { ($0.stringValue ?? $0["email"]?.stringValue)?.trimmingCharacters(in: .whitespaces) }
+        return guests.count == list.count ? guests : nil
     }
 
     private func createReminder(_ call: ToolCall) async throws -> ToolResult {

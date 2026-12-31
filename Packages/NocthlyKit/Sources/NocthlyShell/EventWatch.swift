@@ -94,13 +94,14 @@ final class EventWatch {
         self.leads = leads
 
         // What comes while something else is going on waits for its end, unless the event begins before that.
-        let moment = absences.isEmpty ? Self.moment(notch.state) : .busy
-        let due = moment == .busy ? [] : notices.take(from: events, leads: leads, now: now)
-        if moment == .free, !due.isEmpty {
-            let joined = await eventOfTheCall()
-            // The answer about the call took a moment.
-            if Self.moment(notch.state) == .free { for event in due where !Self.isSame(event, joined) { show(event, now: now) } }
-        }
+        var told = notices
+        let due = told.take(from: events, leads: leads, now: now)
+        // Asked before anything counts as told: the answer takes a moment, and something else may begin in it.
+        let joined = due.isEmpty || currentMoment != .free ? nil : await eventOfTheCall()
+        guard !Task.isCancelled else { return }
+        let moment = currentMoment
+        if moment != .busy { notices = told }
+        if moment == .free { for event in due where !Self.isSame(event, joined) { show(event, now: now) } }
         guard let next = notices.next(in: events, leads: leads, now: now) else { return }
         waiting = Task { [clock, signal = signals.continuation] in
             do { try await clock.wait(max(0, next.timeIntervalSince(clock.now()))) } catch { return }
@@ -132,6 +133,8 @@ final class EventWatch {
         guard let other, event.start == other.start else { return false }
         return event.id == other.id || (event.uid != nil && event.uid == other.uid)
     }
+
+    private var currentMoment: Moment { absences.isEmpty ? Self.moment(notch.state) : .busy }
 
     private static func moment(_ state: NotchState) -> Moment {
         if state.isPanicked || state.isGreeting || state.permission != nil { return .busy }

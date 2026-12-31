@@ -158,42 +158,52 @@ public actor MeetingController: MeetingControlling {
 
     // MARK: Language
 
-    public func setLanguage(_ locale: String) async {
+    public func setLanguage(_ locale: String) async -> Bool {
         guard let session = current, session.isRunning, session.engine?.asksLanguage ?? settings().meetings.engine.asksLanguage,
               (session.nextLanguage?.locale ?? session.language) != locale
-        else { return }
+        else { return true }
         session.languageProblem = nil
         guard session.phase == .listening else {
             // Nothing is being heard, so there is nothing to wait for. The one that failed may have been why.
+            let before = session.language
             speak(locale, in: session)
-            if case .failed = session.phase { return beginTranscription(session) }
+            if case .failed = session.phase {
+                beginTranscription(session)
+                return true
+            }
             // Without a run yet, this does nothing and the request takes the new one.
-            return await change(session, to: locale)
+            return await change(session, to: locale, from: before)
         }
         session.nextLanguage = .init(locale: locale)
         publish(session)
-        await change(session, to: locale)
+        return await change(session, to: locale)
     }
 
-    private func change(_ session: MeetingSession, to locale: String) async {
+    /// - Parameter before: the language to go back to, when `locale` counted before it was ready.
+    private func change(_ session: MeetingSession, to locale: String, from before: String? = nil) async -> Bool {
         let id = session.id
+        let isStillWanted = { session.isRunning && (before == nil ? session.nextLanguage?.locale : session.language) == locale }
         do {
             try await transcriber.setLanguage(locale) { [weak self] progress in
                 Task { await self?.report(progress, of: locale, in: id) }
             }
-            guard session.isRunning, session.nextLanguage?.locale == locale else { return }
+            guard isStillWanted() else { return false }
+            guard before == nil else { return true }
             session.nextLanguage = nil
             speak(locale, in: session)
+            return true
         } catch {
             // Another one was chosen meanwhile.
-            guard session.isRunning, session.nextLanguage?.locale == locale else { return }
+            guard isStillWanted() else { return false }
             session.nextLanguage = nil
+            if let before { speak(before, in: session) }
             session.languageProblem = .transcription(error)
             publish(session)
             try? await clock.sleep(for: Self.languageNotice)
-            guard session.languageProblem != nil else { return }
+            guard session.languageProblem != nil else { return false }
             session.languageProblem = nil
             publish(session)
+            return false
         }
     }
 

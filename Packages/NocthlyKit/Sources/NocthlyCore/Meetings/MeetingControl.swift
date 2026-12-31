@@ -118,7 +118,9 @@ public protocol MeetingControlling: Sendable {
     func link(to event: CalendarEvent?) async
     /// Goes on in another language, for both sides of the running meeting. What was not understood yet is heard again in it.
     /// The engines that hear any language do not change.
-    func setLanguage(_ locale: String) async
+    /// - Returns: `false` when it could not be used, and the one before goes on.
+    @discardableResult
+    func setLanguage(_ locale: String) async -> Bool
     func stop() async
     /// Saves an image of the meeting window, or of the user's own shared screen.
     func takeShot() async throws
@@ -141,7 +143,7 @@ extension MeetingControlling {
     public func setProject(_ id: UUID?) async {}
     public func suggestedEvent(for meeting: DetectedMeeting?) async -> CalendarEvent? { nil }
     public func link(to event: CalendarEvent?) async {}
-    public func setLanguage(_ locale: String) async {}
+    public func setLanguage(_ locale: String) async -> Bool { true }
     public func prepareToListen() async {}
 
     /// Leaves out the events of other projects, as the meetings before them tell. One that nobody can place stays: it

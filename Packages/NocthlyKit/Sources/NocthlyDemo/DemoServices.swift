@@ -309,7 +309,10 @@ public final class DemoMeetingControl: MeetingControlling {
     }
     public func setProject(_ id: UUID?) { change { $0.record.meeting.projectID = id } }
     public func link(to event: CalendarEvent?) { change { $0.record.meeting.link(to: event) } }
-    public func setLanguage(_ locale: String) { change { $0.record.meeting.language = locale } }
+    public func setLanguage(_ locale: String) -> Bool {
+        change { $0.record.meeting.language = locale }
+        return true
+    }
     private func change(_ body: (inout LiveMeeting) -> Void) {
         let live = current.withLock { live in
             if var changed = live {
