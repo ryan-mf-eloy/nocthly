@@ -40,7 +40,7 @@ final class CaptureHistoryModel {
     }
 
     /// Enough for years of use; older ones stay in the folder.
-    static let limit = 1000
+    static let limit = 10_000
     static let columns = 4
 
     private(set) var phase: Phase = .loading
@@ -68,6 +68,8 @@ final class CaptureHistoryModel {
     private let services: AppServices
     private let copier: CaptureCopier
     private let calendar: Calendar
+    /// What the search reads of each capture. Preparing it is the slow part, so it happens once and off the main thread.
+    @ObservationIgnored private var texts: [UUID: SearchText] = [:]
 
     init(
         services: AppServices, thumbnails: ThumbnailStore = .shared, drafts: CaptureDrafts = .shared,
@@ -96,6 +98,8 @@ final class CaptureHistoryModel {
             revision += 1
             self.items = items
             phase = .loaded
+            texts = await SearchText.of(items, known: texts)
+            if isSearching { arrange() }
         } catch {
             guard !Task.isCancelled else { return }
             // A failed refresh is no reason to take away what is already on screen.
@@ -121,24 +125,29 @@ final class CaptureHistoryModel {
     // MARK: Filtering
 
     private func arrange() {
-        let words = Self.folded(query).split(whereSeparator: \.isWhitespace)
-        let shown = items.filter { item in
-            guard filter.accepts(item) else { return false }
-            guard !words.isEmpty else { return true }
-            let text = Self.folded("\(item.recognizedText) \(item.fileURL.lastPathComponent) \(CaptureText.day(item.createdAt))")
-            return words.allSatisfy { text.contains($0) }
-        }
+        let words = query.split(whereSeparator: \.isWhitespace).map { SearchText.folded(String($0)) }
         var days: [Day] = []
-        for item in shown {
-            let day = calendar.startOfDay(for: item.createdAt)
-            if days.last?.id == day { days[days.count - 1].items.append(item) } else { days.append(Day(id: day, items: [item])) }
+        // The items come newest first, so a day is worked out once for all of its captures.
+        var day: (range: Range<Date>, name: SearchText)?
+        for item in items where filter.accepts(item) {
+            if day?.range.contains(item.createdAt) != true {
+                let start = calendar.startOfDay(for: item.createdAt)
+                let end = calendar.date(byAdding: .day, value: 1, to: start) ?? start.addingTimeInterval(86_400)
+                day = (start..<end, SearchText(words.isEmpty ? "" : CaptureText.day(item.createdAt)))
+            }
+            guard let day else { continue }
+            if !words.isEmpty {
+                let text = texts[item.id] ?? SearchText(item)
+                guard words.allSatisfy({ text.contains($0) || day.name.contains($0) }) else { continue }
+            }
+            if days.last?.id == day.range.lowerBound {
+                days[days.count - 1].items.append(item)
+            } else {
+                days.append(Day(id: day.range.lowerBound, items: [item]))
+            }
         }
         self.days = days
-        if let selectedID, !shown.contains(where: { $0.id == selectedID }) { self.selectedID = nil }
-    }
-
-    private static func folded(_ text: String) -> String {
-        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+        if let selectedID, !days.contains(where: { $0.items.contains { $0.id == selectedID } }) { self.selectedID = nil }
     }
 
     var isSearching: Bool { !query.allSatisfy(\.isWhitespace) }
@@ -230,5 +239,36 @@ final class CaptureHistoryModel {
 
     private func fail(_ error: any Error) {
         toast = NToastItem(CaptureText.message(for: error), symbol: "exclamationmark.triangle", duration: 6)
+    }
+}
+
+/// Text without case or accents, as bytes: comparing those is many times faster than comparing characters.
+nonisolated struct SearchText: Sendable {
+    private let source: String
+    private let bytes: [UInt8]
+
+    init(_ text: String) {
+        source = text
+        bytes = Self.folded(text)
+    }
+
+    init(_ item: CaptureItem) { self.init(Self.source(of: item)) }
+
+    private static func source(of item: CaptureItem) -> String { "\(item.recognizedText) \(item.fileURL.lastPathComponent)" }
+
+    static func folded(_ text: String) -> [UInt8] {
+        Array(text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).precomposedStringWithCanonicalMapping.utf8)
+    }
+
+    func contains(_ word: [UInt8]) -> Bool { word.isEmpty || memmem(bytes, bytes.count, word, word.count) != nil }
+
+    /// Keeps the ones in `known` whose capture did not change.
+    @concurrent static func of(_ items: [CaptureItem], known: [UUID: SearchText]) async -> [UUID: SearchText] {
+        var texts: [UUID: SearchText] = [:]
+        texts.reserveCapacity(items.count)
+        for item in items {
+            if let text = known[item.id], text.source == source(of: item) { texts[item.id] = text } else { texts[item.id] = SearchText(item) }
+        }
+        return texts
     }
 }

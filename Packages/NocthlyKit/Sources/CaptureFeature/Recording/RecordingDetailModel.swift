@@ -42,6 +42,7 @@ final class RecordingDetailModel {
     @ObservationIgnored private(set) var player: AVPlayer?
     @ObservationIgnored private var observer: Any?
     @ObservationIgnored private var cutting: Task<Void, Never>?
+    @ObservationIgnored private var isClosed = false
     private let services: AppServices
     private let notch: NotchModel
     private let media: RecordingMedia
@@ -61,6 +62,7 @@ final class RecordingDetailModel {
     // MARK: Loading
 
     func load() async {
+        isClosed = false
         phase = .loading
         do {
             let poster = try await media.poster(item.fileURL)
@@ -82,12 +84,13 @@ final class RecordingDetailModel {
         if !Task.isCancelled { self.frames = frames }
     }
 
-    /// Lets go of the video when the screen goes away.
+    /// Lets go of the video when the screen goes away. A cut goes on: the panel closes with any click outside, and
+    /// that is not an answer to "cancel?".
     func close() {
+        isClosed = true
         pause()
         player?.replaceCurrentItem(with: nil)
         player = nil
-        cutting?.cancel()
     }
 
     // MARK: Playing
@@ -158,17 +161,17 @@ final class RecordingDetailModel {
         pause()
         progress = 0
         let (item, range, media) = (item, trim.range, media)
-        cutting = Task { [weak self] in
+        cutting = Task {
             do {
                 let result = try await media.trim(item, range, replacing) { [weak self] value in
                     Task { @MainActor in if self?.progress != nil { self?.progress = value } }
                 }
-                await self?.finished(result, replacing: replacing)
+                await finished(result, replacing: replacing)
             } catch is CancellationError {
-                self?.progress = nil
+                progress = nil
             } catch {
-                self?.progress = nil
-                if !Task.isCancelled { self?.fail(error) }
+                progress = nil
+                if !Task.isCancelled { notCut(error) }
             }
         }
     }
@@ -180,8 +183,10 @@ final class RecordingDetailModel {
 
     private func finished(_ result: CaptureItem, replacing: Bool) async {
         progress = nil
-        do { try await services.captures.save(result) } catch { return fail(error) }
-        if replacing {
+        do { try await services.captures.save(result) } catch { return notCut(error) }
+        if isClosed {
+            notch.send(.show(CapturePeeks.cut(result)))
+        } else if replacing {
             item = result
             trim = TrimSelection(duration: result.duration ?? trim.length)
             position = 0
@@ -196,6 +201,10 @@ final class RecordingDetailModel {
                 L("Corte salvo como um novo vídeo", "Cut saved as a new video"), symbol: "checkmark", actionTitle: L("Abrir", "Open"), duration: 6
             ) { notch.send(.open(.captures(capture: result.id))) }
         }
+    }
+
+    private func notCut(_ error: any Error) {
+        if isClosed { notch.send(.show(CapturePeeks.notCut(error))) } else { fail(error) }
     }
 
     // MARK: Other actions

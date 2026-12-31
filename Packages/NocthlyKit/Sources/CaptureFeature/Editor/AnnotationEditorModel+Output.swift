@@ -6,11 +6,13 @@ import NocthlyDesign
 
 /// Ways out of the editor. All of them render the document over the untouched image, off the main thread.
 extension AnnotationEditorModel {
-    /// The finished image. Fails only if the system cannot make it.
-    private func finished() async throws -> CapturedImage {
+    /// The finished image and what is in it. Fails only if the system cannot make it.
+    private func finished() async throws -> (image: CapturedImage, content: EditorContent) {
         commitPending()
         guard let renderer else { throw CaptureError.unreadableImage }
-        return try await EditorOutput.image(document, with: renderer)
+        // The person may go on drawing while the image is made, and that is not in it.
+        let document = document
+        return (try await EditorOutput.image(document, with: renderer), EditorContent(document))
     }
 
     private func attempt(_ work: Work, _ body: () async throws -> Void) async {
@@ -28,7 +30,7 @@ extension AnnotationEditorModel {
 
     func copy() async {
         await attempt(.copying) {
-            try await copier.copy(finished())
+            try await copier.copy(finished().image, of: item.id)
             toast = NToastItem(L("Imagem copiada", "Image copied"), symbol: "checkmark")
         }
     }
@@ -38,8 +40,7 @@ extension AnnotationEditorModel {
         commitPending()
         guard differsFromFile else { return }
         await attempt(.saving) {
-            let image = try await finished()
-            let content = EditorContent(document)
+            let (image, content) = try await finished()
             try await EditorOutput.write(image, over: item.fileURL)
             item.pixelWidth = image.pixelSize.width
             item.pixelHeight = image.pixelSize.height
@@ -47,7 +48,13 @@ extension AnnotationEditorModel {
             item.recognizedText = ""
             fileChanged(to: content)
             try await services.captures.save(item)
-            toast = NToastItem(L("Alterações salvas", "Changes saved"), symbol: "checkmark")
+            // Otherwise pasting would still give away what a blur has just hidden.
+            let isOnClipboard = copier.isOnClipboard(item.id)
+            if isOnClipboard { try await copier.copy(image, of: item.id) }
+            toast = NToastItem(
+                isOnClipboard ? L("Alterações salvas e copiadas", "Changes saved and copied") : L("Alterações salvas", "Changes saved"),
+                symbol: "checkmark"
+            )
             readText(of: image, for: item)
         }
     }
@@ -55,8 +62,7 @@ extension AnnotationEditorModel {
     /// Writes a new file and leaves this one as it was.
     func saveCopy() async {
         await attempt(.saving) {
-            let image = try await finished()
-            let content = EditorContent(document)
+            let (image, content) = try await finished()
             let copy = try await CaptureStore.save(image, settings: settings.settings.capture, files: files).item
             try await services.captures.save(copy)
             // The work is safe in the copy, so closing has nothing to ask.
@@ -75,8 +81,9 @@ extension AnnotationEditorModel {
         textTask?.cancel()
         textTask = Task(priority: .utility) { [weak self] in
             guard let png = try? await CaptureStore.png(image), !Task.isCancelled,
-                  let text = try? await services.capture.recognizeText(in: png), !text.isEmpty, !Task.isCancelled,
-                  var current = try? await services.captures.captures(limit: .max).first(where: { $0.id == item.id })
+                  let text = try? await services.capture.recognizeText(in: png), !Task.isCancelled,
+                  var current = try? await services.captures.captures(limit: .max).first(where: { $0.id == item.id }),
+                  current.recognizedText != text
             else { return }
             current.recognizedText = text
             try? await services.captures.save(current)
@@ -88,7 +95,7 @@ extension AnnotationEditorModel {
 
     func askAssistant() async {
         await attempt(.sending) {
-            let attachment = try await EditorOutput.attachment(finished())
+            let attachment = try await EditorOutput.attachment(finished().image)
             keepDraft()
             services.handoff.ask(AssistantDraft(context: AssistantContext(images: [attachment])), in: notch)
         }
@@ -101,7 +108,7 @@ extension AnnotationEditorModel {
     /// - Parameter id: `nil` starts a new note.
     func attach(toNote id: UUID?) async {
         await attempt(.attaching) {
-            let attachment = try await EditorOutput.attachment(finished(), maximumSide: 2560)
+            let attachment = try await EditorOutput.attachment(finished().image, maximumSide: 2560)
             let images = services.noteImages
             let path = try await EditorOutput.store(attachment, in: images)
             let link = "![\(L("Captura", "Screenshot"))](\(path))"
@@ -130,7 +137,7 @@ extension AnnotationEditorModel {
         guard phase == .ready, preview != .reading else { return }
         preview = .reading
         do {
-            let png = try await CaptureStore.png(finished())
+            let png = try await CaptureStore.png(finished().image)
             let text = try await services.capture.recognizeText(in: png)
             guard preview == .reading else { return }
             foundText = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -154,9 +161,14 @@ extension AnnotationEditorModel {
     /// A file for another app: the capture itself when nothing changed, or a finished copy of it.
     func fileToDrag() async -> URL? {
         guard phase == .ready, let renderer else { return nil }
-        if !differsFromFile { return CaptureStore.exists(item.fileURL) ? item.fileURL : nil }
+        let document = shownDocument
+        let content = EditorContent(document)
+        if content == onDisk { return CaptureStore.exists(item.fileURL) ? item.fileURL : nil }
+        if let dragged, dragged.content == content, CaptureStore.exists(dragged.url) { return dragged.url }
         let name = item.fileURL.deletingPathExtension().lastPathComponent
-        return try? await EditorOutput.temporaryFile(document, with: renderer, named: name)
+        guard let url = try? await EditorOutput.temporaryFile(document, with: renderer, named: name) else { return nil }
+        dragged = (content, url)
+        return url
     }
 }
 

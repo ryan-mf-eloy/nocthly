@@ -26,6 +26,7 @@ public final class CaptureFlow {
     struct Dependencies {
         var pause: @Sendable (Duration) async -> Void = { try? await Task.sleep(for: $0) }
         var copyFile: ((URL) -> Void)?
+        var clipboard = CaptureClipboard.shared
         var defaults: UserDefaults = .standard
         var files: CaptureFiles?
         var drafts = CaptureDrafts.shared
@@ -40,7 +41,8 @@ public final class CaptureFlow {
     public private(set) var phase: Phase = .idle
     public private(set) var recording: RecordingState = .idle
     /// A recording is being finished: joined, saved and added to the history.
-    public private(set) var isFinishingRecording = false
+    public var isFinishingRecording: Bool { isStopping || recording == .finishing }
+    private var isStopping = false
     private(set) var picker: RegionPickerModel?
     /// Open editor windows by capture.
     private(set) var editors: [UUID: AnnotationEditorModel] = [:]
@@ -75,7 +77,7 @@ public final class CaptureFlow {
         self.notch = notch
         self.stage = stage
         self.dependencies = dependencies
-        var copier = CaptureCopier(system: services.system)
+        var copier = CaptureCopier(system: services.system, clipboard: dependencies.clipboard)
         if let copyFile = dependencies.copyFile { copier.copyFile = copyFile }
         self.copier = copier
     }
@@ -113,7 +115,9 @@ public final class CaptureFlow {
     /// Saves a recording in course. Await it before the app terminates, or the file is lost.
     public func prepareToQuit() async {
         cancel(restoresPanel: false)
-        stopRecording()
+        detailed?.hurry()
+        // Also one that is ending by itself and has not reached the history yet.
+        if isRecording { finishRecording() }
         await stopping?.value
     }
 
@@ -284,15 +288,15 @@ public final class CaptureFlow {
 
     private func takeScreenshot(of target: CaptureTarget, picker: RegionPickerModel) async {
         picker.flash(target)
-        let pause = dependencies.pause
-        async let flash: Void = pause(.milliseconds(200))
+        async let taken = still(target)
+        await dependencies.pause(.milliseconds(200))
+        // The overlay covers the whole Mac. macOS may take its time with the picture, and nobody can wait under it.
+        stage.hideOverlays()
         do {
-            let image = try await still(target)
-            await flash
+            let image = try await taken
             finishSession()
             await keep(image)
         } catch {
-            await flash
             finishSession()
             if case CaptureError.screenPermissionDenied = error { return explainScreenPermission() }
             restorePanel()
@@ -319,15 +323,20 @@ public final class CaptureFlow {
             return notch.send(.show(CapturePeeks.notSaved(error, isOnClipboard: png != nil)))
         }
         let item = saved.item
+        // Taken before the editor opens: from then on the person may change the file at any moment.
+        let stamp = await CaptureStore.stamp(of: item.fileURL)
+        let clipboard = dependencies.clipboard.change
         try? await services.captures.save(item)
         if capture.opensEditor { openEditor(item, image: image) }
 
         let png = try? await CaptureStore.png(image)
         if let png {
-            if capture.copiesToClipboard { services.system.copyImageToClipboard(png) }
-            recognizeText(in: png, of: item)
+            // Something copied meanwhile, such as the edited image, is newer than this.
+            if capture.copiesToClipboard, dependencies.clipboard.change == clipboard { copier.copy(png, of: item.id) }
+            recognizeText(in: png, of: item, stamp: stamp)
         }
         if saved.isElsewhere {
+            if capture.opensEditor { panel = nil } else { restorePanel() }
             show(CapturePeeks.savedElsewhere(item), about: item)
         } else if capture.opensEditor {
             panel = nil
@@ -340,10 +349,9 @@ public final class CaptureFlow {
 
     /// Makes the capture findable by its words. Skipped when the file changed meanwhile: the text could be
     /// something the person has just hidden with a blur.
-    private func recognizeText(in png: Data, of item: CaptureItem) {
+    private func recognizeText(in png: Data, of item: CaptureItem, stamp: Date?) {
         let services = services
         Task(priority: .utility) {
-            let stamp = await CaptureStore.stamp(of: item.fileURL)
             guard let text = try? await services.capture.recognizeText(in: png), !text.isEmpty,
                   var current = try? await services.captures.captures(limit: 100).first(where: { $0.id == item.id }),
                   current.recognizedText.isEmpty, await CaptureStore.stamp(of: item.fileURL) == stamp
@@ -397,19 +405,26 @@ public final class CaptureFlow {
     }
 
     public func stopRecording() {
-        guard case .recording = recording, stopping == nil else { return }
-        isFinishingRecording = true
+        guard case .recording = recording else { return }
+        finishRecording()
+    }
+
+    private func finishRecording() {
+        guard stopping == nil else { return }
+        isStopping = true
         stopping = Task { [weak self] in
-            await self?.finishRecording()
+            await self?.saveRecording()
             self?.stopping = nil
-            self?.isFinishingRecording = false
+            self?.isStopping = false
         }
     }
 
-    private func finishRecording() async {
+    private func saveRecording() async {
         do {
             let item = try await services.capture.stopRecording()
-            await add(item, notice: CapturePeeks.recording(item))
+            // The history on screen shows the new video by itself.
+            guard await add(item), !(notch.state.isExpanded && notch.state.route.tab == .captures) else { return }
+            show(CapturePeeks.recording(item), about: item)
         } catch CaptureError.notRecording {
             // It ended by itself a moment before, and the interruption tells about it.
         } catch {
@@ -419,15 +434,15 @@ public final class CaptureFlow {
 
     private func recordingInterrupted(_ interruption: RecordingInterruption) async {
         guard let item = interruption.item else { return notch.send(.show(CapturePeeks.interrupted(interruption))) }
-        await add(item, notice: CapturePeeks.interrupted(interruption))
+        guard await add(item) else { return }
+        show(CapturePeeks.interrupted(interruption), about: item)
     }
 
-    private func add(_ item: CaptureItem, notice: Peek) async {
-        guard finishedRecordings.insert(item.id).inserted else { return }
+    /// - Returns: false when the recording was already there.
+    private func add(_ item: CaptureItem) async -> Bool {
+        guard finishedRecordings.insert(item.id).inserted else { return false }
         try? await services.captures.save(item)
-        // The history on screen shows the new video by itself.
-        if notch.state.isExpanded, notch.state.route.tab == .captures { return }
-        show(notice, about: item)
+        return true
     }
 
     private func recordingChanged(to state: RecordingState) {
@@ -445,7 +460,7 @@ public final class CaptureFlow {
 
     private func openEditor(_ item: CaptureItem, image: CapturedImage?) {
         let model = editors[item.id] ?? AnnotationEditorModel(
-            item: item, image: image, services: services, settings: settings, notch: notch, drafts: dependencies.drafts
+            item: item, image: image, services: services, settings: settings, notch: notch, drafts: dependencies.drafts, copier: copier
         )
         model.onClose = { [weak self] in self?.closeEditor(item.id) }
         editors[item.id] = model
@@ -465,7 +480,8 @@ public final class CaptureFlow {
     }
 
     private func closeEditor(_ id: UUID) {
-        editors.removeValue(forKey: id)
+        // Nothing is left to keep at this point, and a draft from before this window would come back.
+        editors.removeValue(forKey: id)?.keepDraft()
         stage.closeEditor(id)
     }
 

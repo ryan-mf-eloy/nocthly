@@ -21,56 +21,74 @@ struct PixelBuffer: Hashable, Sendable {
         let index = (y * width + x) * 4
         return (bytes[index], bytes[index + 1], bytes[index + 2], bytes[index + 3])
     }
+
+    /// The average of each channel over a part.
+    func average(_ columns: Range<Int>, _ rows: Range<Int>) -> [Int] {
+        var red = 0, green = 0, blue = 0, alpha = 0
+        bytes.withUnsafeBufferPointer { input in
+            for y in rows {
+                var index = (y * width + columns.lowerBound) * 4
+                for _ in columns {
+                    red += Int(input[index])
+                    green += Int(input[index + 1])
+                    blue += Int(input[index + 2])
+                    alpha += Int(input[index + 3])
+                    index += 4
+                }
+            }
+        }
+        let count = max(1, columns.count * rows.count)
+        return [red / count, green / count, blue / count, alpha / count]
+    }
 }
 
-/// Destroys the detail of an area. Blur and pixelate share the same first step: the area is reduced to a few
-/// coarse, slightly randomised averages, and only those are drawn. A blur made by filtering alone, or a fine
-/// mosaic, keeps enough information to guess the text back.
+/// Destroys the detail of an area. Blur and pixelate share the same first step: the area is reduced to a few very
+/// coarse averages, and only those, broken into tiles by noise, are drawn. A blur made by filtering alone, or a mosaic
+/// as fine as it looks, keeps enough information to read the text back.
 enum Redaction {
     /// Larger than one line of text on a Retina display, so that a cell never holds a single character.
     static let minimumCell = 28
+    static let minimumTile = 14
 
-    static func cellSize(width: Int, height: Int) -> Int {
-        max(minimumCell, Int((Double(min(width, height)) / 8).rounded(.up)))
-    }
+    /// The side of what one average stands for. How tall the text is, nobody knows; only that it fits in the area.
+    /// Anything smaller than the short side draws large text again, one cell per stroke.
+    static func cellSize(width: Int, height: Int) -> Int { max(minimumCell, min(width, height)) }
 
-    /// One pixel per cell: the average colour, quantised, with noise that depends only on `seed`.
-    static func mosaic(of source: PixelBuffer, cell: Int, seed: UInt64) -> PixelBuffer {
-        // Cells share the area evenly: a leftover sliver would be the average of too few pixels.
-        let columns = max(1, source.width / cell)
-        let rows = max(1, source.height / cell)
-        var result = PixelBuffer(width: columns, height: rows)
+    /// The side of what is seen as one square. It only has to look right: tiles differ by noise.
+    static func tileSize(width: Int, height: Int) -> Int { max(minimumTile, min(width, height) / 8) }
+
+    /// One pixel per tile: the average colour of its cell, quantised, with noise that depends only on `seed`.
+    /// - Parameters:
+    ///   - source: the pixels of the area, which may have been reduced.
+    ///   - size: the area itself, in pixels of the image.
+    static func mosaic(of source: PixelBuffer, size: PixelSize? = nil, seed: UInt64) -> PixelBuffer {
+        let size = size ?? PixelSize(width: source.width, height: source.height)
+        // Cells and tiles share the area evenly: a leftover sliver would be the average of too few pixels.
+        let cell = cellSize(width: size.width, height: size.height)
+        let cells = (columns: max(1, size.width / cell), rows: max(1, size.height / cell))
+        var averages: [[Int]] = []
+        for row in 0..<cells.rows {
+            for column in 0..<cells.columns {
+                let average = source.average(
+                    column * source.width / cells.columns..<(column + 1) * source.width / cells.columns,
+                    row * source.height / cells.rows..<(row + 1) * source.height / cells.rows
+                )
+                // Eight levels: the exact average of a cell still tells short texts apart.
+                averages.append(average.dropLast().map { ($0 + 16) / 32 * 32 } + [average[3]])
+            }
+        }
+
         var noise = SplitMix64(state: seed)
-        source.bytes.withUnsafeBufferPointer { input in
-            for row in 0..<rows {
-                for column in 0..<columns {
-                    let xRange = column * source.width / columns..<(column + 1) * source.width / columns
-                    let yRange = row * source.height / rows..<(row + 1) * source.height / rows
-                    var red = 0, green = 0, blue = 0, alpha = 0
-                    for y in yRange {
-                        var index = (y * source.width + xRange.lowerBound) * 4
-                        for _ in xRange {
-                            red += Int(input[index])
-                            green += Int(input[index + 1])
-                            blue += Int(input[index + 2])
-                            alpha += Int(input[index + 3])
-                            index += 4
-                        }
-                    }
-                    let count = xRange.count * yRange.count
-                    let opacity = alpha / count
-                    let shift = Int(noise.next() % 21) - 10
-                    func blurred(_ sum: Int) -> UInt8 {
-                        let level = 16
-                        let coarse = (sum / count + level / 2) / level * level
-                        return UInt8(min(opacity, max(0, coarse + shift)))
-                    }
-                    let output = (row * columns + column) * 4
-                    result.bytes[output] = blurred(red)
-                    result.bytes[output + 1] = blurred(green)
-                    result.bytes[output + 2] = blurred(blue)
-                    result.bytes[output + 3] = UInt8(opacity)
-                }
+        let tile = tileSize(width: size.width, height: size.height)
+        var result = PixelBuffer(width: max(1, size.width / tile), height: max(1, size.height / tile))
+        for y in 0..<result.height {
+            for x in 0..<result.width {
+                let average = averages[y * cells.rows / result.height * cells.columns + x * cells.columns / result.width]
+                let opacity = average[3]
+                let grain = Int(noise.next() % 37) - 18
+                let output = (y * result.width + x) * 4
+                for channel in 0..<3 { result.bytes[output + channel] = UInt8(min(opacity, max(0, average[channel] + grain))) }
+                result.bytes[output + 3] = UInt8(opacity)
             }
         }
         return result

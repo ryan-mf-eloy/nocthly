@@ -158,7 +158,8 @@ import Testing
             services.system = system
             self.services = services
             model = AnnotationEditorModel(
-                item: item, image: TestImage.captured(width, height, scale: 1), services: services, settings: settings, notch: notch, drafts: drafts
+                item: item, image: TestImage.captured(width, height, scale: 1), services: services, settings: settings, notch: notch, drafts: drafts,
+                copier: CaptureCopier(system: system, clipboard: system.makeClipboard())
             )
             model.onClose = { [weak self] in self?.closes += 1 }
             model.resize(to: CGSize(width: 432, height: 332))
@@ -289,7 +290,37 @@ import Testing
         #expect(!bench.model.isDirty)
     }
 
+    @Test func undoInTheMiddleOfADragPutsTheMarkBack() throws {
+        let bench = try Bench()
+        let mark = try #require(bench.draw(.rectangle))
+        bench.model.choose(.select)
+        _ = bench.model.pointerDown(at: CGPoint(x: 50, y: 80))
+        bench.model.pointerDragged(to: CGPoint(x: 70, y: 80))
+        bench.model.undo()
+        #expect(bench.model.document[mark.id]?.bounds == mark.bounds)
+        // The button is still down.
+        bench.model.pointerDragged(to: CGPoint(x: 90, y: 80))
+        bench.model.pointerDragged(to: CGPoint(x: 110, y: 80))
+        bench.model.pointerUp()
+        #expect(bench.model.document[mark.id]?.bounds == mark.bounds)
+        bench.model.undo()
+        #expect(bench.model.document.annotations.isEmpty, "the drag left no steps behind")
+    }
+
     // MARK: Crop
+
+    @Test func undoWhileCroppingLeavesTheCropAsItWas() throws {
+        let bench = try Bench()
+        bench.draw(.arrow)
+        bench.model.choose(.crop)
+        _ = bench.model.pointerDown(at: CGPoint(x: 100, y: 60))
+        bench.model.pointerDragged(to: CGPoint(x: 300, y: 210))
+        bench.model.pointerUp()
+        bench.model.undo()
+        #expect(bench.model.cropDraft == nil)
+        #expect(bench.model.document.crop == nil)
+        #expect(bench.model.document.annotations.count == 1)
+    }
 
     @Test func cropping() throws {
         let bench = try Bench()
@@ -340,6 +371,30 @@ import Testing
         bench.draw(.rectangle)
         await bench.model.save()
         #expect(await eventually { bench.captures.captures(limit: 1).first?.recognizedText == "new words" })
+    }
+
+    @Test func whatIsDrawnWhileSavingIsNotTakenForSaved() async throws {
+        let bench = try Bench()
+        bench.draw(.rectangle)
+        let saving = Task { await bench.model.save() }
+        while bench.model.work == nil { await Task.yield() }
+        bench.draw(.blur, CGPoint(x: 200, y: 200), CGPoint(x: 260, y: 260))
+        await saving.value
+        #expect(bench.model.toast != nil)
+        #expect(bench.model.isDirty, "the file does not have the blur")
+        await bench.model.save()
+        #expect(!bench.model.isDirty)
+    }
+
+    @Test func wordsAreForgottenWhenTheSavedImageHasNone() async throws {
+        let bench = try Bench()
+        bench.draw(.blur)
+        // Reading the original ends after the save.
+        await bench.model.save()
+        var stale = bench.model.item
+        stale.recognizedText = "secret"
+        bench.captures.save(stale)
+        #expect(await eventually { bench.captures.captures(limit: 1).first?.recognizedText == "" })
     }
 
     @Test func savingTheCropChangesTheSize() async throws {
@@ -486,6 +541,25 @@ import Testing
         #expect(copy.deletingPathExtension().lastPathComponent == bench.item.fileURL.deletingPathExtension().lastPathComponent)
         #expect(CaptureStore.exists(copy))
         try FileManager.default.removeItem(at: copy.deletingLastPathComponent())
+    }
+
+    @Test func draggingTakesWhatIsOnScreen() async throws {
+        let bench = try Bench()
+        bench.model.choose(.text)
+        _ = bench.model.pointerDown(at: CGPoint(x: 100, y: 100))
+        bench.model.type("Olá")
+        let typed = try #require(await bench.model.fileToDrag())
+        #expect(typed != bench.item.fileURL)
+        #expect(bench.model.typing != nil, "the pointer over the button does not end the typing")
+        #expect(bench.model.document.annotations.isEmpty)
+        bench.model.finishTyping()
+
+        let first = try #require(await bench.model.fileToDrag())
+        #expect(await bench.model.fileToDrag() == first, "nothing changed, so it is ready at once")
+        bench.model.undo()
+        #expect(await bench.model.fileToDrag() == bench.item.fileURL)
+        bench.draw(.blur)
+        #expect(await bench.model.fileToDrag() != first)
     }
 
     @Test func aMissingFileIsExplained() async throws {

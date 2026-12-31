@@ -82,6 +82,8 @@ final class AnnotationEditorModel {
     /// Gives the keyboard back to the canvas after a menu or a question took it.
     @ObservationIgnored var onFocus: () -> Void = {}
     @ObservationIgnored var textTask: Task<Void, Never>?
+    /// The last copy made to be dragged, and what it shows.
+    @ObservationIgnored var dragged: (content: EditorContent, url: URL)?
     @ObservationIgnored private var image: CapturedImage?
     @ObservationIgnored private var interaction: Interaction?
     @ObservationIgnored private var toolBeforeCrop: EditorTool = .select
@@ -206,10 +208,16 @@ final class AnnotationEditorModel {
 
     func undo() {
         if typing != nil { return cancelTyping() }
+        // In the middle of a drag, or of choosing a crop, that is what goes back.
+        if cancelInteraction() { return }
+        if cropDraft != nil { return cancelCrop() }
         change { $0.undo() }
     }
 
-    func redo() { change { $0.redo() } }
+    func redo() {
+        guard interaction == nil, cropDraft == nil else { return }
+        change { $0.redo() }
+    }
 
     // MARK: Tools and style
 
@@ -453,6 +461,12 @@ final class AnnotationEditorModel {
         guard let typing else { return }
         self.typing = nil
         var document = document
+        Self.write(typing, to: &document)
+        self.document = document
+        onRedraw()
+    }
+
+    private static func write(_ typing: TextEditing, to document: inout AnnotationDocument) {
         if let id = typing.id {
             document.beginGesture()
             document.setText(typing.text, for: id)
@@ -464,8 +478,14 @@ final class AnnotationEditorModel {
             AnnotationRenderer.fitText(in: &document)
             document.select(id)
         }
-        self.document = document
-        onRedraw()
+    }
+
+    /// What is on screen, with the text being typed and the crop being chosen, without ending either.
+    var shownDocument: AnnotationDocument {
+        var document = document
+        if let typing { Self.write(typing, to: &document) }
+        if let cropDraft, cropDraft != document.visibleRect { document.setCrop(cropDraft) }
+        return document
     }
 
     func cancelTyping() {

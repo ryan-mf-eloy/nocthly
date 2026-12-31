@@ -7,11 +7,12 @@ import ScreenCaptureKit
 public final class ScreenCaptureService: CaptureService {
     public let files: CaptureFiles
     private let recorder: RecordingCoordinator
+    private let haste = Promise<Void>()
 
     public init(files: CaptureFiles = CaptureFiles()) {
         self.files = files
-        recorder = RecordingCoordinator { target, settings in
-            try await StreamRecording(target, settings: settings, files: files)
+        recorder = RecordingCoordinator { [haste] target, settings in
+            try await StreamRecording(target, settings: settings, files: files, haste: haste)
         }
     }
 
@@ -66,6 +67,10 @@ public final class ScreenCaptureService: CaptureService {
     public func stopRecording() async throws -> CaptureItem {
         try await recorder.stop()
     }
+
+    /// The app is quitting and macOS gives it a few seconds: from now on the audio tracks of a recording stay apart,
+    /// because joining them takes longer the longer the recording is.
+    public func hurry() { haste.fulfill(()) }
 
     public func recordingState() -> AsyncStream<RecordingState> { recorder.stateStream() }
 

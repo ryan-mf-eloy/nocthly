@@ -57,9 +57,10 @@ struct CaptureCell: View {
     }
 
     private var tile: some View {
-        thumbnail
-            .frame(maxWidth: .infinity)
+        // An overlay takes no part in the layout: a wide picture would push the cell over its neighbours.
+        Color.clear
             .frame(height: Self.height)
+            .overlay { thumbnail }
             .background(NTheme.surface)
             .clipShape(shape)
             .overlay(alignment: .bottomLeading) { duration }
@@ -95,8 +96,6 @@ struct CaptureCell: View {
         } else if isMissing {
             Image(systemName: item.kind == .screenshot ? "photo.badge.exclamationmark" : "video.slash")
                 .font(.system(size: 18)).foregroundStyle(NTheme.textTertiary)
-        } else {
-            Color.clear
         }
     }
 

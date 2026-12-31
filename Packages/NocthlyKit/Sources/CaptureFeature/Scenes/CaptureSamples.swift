@@ -90,7 +90,7 @@ struct CaptureSamples {
             poster: { _ in poster }, filmstrip: { _, _ in frames },
             trim: { item, _, _, progress in
                 progress(0.62)
-                try await Task.sleep(for: .seconds(60))
+                try await Task.sleep(for: .seconds(3600))
                 return item
             },
             makesPlayer: false

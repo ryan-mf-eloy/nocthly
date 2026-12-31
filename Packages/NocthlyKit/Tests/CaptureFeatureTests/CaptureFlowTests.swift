@@ -42,6 +42,7 @@ import Testing
             dependencies.copyFile = { url in copied.withLock { $0.append(url) } }
             dependencies.defaults = UserDefaults(suiteName: "capture-flow-\(UUID().uuidString)") ?? .standard
             dependencies.drafts = drafts
+            dependencies.clipboard = system.makeClipboard()
             flow = CaptureFlow(services: services, settings: settings, notch: notch, stage: stage, dependencies: dependencies)
             flow.start()
         }
@@ -215,6 +216,36 @@ import Testing
         let item = try #require(bench.captures.captures(limit: 1).first)
         #expect(item.fileURL.deletingLastPathComponent().lastPathComponent == bench.folder.url.lastPathComponent)
         #expect(bench.actions == [.reveal, .dismiss])
+    }
+
+    @Test func aMissingFolderDoesNotReopenThePanelLater() async throws {
+        let bench = Bench()
+        bench.notch.send(.open(.assistant(conversation: nil)))
+        let file = bench.folder.url.appending(path: "not-a-folder")
+        try Data().write(to: file)
+        bench.settings.settings.capture.folder = file.appending(path: "inside")
+        bench.flow.beginScreenshot()
+        try await bench.drawArea()
+        #expect(await eventually { bench.peek != nil })
+        #expect(!bench.notch.state.isExpanded)
+
+        bench.settings.settings.capture.folder = nil
+        bench.settings.settings.capture.opensEditor = false
+        bench.flow.beginScreenshot()
+        try await bench.drawArea()
+        #expect(await eventually { bench.captures.captures(limit: 9).count == 2 && bench.actions.contains(.open) })
+        #expect(!bench.notch.state.isExpanded, "the panel of the first capture is not remembered by the second")
+    }
+
+    @Test func aSlowPictureDoesNotKeepTheOverlayUp() async throws {
+        let bench = Bench()
+        bench.capture.state.withLock { $0.holdsStills = true }
+        bench.flow.beginScreenshot()
+        try await bench.drawArea()
+        #expect(await eventually { !bench.stage.showsOverlays })
+        #expect(bench.flow.phase == .capturing)
+        bench.capture.state.withLock { $0.holdsStills = false }
+        #expect(await eventually { bench.captures.captures(limit: 1).count == 1 })
     }
 
     @Test func aPictureThatCannotBeSavedGoesToTheClipboard() async throws {
@@ -466,6 +497,29 @@ import Testing
         bench.capture.state.withLock { $0.stop = .success(item) }
         await bench.flow.prepareToQuit()
         #expect(bench.captures.captures(limit: 10) == [item])
+        let isHurried = bench.capture.state.withLock { $0.isHurried }
+        #expect(isHurried, "macOS does not wait for the audio to be joined")
+    }
+
+    @Test func quittingWaitsForARecordingThatIsEndingByItself() async throws {
+        let bench = Bench()
+        let item = try bench.folder.recording()
+        try await bench.startRecording()
+        bench.capture.states.send(.finishing)
+        #expect(await eventually { bench.flow.recording == .finishing })
+        #expect(bench.flow.isFinishingRecording, "the stop button has nothing to do any more")
+        bench.capture.state.withLock { $0.stop = .success(item) }
+        await bench.flow.prepareToQuit()
+        #expect(bench.captures.captures(limit: 10) == [item])
+    }
+
+    @Test func anInterruptionIsExplainedOverTheHistoryToo() async throws {
+        let bench = Bench()
+        let item = try bench.folder.recording()
+        try await bench.startRecording()
+        bench.notch.send(.open(.captures(capture: nil)))
+        bench.capture.interruptions.send(RecordingInterruption(reason: .failed("x"), item: item))
+        #expect(await eventually { bench.peek?.title == CapturePeeks.interrupted(.init(reason: .failed("x"), item: item)).title })
     }
 
     @Test func noNoticeOverTheHistory() async throws {
@@ -507,6 +561,49 @@ import Testing
         bench.flow.editors[id]?.requestClose()
         #expect(bench.stage.editors.isEmpty)
         #expect(bench.flow.editors.isEmpty)
+    }
+
+    @Test func changesTakenBackInTheWindowLeaveNoDraft() async throws {
+        let bench = Bench()
+        let item = try bench.folder.screenshot()
+        bench.flow.openEditor(for: item)
+        let editor = try #require(bench.flow.editors[item.id])
+        await editor.load()
+        editor.choose(.step)
+        _ = editor.pointerDown(at: CGPoint(x: 10, y: 10))
+        editor.pointerUp()
+        // The panel left this one when it handed the capture over to the window.
+        editor.keepDraft()
+        #expect(bench.drafts.contains(item.id))
+        editor.undo()
+        editor.requestClose()
+        #expect(bench.stage.editors.isEmpty)
+        #expect(!bench.drafts.contains(item.id))
+    }
+
+    @Test func savingABlurDoesNotLeaveTheOriginalOnTheClipboard() async throws {
+        let bench = Bench()
+        bench.flow.beginScreenshot()
+        try await bench.drawArea()
+        #expect(await eventually { bench.system.images.count == 1 && !bench.stage.editors.isEmpty })
+        let editor = try #require(bench.stage.editors.first.flatMap { bench.flow.editors[$0] })
+        func blur() {
+            editor.choose(.blur)
+            _ = editor.pointerDown(at: CGPoint(x: 5, y: 5))
+            editor.pointerDragged(to: CGPoint(x: 35, y: 25))
+            editor.pointerUp()
+        }
+        blur()
+        await editor.save()
+        #expect(bench.system.images.count == 2)
+        let saved = try TestImage.pixels(Data(contentsOf: editor.item.fileURL))
+        #expect(try TestImage.pixels(#require(bench.system.images.last)) == saved)
+        #expect(try TestImage.pixels(#require(bench.system.images.first)) != saved)
+
+        bench.system.copyToClipboard("something else")
+        editor.undo()
+        await editor.save()
+        #expect(bench.system.images.count == 2, "what the person copied later stays")
     }
 
     @Test func otherNoticesAreNotItsBusiness() {

@@ -58,6 +58,8 @@ public nonisolated protocol DetailedCaptureService: CaptureService {
     var files: CaptureFiles { get }
     func still(_ target: CaptureTarget, showsCursor: Bool) async throws -> CapturedImage
     func recordingInterruptions() -> AsyncStream<RecordingInterruption>
+    /// The app is quitting: recordings finish without the steps that only make them nicer.
+    func hurry()
 }
 
 nonisolated extension ScreenCaptureService: DetailedCaptureService {}

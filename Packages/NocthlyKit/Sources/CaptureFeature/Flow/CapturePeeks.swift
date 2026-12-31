@@ -36,6 +36,13 @@ enum CapturePeeks {
         )
     }
 
+    /// A cut that was still being written when the panel closed.
+    static func cut(_ item: CaptureItem) -> Peek {
+        Peek(
+            symbol: "scissors", title: L("Corte salvo", "Cut saved"), message: summary(of: item), route: .captures(capture: item.id)
+        )
+    }
+
     /// The recording ended without anyone asking.
     static func interrupted(_ interruption: RecordingInterruption) -> Peek {
         Peek(
@@ -110,6 +117,10 @@ enum CapturePeeks {
                 + CaptureText.message(for: error),
             duration: 12
         )
+    }
+
+    static func notCut(_ error: any Error) -> Peek {
+        failure(L("O corte não foi salvo", "The cut was not saved"), error)
     }
 
     static func notCopied(_ error: any Error) -> Peek {
