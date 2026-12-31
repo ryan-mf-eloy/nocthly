@@ -147,6 +147,24 @@ import Testing
         #expect(native.calls.count == 1)
     }
 
+    @Test func aCallerWithoutATurnReachesNoMoreThanEveryProjectAllows() async {
+        let native = ScriptedTools([testTool("read")]), hub = ToolHub(native)
+        let aurora = ToolProject(id: UUID()), launch = ToolProject(id: UUID())
+        func reach() async -> ToolProject? {
+            _ = await ToolHub.$servedTurn.withValue(nil) { try? await hub.call(call("read")) }
+            return native.scopes.last?.project
+        }
+        #expect(await reach() == nil)
+        let first = hub.beginServing(ToolScope(conversationID: UUID(), project: aurora))
+        let free = hub.beginServing(ToolScope(conversationID: UUID()))
+        #expect(await reach() == aurora)
+        let second = hub.beginServing(ToolScope(conversationID: UUID(), project: launch))
+        let between = await reach()
+        #expect(between != nil && between != aurora && between != launch && between?.connections == [], "neither of them")
+        for turn in [first, free, second] { hub.endServing(turn) }
+        #expect(await reach() == nil)
+    }
+
     @Test func checksArgumentsBeforeAsking() async {
         let approvals = ScriptedApprovals()
         let schema: JSONValue = ["type": "object", "properties": ["title": ["type": "string"]], "required": ["title"]]

@@ -219,6 +219,8 @@ struct EditorEngineTests {
 
     @Test func aTickIsDrawnAndThenBelongsToTheText() async throws {
         let bench = Bench("- [ ] a\n- [x] b")
+        // On screen the ring is already drawn when it is clicked.
+        _ = bench.fragment(at: 0)
         bench.engine.perform(.toggleTask(line: 0))
         #expect(bench.text == "- [x] a\n- [x] b" && bench.model.tick != nil)
         for _ in 0..<200 where bench.model.tick != nil { try await Task.sleep(for: .milliseconds(10)) }

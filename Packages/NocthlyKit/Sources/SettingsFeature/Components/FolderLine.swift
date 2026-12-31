@@ -9,6 +9,8 @@ struct FolderLine: View {
     let root: URL?
     let onChoose: @MainActor () -> Void
     let onReveal: @MainActor (URL) -> Void
+    /// Goes back to the folder the app comes with. `nil` when this is it.
+    var onReset: (@MainActor () -> Void)?
 
     var body: some View {
         HStack(spacing: NTheme.Space.xs) {
@@ -20,6 +22,10 @@ struct FolderLine: View {
             .accessibilityElement(children: .combine)
             .accessibilityLabel(FolderText.path(url))
             Spacer(minLength: NTheme.Space.s)
+            if let onReset {
+                NIconButton("arrow.uturn.backward", label: L("Voltar à pasta padrão", "Back to the usual folder"), action: onReset)
+                    .transition(.opacity)
+            }
             NIconButton("arrow.up.forward.app", label: L("Mostrar no Finder", "Show in Finder")) { onReveal(url) }
             NButton(L("Trocar pasta", "Change folder"), kind: .ghost, size: .small, action: onChoose)
                 // The words, not the edge of the button, line up with the controls below.

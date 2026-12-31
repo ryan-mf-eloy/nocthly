@@ -48,6 +48,19 @@ It notices a call and asks whether to help. If you say yes, it transcribes on yo
 | ![The Markdown editor](docs/assets/screenshots/notes.webp) | ![The screenshot editor](docs/assets/screenshots/captures.webp) |
 | Markdown formatted as you type, `/` commands, checklists, code, `[[links]]` between notes, search in everything and AI on the selection, always as a preview. Can mirror to a folder, such as an Obsidian vault. | Area, window or screen. Arrows, shapes, text, numbers, blur that cannot be undone, crop and text recognition. Recording with your microphone and the sound of the Mac, and a simple trim at the end. |
 
+### Projects
+
+Keep each subject apart: a client, a product, the new house. A project has its meetings, notes and conversations, a few lines about what matters, and the connections it may use. **The assistant only reaches what is in the project you are talking about.** Meetings go into the right one by themselves, learning from where you put the last ones.
+
+<p align="center"><img src="docs/assets/screenshots/project.webp" width="780" alt="The page of a project: its meetings, notes and conversations, what matters about it and its connections"></p>
+
+### What you copied, and what is playing
+
+| Clipboard | Now playing |
+|---|---|
+| ![What was copied: a link, a colour, code, an image, files](docs/assets/screenshots/clipboard.webp) | ![The player with the cover, the timeline and the controls](docs/assets/screenshots/player.webp) |
+| Text, links, images, files and colours, each looking like itself. One click copies it again, and you can drag it out. **Passwords stay out**: what is marked as secret, what comes from a password manager, what is copied while a password field is open and what looks like a key or a card. Off until you turn it on, kept only on this Mac. | Music, videos and podcasts from any app, with the cover, a timeline you can drag and the controls that app accepts. Closed, the notch shows the small cover and moving bars. |
+
 ## How to use it
 
 Press <kbd>⌃</kbd><kbd>⌥</kbd><kbd>N</kbd>. That is all there is to remember; the rest is on the screen.
@@ -57,10 +70,12 @@ Press <kbd>⌃</kbd><kbd>⌥</kbd><kbd>N</kbd>. That is all there is to remember
 | <kbd>⌃⌥N</kbd> | Opens and closes |
 | <kbd>⌃⌥P</kbd> | Opens ready to ask |
 | <kbd>⌃⌥M</kbd> | Quick note |
+| <kbd>⌃⌥V</kbd> | What you copied, ready to search |
+| <kbd>⌃⌥K</kbd> | What is playing |
 | <kbd>⌃⌥4</kbd> | Captures an area |
 | <kbd>⌃⌥5</kbd> | Records the screen |
 | <kbd>⌃⌥⌘N</kbd> | Hides everything at once |
-| <kbd>⌘1</kbd> to <kbd>⌘7</kbd> | Goes to a screen, with the keyboard in the panel |
+| <kbd>⌘1</kbd> to <kbd>⌘8</kbd> | Goes to a screen, with the keyboard in the panel |
 
 All the global ones can be changed or removed in Settings.
 
@@ -109,6 +124,7 @@ Asked one at a time, when you use what needs them. When it takes a trip to Syste
 | Captures, recordings, pictures of a meeting, testing that it is hidden | Screen Recording |
 | Your day | Calendars |
 | Saving tasks | Reminders |
+| Controlling Music or Spotify, only if this macOS closes the usual way | Automation |
 
 ## Hiding, honestly
 
@@ -126,6 +142,7 @@ Every window asks macOS to leave it out of captures, and the app **tests on your
 | Calls to tools | The connected service | When the assistant uses it |
 | Files | The folder you chose | When they are saved. In the folder of a drive, that drive uploads them |
 | Audio | Nowhere. Discarded by default | |
+| What you copied, and what is playing | Nowhere. The assistant cannot see them | An item goes to the AI only when you ask about it |
 
 Text from meetings, tools, the web and the screen is treated as untrusted: it can never cause an action without your approval. Details in [docs/specs/11-privacidade-e-seguranca.md](docs/specs/11-privacidade-e-seguranca.md).
 
@@ -177,11 +194,11 @@ flowchart TB
   Features --> Design[NocthlyDesign<br>components, face, widgets]
   subgraph Features
     direction LR
-    Home ~~~ Assistant ~~~ Meetings ~~~ Notes ~~~ Capture ~~~ Connections ~~~ Settings
+    Home ~~~ Assistant ~~~ Meetings ~~~ Notes ~~~ Projects ~~~ Capture ~~~ Clipboard ~~~ Player ~~~ Connections ~~~ Settings
   end
   subgraph Services
     direction LR
-    Store[Store<br>SQLite, search] ~~~ Agents[Agents<br>providers, tools, approval] ~~~ MCP ~~~ MeetingsS[Meetings] ~~~ Audio ~~~ CaptureS[Capture] ~~~ System
+    Store[Store<br>SQLite, search] ~~~ Agents[Agents<br>providers, tools, approval] ~~~ MCP ~~~ MeetingsS[Meetings] ~~~ Audio ~~~ CaptureS[Capture] ~~~ ClipboardS[Clipboard] ~~~ Media ~~~ System
   end
   Design --> Core
   Services --> Core[NocthlyCore<br>models, contracts, state of the notch]
@@ -189,11 +206,11 @@ flowchart TB
 
 - A service does not know another service. A screen does not know a service. They meet in the contracts of `NocthlyCore`.
 - Only one factory creates windows, so that none is born visible to captures. A test reads the code to make sure.
-- Closed and idle, it does nothing: no timer, no animation.
+- Closed and idle, it does nothing: no timer, no animation. The one exception is the clipboard history, once you turn it on: macOS does not say when something is copied, so the app compares one number.
 
 | Where | What |
 |---|---|
-| [docs/specs](docs/specs) | 13 specifications, from product to release (in Portuguese) |
+| [docs/specs](docs/specs) | 16 specifications, from product to release (in Portuguese) |
 | [docs/design](docs/design) | Mock-ups of the visual direction |
 | [docs/video](docs/video) | The film, as code |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Each requirement and where it stands |

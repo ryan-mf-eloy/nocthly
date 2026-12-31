@@ -15,7 +15,7 @@ struct StorageSection: View {
                 StoragePlaces(storage: storage) { model.choose($0) }
                 FolderLine(
                     url: storage.folder, root: storage.chosen?.root, onChoose: { model.chooseFolder(for: .general) },
-                    onReveal: { model.services.system.revealInFinder($0) }
+                    onReveal: { model.services.system.revealInFinder($0) }, onReset: leave
                 )
                 if let problem = storage.problem { offline(problem).transition(.opacity) }
                 if let offer = storage.offer {
@@ -33,6 +33,11 @@ struct StorageSection: View {
         }
         .task(id: storage.folder) { await storage.check() }
         .modifier(FolderPicking(model: model))
+    }
+
+    private var leave: (@MainActor () -> Void)? {
+        guard storage.isOwnFolderHere else { return nil }
+        return { storage.use(nil) }
     }
 
     /// Nothing is lost meanwhile. The app writes on this Mac what the folder does not take.

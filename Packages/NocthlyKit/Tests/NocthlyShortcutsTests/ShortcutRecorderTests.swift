@@ -113,7 +113,7 @@ struct ShortcutRecorderTests {
             return
         }
 
-        #expect(recorder.press(ShortcutPress(.k, [.control, .option])))
+        #expect(recorder.press(ShortcutPress(.j, [.control, .option])))
         #expect(recorder.problem == nil)
         #expect(!recorder.isRecording)
     }

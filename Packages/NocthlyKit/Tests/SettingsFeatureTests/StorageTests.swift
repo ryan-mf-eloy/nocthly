@@ -118,6 +118,16 @@ struct StorageTests {
         #expect(model.storage.offer == nil)
     }
 
+    @Test func aFolderOnThisMacCanBeLeft() async {
+        let model = makeModel()
+        await model.storage.load()
+        #expect(!model.storage.isOwnFolderHere)
+        model.storage.use(URL(filePath: "/tmp/mine"))
+        #expect(model.storage.isOwnFolderHere)
+        model.storage.use(nil)
+        #expect(!model.storage.isOwnFolderHere)
+    }
+
     @Test func goingBackLeavesNothingToBring() {
         let model = makeModel(moving: { _, _ in 0 })
         model.storage.use(URL(filePath: "/tmp/new"))

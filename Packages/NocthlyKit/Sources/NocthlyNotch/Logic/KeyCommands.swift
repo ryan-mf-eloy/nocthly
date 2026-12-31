@@ -17,7 +17,7 @@ nonisolated enum NotchKeyCommand: Equatable, Sendable {
     static let escapeKey: UInt16 = 53
 
     /// Virtual key codes of the number row, which types symbols on layouts such as AZERTY.
-    private static let digitKeys: [UInt16: Int] = [18: 1, 19: 2, 20: 3, 21: 4, 23: 5, 22: 6, 26: 7]
+    private static let digitKeys: [UInt16: Int] = [18: 1, 19: 2, 20: 3, 21: 4, 23: 5, 22: 6, 26: 7, 28: 8]
 
     /// - Parameter characters: typed characters, ignoring modifiers.
     init?(keyCode: UInt16, characters: String?, modifiers: KeyModifiers) {
