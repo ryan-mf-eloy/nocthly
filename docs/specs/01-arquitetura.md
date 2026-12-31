@@ -32,6 +32,8 @@ Só macOS
   nocthly-snapshots executável: renderiza cada tela em PNG
 ```
 
+`Vendor/` guarda código de terceiros que não é um pacote Swift, sem mudanças: hoje, só o mediaremote-adapter (spec 15).
+
 ## Regras de dependência
 
 - Módulos portáveis que tocam o macOS (`Clipboard`, `Media`) têm só uma camada fina sob `#if os(macOS)`. O que decide fica fora dela e é testado no Linux.
@@ -57,7 +59,7 @@ Cada feature também expõe `public enum <Nome>Scenes { public static func all()
 
 ## Arquivos em disco
 
-`~/Library/Application Support/Nocthly/`: `nocthly.sqlite`, `settings.json`, `Attachments/`, `Meetings/<id>/`, `Clips/<id>/`, `bridge.sock`. Capturas vão para a pasta escolhida; padrão `~/Pictures/Nocthly`.
+`~/Library/Application Support/Nocthly/`: `nocthly.sqlite`, `settings.json`, `Attachments/`, `Meetings/<id>/`, `Clips/<id>/`, `exports.json`, `bridge.sock`. Capturas vão para a pasta escolhida; padrão `~/Pictures/Nocthly`.
 
 ## Decisões
 

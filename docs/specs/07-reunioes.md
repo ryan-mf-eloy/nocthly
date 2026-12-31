@@ -82,5 +82,5 @@ Durante e depois: um campo responde com base na transcrição, imagens e conexõ
 - **Ao vivo.** À esquerda, a transcrição por pessoa, com o nome de quem usa o app aceso quando é dito. À direita, o que chegou por último: "Diga assim", grande, com as fontes, ou a resposta ao que a pessoa perguntou. Dispensar guarda no histórico, atrás do relógio. Abaixo, tarefas, decisões e perguntas, da mais nova para a mais antiga. Preparar, baixar, falhar e encerrar são estados desta tela.
 - **Imagens.** As três últimas em pilha, quantas são e o estado. Um clique abre a tira; outro, a imagem inteira. Apagar espera o tempo de desfazer. Desligar vale só para a reunião; ligar depois de ter avisado sem elas oferece um segundo aviso para o chat. "Guardar imagem agora" fica no "…".
 - **Anterior.** Resumo primeiro, tarefas e decisões ao lado. Transcrição e imagens trocam no mesmo lugar. O resumo se edita no lugar e se salva sozinho. Seções do resumo que repetem por inteiro as tarefas ou decisões ao lado não aparecem na leitura; continuam na cópia e na nota.
-- **Tirar da lista** uma tarefa ou decisão grava ela como concluída, porque o repositório ainda não apaga insights.
+- **Tirar da lista** apaga a tarefa ou a decisão, com desfazer. A reunião em curso não a encontra de novo.
 

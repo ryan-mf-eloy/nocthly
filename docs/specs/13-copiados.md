@@ -4,15 +4,15 @@ Tudo o que a pessoa copia fica guardado neste Mac e volta com um clique. O que p
 
 ## A tela
 
-Aba própria, entre Capturas e Conexões, e atalho `⌃⌥V`, que abre com o teclado: digitar filtra, as setas escolhem, Return copia e fecha.
+Aba própria, entre Capturas e Conexões, e atalho `⌃⌥V`, que abre com o teclado: digitar filtra, as setas escolhem, Return copia e fecha. `⌥Return` copia sem formatação, `⌘P` fixa, `⌘Y` ou espaço mostra grande, `⌘⌫` apaga.
 
 - Cada item aparece como ele é: a imagem, a cor, o link com o site e o ícone do app de origem, o código em mono, o arquivo com o ícone dele, o texto em até três linhas. Sem rótulo de tipo quando a aparência já diz.
-- **Clique copia de novo**, com um sinal curto no próprio item. **Arrastar** leva direto para o outro app. Copiar um item antigo o traz para o topo, sem duplicar.
+- **Clique copia de novo**, com um sinal curto no próprio item, e devolve o teclado ao app da frente: `⌘V` já cola, com o painel aberto. **Arrastar** leva direto para o outro app. Copiar um item antigo o traz para o topo, sem duplicar.
 - Ao passar o ponteiro: fixar, copiar sem formatação (só quando há formatação), perguntar ao assistente, apagar (com desfazer por 6 s).
 - Fixados primeiro. Depois, por dia: hoje, ontem, a data.
 - Busca no conteúdo, no nome do app e no do arquivo. Um filtro por tipo (texto, links, imagens, arquivos, cores), só com os tipos que existem.
 - O primeiro uso é uma tela com o que faz, o que nunca guarda e um botão: "Guardar o que eu copio". Desligado até esse clique, porque o macOS pode perguntar se o app pode ler o que foi copiado, e essa pergunta não pode surgir do nada.
-- Pausar por uma hora ou até religar fica no "…". Pausado, a tela diz, com o botão de voltar.
+- Pausar por uma hora ou até religar fica no "…". Pausado, a tela diz, com o botão de voltar. A pausa continua depois de reabrir o app.
 
 ## O que é guardado
 
@@ -24,7 +24,7 @@ Aba própria, entre Capturas e Conexões, e atalho `⌃⌥V`, que abre com o tec
 | Arquivos | Os caminhos, não o conteúdo |
 | Cor | `#RRGGBB` escrito ou uma cor do sistema |
 
-No banco (`clip`), com o conteúdo pesado em arquivos na pasta de dados do app, só legíveis pelo usuário. Limites: 30 dias (ajustável: 1, 7, 30 dias ou sem prazo) e 1.000 itens; os fixados não vencem. Nunca vai para a pasta geral nem para um drive.
+No banco (`clip`), com o conteúdo pesado em arquivos na pasta de dados do app, só legíveis pelo usuário. Limites: 30 dias (ajustável: 1, 7, 30 dias ou sem prazo) e 1.000 itens; os fixados não vencem. Nunca vai para a pasta geral nem para um drive. Nos backups do Mac entram os textos, que ficam no banco, e os arquivos dos fixados; os arquivos dos outros ficam fora, porque aqui vencem em dias.
 
 ## O que nunca é guardado
 
@@ -36,9 +36,9 @@ Quem decide é `ClipGuard`, puro e testado. A ordem é do mais barato ao mais ca
 
 Alguns apps de senhas não marcam o que copiam (o Senhas da Apple e o Proton Pass, por exemplo), e o macOS nem sempre diz de qual app veio. Eles costumam esvaziar a área de transferência pouco depois. Por isso, quando ela é esvaziada até 90 s depois de uma cópia que foi guardada, esse item sai da história. É uma rede, não uma garantia, e os Ajustes dizem isso.
 
-Quando algo é barrado, o conteúdo é descartado na hora e a tela mostra uma linha quieta: "Uma senha não foi guardada", com o motivo. Nada do conteúdo vai para a linha, o log ou o banco. A regra 3 pode ser desligada; as duas primeiras não.
+Quando algo é barrado, o conteúdo é descartado na hora e a tela mostra uma linha quieta: "Uma senha não foi guardada", com o motivo, uma vez só. Nada do conteúdo vai para a linha, o log ou o banco. A regra 3 pode ser desligada; as duas primeiras não.
 
-O que o próprio Nocthly copia entra na história, menos o que veio dela.
+O que o próprio Nocthly copia entra na história, menos o que veio dela. O que chega do iPhone pela área de transferência universal não entra: ler busca pelo ar, e uma senha de lá chega sem marca.
 
 ## Como percebe
 

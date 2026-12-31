@@ -269,6 +269,7 @@ import Testing
         screen.model.document?.edit("só na memória")
         await screen.reopen()
         #expect(screen.model.document?.text == "só na memória")
+        await eventually { screen.model.document?.failure != nil }
         screen.repository.state.withLock { $0.failsToWrite = false }
         screen.model.document?.retrySaving()
         await eventually { screen.repository.stored(first.id)?.body == "só na memória" }

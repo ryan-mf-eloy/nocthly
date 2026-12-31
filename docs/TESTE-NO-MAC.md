@@ -1,6 +1,6 @@
 # Teste no Mac
 
-O CI compila, testa e fotografa o app em um Mac virtual. Ele não tem notch, microfone, chamadas, suas contas nem tela de 120 Hz. Este roteiro cobre o que só um Mac de verdade mostra. Reserve cerca de 40 minutos.
+O CI compila, testa e fotografa o app em um Mac virtual. Ele não tem notch, microfone, chamadas, suas contas nem tela de 120 Hz. Este roteiro cobre o que só um Mac de verdade mostra. Reserve cerca de 50 minutos.
 
 Para cada item, anote **ok**, **falhou** (com o que apareceu) ou **não testei**. O que passar vira `pronto` no [ROADMAP](ROADMAP.md).
 
@@ -72,9 +72,34 @@ Faça uma chamada com outra pessoa, ou com você em outro aparelho, e **avise qu
 - [ ] `⌃⌥4`: área, janela (espaço) e tela. Desenhe, desfoque, copie, salve.
 - [ ] `⌃⌥5`: grave 10 segundos com microfone e áudio do sistema, corte o começo, confira o som.
 
-## 6. Leveza (3 min)
+## 6. Copiados (5 min)
 
-- [ ] Monitor de Atividade, com o notch fechado por alguns minutos: CPU perto de 0%, memória abaixo de 150 MB.
+- [ ] `⌃⌥V` > **Guardar o que eu copio**. Anote se o macOS perguntou algo, e o quê.
+- [ ] Copie um texto do Safari, um link, uma imagem, um arquivo do Finder e uma célula do Excel ou do Numbers: cada um aparece como ele é, com o ícone do app certo. Clique em um e cole em outro app: sai igual.
+- [ ] Copie uma senha do app que você usa (Senhas da Apple, 1Password, Bitwarden…), pelo app **e** pela extensão do navegador: ela não aparece. No Senhas da Apple e no Proton Pass, olhe de novo depois de 2 minutos.
+- [ ] Copie uma senha digitada em uma nota, longa e misturada: não entra. Uma curta ou feita só de palavras pode entrar: o app não garante essas.
+- [ ] Arraste um item para outro app e para a Mesa.
+- [ ] Copie algo no iPhone: não entra. É esperado.
+- [ ] Bloqueie o Mac, copie e desbloqueie, pause e volte: o que foi copiado nesse meio não entra.
+
+## 7. Projetos (3 min)
+
+- [ ] Início > "…" > **Novo projeto**. Escreva o contexto e mova uma nota, uma conversa e uma reunião para ele.
+- [ ] Com ele em uso, pergunte ao assistente sobre algo que está fora: ele não encontra.
+- [ ] A próxima reunião da mesma série já vem com o projeto certo, no aviso e no consentimento.
+- [ ] A pasta da reunião foi para a subpasta com o nome do projeto. Renomeie o projeto: a pasta acompanha.
+
+## 8. Tocando agora (4 min)
+
+- [ ] Toque algo no Spotify ou na Música: a capa e as barras aparecem ao lado do notch fechado, e somem 8 s depois de pausar.
+- [ ] `⌃⌥K`: capa, cor do fundo, linha do tempo que se arrasta, anterior, pausar e próxima. Clicar na capa leva ao app.
+- [ ] Um vídeo do YouTube no navegador e um podcast: a capa larga, os botões de 15 s.
+- [ ] Ajustes > Tocando agora diz "Todos os apps". Se disser só Música e Spotify, anote a versão do macOS.
+- [ ] Abrir `⌃⌥K` com o notch fechado, na troca de faixa: nada pisca.
+
+## 9. Leveza (3 min)
+
+- [ ] Monitor de Atividade, com o notch fechado por alguns minutos: CPU perto de 0%, memória abaixo de 150 MB. Repita com os copiados ligados e com música tocando.
 - [ ] Para medir melhor, no Terminal:
 
 ```bash

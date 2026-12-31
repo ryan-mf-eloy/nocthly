@@ -29,9 +29,9 @@ Estados: `a fazer` · `em curso` · `CI` (compila, testado e visto no CI) · `Ma
 | R21 | O painel nunca tira a pessoa do app em que ela está | `NocthlyNotch`, `NocthlyDesign` | Mac |
 | R22 | Gestos no trackpad | `NocthlyNotch` | Mac |
 | R23 | Pasta geral e drives | `NocthlySystem`, `SettingsFeature` | Mac |
-| R24 | Visual novo em todas as telas | `*Feature` | em curso |
-| R25 | Copiados | `NocthlyClipboard`, `ClipboardFeature` | em curso |
-| R26 | Projetos | `NocthlyStore`, `NocthlyAgents`, `ProjectsFeature` | em curso |
-| R27 | Tocando agora | `NocthlyMedia`, `PlayerFeature` | em curso |
+| R24 | Visual novo em todas as telas | `*Feature` | CI |
+| R25 | Copiados | `NocthlyClipboard`, `ClipboardFeature` | Mac |
+| R26 | Projetos | `NocthlyStore`, `NocthlyAgents`, `ProjectsFeature` | Mac |
+| R27 | Tocando agora | `NocthlyMedia`, `PlayerFeature` | Mac |
 
 Nada está `pronto`: isso só acontece depois do roteiro em um Mac de verdade.

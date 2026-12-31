@@ -28,12 +28,13 @@ As chaves ficam cifradas com a senha da conta, mas **não ficam presas a este Ma
 | Imagens em resultados de ferramentas | Quem escreveu o endereço descobre o IP e a leitura | Só carregam sozinhas dos domínios dos serviços do catálogo; as outras, com um clique |
 | Views de MCP Apps | Exfiltração, navegação | CSP, sem persistência, links confirmados |
 | Retorno do OAuth | Interceptação | PKCE, `state`, só 127.0.0.1, porta aleatória |
-| Banco e capturas | Leitura por outros usuários | Pasta 0700 |
+| Banco e capturas | Leitura por outros usuários | Pasta 0700, banco e log 0600 |
 | Campo que recebe uma chave | A chave parar onde não deve | A área de transferência só é lida no clique em "Colar", o campo nunca mostra o valor, e uma chave recusada não fica guardada |
 | Segunda cópia do executável | Um argumento do app fazer algo que não devia | `--check-system-audio` só cria um tap sem ler o som, responde pelo código de saída e termina antes de existir interface |
 | Imagens automáticas | Guardar rostos ou a tela da própria pessoa | Só o que outra pessoa compartilha; na dúvida, nada. Ver spec 07 |
 | Histórico do que foi copiado | Guardar uma senha | Desligado de fábrica. Marcas de segredo, apps de senhas, campo de senha com o teclado e formato de segredo barram antes de guardar; o que o app de origem apaga em até 90 s sai. Não é uma garantia, e a tela diz. Ver spec 13 |
-| Pasta `Clips` e banco | Leitura por outros usuários, restos depois de apagar | Pasta 0700, arquivos 0600, `secure_delete` |
+| Pasta `Clips` e banco | Leitura por outros usuários, restos depois de apagar | Pasta 0700, arquivos 0600, `secure_delete`; apagar um copiado refaz o índice de busca e esvazia o log |
+| O que toca | Um processo que lê todos os players | Só com a função ligada; nada sai do Mac nem é guardado, e o assistente não vê. Ver spec 15 |
 | Assistente em um projeto | Misturar o que é de um cliente com outro | O alcance é barrado no `ToolHub`, também para os programas de linha de comando. Ver spec 14 |
 | O que está tocando | Um caminho que não é público | Um programa separado, só com a função ligada, que lê e não escreve nada; sem ele, Música e Spotify com a permissão de Automação |
 | Arquivos na pasta da pessoa | Texto de terceiros busca um endereço ao ser aberto | Imagens e HTML desse texto viram texto comum |

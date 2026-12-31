@@ -13,7 +13,7 @@ Uma coluna de nomes à esquerda, sem ícones, e o conteúdo à direita, direto n
 | Reuniões | Como te chamam, idioma, o que fazer quando te chamam, imagens automáticas, áudio |
 | Capturas | Ver spec 09 |
 | Notas | Tamanho da letra, pasta própria (um cofre do Obsidian, por exemplo) |
-| Copiados | Ligar, por quanto tempo guardar, deixar de fora o que parece segredo, apps que nunca entram, pausar, apagar |
+| Copiados | Ligar, pausar, por quanto tempo guardar, deixar de fora o que parece segredo, apps que nunca entram (os de senhas já estão lá e não saem), apagar. Um prazo menor diz quantos itens vão embora e pergunta antes |
 | Tocando agora | Ligar, capa e barras com o notch fechado, nome de cada faixa, de onde vem |
 | Privacidade | Ocultação com o resultado do teste, o que fica e o que sai, permissões, o que roda sem perguntar, apagar dados. No rodapé: versão, licenças, apresentação e atualização |
 
@@ -46,7 +46,8 @@ Uma pasta geral para o app inteiro, com uma subpasta por assunto: Reuniões, Cap
 - Acompanha o título, o resumo e as imagens. É um caminho só: o que a pessoa muda ali não volta para o app.
 - Só troca ou apaga o que o próprio app escreveu e ninguém mexeu. Um arquivo editado fica, e o novo ganha um número. A lista do que foi escrito fica junto do banco, não no drive.
 - Pasta renomeada continua sendo a da reunião. Pasta apagada só volta se a reunião mudar.
-- Cada reunião fica na pasta em que nasceu até a pessoa pedir para levar.
+- As de um projeto ficam em uma subpasta com o nome dele. Se já existe uma pasta com esse nome, é ela que vale, e continua sendo da pessoa. Uma que a pessoa renomeou continua sendo a do projeto. Só some a que o app criou e ficou vazia.
+- Cada reunião fica na pasta geral em que nasceu até a pessoa pedir para levar.
 - Drive fora do ar: espera, sem relógio. Tenta ao abrir o app, quando algo muda, quando a rede volta e quando a pasta reaparece.
 
 **Capturas e gravações.** Se a pasta geral recusar, vão para este Mac com um aviso. Uma captura cuja pasta própria sumiu vai para a geral.

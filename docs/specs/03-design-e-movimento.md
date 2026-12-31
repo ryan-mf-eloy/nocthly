@@ -104,10 +104,10 @@ O rosto é vetorial, medido da imagem de referência: dois olhos arredondados, n
 
 | Grupo | Componentes |
 |---|---|
-| Estrutura | `NScreen`, `NPanelHeader`, `NBack`, `NPages`, `NScroll`, `NDivider`, `NSectionHeader`, `NRow`, `NCard` (só objetos) |
-| Escolher | `NPill`, `NSegmented`, `NMenu`, `NPopover`, `NPicker`, `NChoice` (miniaturas), `NStepSlider` (níveis), `NEffortSlider` (esforço), `NModelPicker` e `NModelChip` (modelo e esforço), `NToggle`, `NSlider`, `NStepper` |
+| Estrutura | `NScreen`, `NPanelHeader`, `NBack`, `NPages`, `NScroll`, `NDivider`, `NSectionHeader`, `NRow` |
+| Escolher | `NPill`, `NSegmented`, `NMenu`, `NPopover`, `NPicker`, `NChoice` (miniaturas), `NStepSlider` (níveis), `NEffortSlider` (esforço), `NModelPicker` e `NModelChip` (modelo e esforço), `NProjectSwitcher` (o projeto em uso), `NToggle`, `NSlider` |
 | Escrever | `NTextField` (`regular`, `large`, `display`), `NSecureField`, `NTextArea`, `NSearchField` |
 | Agir | `NButton`, `NIconButton`, `NConfirm`, `NToast` |
-| Dizer | `NBanner`, `NEmptyState`, `NTag`, `NStatusDot`, `NStepDots`, `NCheckmark`, `NProgressBar`, `NSpinner`, `nShimmer`, `NShortcutHint`, `NKeycaps` |
+| Dizer | `NBanner`, `NEmptyState`, `NStatusDot`, `NStepDots`, `NCheckmark`, `NSpinner`, `nShimmer`, `NShortcutHint`, `NKeycaps` |
 | Pedir permissão | `NPermissionPrompt` (no lugar do conteúdo que falta), `NPermissionButton` (numa linha), `NPermissionSteps` ("Você" e "Os outros") |
-| Mostrar | `ServiceIcon`, `NAvatar`, `NAvatarStack`, `NocthlyFace`, `Waveform`, `MarkdownView`, `NServiceHead`, `WidgetView`, `NEventLine`, `NDayLines`, `ActionPreview`, `NotchShape`, `NotchBackground` |
+| Mostrar | `ServiceIcon`, `NAppIcon` (o ícone de um app deste Mac), `NMediaCover` e `NPlayingBars` (o que toca), `NProjectMark`, `NAvatar`, `NAvatarStack`, `NocthlyFace`, `Waveform`, `MarkdownView`, `NServiceHead`, `WidgetView`, `NEventLine`, `NDayLines`, `ActionPreview`, `NotchShape`, `NotchBackground` |

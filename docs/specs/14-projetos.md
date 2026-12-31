@@ -11,8 +11,9 @@ Um projeto separa um assunto do outro: as reuniões, as notas e as conversas del
 Existe **um** projeto em uso, ou "Tudo", e ele vale para o app inteiro: Reuniões, Notas e o histórico do Assistente mostram só o que é dele, e o que nasce entra nele. A escolha fica guardada.
 
 - O seletor é o nome com a cor do projeto, no cabeçalho de Início, Assistente, Reuniões e Notas. Sem nenhum projeto criado, ele não aparece: quem não usa não vê. Um "Novo projeto" fica no "…" dessas telas.
-- Criar é digitar o nome e Return. Cor e símbolo já vêm escolhidos.
+- Criar é digitar o nome e Return. O nome de um arquivado traz ele de volta. Cor e símbolo já vêm escolhidos.
 - Mover um item é um pedido no menu dele ou no nome do projeto dentro dele.
+- Eventos que as reuniões passadas põem em outro projeto somem da lista; os que ninguém sabe de quem são ficam. Capturas não têm projeto e só aparecem no Início com "Tudo".
 - Com "Tudo", cada item de uma lista mostra a cor do seu projeto.
 
 ## A página do projeto
@@ -28,7 +29,7 @@ Cada reunião entra em um projeto sem perguntar, nesta ordem:
 3. o da maioria das reuniões com as mesmas pessoas (pelo menos duas, e todas concordam);
 4. o projeto em uso.
 
-O aviso, o consentimento e a reunião mostram o projeto escolhido, e trocá-lo ali vale na hora para as respostas sugeridas. A troca ensina: a próxima da série já vem certa. `ProjectGuess` é puro e testado.
+O aviso diz o projeto. O consentimento e a reunião também, e trocá-lo ali vale na hora para as respostas sugeridas. A troca ensina: a próxima da série já vem certa. `ProjectGuess` é puro e testado.
 
 ## O assistente
 
