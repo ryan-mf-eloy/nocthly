@@ -236,6 +236,26 @@ struct SessionTests {
         #expect(repository.messages(in: thread.id).map(\.text) == ["Hello"])
     }
 
+    /// Otherwise the edit would later replace the question that was asked in the meantime.
+    @Test func askingSomethingElseLeavesTheEdit() async {
+        let thread = await ask("Helo")
+        answer("Hi. Want me to book 4 pm today?")
+        finish()
+        await wait { !thread.isRunning }
+        thread.draft.text = "Next question"
+        thread.beginEditing()
+        thread.ask("Yes. Book 4 pm today.")
+        await wait { assistant.sent.count == 2 }
+        #expect(!thread.isEditing)
+        #expect(thread.draft.text == "Next question")
+        answer("Booked", turn: 1)
+        finish(turn: 1)
+        await wait { !thread.isRunning }
+        thread.submit()
+        await wait { assistant.sent.count == 3 }
+        #expect(thread.turns.map(\.question) == ["Helo", "Yes. Book 4 pm today.", "Next question"])
+    }
+
     @Test func aStoredConversationComesBackWithItsTools() async {
         repository.save(DemoData.conversation)
         for message in DemoData.messages { repository.save(message, in: DemoData.conversationID) }

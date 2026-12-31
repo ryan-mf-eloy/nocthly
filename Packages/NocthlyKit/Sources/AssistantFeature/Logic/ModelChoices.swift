@@ -62,7 +62,7 @@ final class ModelChoices {
 
     func name(of model: ModelRef) -> String {
         if let info = info(model) { return info.name }
-        return model.model.isEmpty ? model.backend.displayName : model.model
+        return model.model.isEmpty ? model.backend.displayName : ModelInfo(ref: model, name: model.model).shortName
     }
 
     private func info(_ model: ModelRef) -> ModelInfo? {

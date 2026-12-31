@@ -47,7 +47,10 @@ struct StartView: View {
         VStack(spacing: NTheme.Space.xl) {
             HStack(spacing: NTheme.Space.xxl) {
                 ForEach([BackendID.claudeCLI, .codexCLI, .geminiAPI, .appleOnDevice], id: \.self) { backend in
-                    ServiceIcon(id: backend.makerMark, name: backend.makerName, size: 24)
+                    VStack(spacing: NTheme.Space.s) {
+                        ServiceIcon(id: backend.makerMark, name: backend.makerName, size: 24).accessibilityHidden(true)
+                        Text(backend.makerName).nText(.caption, NTheme.textSecondary)
+                    }
                 }
             }
             NButton(L("Conectar uma IA", "Connect an AI"), kind: .primary) { session.notch.send(.open(.settings(.ai))) }

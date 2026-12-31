@@ -74,16 +74,19 @@ struct WorkView: View {
     @ViewBuilder private var past: some View {
         let sources = work.sources
         ForEach(Array(sources.prefix(3).enumerated()), id: \.offset) { index, source in
-            if index > 0 { Text("·").foregroundStyle(NTheme.textTertiary).accessibilityHidden(true) }
+            if index > 0 { dot }
             ServiceIcon(id: source.iconID, name: source.name, size: 14).accessibilityHidden(true)
             Text(source.name)
         }
         if sources.count > 1 {
+            dot
             Text(L("\(sources.count) fontes", "\(sources.count) sources")).foregroundStyle(NTheme.textTertiary)
         }
         if work.tools.isEmpty { Text(L("Raciocínio", "Reasoning")) }
         if !work.problems.isEmpty { Text(work.problems).foregroundStyle(NTheme.warning) }
     }
+
+    private var dot: some View { Text("·").foregroundStyle(NTheme.textTertiary).accessibilityHidden(true) }
 
     // MARK: Steps
 
@@ -132,7 +135,7 @@ private struct ToolStep: View {
             Button { isExpanded.toggle() } label: { line }
                 .buttonStyle(.plain)
                 .onHover { isHovered = $0 }
-                .accessibilityLabel([tool.title, tool.service.name, tool.detail, stateName].compactMap(\.self).joined(separator: ", "))
+                .accessibilityLabel([ActionText.name(of: tool), tool.detail, stateName].compactMap(\.self).joined(separator: ", "))
                 .accessibilityHint(isExpanded ? L("Recolhe os detalhes", "Hides the details") : L("Mostra os detalhes", "Shows the details"))
             if isExpanded { details.transition(.opacity) }
         }
@@ -142,7 +145,7 @@ private struct ToolStep: View {
     private var line: some View {
         HStack(spacing: NTheme.Space.s) {
             ServiceIcon(id: tool.service.iconID, name: tool.service.name, size: 12)
-            Text(tool.title).nText(.body, isHovered ? NTheme.textPrimary : NTheme.textPrimary.opacity(0.8)).lineLimit(1).layoutPriority(1)
+            Text(ActionText.name(of: tool)).nText(.body, isHovered ? NTheme.textPrimary : NTheme.textPrimary.opacity(0.8)).lineLimit(1).layoutPriority(1)
             if let detail = tool.detail { Text(detail).nText(.caption, NTheme.textTertiary).lineLimit(1) }
             Spacer(minLength: NTheme.Space.s)
             mark
@@ -196,7 +199,7 @@ struct FieldList: View {
                 HStack(alignment: .firstTextBaseline, spacing: NTheme.Space.m) {
                     Text(field.label)
                         .nText(.caption, NTheme.textSecondary)
-                        .lineLimit(1)
+                        .lineLimit(2)
                         .frame(width: 84, alignment: .leading)
                     Text(field.value)
                         .nText(.body, NTheme.textPrimary)

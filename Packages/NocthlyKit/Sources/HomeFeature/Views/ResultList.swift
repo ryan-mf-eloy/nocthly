@@ -67,7 +67,7 @@ private struct ResultRow: View {
     var body: some View {
         let age = time.age(of: result.item.date)
         NRow(attributed: title, subtitle: result.excerpt, isInline: true, isSelected: isSelected, action: action) {
-            RecentMark(kind: result.item.kind, answerer: model.answerer).frame(width: 20)
+            RecentMark(kind: result.item.kind).frame(width: 20)
         } trailing: {
             Text(age)
         }

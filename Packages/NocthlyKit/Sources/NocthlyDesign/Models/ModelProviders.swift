@@ -25,6 +25,8 @@ nonisolated struct ModelMaker: Identifiable, Hashable, Sendable {
 
     var isReady: Bool { ways.contains(where: \.isReady) }
     var readyWays: [NModelProvider] { ways.filter(\.isReady) }
+    /// Those to choose from. The one in use stays when it no longer answers, or nobody would see why nothing works.
+    func openWays(using shown: BackendID?) -> [NModelProvider] { ways.filter { $0.isReady || $0.id == shown } }
 
     /// Companies in the order the providers came in, those that answer now first.
     static func makers(of providers: [NModelProvider]) -> [ModelMaker] {
@@ -81,7 +83,20 @@ nonisolated extension ModelInfo {
     public var shortName: String {
         // The default of an account has no name of its own: what it stands for says more.
         if ref.model.isEmpty, ref.backend.usesSubscription, let detail, !detail.isEmpty { return Self.short(detail) }
-        return Self.short(name)
+        // Until the service tells the name, all there is of it is the id.
+        return Self.short(name == ref.model ? Self.spelled(name) : name)
+    }
+
+    /// "claude-opus-5-6" as "Claude Opus 5.6", and "gpt-6.3-astra" as "GPT-6.3 Astra".
+    private static func spelled(_ id: String) -> String {
+        id.split(separator: "-").reduce(into: "") { name, part in
+            let isNumber = part.allSatisfy { $0.isNumber || $0 == "." }
+            // A date of eight digits says nothing to a person.
+            if isNumber, part.count == 8 { return }
+            if part == "gpt" { return name += "GPT" }
+            let joint = isNumber && name.hasSuffix("GPT") ? "-" : isNumber && name.last?.isNumber == true ? "." : name.isEmpty ? "" : " "
+            name += joint + part.prefix(1).uppercased() + part.dropFirst()
+        }
     }
 
     private static func short(_ name: String) -> String {

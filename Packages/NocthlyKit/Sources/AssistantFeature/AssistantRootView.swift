@@ -91,7 +91,8 @@ public struct AssistantRootView: View {
             )
         } content: {
             HistoryView(
-                model: history, session: session, onClose: { isHistoryOpen = false }, onOpen: open, onDelete: delete, onFailure: report
+                model: history, session: session, onClose: { isHistoryOpen = false }, onNew: startNew, onOpen: open, onDelete: delete,
+                onFailure: report
             )
         }
     }

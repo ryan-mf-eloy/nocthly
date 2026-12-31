@@ -4,9 +4,7 @@ import NocthlyCore
 /// Something the person touched lately, wherever it lives.
 nonisolated struct RecentItem: Hashable, Identifiable, Sendable {
     enum Kind: Hashable, Sendable {
-        case note, meeting
-        /// With whoever answers in it, when the person chose one.
-        case conversation(BackendID?)
+        case note, meeting, conversation
         /// `image` is the picture itself; recordings have none.
         case screenshot(image: URL)
         case recording
@@ -42,7 +40,7 @@ nonisolated struct RecentItem: Hashable, Identifiable, Sendable {
 
     init(_ conversation: Conversation) {
         let title = conversation.title.isEmpty ? L("Nova conversa", "New conversation") : conversation.title
-        self.init(id: conversation.id, kind: .conversation(conversation.model?.backend), title: title, date: conversation.updatedAt)
+        self.init(id: conversation.id, kind: .conversation, title: title, date: conversation.updatedAt)
     }
 
     init(_ meeting: Meeting) {

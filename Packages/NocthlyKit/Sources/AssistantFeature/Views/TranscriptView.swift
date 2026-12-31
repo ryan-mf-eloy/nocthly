@@ -229,7 +229,7 @@ private struct OutcomeView: View {
         case .unanswered:
             line(L("Sem resposta", "No answer"))
         case .cut:
-            line(L("Chegou ao tamanho máximo", "It reached its longest size")) {
+            line(L("A resposta chegou ao limite de tamanho", "The answer reached its length limit")) {
                 NButton(L("Continuar", "Continue"), size: .small) {
                     thread.ask(L("Continue de onde parou.", "Continue where you stopped."))
                 }

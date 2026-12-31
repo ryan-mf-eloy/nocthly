@@ -155,12 +155,15 @@ final class AssistantThread: Identifiable {
 
     func ask(_ question: String) {
         guard !isRunning, phase == .ready else { return }
+        // An edit is of the last question, which is about to be another one.
+        endEditing()
         start(ComposerDraft(text: question))
     }
 
     /// Asks the last question again, in place of its answer.
     func retry() {
         guard !isRunning, let last = turns.last, last.canAskAgain else { return }
+        endEditing()
         replaceLastQuestion(with: lastQuestion(last))
     }
 

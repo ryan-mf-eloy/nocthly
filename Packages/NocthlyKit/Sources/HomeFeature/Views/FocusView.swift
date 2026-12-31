@@ -31,13 +31,13 @@ private struct FocusContent: View {
     var body: some View {
         switch focus {
         case .approval(let request, let conversation):
-            ApprovalFocus(request: request) { model.open(.assistant(conversation: conversation)) }
+            ApprovalFocus(request: request, mark: model.approvalMark) { model.open(.assistant(conversation: conversation)) }
         case .meeting(let live):
             MeetingFocus(live: live, model: model)
         case .recording(let start):
             RecordingFocus(start: start, model: model, onFailure: onFailure)
         case .working(let conversation, let label):
-            FocusObject(title: L("Trabalhando", "At work"), action: { model.open(.assistant(conversation: conversation)) }) {
+            FocusObject(title: L("Trabalhando", "Working"), action: { model.open(.assistant(conversation: conversation)) }) {
                 NSpinner(size: 26).frame(width: 40, height: 40)
             } detail: {
                 Text(label).nText(.body, NTheme.textSecondary).lineLimit(1).nShimmer()
@@ -254,13 +254,22 @@ private struct ElapsedNumber<Below: View>: View {
 
 private struct ApprovalFocus: View {
     let request: ApprovalRequest
+    let mark: String?
     let onOpen: @MainActor () -> Void
 
     var body: some View {
         FocusObject(title: request.tool.title, action: onOpen) {
-            ServiceIcon(id: nil, name: request.destination, size: 32).frame(width: 40, height: 40)
+            ServiceIcon(id: mark, name: request.destination, size: 32).frame(width: 40, height: 40)
         } detail: {
-            Text(L("Espera a sua resposta", "Waits for your answer")).nText(.caption, NTheme.warning)
+            // The mark goes with the name of its service.
+            HStack(spacing: NTheme.Space.xs) {
+                if !request.destination.isEmpty {
+                    Text(request.destination).foregroundStyle(NTheme.textSecondary).lineLimit(1)
+                    Text("·").foregroundStyle(NTheme.textTertiary).accessibilityHidden(true)
+                }
+                Text(L("Esperando você", "Waiting for you")).foregroundStyle(NTheme.warning).fixedSize()
+            }
+            .nText(.caption)
         } control: {
             NButton(L("Ver", "Review"), kind: .primary, action: onOpen)
         }
@@ -287,10 +296,7 @@ private struct AgendaFocus: View {
                 }
             }
         case .failed:
-            HStack(spacing: NTheme.Space.m) {
-                Text(L("Calendário indisponível", "Calendar unavailable")).nText(.body, NTheme.textSecondary)
-                NButton(L("Tentar de novo", "Try again"), kind: .ghost, size: .small) { Task { await model.loadAgenda() } }
-            }
+            Unavailable(L("Calendário indisponível", "Calendar unavailable")) { await model.loadAgenda() }
         }
     }
 }

@@ -29,6 +29,13 @@ import Testing
         #expect(ModelMaker.makers(of: [provider(.openAIAPI, false), provider(.codexCLI, false)])[0].ways.first?.id == .codexCLI)
     }
 
+    @Test func theWayInUseStaysInSightWhenItStopsAnswering() {
+        let maker = ModelMaker.makers(of: [provider(.claudeCLI, false), provider(.anthropicAPI)])[0]
+        #expect(maker.openWays(using: .claudeCLI).map(\.id) == [.claudeCLI, .anthropicAPI])
+        #expect(maker.openWays(using: .anthropicAPI).map(\.id) == [.anthropicAPI])
+        #expect(maker.openWays(using: nil).map(\.id) == [.anthropicAPI])
+    }
+
     @Test func theNameBesideAMarkDoesNotRepeatTheMaker() {
         func info(_ backend: BackendID, _ id: String, _ name: String, _ detail: String? = nil) -> ModelInfo {
             ModelInfo(ref: ModelRef(backend: backend, model: id), name: name, detail: detail)
@@ -37,6 +44,12 @@ import Testing
         #expect(info(.openAIAPI, "gpt-6.3-astra", "GPT-6.3 Astra").shortName == "GPT-6.3 Astra")
         // The default of an account says what it is.
         #expect(info(.claudeCLI, "", "Padrão da sua conta", "Claude Opus 5.6").shortName == "Opus 5.6")
+        // Before the service answers, the id is all there is.
+        let unnamed = [
+            (BackendID.anthropicAPI, "claude-opus-5-6", "Opus 5.6"), (.anthropicAPI, "claude-haiku-4-5-20251001", "Haiku 4.5"), (.claudeCLI, "opus", "Opus"),
+            (.openAIAPI, "gpt-6.3-astra", "GPT-6.3 Astra"), (.geminiAPI, "gemini-3.8-flash", "Gemini 3.8 Flash"),
+        ]
+        for (backend, id, name) in unnamed { #expect(info(backend, id, id).shortName == name) }
         #expect(info(.appleOnDevice, "", "Modelo da Apple", "roda neste Mac").shortName == "Modelo da Apple")
     }
 }

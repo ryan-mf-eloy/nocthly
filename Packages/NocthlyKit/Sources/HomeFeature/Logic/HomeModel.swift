@@ -17,6 +17,8 @@ final class HomeModel {
     private(set) var meetingLevel: Float = 0
     private(set) var recordingSince: Date?
     private(set) var approval: ApprovalRequest?
+    /// Of the service or the part of the Mac that the approval reaches, for `ServiceIcon`.
+    private(set) var approvalMark: String?
     /// `nil` until the providers answered.
     private(set) var hasAI: Bool?
     /// Who a question goes to. `nil` while finding out would start a program.
@@ -75,11 +77,8 @@ final class HomeModel {
             hasAI = true
             return
         }
-        if let service = await firstReady({ !$0.usesSubscription && $0 != .appleOnDevice }) {
-            answerer = service
-            hasAI = true
-        } else if await firstReady({ $0 == .appleOnDevice }) != nil {
-            // An agent would answer before it, but only a question is worth asking them.
+        if await firstReady({ !$0.usesSubscription }) != nil {
+            // An agent would answer before a key or this Mac, but only a question is worth asking them.
             hasAI = true
         } else {
             answerer = await firstReady(\.usesSubscription)
@@ -91,7 +90,8 @@ final class HomeModel {
     func findAnswerer() async {
         guard hasAI == true, answerer == nil else { return }
         let agent = await firstReady(\.usesSubscription)
-        if !Task.isCancelled { answerer = agent ?? .appleOnDevice }
+        let found = if let agent { agent } else { await firstReady { !$0.usesSubscription } }
+        if !Task.isCancelled { answerer = found }
     }
 
     /// Asks one by one, in the order in which they are preferred.
@@ -124,7 +124,23 @@ final class HomeModel {
     }
 
     private func watchApprovals() async {
-        for await requests in services.approvals.pending() { approval = requests.first }
+        for await requests in services.approvals.pending() {
+            approvalMark = if let first = requests.first { await mark(of: first.tool) } else { nil }
+            approval = requests.first
+        }
+    }
+
+    /// A connection can have any name, and what belongs to the Mac has a symbol instead of a mark.
+    private func mark(of tool: ToolDescriptor) async -> String? {
+        if case .connection(let id, _) = tool.origin {
+            return await services.connections.currentStates().first { $0.id == id }?.config.catalogID
+        }
+        return switch tool.name.prefix(while: { $0 != "_" }) {
+        case "notes": "notes"
+        case "reminder": "reminders"
+        case "screen": "captures"
+        default: nil
+        }
     }
 
     /// Listens first, here and below, so a change made during the first reading is not missed.

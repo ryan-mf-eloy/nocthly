@@ -7,6 +7,7 @@ struct HistoryView: View {
     @Bindable var model: HistoryModel
     let session: AssistantSession
     let onClose: @MainActor () -> Void
+    let onNew: @MainActor () -> Void
     let onOpen: @MainActor (UUID) -> Void
     let onDelete: @MainActor (Conversation) -> Void
     let onFailure: @MainActor (any Error) -> Void
@@ -46,7 +47,10 @@ struct HistoryView: View {
                 actionTitle: L("Tentar de novo", "Try again")
             ) { Task { await model.load() } }
         case .loaded where model.isEmpty:
-            NEmptyState(L("Nenhuma conversa ainda", "No conversations yet"), symbol: "bubble.left")
+            NEmptyState(
+                L("Nenhuma conversa ainda", "No conversations yet"), symbol: "bubble.left",
+                actionTitle: L("Nova conversa", "New conversation"), action: onNew
+            )
         case .loaded where model.groups.isEmpty:
             NEmptyState(L("Nenhuma conversa com esse título", "No conversation with that title"), symbol: "magnifyingglass")
         case .loaded:

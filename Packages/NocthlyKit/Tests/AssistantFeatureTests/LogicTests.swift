@@ -179,6 +179,8 @@ struct NextStepTests {
         "Faltam dois itens.", "Quer que eu reserve 16h? Ainda dá tempo.", "What do you think?", "",
         "Want me to book today or tomorrow?", "Quer que eu envie ou prefere esperar?",
         "Should I rewrite the whole launch plan with everything that was agreed in the meeting?",
+        // Good manners, not an offer.
+        "Pronto. Posso ajudar com mais alguma coisa?", "Feito. Quer que eu faça algo mais?", "Done. Want me to help with anything else?",
     ])
     func offersNothingWhenYesWouldNotBeClear(answer: String) {
         #expect(NextStep(answer: answer) == nil)
@@ -212,6 +214,27 @@ struct ToolTests {
         #expect(ToolActivity.state(of: .interrupted(.cancelled, "Stop", callID: "1")) == .cancelled)
         // A server's own words prove nothing.
         #expect(ToolActivity.state(of: .text("Cancelled by the server", callID: "1", isError: true)) == .failed)
+    }
+
+    @Test func aDayIsReadAsPeopleWriteIt() {
+        for day in ["2027-01-15", "2027-01-15T09:00:00-03:00", "2027-01-15T09:00:00.000Z"] {
+            #expect(ToolText.mainValue(of: ["start": .string(day)]) == L("15 de jan.", "Jan 15"))
+        }
+        #expect(ToolText.mainValue(of: ["query": "2027-01-15 launch"]) == "2027-01-15 launch")
+        #expect(ToolText.mainValue(of: ["query": "2027-13-45"]) == "2027-13-45")
+    }
+
+    @Test func aServiceIsNamedBesideItsMark() throws {
+        func name(_ tool: String, _ title: String) throws -> String {
+            let descriptor = ToolDescriptor(
+                name: tool, title: title, description: "", inputSchema: nil, access: .read, origin: .connection(id: DemoData.notionID, toolName: tool)
+            )
+            return ActionText.name(of: try #require(catalog.activity(for: ToolCall(id: "1", name: tool, arguments: [:]), tool: descriptor)))
+        }
+        #expect(try name("notion_fetch", "Fetch page") == L("Fetch page no Notion", "Fetch page in Notion"))
+        #expect(try name("notion_search", "Search Notion") == "Search Notion")
+        let native = try #require(catalog.activity(for: ToolCall(id: "1", name: "calendar_events", arguments: [:])))
+        #expect(ActionText.name(of: native) == L("Ver agenda", "See calendar"))
     }
 
     @Test func humanizesNames() {
@@ -275,7 +298,27 @@ struct ToolTests {
         // A name that reads differently from what it is.
         let turned = self.request("send_message", ["channel": "#gen\u{202E}lare"])
         #expect(ApprovalText.target(of: turned) == nil)
-        #expect(ApprovalText.fields(of: turned, undrawn: nil).count == 1)
+        #expect(ApprovalText.fields(of: turned, undrawn: nil).map(\.value) == ["#gen\u{FFFD}lare"])
+        let hidden = self.request("send_message", ["text": "Hi 👩‍💻 ❤️\n\u{E0041}\u{200B}"])
+        #expect(ApprovalText.fields(of: hidden, undrawn: nil).map(\.value) == ["Hi 👩‍💻 ❤️\n\u{FFFD}\u{FFFD}"])
+    }
+
+    @Test func aNoteThatWouldChangeIsNamed() {
+        func request(_ name: String, _ arguments: JSONValue, origin: ToolOrigin = .native) -> ApprovalRequest {
+            ApprovalRequest(
+                tool: ToolDescriptor(name: name, title: "", description: "", inputSchema: nil, access: .write, origin: origin),
+                call: ToolCall(id: "1", name: name, arguments: arguments), destination: ""
+            )
+        }
+        let change = request("notes_update", ["id": .string(DemoData.noteID.uuidString), "body": "# New"])
+        #expect(ApprovalText.note(changedBy: change) == DemoData.noteID)
+        let fields = ApprovalText.fields(of: change, undrawn: nil, noteTitle: "Launch checklist")
+        #expect(fields.map(\.value).sorted() == ["# New", "Launch checklist"])
+        // A name that did not come leaves the number.
+        #expect(ApprovalText.fields(of: change, undrawn: nil).map(\.value).contains(DemoData.noteID.uuidString))
+        #expect(ApprovalText.note(changedBy: request("notes_create", ["id": .string(DemoData.noteID.uuidString)])) == nil)
+        // A server that names its tool like one of the app's own.
+        #expect(ApprovalText.note(changedBy: request("notes_update", ["id": .string(DemoData.noteID.uuidString)], origin: .connection(id: UUID(), toolName: "x"))) == nil)
     }
 
     @Test func buttonsSayWhatTheyDo() {
@@ -285,6 +328,11 @@ struct ToolTests {
         // Words inside other words do not count.
         #expect(ActionVerb(toolName: "addendum_settings") == nil)
         #expect(ApprovalText.verb(for: request("frobnicate", [:])) == L("Permitir", "Allow"))
+        // What asks first does more than read, whatever its name says.
+        #expect(ApprovalText.verb(for: request("list_delete_all", [:], access: .destructive)) == L("Permitir", "Allow"))
+        var screen = DemoData.approval
+        screen.tool = ToolDescriptor(name: "screen_capture", title: L("Ver a tela", "See the screen"), description: "", inputSchema: nil, access: .write)
+        #expect(ApprovalText.verb(for: screen) == L("Permitir", "Allow"))
     }
 }
 

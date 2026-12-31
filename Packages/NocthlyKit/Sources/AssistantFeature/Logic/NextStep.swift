@@ -13,6 +13,8 @@ nonisolated struct NextStep: Hashable, Sendable {
         "quer que eu já ", "quer que eu ", "gostaria que eu ", "deseja que eu ", "posso já ", "posso ", "devo ",
         "would you like me to ", "do you want me to ", "want me to ", "should i ", "shall i ",
     ]
+    /// What people say to be kind at the end. There is nothing to do in it.
+    private static let courtesies = ["alguma coisa", "algo mais", "outra coisa", "anything else", "something else", "anything more"]
     private static let longest = 56
 
     init?(answer: String) {
@@ -24,6 +26,7 @@ nonisolated struct NextStep: Hashable, Sendable {
         let step = sentence.dropFirst(offer.count).trimmingCharacters(in: .whitespaces)
         // Two offers in one question have no single yes.
         guard step.count > 2, step.count <= Self.longest, !step.contains(" ou "), !step.contains(" or ") else { return nil }
+        guard !Self.courtesies.contains(where: step.lowercased().contains) else { return nil }
         title = step.prefix(1).uppercased() + step.dropFirst()
         question = L("Sim. \(title).", "Yes. \(title).")
     }
