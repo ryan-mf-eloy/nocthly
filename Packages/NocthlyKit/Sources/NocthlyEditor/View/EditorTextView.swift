@@ -152,7 +152,8 @@ final class EditorTextView: NSTextView {
     }
 
     private func holdsPicture(_ sender: any NSDraggingInfo) -> Bool {
-        isEditable && sender.draggingPasteboard.availableType(from: [.fileURL, .png, NSPasteboard.PasteboardType("public.jpeg"), .tiff]) != nil
+        guard isEditable, engine?.storesImages == true else { return false }
+        return sender.draggingPasteboard.availableType(from: [.fileURL, .png, NSPasteboard.PasteboardType("public.jpeg"), .tiff]) != nil
     }
 
     private func followPicture(_ sender: any NSDraggingInfo) -> NSDragOperation {

@@ -139,6 +139,7 @@ private struct StagedEditor: View {
     private var hooks: EditorHooks {
         var hooks = EditorHooks()
         hooks.imageURL = { _ in SamplePicture.url }
+        hooks.pickImage = { nil }
         hooks.linkSuggestions = { _ in Self.notes }
         hooks.slashActions = [
             EditorSlashAction(id: "continue", title: L("Continuar o texto", "Continue writing"), symbol: "sparkles"),

@@ -31,6 +31,14 @@ struct PasteTests {
         #expect(paste("a b", html: "<p>a <b>b</b></p>", into: "```\n^\n```") == "```\na b^\n```")
         #expect(paste("a\tb\n1\t2", into: "^") == "| a | b |\n| --- | --- |\n| 1 | 2 |^")
     }
+
+    @Test func aPictureWinsOverItsOwnAddress() {
+        #expect(PasteRules.isPictureFirst(text: "https://a.b/foto.jpg", hasStyledText: false))
+        #expect(PasteRules.isPictureFirst(text: "", hasStyledText: true))
+        // The drawing of a cell or of a paragraph that came along with its text.
+        #expect(!PasteRules.isPictureFirst(text: "https://a.b", hasStyledText: true))
+        #expect(!PasteRules.isPictureFirst(text: "Total: 12", hasStyledText: false))
+    }
 }
 
 struct HTMLConverterTests {
@@ -106,6 +114,11 @@ struct SlashMenuTests {
         #expect(SlashEntry.filter("checklist", actions: []) == [.command(.taskList)])
         #expect(SlashEntry.filter("numerada", actions: []) == [.command(.numberedList)])
         #expect(SlashEntry.filter("xyz", actions: []).isEmpty)
+    }
+
+    @Test func leavesOutWhatTheScreenCannotDo() {
+        #expect(SlashEntry.filter("", actions: [], without: [.image, .noteLink]).count == SlashEntry.builtIn.count - 2)
+        #expect(SlashEntry.filter("imagem", actions: [], without: [.image]).isEmpty)
     }
 
     @Test func actionsComeLast() {

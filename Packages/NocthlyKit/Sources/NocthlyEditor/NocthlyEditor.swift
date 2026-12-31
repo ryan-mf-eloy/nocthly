@@ -62,15 +62,16 @@ public nonisolated struct EditorSlashAction: Hashable, Identifiable, Sendable {
     }
 }
 
-/// What the editor needs from the screen around it.
+/// What the editor needs from the screen around it. It does not offer what is left out.
 public struct EditorHooks {
     /// The file behind the path of an image in the text. `nil` shows a placeholder.
     public var imageURL: (_ path: String) -> URL? = { _ in nil }
-    /// Stores a pasted or dropped image and returns the path to write in the text. `nil` ignores it.
-    public var saveImage: (_ data: Data) -> String? = { _ in nil }
+    /// Stores a pasted or dropped image and returns the path to write in the text, or `nil` to ignore it.
+    public var saveImage: ((_ data: Data) -> String?)?
     /// Asks for an image, for the slash menu, and returns its path.
-    public var pickImage: () async -> String? = { nil }
-    public var linkSuggestions: (_ query: String) async -> [EditorLinkSuggestion] = { _ in [] }
+    public var pickImage: (() async -> String?)?
+    /// Notes for `[[`.
+    public var linkSuggestions: ((_ query: String) async -> [EditorLinkSuggestion])?
     public var open: (EditorLinkTarget) -> Void = { _ in }
     /// Shown last in the slash menu.
     public var slashActions: [EditorSlashAction] = []

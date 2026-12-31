@@ -157,6 +157,20 @@ struct FinderTests {
         #expect(finder.current == nil)
     }
 
+    @Test func movingOnlyTouchesTwoMatches() {
+        var finder = TextFinder()
+        let empty = finder
+        finder.search("a", in: "a b a b a", from: 0)
+        #expect(finder.changes(since: empty) == [0..<9])
+        let first = finder
+        finder.move(by: 1)
+        #expect(finder.changes(since: first) == [0..<1, 4..<5])
+        #expect(finder.changes(since: finder).isEmpty)
+        let second = finder
+        finder.search("b", in: "a b a b a", from: 0)
+        #expect(finder.changes(since: second) == [0..<9, 2..<7])
+    }
+
     @Test func replaces() throws {
         var state = Marked("um dois um dois um^")
         var finder = TextFinder()

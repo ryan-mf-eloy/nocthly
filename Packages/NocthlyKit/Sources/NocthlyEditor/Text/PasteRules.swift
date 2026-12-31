@@ -12,6 +12,10 @@ nonisolated enum PasteRules {
         return URL(string: text) != nil
     }
 
+    /// Whether the picture that came along with a text is what to insert. Browsers give a dragged picture with its
+    /// address. When there is a styled text too, the picture is only a drawing of it, as spreadsheets give.
+    static func isPictureFirst(text: String, hasStyledText: Bool) -> Bool { text.isEmpty || !hasStyledText && isAddress(text) }
+
     /// What a paste changes.
     /// - Parameter html: a richer version of the same text, when the other app gave one.
     static func edit(pasting text: String, html: String?, in document: MarkdownDocument, selection: Range<Int>) -> TextEdit {

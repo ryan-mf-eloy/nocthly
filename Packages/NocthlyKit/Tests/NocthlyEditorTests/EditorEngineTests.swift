@@ -1,7 +1,9 @@
 #if os(macOS)
 import AppKit
+import ImageIO
 import NocthlyCore
 import Testing
+import UniformTypeIdentifiers
 @testable import NocthlyEditor
 
 /// The real text view, in a window that is never shown.
@@ -150,12 +152,57 @@ struct EditorEngineTests {
 
     @Test func slashMenuOpensFiltersAndWrites() {
         let bench = Bench()
+        bench.hooks.pickImage = { nil }
+        bench.hooks.linkSuggestions = { _ in [] }
+        bench.update()
         bench.type("/")
         #expect(bench.model.popup?.items.count == SlashEntry.builtIn.count)
         bench.type("h2")
         #expect(bench.model.popup?.items.count == 1)
         bench.view.insertNewline(nil)
         #expect(bench.text == "## " && bench.model.popup == nil)
+    }
+
+    @Test func slashMenuLeavesOutWhatTheScreenCannotDo() {
+        let bench = Bench()
+        bench.type("/")
+        #expect(bench.model.popup?.items.map(\.id).contains { [SlashEntry.image.id, SlashEntry.noteLink.id].contains($0) } == false)
+    }
+
+    @Test func checkingATaskDoesNotScroll() {
+        let bench = Bench(String(repeating: "- [ ] tarefa\n", count: 300))
+        bench.view.setFrameSize(NSSize(width: 600, height: 6000))
+        bench.view.scroll(NSPoint(x: 0, y: 1200))
+        let clip = bench.engine.scrollView.contentView
+        #expect(clip.bounds.minY == 1200)
+        bench.engine.perform(.toggleTask(line: 60))
+        #expect(bench.text.contains("- [x] tarefa"))
+        #expect(bench.view.selectedRange().location == 0)
+        #expect(clip.bounds.minY == 1200)
+    }
+
+    @Test func aNoteWithOnlyATitleOpensBelowIt() {
+        let bench = Bench("# Ideias\n\n")
+        bench.type("um")
+        #expect(bench.text == "# Ideias\n\num")
+    }
+
+    @Test func whatIsTypedAfterAChangeFromOutsideCanBeUndone() {
+        let bench = Bench("um")
+        bench.moveCaret(to: 2)
+        bench.type(" dois")
+        bench.text = "zero\num dois"
+        bench.type("!")
+        #expect(bench.text == "zero\num dois!")
+        bench.engine.undo()
+        #expect(bench.text == "zero\num dois")
+    }
+
+    @Test func linesWithMarkersStartFromTheLeft() {
+        let bench = Bench("- שלום\nשלום\n> שלום")
+        #expect((bench.shown(.paragraphStyle, at: 3) as? NSParagraphStyle)?.baseWritingDirection == .leftToRight)
+        #expect((bench.shown(.paragraphStyle, at: 8) as? NSParagraphStyle)?.baseWritingDirection == .natural)
+        #expect((bench.shown(.paragraphStyle, at: 14) as? NSParagraphStyle)?.baseWritingDirection == .leftToRight)
     }
 
     @Test func escClosesOneThingAtATime() {
@@ -202,6 +249,50 @@ struct EditorEngineTests {
         bench.engine.insert(from: pasteboard)
         #expect(stored == picture)
         #expect(bench.text == "![](Attachments/a.png)\n")
+    }
+
+    @Test func aPictureDraggedFromABrowserIsNotItsAddress() {
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.clearContents()
+        pasteboard.setString("https://example.com/a.png", forType: .string)
+        pasteboard.setData(Data([0x89, 0x50, 0x4E, 0x47, 1, 2, 3]), forType: .png)
+        let bench = Bench()
+        bench.engine.insert(from: pasteboard)
+        #expect(bench.text == "https://example.com/a.png")
+        bench.text = ""
+        bench.hooks.saveImage = { _ in "Attachments/a.png" }
+        bench.update()
+        bench.engine.insert(from: pasteboard)
+        #expect(bench.text == "![](Attachments/a.png)\n")
+    }
+
+    @Test func otherFormatsBecomePNGUpright() async throws {
+        let context = try #require(CGContext(
+            data: nil, width: 8, height: 4, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        let tiff = NSMutableData()
+        let destination = try #require(CGImageDestinationCreateWithData(tiff as CFMutableData, UTType.tiff.identifier as CFString, 1, nil))
+        // Lying on its side, as phones store photos.
+        CGImageDestinationAddImage(destination, try #require(context.makeImage()), [kCGImagePropertyOrientation: 6] as CFDictionary)
+        #expect(CGImageDestinationFinalize(destination))
+
+        let pasteboard = NSPasteboard.withUniqueName()
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.clearContents()
+        pasteboard.setData(tiff as Data, forType: .tiff)
+        let bench = Bench()
+        var stored: Data?
+        bench.hooks.saveImage = { stored = $0; return "Attachments/a.png" }
+        bench.update()
+        #expect(bench.engine.insert(from: pasteboard))
+        for _ in 0..<200 where bench.text.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(bench.text == "![](Attachments/a.png)\n")
+        let png = try #require(stored)
+        #expect(ImageReader.isStorable(png))
+        let image = try #require(NSBitmapImageRep(data: png))
+        #expect(image.pixelsWide == 4 && image.pixelsHigh == 8)
     }
 
     @Test func typingInALongNoteIsFast() {
