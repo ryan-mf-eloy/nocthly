@@ -145,6 +145,21 @@ import Testing
         try await until { notch.state.peeks.isEmpty }
     }
 
+    /// The page of the calendars celebrates by itself.
+    @Test func anAccountOfTheAgendaIsAnnouncedWhereNobodySeesItArrive() async throws {
+        let shell = shell { $0.general.didOnboard = true }, notch = shell.notch
+        shell.alerts.start()
+        defer { shell.alerts.stop() }
+        let account = DemoData.calendars[1], desk = try #require(services.calendarDesk)
+        notch.send(.open(.connections))
+        desk.onArrival(account)
+        notch.send(.close)
+        #expect(notch.state.peeks.isEmpty)
+        desk.onArrival(account)
+        let peek = try #require(notch.state.peeks.first)
+        #expect(peek.service == "outlook" && peek.message == account.name && peek.route == .connections)
+    }
+
     @Test func aCertificateQuestionSurvivesThePanelClosing() async throws {
         let shell = shell { $0.general.didOnboard = true }, notch = shell.notch
         shell.alerts.start()

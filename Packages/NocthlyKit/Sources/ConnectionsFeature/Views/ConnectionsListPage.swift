@@ -35,6 +35,7 @@ struct ConnectionsListPage: View {
         .nAnimation(.control, value: model.pasted)
         // The name being written has them until it is done.
         .takesKeys(model.renaming == nil)
+        .task { await model.services.calendarDesk?.reload() }
         .onKeyPress(keys: [.upArrow, .downArrow, .leftArrow, .rightArrow, .return]) { press in handle(press.key) }
         .background { pasteKey }
     }
@@ -52,25 +53,31 @@ struct ConnectionsListPage: View {
 
     @ViewBuilder
     private var content: some View {
-        let groups = model.shownGroups, offers = model.shownOffers
+        let groups = model.shownGroups, offers = model.shownOffers, calendars = model.showsCalendars
         if model.isSearching {
-            if !groups.isEmpty { NSectionHeader(L("Conectadas", "Connected")).transition(.opacity) }
+            if !groups.isEmpty || calendars && model.hasCalendars { NSectionHeader(L("Conectadas", "Connected")).transition(.opacity) }
+            if calendars, model.hasCalendars { calendarsRow }
             ConnectedList(model: model, groups: groups, logos: logos)
-            if !offers.isEmpty {
+            if !offers.isEmpty || calendars && !model.hasCalendars {
                 NSectionHeader(L("Adicionar", "Add")).padding(.top, groups.isEmpty ? 0 : NTheme.Space.l).transition(.opacity)
+                if calendars, !model.hasCalendars { calendarsRow }
                 CatalogGrid(model: model, offers: offers, logos: logos)
             }
-            if groups.isEmpty, offers.isEmpty { nothingFound }
+            if groups.isEmpty, offers.isEmpty, !calendars { nothingFound }
         } else if model.tab == .connected {
-            if groups.isEmpty { nothingYet } else {
+            if groups.isEmpty, !calendars { nothingYet } else {
                 OfflineNote(states: model.states ?? [])
+                if calendars { calendarsRow }
                 ConnectedList(model: model, groups: groups, logos: logos)
             }
         } else {
             PasteBox(model: model, logos: logos).transition(.opacity)
+            if calendars { calendarsRow.padding(.top, NTheme.Space.xs) }
             CatalogGrid(model: model, offers: offers, logos: logos).padding(.top, NTheme.Space.m)
         }
     }
+
+    private var calendarsRow: some View { CalendarsRow(model: model).id(ListItem.calendars).transition(.opacity) }
 
     private var nothingYet: some View {
         NEmptyState(L("Nada conectado ainda", "Nothing connected yet"), actionTitle: L("Adicionar", "Add")) { model.tab = .add }

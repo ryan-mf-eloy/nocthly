@@ -14,6 +14,7 @@ struct ServiceGroup: Identifiable, Equatable {
 
 /// What the arrow keys go through in the list.
 enum ListItem: Hashable {
+    case calendars
     case service(String)
     case account(UUID)
     /// Adding an account to a service, from its line.
@@ -71,6 +72,23 @@ extension ConnectionsModel {
         return catalog.filter { matches([$0.name, ConnectionWords.shortName($0), $0.summary.text]) }
     }
 
+    // MARK: The calendars
+
+    /// Some account has one, or is on its way.
+    var hasCalendars: Bool {
+        guard let desk = services.calendarDesk else { return false }
+        return desk.accounts?.isEmpty == false || desk.isAdding
+    }
+
+    /// The line that leads to them. With none it is one more thing to add.
+    var showsCalendars: Bool {
+        guard let desk = services.calendarDesk else { return false }
+        if isSearching {
+            return matches([L("Agendas", "Calendars"), L("Agenda", "Calendar"), "Google", "Outlook"] + (desk.accounts ?? []).map(\.name))
+        }
+        return tab == .add || hasCalendars
+    }
+
     /// Who is connected to a service of the catalogue.
     func accounts(of entry: CatalogEntry) -> [ConnectionState] { (states ?? []).filter { service(of: $0.config) == entry } }
 
@@ -98,12 +116,15 @@ extension ConnectionsModel {
     // MARK: The arrow keys
 
     private var map: CursorMap<ListItem> {
-        CursorMap([
+        let calendars = showsCalendars ? [ListItem.calendars] : []
+        return CursorMap([
+            .init(items: hasCalendars ? calendars : []),
             .init(items: shownGroups.flatMap { group -> [ListItem] in
                 guard isOpen(group) else { return [.service(group.id)] }
                 return [.service(group.id)] + group.accounts.map { .account($0.id) }
                     + (group.entry.map(takesAnother) == true ? [.another(group.id)] : [])
             }),
+            .init(items: hasCalendars ? [] : calendars),
             .init(items: shownOffers.map { .offer($0.id) }, columns: CatalogGrid.columns(shownOffers.count)),
         ])
     }
@@ -129,6 +150,7 @@ extension ConnectionsModel {
     func activate() -> Bool {
         guard let item = cursor ?? (isSearching ? map.sections.first?.items.first : nil) else { return false }
         switch item {
+        case .calendars: go(to: .calendars)
         case .service(let id): if let group = shownGroups.first(where: { $0.id == id }) { press(group) }
         case .account(let id): go(to: .detail(id))
         case .another(let id), .offer(let id): if let entry = entry(id) { open(entry) }

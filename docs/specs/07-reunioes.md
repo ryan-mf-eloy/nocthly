@@ -143,9 +143,18 @@ Durante e depois: um campo responde com base na transcrição, imagens e conexõ
 
 As perguntas das 8 últimas reuniões abertas ficam na memória. Uma com resposta a caminho ou com um rascunho no campo nunca é a que sai.
 
+## Convites
+
+Vale para o evento em destaque no Início e na lista de reuniões, e vem de todas as contas (spec 06, Agendas).
+
+- Um convite mostra três entalhes pequenos: vou, talvez, não vou. O clique é a aprovação. A resposta aparece na hora, ocupa a linha em palavras, e segue para a agenda que pode dá-la; clicar nela mostra as outras duas. Nada abre só com o ponteiro em cima, para ninguém responder sem querer.
+- Se não chegar, volta o que era e uma frase diz por quê, no lugar das pessoas.
+- Quem não respondeu tem o traço da linha do tempo tracejado. Recusado some da agenda; o recusado aqui fica dois minutos, para dar tempo de mudar.
+- Convite que só existe na conta do Mac mostra "Responder", que abre o app Calendário.
+
 ## Telas
 
-- **Lista.** Um assunto em cima: a reunião em andamento, a chamada percebida, com a marca do serviço, ou o próximo evento, com a hora grande e quanto falta. "Entrar" abre o link com a logo do serviço. Os outros eventos do dia ficam pendurados em uma linha do tempo; clicar em um traz ele para cima. Depois do último evento de hoje, vale amanhã. Embaixo, as reuniões anteriores em uma linha cada: quando, título, pessoas e um número (tarefas abertas, senão decisões, senão duração). A busca olha títulos e transcrições e mostra o trecho. Sem acesso ao Calendário, o pedido aparece no lugar do evento.
+- **Lista.** Um assunto em cima: a reunião em andamento, a chamada percebida, com a marca do serviço, ou o próximo evento, com a hora grande e quanto falta. "Entrar" abre o link com a logo do serviço. Os outros eventos do dia ficam pendurados em uma linha do tempo; clicar em um traz ele para cima. Depois do último evento de hoje, vale amanhã. Embaixo, as reuniões anteriores em uma linha cada: quando, título, pessoas e um número (tarefas abertas, senão decisões, senão duração). A busca olha títulos e transcrições e mostra o trecho. Sem acesso ao Calendário e sem outra conta, o pedido aparece no lugar do evento.
 - **Consentimento.** Uma tela: o som de quem é ouvido, com o estado real da permissão e o pedido do macOS no clique; para onde vão o áudio, o texto e as imagens, com o nome do serviço quando o áudio sai do Mac; a mensagem para o chat, que se copia com um clique, em pt ou en; e um botão só, "Avisei a todos, começar". O clique nele é a confirmação: não há tecla nem botão padrão que o acione. A escolha das imagens vale só para aquela reunião, e a mensagem muda com ela.
 - **Ao vivo.** À esquerda, a transcrição por pessoa, com o nome de quem usa o app aceso quando é dito. À direita, o que chegou por último: "Diga assim", grande, com as fontes, ou a resposta ao que a pessoa perguntou. Dispensar guarda no histórico, atrás do relógio. Abaixo, tarefas, decisões e perguntas, da mais nova para a mais antiga. Preparar, baixar, falhar e encerrar são estados desta tela.
 - **Imagens.** As três últimas em pilha, quantas são e o estado. Um clique abre a tira; outro, a imagem inteira. Apagar espera o tempo de desfazer. Desligar vale só para a reunião; ligar depois de ter avisado sem elas oferece um segundo aviso para o chat. "Guardar imagem agora" fica no "…".

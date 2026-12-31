@@ -20,6 +20,9 @@ targets:
   Nocthly:
     type: application
     platform: macOS
+    configFiles:
+      Debug: App/Registration.xcconfig
+      Release: App/Registration.xcconfig
     sources:
       - path: App/Sources
       - path: App/Resources
@@ -83,6 +86,10 @@ targets:
         NSRemindersFullAccessUsageDescription: O Nocthly cria lembretes a partir das tarefas que você escolher.
         NSFileProviderDomainUsageDescription: O Nocthly guarda reuniões e capturas na pasta que você escolheu neste drive.
         NSAppleEventsUsageDescription: O Nocthly mostra o que toca nos seus players, como Música, TV e Spotify, e obedece aos botões do player.
+        # What this copy is called at Google and Microsoft. See docs/AGENDAS.md.
+        NocthlyGoogleClientID: $(GOOGLE_CLIENT_ID)
+        NocthlyGoogleClientSecret: $(GOOGLE_CLIENT_SECRET)
+        NocthlyMicrosoftClientID: $(MICROSOFT_CLIENT_ID)
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.nocthly.Nocthly

@@ -80,6 +80,15 @@ nonisolated enum MeetingSamples {
         ]
     }
 
+    /// The next one waits for an answer, and so does the last one.
+    static var invitations: [CalendarEvent] {
+        var events = events
+        events[0].reply = .pending
+        events[2].reply = .accepted
+        events[3].reply = .pending
+        return events
+    }
+
     // MARK: Past meetings
 
     static let pastID = DemoData.pastMeeting.id

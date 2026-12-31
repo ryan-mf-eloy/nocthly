@@ -6,7 +6,9 @@ import SwiftUI
 
 /// Every state of the connections screen that is worth looking at, as tall as the panel makes itself for it.
 public enum ConnectionsScenes {
-    public static func all() -> [SnapshotScene] { list + accounts + searches + field + connecting + setup + details + questions + certificates }
+    public static func all() -> [SnapshotScene] {
+        list + accounts + searches + calendars + field + connecting + setup + details + questions + certificates
+    }
 
     private static var list: [SnapshotScene] {
         [
@@ -17,7 +19,7 @@ public enum ConnectionsScenes {
                 model.tab = .add
             },
             scene("empty", SampleConnections(), height: 380),
-            scene("none", SampleConnections(), height: 248) { model in
+            scene("none", SampleConnections(), height: 248, change: { $0.calendarDesk = nil }) { model in
                 model.apply([])
                 model.tab = .connected
             },
@@ -191,6 +193,49 @@ public enum ConnectionsScenes {
         [certificate("certificate", isChange: false), certificate("certificate-changed", isChange: true)]
     }
 
+    // MARK: Calendars
+
+    private static var calendars: [SnapshotScene] {
+        [
+            calendars("calendars", height: 418) { $0.settings.settings.calendars.hidden = ["g3", "l2"] },
+            // As it is built without being registered anywhere.
+            calendars("calendars-mac", SampleCalendars(routes: [], accounts: [DemoData.calendars[0], DemoData.calendars[2]]), height: 276),
+            calendars("calendars-empty", SampleCalendars(routes: [], accounts: []), isAllowed: false, height: 150),
+            // The scenes are made long before their picture is taken.
+            calendars("calendars-settings", heartbeat: .seconds(3600), height: 344) { $0.services.calendarDesk?.addToMac { _ in } },
+            calendars("calendars-browser", SampleCalendars { try await Task.sleep(for: .seconds(3600)) }, height: 344) {
+                $0.services.calendarDesk?.signIn(.outlook)
+            },
+            calendars("calendars-arrived", height: 344) { $0.services.calendarDesk?.signIn(.outlook) },
+            calendars("calendars-nothing", heartbeat: .milliseconds(1), height: 344) { $0.services.calendarDesk?.addToMac { _ in } },
+            calendars("calendars-approval", SampleCalendars { throw CalendarSignInFailure.needsAdministrator }, height: 344) {
+                $0.services.calendarDesk?.signIn(.outlook)
+            },
+            calendars("calendars-refused", SampleCalendars { throw CalendarSignInFailure.refused }, height: 344) {
+                $0.services.calendarDesk?.signIn(.google)
+            },
+            calendars("calendars-trouble", SampleCalendars(accounts: SampleCalendars.expired), height: 448),
+            calendars("calendars-remove", height: 418) { $0.askToRemove(DemoData.calendars[1]) },
+        ]
+    }
+
+    private static func calendars(
+        _ name: String, _ sample: SampleCalendars = SampleCalendars(), isAllowed: Bool = true, heartbeat: Duration = .seconds(2), height: CGFloat,
+        prepare: @escaping (ConnectionsModel) -> Void = { _ in }
+    ) -> SnapshotScene {
+        let permissions = SamplePermissions(calendar: isAllowed ? .granted : .notDetermined)
+        // What only lasts a moment stays for the picture.
+        let desk = CalendarDesk(sample.calendar, own: sample, permissions: permissions, heartbeat: heartbeat, celebration: .seconds(3600))
+        return scene(name, SampleConnections(), height: height, change: { services in
+            services.permissions = permissions
+            services.calendar = sample.calendar
+            services.calendarDesk = desk
+        }) { model in
+            model.go(to: .calendars)
+            prepare(model)
+        }
+    }
+
     // MARK: Making them
 
     private static func pasted(
@@ -246,14 +291,17 @@ public enum ConnectionsScenes {
     private static func scene(
         _ name: String, _ connections: SampleConnections, clipboard: String? = nil, height: CGFloat, open: Set<ToolAccess> = [],
         desk: CertificateDesk = CertificateDesk(), hasKeyboard: Bool = true, onAppear: @escaping (ConnectionsModel) -> Void = { _ in },
-        prepare: (ConnectionsModel) -> Void = { _ in }
+        change: (inout AppServices) -> Void = { _ in }, prepare: (ConnectionsModel) -> Void = { _ in }
     ) -> SnapshotScene {
         var services = AppServices.demo()
         services.connections = connections
+        change(&services)
         let model = ConnectionsModel(
             services: services, notch: NotchModel(), settings: settings(), clipboard: SampleClipboard(content: clipboard)
         )
         prepare(model)
+        let hasCalendars = model.page == .list && !model.isSearching && services.calendarDesk != nil
+        let height = height + (hasCalendars ? NTheme.Space.row : 0)
         return SnapshotScene("connections-\(name)", size: CGSize(width: NotchLayout.panelWidth, height: height)) {
             ConnectionsRootView(model: model, open: open).certificateQuestion(desk).nocthlyEnvironment()
                 .environment(\.nHasKeyboard, hasKeyboard).onAppear { onAppear(model) }

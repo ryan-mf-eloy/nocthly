@@ -63,7 +63,6 @@ final class LiveServices {
         let files = FileReader(speech: FileTranscriber(settings: settings.reader)), conversationFiles = AttachmentStore(database: database)
         let systemAudio = SystemAudioPermission(), permissions = SystemPermissions(systemAudio: systemAudio)
         let permissionCenter = PermissionCenter(permissions)
-        let calendar = AppleCalendar { await permissionCenter.ask(.reminders) }
 
         // What is also kept as files in the person's own folder. `useFolders` says where the mirror writes.
         let reader = settings.reader
@@ -80,6 +79,23 @@ final class LiveServices {
             }
         ))
 
+        let connections = ConnectionManager(
+            repository: ConnectionStore(database: database), secrets: secrets, approvals: approvals,
+            reservedToolNames: NativeTools.names, clientVersion: version, confirmCertificate: confirmCertificate,
+            openURL: { url in await system.open(url) }
+        )
+
+        // The accounts of the Mac and the ones that were signed in to here, as one calendar.
+        let appleCalendar = AppleCalendar { await permissionCenter.ask(.reminders) }
+        let ownCalendars = OwnCalendars(
+            registration: CalendarRegistration(info: Bundle.main.infoDictionary ?? [:]), connections: connections,
+            repository: CalendarAccountStore(database: database), secrets: secrets, openURL: { url in await system.open(url) }
+        )
+        let calendar = CalendarHub(
+            mac: appleCalendar, own: [ownCalendars], hidden: { Set(reader().calendars.hidden) },
+            remind: { title, notes, due in try await appleCalendar.addReminder(title: title, notes: notes, due: due) }
+        )
+
         // Tools. The meeting controller comes later, and the tools only ask for it when they run.
         let controller = MutexBox<MeetingController?>(nil)
         let native = NativeTools(
@@ -90,11 +106,6 @@ final class LiveServices {
             },
             eventProjects: { events in await controller.withLock { $0 }?.suggestedProjects(for: events) },
             displayID: currentDisplay
-        )
-        let connections = ConnectionManager(
-            repository: ConnectionStore(database: database), secrets: secrets, approvals: approvals,
-            reservedToolNames: NativeTools.names, clientVersion: version, confirmCertificate: confirmCertificate,
-            openURL: { url in await system.open(url) }
         )
         let hub = ToolHub(native: native, connections: connections, approvals: approvals, store: settings)
 
@@ -167,7 +178,8 @@ final class LiveServices {
             capture: capture, calendar: calendar, permissions: permissions, secrets: secrets, approvals: approvals,
             system: system, noteImages: attachments, storage: storage,
             eraser: DataEraser(
-                database: database, mirror: mirror, exporter: exporter, connections: connections, forgetRecordings: { try capture.forgetRecordings() }
+                database: database, mirror: mirror, exporter: exporter, connections: connections, calendars: ownCalendars,
+                forgetRecordings: { try capture.forgetRecordings() }
             ),
             updates: GitHubUpdates(repository: "ryan-mf-eloy/nocthly", currentVersion: version),
             handoff: AssistantHandoff()
@@ -179,6 +191,7 @@ final class LiveServices {
             tools: hub, connections: connections, conversations: conversations, projects: projects, deeds: conversations,
             complete: { try connections.completed($0, with: $1) }, read: { try connections.outcome(of: $0, $1) }
         )
+        services.calendarDesk = CalendarDesk(calendar, own: ownCalendars, permissions: permissions)
         services.exporter = DataExporter(database: database, settings: reader)
         services.storageMover = StorageMover(database: database, exporter: exporter, mirror: mirror, settings: reader)
         services.dictation = VoiceDictation(language: { reader().spokenLanguage }, calls: { meetings.detected() })

@@ -294,10 +294,13 @@ public struct NativeTools: NativeToolProvider {
         let last = end.hasTime && end.date > start.date ? end.date
             : dates.calendar.date(byAdding: .day, value: 1, to: dates.calendar.startOfDay(for: end.date)) ?? end.date
         guard last > start.date else { return .text("`end` must come after `start`.", callID: call.id, isError: true) }
-        let events = try await calendar.events(from: start.date, to: last).sorted { ($0.start, $0.title) < ($1.start, $1.title) }
+        // Nobody sees what comes later, so a slow account is waited for, and one that failed is told.
+        let events = try await calendar.events(from: start.date, to: last, patience: .seconds(10)).sorted { ($0.start, $0.title) < ($1.start, $1.title) }
+        let gap = await calendar.accounts().contains { $0.problem != nil }
+            ? "\nSome calendars could not be read now, so events may be missing. Say so to the person." : ""
         let range = "\(dates.text(start.date)) to \(dates.text(last))"
         guard !events.isEmpty else {
-            return ToolResult(callID: call.id, content: [.text("No events from \(range).")], structured: ["events": []])
+            return ToolResult(callID: call.id, content: [.text("No events from \(range).\(gap)")], structured: ["events": []])
         }
         let places = project == nil ? [:] : await eventProjects(events)
         let isElsewhere = { (event: CalendarEvent) in
@@ -314,7 +317,7 @@ public struct NativeTools: NativeToolProvider {
             return line
         }
         return ToolResult(
-            callID: call.id, content: [.text("Events from \(range):\n" + lines.joined(separator: "\n"))],
+            callID: call.id, content: [.text("Events from \(range):\n" + lines.joined(separator: "\n") + gap)],
             structured: ["events": try JSONValue(encoding: events.filter { !isElsewhere($0) })]
         )
     }

@@ -148,9 +148,19 @@ private struct EventFocus: View {
         FocusObject(title: event.title, action: { model.open(.meetings(meeting: nil)) }) {
             HeroNumber(digits: hour.digits, half: hour.half) { Text(time.wait(for: event)).contentTransition(.numericText()) }
         } detail: {
-            if !event.attendees.isEmpty { NAvatarStack(event.attendees, limit: 3) }
+            if let failure = NReply.failure(of: event, in: model.services) {
+                Text(failure).nText(.caption, NTheme.warning).lineLimit(2).multilineTextAlignment(.leading)
+            } else if !event.attendees.isEmpty {
+                NAvatarStack(event.attendees, limit: 3)
+            }
         } control: {
-            if let link = event.joinURL, LinkPolicy.allows(link) { join(link) }
+            let link = event.joinURL.flatMap { LinkPolicy.allows($0) ? $0 : nil }
+            if link != nil || event.isInvitation {
+                VStack(alignment: .trailing, spacing: NTheme.Space.m) {
+                    if let link { join(link) }
+                    NReply(event, in: model.services)
+                }
+            }
         }
         .accessibilityElement(children: .contain)
     }

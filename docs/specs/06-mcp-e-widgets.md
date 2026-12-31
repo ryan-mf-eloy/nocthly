@@ -36,6 +36,7 @@ Customizadas: HTTP com OAuth, cabeçalho ou sem autenticação; stdio com comand
 - **Conectadas:** uma linha por serviço, com logo ao lado do nome, quantas contas (só quando há mais de uma) e uma coisa só à direita: ponto verde, estado, ou o motivo em até três palavras com o botão que resolve. O que espera a pessoa vem primeiro, e fica ali até funcionar. Sem internet, uma frase no topo e um ícone por linha.
 - **A linha abre no lugar** (`NExpandableRow`) e mostra as contas: de quem é, como está, ligada ou não, e "Adicionar conta". Com uma conta só, o clique vai direto para a página dela e a seta, que aparece sob o ponteiro, abre a linha. Se o serviço não diz de quem é a conta, a linha oferece "Dar um nome".
 - **Adicionar:** o campo que aceita qualquer coisa e o catálogo inteiro. Um ponto verde marca o que já está conectado; o clique ali adiciona outra conta. O que roda neste Mac (Obsidian) é um só: o clique abre a página.
+- **Agendas** têm uma linha própria, com as logos de onde vêm: em "Conectadas" quando já há alguma conta, e sempre em "Adicionar"; ver abaixo.
 - **Teclado:** setas para cima e para baixo percorrem o que está à vista, para os lados abrem e fecham um serviço, Return entra. ⌘V na aba "Conectadas" leva o que foi copiado para o campo.
 - **O campo aceita qualquer coisa:** endereço, comando, `claude/codex/gemini mcp add …`, JSON `mcpServers` com um ou vários servidores, ou o nome de um serviço. Ele mostra o que entendeu, com logo e nome, antes de um botão. `mcp-remote <endereço>` vira a conexão direta. A área de transferência só é vista depois do clique no campo, e só é lida ali se o macOS não for perguntar.
 - Os serviços de um clique vão para "Conectadas" na hora e conectam ali; os outros abrem o guia. No catálogo há só logo e nome, no menor número de linhas de até 8.
@@ -63,6 +64,27 @@ Customizadas: HTTP com OAuth, cabeçalho ou sem autenticação; stdio com comand
 - O certificado local do plugin do Obsidian só é aceito para `127.0.0.1` e depois de a pessoa confirmar a impressão digital.
 - Reconexão com espera crescente e teto de 5 tentativas; depois mostra o erro e um botão.
 - Conecta ao abrir o app se estiver ligada; falhas não atrasam a abertura.
+
+## Agendas
+
+O `CalendarHub` (Core) é o `CalendarService` do app: Início, Reuniões, a ferramenta `calendar_events` e a detecção da chamada leem todas as contas por ele. Como registrar o app no Google e na Microsoft está em `docs/AGENDAS.md`.
+
+| Fonte | Quem | Lê | Responde |
+|---|---|---|---|
+| Mac | EventKit, com a permissão de Calendários | contas de Contas de Internet | Não: o EventKit não deixa. O convite abre no app Calendário |
+| Google | cada conexão do catálogo `google-calendar` | `list_calendars`, `list_events` | `respond_to_event`, só na agenda da própria pessoa |
+| Outlook | Microsoft Graph, uma conta por login | `/me/calendars`, `calendarView` | `accept`, `tentativelyAccept`, `decline`, só nas agendas dela |
+
+- **Junta:** pergunta a todas ao mesmo tempo e espera 1,5 s (10 s na ferramenta do assistente). Quem demora chega depois, como mudança. Uma fonte que falha fica com a última resposta boa, e a conta diz o que houve. O assistente é avisado de que falta agenda, sem saber de quem.
+- **Uma vez só:** o mesmo UID do iCalendar na mesma hora é a mesma reunião; sem UID, título, início, fim e link iguais. Fica a cópia que pode ser respondida, com os convidados e o link que a outra tiver.
+- **Esconder** vale por agenda (`AppSettings.Calendars.hidden`). Uma reunião some só quando todas as agendas dela estão escondidas.
+- **Quando pergunta:** só quando alguém pede. A resposta do Google e do Outlook vale por 1 minuto; a do Mac é lida na hora, e o `refreshSourcesIfNecessary` roda no máximo a cada 5 minutos, junto de um pedido. Nenhum relógio.
+- **Google:** só ferramentas de leitura, sem perguntar a cada leitura. As horas vão sem fuso, no fuso da pessoa. Séries que vierem inteiras são abertas aqui; uma ocorrência aberta assim não pode ser respondida.
+- **Outlook:** código de autorização com PKCE, cliente público, `http://localhost:<porta>`, `common`; `offline_access User.Read Calendars.ReadWrite`. Tokens no Keychain, uma chave por conta; no banco, só o serviço e o endereço da conta. 429 e 503 esperam o `Retry-After`. Até 3 pedidos por vez em cada conta.
+- **IDs:** `NocthlyGoogleClientID`, `NocthlyGoogleClientSecret` e `NocthlyMicrosoftClientID` no `Info.plist`, vindos de `App/Registration.xcconfig`, que no repositório fica vazio. Um serviço sem ID não é oferecido.
+- **Falhas** em palavras: falta a aprovação do administrador (com o link para ele), a pessoa recusou, sem rede, as regras da empresa não deixam, o registro do app está errado. Só o login vencido pede "Entrar de novo"; o resto, "Tentar de novo".
+
+**Tela.** Conexões > Agendas. Cada conta com logo, serviço e endereço, e suas agendas em entalhes com a cor delas: um clique esconde ou mostra. Embaixo, os caminhos para trazer outra: a conta do Mac, sempre, e "Google" e "Outlook" pelo navegador quando há ID. Pelo Mac, o app pede a permissão, abre Contas de Internet e diz só o que ligar; quando a conta chega ele percebe, comemora e volta sozinho. Se a pessoa fechou o painel, um aviso curto conta que chegou. A espera sobrevive ao painel fechado, tem fim (15 minutos nos Ajustes, 10 no navegador) e pode ser cancelada.
 
 ## Ferramentas
 

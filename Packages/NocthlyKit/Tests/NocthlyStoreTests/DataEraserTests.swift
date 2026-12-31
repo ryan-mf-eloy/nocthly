@@ -50,6 +50,44 @@ struct DataEraserTests {
         #expect(calls.withLock { $0 } == (scope == .everything ? 1 : 0))
     }
 
+    /// A calendar that was signed in to counts as a connection, and leaves with the rest.
+    @Test func erasingEverythingSignsOutOfTheCalendars() async throws {
+        let store = CalendarAccountStore(database: database)
+        try await store.save(SavedCalendarAccount(route: .outlook, name: "segredoagenda@example.com"))
+        let calendars = Calendars()
+        let eraser = DataEraser(database: database, calendars: calendars)
+        #expect(try await eraser.count().connections == 2)
+        try await eraser.erase(.clips)
+        #expect(calendars.signedOut.withLock { $0 } == 0)
+        try await eraser.erase(.everything)
+        #expect(calendars.signedOut.withLock { $0 } == 1)
+        #expect(try await store.accounts().isEmpty)
+        #expect(try storedBytes().range(of: Data("segredoagenda".utf8)) == nil)
+    }
+
+    /// One that could not be signed out of stays in the list, to be tried again.
+    @Test func aCalendarThatResistsStays() async throws {
+        let store = CalendarAccountStore(database: database)
+        try await store.save(SavedCalendarAccount(route: .outlook, name: "luiza@example.com"))
+        await #expect(throws: CocoaError.self) {
+            try await DataEraser(database: database, calendars: Calendars(resists: true)).erase(.everything)
+        }
+        #expect(try await store.accounts().count == 1)
+    }
+
+    private final class Calendars: CalendarConnecting {
+        let signedOut = MutexBox(0)
+        let resists: Bool
+        let routes: [CalendarAccount.Route] = []
+        init(resists: Bool = false) { self.resists = resists }
+        func signIn(_ route: CalendarAccount.Route, again accountID: String?) -> String { "" }
+        func remove(_ accountID: String) {}
+        func removeAll() throws {
+            if resists { throw CocoaError(.fileWriteUnknown) }
+            signedOut.withLock { $0 += 1 }
+        }
+    }
+
     @Test func countsEachScope() async throws {
         let count = try await DataEraser(database: database).count()
         #expect(count == StoredDataCount(conversations: 1, meetings: 1, notes: 3, captures: 1, connections: 1, clips: 1, projects: 1))

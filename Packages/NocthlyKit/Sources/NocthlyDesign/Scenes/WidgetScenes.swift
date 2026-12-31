@@ -26,6 +26,7 @@ enum WidgetScenes {
             widget("agenda-one", WidgetSamples.agenda([today[2]]), 230),
             widget("agenda-free", WidgetSamples.free, 190),
             widget("agenda-week", WidgetSamples.agenda(WidgetSamples.week), 290),
+            scene("agenda-reply", 170) { ReplyStates() },
             scene("agenda-week-open", 440) {
                 NServiceHead(id: "google-calendar", name: "Google Calendar", place: L("próximos dias", "coming days"))
                 NDayLines(WidgetSamples.week.map(NEvent.init), openDay: WidgetSamples.at(0, 0)) { _ in }
@@ -184,5 +185,30 @@ enum WidgetScenes {
             .environment(\.nEntrance, entrance)
             .nocthlyEnvironment()
         return SnapshotScene("widget-\(name)", size: CGSize(width: NotchLayout.panelWidth, height: height)) { view }
+    }
+}
+
+/// Before and after an answer, with the others in sight again, on its way, and what an account shows.
+private struct ReplyStates: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: NTheme.Space.xl) {
+            HStack(spacing: NTheme.Space.xl) {
+                ForEach([EventReply.pending, .accepted, .tentative, .declined], id: \.self) { reply($0) }
+            }
+            HStack(spacing: NTheme.Space.xl) {
+                ForEach([EventReply.accepted, .tentative, .declined], id: \.self) { reply($0, isOpen: true) }
+                reply(.accepted, isSending: true)
+            }
+            NCalendarPicker([
+                .init(id: "1", name: L("Trabalho", "Work"), colorHex: "#7C7CFF"),
+                .init(id: "2", name: L("Time de produto", "Product team"), colorHex: "#33B679"),
+                .init(id: "3", name: L("Feriados no Brasil", "Holidays in Brazil"), colorHex: "#F6BF26"),
+                .init(id: "4", name: L("Pessoal", "Personal"), colorHex: "#E67C73"),
+            ], hidden: ["3"]) { _ in }
+        }
+    }
+
+    private func reply(_ reply: EventReply, isSending: Bool = false, isOpen: Bool = false) -> some View {
+        ReplyNotches(reply: reply, paint: EventPaint(hex: "#34D399"), isSending: isSending, isOpen: isOpen) { _ in }
     }
 }

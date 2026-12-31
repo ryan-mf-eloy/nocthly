@@ -44,6 +44,7 @@ public struct AppServices: Sendable {
     public var knowledge: (any KnowledgeService)?
     public var linkPreviews: (any LinkPreviewing)?
     public var widgetActions: (any WidgetActing)?
+    public var calendarDesk: CalendarDesk?
 
     public init(
         notes: any NotesRepository, conversations: any ConversationsRepository, meetings: any MeetingsRepository,
@@ -85,6 +86,13 @@ public struct AppServices: Sendable {
     public var permissions: any PermissionsService {
         get { GuidedPermissions(center: permissionCenter) }
         set { permissionCenter = PermissionCenter(newValue) }
+    }
+
+    /// What there is of an agenda to show. An account that was signed in to here needs nothing from the Mac.
+    public func calendarAccess() async -> PermissionStatus {
+        let status = await permissionCenter.service.status(of: .calendar)
+        if status != .granted, await calendar.hasOwnAccounts() { return .granted }
+        return status
     }
 }
 

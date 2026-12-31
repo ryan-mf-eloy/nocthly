@@ -1,0 +1,5 @@
+{"@odata.context":"https://graph.microsoft.com/v1.0/$metadata#me/calendars","value":[
+ {"id":"AAMk/shared+=","name":"Equipe","color":"lightGreen","hexColor":"","isDefaultCalendar":false,"owner":{"name":"Theo Brandt","address":"theo@example.com"}},
+ {"id":"AAMkMain=","name":"Calendário","color":"auto","hexColor":"","isDefaultCalendar":true,"owner":{"name":"Luiza Prado","address":"luiza@example.com"}},
+ {"id":"AAMkGone=","name":"Antiga","color":"auto","hexColor":"#0078D4","isDefaultCalendar":false,"owner":{"name":"Marina Alves","address":"marina@example.com"}}
+]}

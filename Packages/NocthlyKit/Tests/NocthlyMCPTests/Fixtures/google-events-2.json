@@ -1,0 +1,6 @@
+{"summary":"luiza@example.com","timeZone":"America/Sao_Paulo","accessRole":"owner","events":[
+ {"id":"_60q30c1g","status":"confirmed","summary":"Convite de fora","description":"Entre em https://acme.zoom.us/j/99900011122?pwd=x",
+  "organizer":{"email":"ana@outra.example"},"start":{"dateTime":"2026-01-22T17:00:00-03:00"},"end":{"dateTime":"2026-01-22T17:30:00-03:00"},
+  "attendees":[{"email":"luiza@example.com","self":true,"responseStatus":"tentative"}]},
+ {"id":"trip","status":"confirmed","summary":"Viagem","start":{"date":"2026-01-22"},"end":{"date":"2026-01-24"},"label":{"backgroundColor":"#33b679"}}
+]}
