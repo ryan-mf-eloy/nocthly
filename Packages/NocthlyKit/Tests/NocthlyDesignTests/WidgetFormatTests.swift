@@ -13,6 +13,12 @@ struct WidgetFormatTests {
         format = WidgetFormat(locale: Locale(identifier: "pt_BR"), calendar: calendar, now: now)
     }
 
+    /// A calendar the person named stays with its name.
+    @Test @MainActor func onlyTheNameOfTheCatalogueIsTranslated() {
+        #expect(ServiceName.localized("Google Calendar", id: "google-calendar") == L("Google Agenda", "Google Calendar"))
+        #expect(ServiceName.localized("Trabalho", id: "google-calendar") == "Trabalho")
+    }
+
     @Test func daysHaveNames() {
         let titles = (-1...2).map { format.title(ofDay: format.calendar.startOfDay(for: now.addingTimeInterval(Double($0) * 86_400))) }
         #expect(titles.prefix(3) == [L("Ontem", "Yesterday"), L("Hoje", "Today"), L("Amanhã", "Tomorrow")] && titles[3].contains("17"))

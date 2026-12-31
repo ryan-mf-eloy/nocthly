@@ -4,6 +4,13 @@ import NocthlyDesign
 import NocthlyEditor
 import Observation
 
+/// Where a note can be sent: a service, and which account of it when there is more than one.
+struct NoteDestination: Hashable {
+    var config: ConnectionConfig
+    var name: String
+    var account: String?
+}
+
 /// The list, the search and which note is open.
 ///
 /// The person decides once whether the list is beside the note, and that is remembered. Three things show the note
@@ -37,7 +44,7 @@ final class NotesModel {
     /// The notes that led to this one through links, the oldest first.
     private(set) var trail: [UUID] = []
     /// The connected services a note can be sent to.
-    private(set) var destinations: [ConnectionConfig] = []
+    private(set) var destinations: [NoteDestination] = []
     private var showsList = true
     private var isMakingRoom = false
     var toast: NToastItem?
@@ -63,6 +70,8 @@ final class NotesModel {
     @ObservationIgnored let session: NotesSession
     @ObservationIgnored private var searching: Task<Void, Never>?
     @ObservationIgnored private var settling: Task<Void, Never>?
+    /// Looks for the meeting a new note was begun in.
+    @ObservationIgnored private var lookup: Task<Void, Never>?
     /// Notes going to another project, one after the other.
     @ObservationIgnored private var moving: Task<Void, Never>?
     @ObservationIgnored private var moves = 0
@@ -157,6 +166,38 @@ final class NotesModel {
         }
     }
 
+    // MARK: Event
+
+    /// What the person says about the open note. The app does not think about it again.
+    func link(to event: CalendarEvent?) {
+        lookup?.cancel()
+        guard let document else { return }
+        put(document, with: event.map(LinkedEvent.init))
+    }
+
+    private func put(_ document: NoteDocument, with event: LinkedEvent?) {
+        guard document.note.event != event else { return }
+        document.setEvent(event)
+        // It is written with its event when there is something to write.
+        guard document.isStored else { return }
+        if var note = saver.failures[document.id]?.note {
+            note.event = event
+            saver.save(note)
+        }
+        saver.link(document.id, to: event)
+    }
+
+    /// A note begun during a meeting of the calendar is about it, until the person says otherwise.
+    private func findEvent(for document: NoteDocument) {
+        lookup?.cancel()
+        lookup = Task { [weak self, services, now] in
+            guard await services.calendarAccess() == .granted, let event = await services.calendar.meetingNow(now()), !Task.isCancelled,
+                  document.note.event == nil, document.note.meetingID == nil
+            else { return }
+            self?.put(document, with: LinkedEvent(event))
+        }
+    }
+
     private func place(_ id: UUID, in project: UUID?) {
         items = items.map { $0.id == id ? $0.moved(to: project) : $0 }
         hits = hits?.map { $0.id == id ? $0.moved(to: project) : $0 }.filter { isListed($0.note) }
@@ -236,6 +277,7 @@ final class NotesModel {
         let message = switch change {
         case .delete: L("Não foi possível apagar a nota", "The note could not be deleted")
         case .pin, .save: L("Não foi possível fixar a nota", "The note could not be pinned")
+        case .link: L("Não foi possível mudar o evento da nota", "The event of the note could not be changed")
         }
         toast = NToastItem(message, symbol: "exclamationmark.triangle")
         Task {
@@ -306,14 +348,19 @@ final class NotesModel {
     }
 
     /// Catalog ids of the services that can hold a text, those made for it first.
-    private static let holders = ["notion", "obsidian", "google-drive", "slack", "gmail", "linear", "github"]
+    private static let holders = ["notion", "obsidian", "google-drive", "slack", "gmail", "superhuman", "linear", "github", "gitlab"]
 
     func followConnections() async {
         for await states in services.connections.states() {
-            let ready = Self.holders.compactMap { id in
-                states.first { $0.config.catalogID == id && $0.config.isEnabled && $0.status.isConnected }?.config
+            let accounts = ServiceAccounts(states.map(\.config), catalog: services.connections.catalog())
+            let ready = Self.holders.map { id in
+                states.filter { $0.config.catalogID == id && $0.config.isEnabled && $0.status.isConnected }.map {
+                    NoteDestination(config: $0.config, name: accounts.service(of: $0.config), account: accounts.label(of: $0.id))
+                }
             }
-            if destinations != ready { destinations = ready }
+            // Three services are enough for a menu, each with all of its accounts.
+            let shown = Array(ready.filter { !$0.isEmpty }.prefix(3).joined())
+            if destinations != shown { destinations = shown }
         }
     }
 
@@ -432,7 +479,7 @@ final class NotesModel {
         self.document = document
         selectedID = note.id
         session.document = document
-        if isStored { session.lastNote = note.id }
+        if isStored { session.lastNote = note.id } else { findEvent(for: document) }
         if isAlone { go(to: note.id) }
     }
 

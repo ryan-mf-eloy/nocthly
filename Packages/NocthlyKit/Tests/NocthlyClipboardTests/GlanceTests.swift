@@ -23,10 +23,10 @@ struct HTMLGlanceTests {
     ]) func saysMore(html: String) { #expect(HTMLGlance(html).isFormatted) }
 
     @Test func readsWhatAPersonSees() {
-        let html = "<h1>T&iacute;tulo</h1>\n<p>Um &lt;dois&gt;\n  &#233; &#x1F382; &amp;c</p><ul><li>a</li><li>b</li></ul><script>if (a < b) {}</script>fim & \"nada\""
+        let html = "<h1>T&iacute;tulo &nada;</h1>\n<p>Um &lt;dois&gt;\n  &#233; &#x1F382; &amp;c</p><ul><li>a</li><li>b</li></ul><script>if (a < b) {}</script>fim & \"nada\""
         let lines = HTMLGlance(html).text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         // A name nobody uses stays as it came.
-        #expect(lines == ["T&iacute;tulo", "Um <dois>   é 🎂 &c", "a", "b", "fim & \"nada\""])
+        #expect(lines == ["Título &nada;", "Um <dois>   é 🎂 &c", "a", "b", "fim & \"nada\""])
     }
 
     @Test func aLinkIsNamedOnlyWhenThereIsNothingElse() {

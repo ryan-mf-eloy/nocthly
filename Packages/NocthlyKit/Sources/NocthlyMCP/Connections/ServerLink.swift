@@ -45,6 +45,8 @@ struct ServerLink: Sendable {
     var close: @Sendable () async -> Void = {}
     /// Turns a failure into a better one, when the link knows more.
     var explain: @Sendable (any Error) async -> any Error = { $0 }
+    /// Reads a page of the service with the sign-in of the connection. `nil` when it has none.
+    var read: (@Sendable (URL) async throws -> Data)?
 }
 
 struct LinkOpener: Sendable {
@@ -72,6 +74,7 @@ struct LinkOpener: Sendable {
         var headers: [String: String] = [:]
         let secret = request.secret.map { HeaderSecret($0) }
         #if canImport(Security)
+        headers[GuardedRequestProtocol.mark] = "1"
         if LocalCertificate.isEligible(url) {
             headers[GuardedRequestProtocol.certificateMark] = try await request.confirmedCertificate(url)
         }
@@ -80,15 +83,16 @@ struct LinkOpener: Sendable {
             headers[GuardedRequestProtocol.keyMark] = "1"
         }
         #endif
-        let configuration = { @Sendable [isGuarded = !headers.isEmpty] in
-            sessionConfiguration(protocolClasses(), isGuarded: isGuarded)
-        }
+        let configuration = { @Sendable in sessionConfiguration(protocolClasses()) }
         if case .header(let name, let prefix) = request.config.auth {
             guard let secret, !secret.key.isEmpty else { throw ConnectionError.missingSecret }
             // The key is not replaced by another spelling of its header, nor what was marked above.
             var taken = Set((headers.keys + [name]).map { $0.lowercased() })
             for header in secret.headers where taken.insert(header.name.lowercased()).inserted { headers[header.name] = header.value }
             headers[name] = headerValue(prefix: prefix, secret: secret.key)
+        }
+        for (name, value) in ConnectionCatalog.headers(for: request.config) where !headers.keys.contains(where: { $0.lowercased() == name.lowercased() }) {
+            headers[name] = value
         }
 
         let signIn = try signIn(for: request)
@@ -122,8 +126,27 @@ struct LinkOpener: Sendable {
                 _ = try await authorizer.handleChallenge(challenge, session: session)
             },
             settle: { browser.finish() },
-            close: { browser.finish() }
+            close: { browser.finish() },
+            read: { page in
+                var request = URLRequest(url: page, timeoutInterval: 15)
+                for (name, value) in try await authorizer.authorizationHeaders(for: url, method: "GET") {
+                    request.setValue(value, forHTTPHeaderField: name)
+                }
+                let session = URLSession(configuration: configuration(), delegate: NoRedirects(), delegateQueue: nil)
+                defer { session.finishTasksAndInvalidate() }
+                let (data, response) = try await session.data(for: request)
+                guard (response as? HTTPURLResponse)?.statusCode == 200, data.count < 100_000 else { throw URLError(.badServerResponse) }
+                return data
+            }
         )
+    }
+
+    /// The token goes to the page that was asked for and to nobody else.
+    private final class NoRedirects: NSObject, URLSessionTaskDelegate {
+        func urlSession(
+            _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+            completionHandler: @escaping @Sendable (URLRequest?) -> Void
+        ) { completionHandler(nil) }
     }
 
     private static func signIn(for request: LinkRequest) throws -> (browser: BrowserSignIn, authorizer: OAuthAuthorizer)? {
@@ -141,8 +164,8 @@ struct LinkOpener: Sendable {
                 ?? .publicClient(clientID: clientID)
         }
         let browser = try BrowserSignIn(
-            isInteractive: request.isInteractive, openURL: request.openURL, onWaiting: request.onWaiting,
-            onMissingScopes: request.onMissingScopes
+            isInteractive: request.isInteractive, account: request.config.account, openURL: request.openURL,
+            onWaiting: request.onWaiting, onMissingScopes: request.onMissingScopes
         )
         if !scopes.isEmpty { scopes += request.missingScopes.subtracting(scopes).sorted() }
         return (browser, browser.authorizer(auth: authentication, scopes: scopes, storage: request.tokens))
@@ -154,7 +177,7 @@ struct LinkOpener: Sendable {
         return prefix + " " + secret
     }
 
-    private static func sessionConfiguration(_ protocolClasses: [AnyClass], isGuarded: Bool) -> URLSessionConfiguration {
+    private static func sessionConfiguration(_ protocolClasses: [AnyClass]) -> URLSessionConfiguration {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.httpMaximumConnectionsPerHost = HTTPClientTransport.defaultMaximumConnectionsPerHost
         // The client has its own deadline for every request. This one would only cut idle event streams, and
@@ -163,7 +186,8 @@ struct LinkOpener: Sendable {
         configuration.httpShouldSetCookies = false
         var classes = protocolClasses
         #if canImport(Security)
-        if isGuarded { classes.append(GuardedRequestProtocol.self) }
+        // Only for what has one of its marks.
+        classes.append(GuardedRequestProtocol.self)
         #endif
         if !classes.isEmpty { configuration.protocolClasses = classes + (configuration.protocolClasses ?? []) }
         return configuration

@@ -1,5 +1,6 @@
 import Foundation
 import NocthlyCore
+import NocthlyDesign
 import Observation
 
 /// One conversation: what is shown, what is being written, and the turn that runs. It lives longer than the screen,
@@ -25,6 +26,9 @@ final class AssistantThread: Identifiable {
         var desk: ProjectDesk
         /// Rebuilds the widgets of a stored conversation.
         var widget: AssistantSession.WidgetBuilder?
+        /// Without it the widgets only show.
+        var actions: (any WidgetActing)?
+        var live: LiveTools
         var now: () -> Date
         /// How long the runtime may take to save what was written before a stop.
         var settling: Duration
@@ -43,6 +47,10 @@ final class AssistantThread: Identifiable {
     private(set) var progress = ""
     private(set) var isEditing = false
     var draft = ComposerDraft()
+    /// The question was sent while a file was still coming in, and goes by itself when that is over.
+    private(set) var isWaitingForFiles = false
+    /// What goes on with the actions of its widgets.
+    let widgets: WidgetDesk?
 
     @ObservationIgnored var onStart: (AssistantThread) -> Void = { _ in }
     @ObservationIgnored var onToolStart: () -> Void = {}
@@ -59,10 +67,12 @@ final class AssistantThread: Identifiable {
     @ObservationIgnored private var stoppedAt: ContinuousClock.Instant?
     /// A question that was asked again and may still be stored with its old answer.
     @ObservationIgnored private var replaced: ChatMessage?
-    /// What went with the last question besides its text and pictures, to ask it again.
+    /// What went with the last question besides what is drawn with it, to ask it again.
     @ObservationIgnored private var lastContext = AssistantContext()
     /// What was in the field before an edit started.
     @ObservationIgnored private var setAside = ComposerDraft()
+    /// The file that is being read for the answer.
+    @ObservationIgnored private var fileBeingRead: String?
 
     /// - Parameter isNew: a conversation nobody saved yet.
     init(id: UUID = UUID(), isNew: Bool, dependencies: Dependencies) {
@@ -70,6 +80,8 @@ final class AssistantThread: Identifiable {
         self.dependencies = dependencies
         phase = isNew ? .ready : .loading
         reach = isNew ? .inUse : .own(nil)
+        widgets = dependencies.actions.map { WidgetDesk($0, conversationID: id) }
+        widgets?.allows = { [weak self] in self?.allows($0) ?? false }
     }
 
     // MARK: Project
@@ -118,6 +130,7 @@ final class AssistantThread: Identifiable {
             let conversation = try await dependencies.conversations.conversation(id: id)
             await refreshCatalog()
             let past = await activities(in: stored)
+            await widgets?.load()
             // Another view may have read it in the meantime.
             guard phase == .loading, !Task.isCancelled else { return }
             guard let conversation else {
@@ -170,28 +183,56 @@ final class AssistantThread: Identifiable {
         messages = []
         tools = [:]
         turns = []
+        widgets?.clear()
         outcome = nil
         replaced = nil
         lastContext = AssistantContext()
     }
 
     private func refreshCatalog() async {
-        catalog = ToolCatalog(states: await dependencies.connections.currentStates())
+        catalog = ToolCatalog(states: await dependencies.connections.currentStates(), entries: dependencies.connections.catalog())
+    }
+
+    /// The connections have other tools now. A result can only be drawn with the tool it came from, and what can be done with
+    /// it depends on the others.
+    func redrawWidgets() async {
+        guard phase == .ready, !tools.isEmpty, let build = dependencies.widget else { return }
+        await refreshCatalog()
+        for (id, tool) in tools {
+            guard !tool.isActive, let result = tool.result else { continue }
+            let call = ToolCall(id: id, name: tool.name, arguments: tool.arguments)
+            // One that is gone takes nothing from the screen.
+            guard let widget = await build(call, catalog.tool(named: tool.name), result), tools[id]?.result == result,
+                  var drawn = catalog.activity(for: call)
+            else { continue }
+            drawn.finish(with: result, widget: widget, at: tool.finishedAt)
+            tools[id] = drawn
+        }
+        for turn in Turn.turns(messages, tools: tools).dropLast() {
+            if let index = turns.firstIndex(where: { $0.id == turn.id }), turns[index] != turn { turns[index] = turn }
+        }
+        redrawLastTurn()
     }
 
     private func activities(in messages: [ChatMessage]) async -> [String: ToolActivity] {
         var found: [String: ToolActivity] = [:]
-        for call in messages.flatMap(\.toolCalls) {
+        // The results of a step are saved together at its end. What the person did on a widget by then came after the call.
+        var dates: [String: Date] = [:]
+        for (message, call) in messages.flatMap({ message in message.toolCalls.map { (message, $0) } }) {
+            dates[call.id] = message.createdAt
             // Without a result, the app closed before the tool finished.
             var activity = catalog.activity(for: call)
             activity?.state = .cancelled
             found[call.id] = activity
         }
-        for case .toolResult(let result) in messages.flatMap(\.parts) {
+        let results = messages.flatMap { message in
+            message.parts.compactMap { part in if case .toolResult(let result) = part { (result, message.createdAt) } else { nil } }
+        }
+        for (result, date) in results {
             guard let activity = found[result.callID] else { continue }
             let call = ToolCall(id: activity.id, name: activity.name, arguments: activity.arguments)
             let widget = await dependencies.widget?(call, catalog.tool(named: activity.name), result)
-            found[result.callID]?.finish(with: result, widget: widget)
+            found[result.callID]?.finish(with: result, widget: widget, at: min(dates[result.callID] ?? date, date))
         }
         return found
     }
@@ -201,6 +242,8 @@ final class AssistantThread: Identifiable {
     /// Sends what is in the field. After `beginEditing`, it replaces the last question.
     func submit() {
         guard draft.canSend, !isRunning, phase == .ready else { return }
+        isWaitingForFiles = draft.isAdding
+        guard !isWaitingForFiles else { return }
         let question = draft
         if isEditing {
             endEditing()
@@ -210,6 +253,31 @@ final class AssistantThread: Identifiable {
             start(question)
         }
     }
+
+    /// Something happened to a file in the field, or to one in what was there before an edit.
+    func update(_ file: UUID, _ change: (inout DraftFile) -> Void) {
+        if let index = draft.files.firstIndex(where: { $0.id == file }) {
+            change(&draft.files[index])
+        } else if let index = setAside.files.firstIndex(where: { $0.id == file }) {
+            change(&setAside.files[index])
+        }
+        guard isWaitingForFiles, !draft.isAdding else { return }
+        isWaitingForFiles = false
+        // Without one of them it may be another question, and that is for the person to say.
+        if !draft.files.contains(where: { $0.problem != nil }) { submit() }
+    }
+
+    func removeFile(_ id: UUID) {
+        draft.files.removeAll { $0.id == id }
+        // The question that waited for it is another one now.
+        isWaitingForFiles = false
+    }
+
+    /// All it has, asked or still in the field.
+    var files: [UUID] { turns.flatMap(\.files).map(\.id) + (draft.files + setAside.files).map(\.id) }
+
+    /// Whether a question that was asked mentions it.
+    func mentions(_ file: UUID) -> Bool { turns.contains { $0.files.contains { $0.id == file } } }
 
     func ask(_ question: String) {
         guard !isRunning, phase == .ready else { return }
@@ -236,6 +304,7 @@ final class AssistantThread: Identifiable {
 
     func endEditing() {
         guard isEditing else { return }
+        isWaitingForFiles = false
         draft = setAside
         setAside = ComposerDraft()
         isEditing = false
@@ -249,7 +318,9 @@ final class AssistantThread: Identifiable {
     }
 
     private func lastQuestion(_ turn: Turn) -> ComposerDraft {
-        ComposerDraft(text: turn.question, images: turn.images, notes: lastContext.notes, purpose: lastContext.purpose)
+        ComposerDraft(
+            text: turn.question, images: turn.images, files: turn.files.map { DraftFile(file: $0) }, notes: lastContext.notes, purpose: lastContext.purpose
+        )
     }
 
     private func replaceLastQuestion(with question: ComposerDraft) {
@@ -284,7 +355,8 @@ final class AssistantThread: Identifiable {
         outcome = nil
         isRunning = true
         messages.append(ChatMessage(
-            role: .user, parts: context.images.map(MessagePart.image) + (text.isEmpty ? [] : [.text(text)]), createdAt: dependencies.now()
+            role: .user, parts: context.images.map(MessagePart.image) + context.files.map(MessagePart.file) + (text.isEmpty ? [] : [.text(text)]),
+            createdAt: dependencies.now()
         ))
         redrawLastTurn()
 
@@ -321,6 +393,7 @@ final class AssistantThread: Identifiable {
         guard run?.token == token else { return }
         run = nil
         waiting = []
+        fileBeingRead = nil
         for (id, tool) in tools where tool.isActive { tools[id]?.state = .cancelled }
         redrawLastTurn()
         self.outcome = outcome
@@ -332,6 +405,8 @@ final class AssistantThread: Identifiable {
 
     private func apply(_ update: AssistantUpdate) {
         switch update {
+        case .reading(let file):
+            fileBeingRead = file?.name
         case .message(let message):
             if let index = messages.lastIndex(where: { $0.id == message.id }) { messages[index] = message } else { messages.append(message) }
             for call in message.toolCalls where tools[call.id] == nil { tools[call.id] = catalog.activity(for: call) }
@@ -341,7 +416,7 @@ final class AssistantThread: Identifiable {
                 messages.append(ChatMessage(role: .assistant, parts: [.toolCall(call)], createdAt: dependencies.now()))
             }
         case .toolFinished(let result, let widget):
-            tools[result.callID]?.finish(with: result, widget: widget)
+            tools[result.callID]?.finish(with: result, widget: widget, at: dependencies.now())
         case .usage, .finished:
             return
         }
@@ -358,6 +433,22 @@ final class AssistantThread: Identifiable {
         if turns.last?.id != turn.id { turns.append(turn) } else if turns.last != turn { turns[turns.count - 1] = turn }
         let progress = currentProgress
         if self.progress != progress { self.progress = progress }
+    }
+
+    // MARK: Actions of the widgets
+
+    /// Whether the connection has the tool now and the project of the conversation has the connection. Asked again when it runs.
+    private func allows(_ action: WidgetAction) -> Bool {
+        guard dependencies.live.has(action) else { return false }
+        guard let projectID else { return true }
+        guard let project = dependencies.desk.project(projectID) else { return false }
+        return project.connections?.contains(action.connectionID) ?? true
+    }
+
+    /// The action of a widget that is waiting for this answer.
+    func widgetAction(waitingFor request: ApprovalRequest) -> WidgetActionDraft? {
+        guard case .connection(let id, let tool) = request.tool.origin else { return nil }
+        return widgets?.draft(sending: request.call.arguments, to: tool, of: id)
     }
 
     // MARK: Approvals
@@ -378,6 +469,7 @@ final class AssistantThread: Identifiable {
     }
 
     private var currentProgress: String {
+        if let fileBeingRead { return L("Lendo \(fileBeingRead)", "Reading \(fileBeingRead)") }
         if let tool = turns.last?.tools.last(where: \.isActive) { return ActionText.progress(of: tool) }
         if case .answer = turns.last?.blocks.last?.content { return L("Escrevendo a resposta", "Writing the answer") }
         return L("Pensando", "Thinking")
@@ -385,5 +477,5 @@ final class AssistantThread: Identifiable {
 }
 
 extension Turn {
-    nonisolated var canAskAgain: Bool { !question.isEmpty || !images.isEmpty }
+    nonisolated var canAskAgain: Bool { !question.isEmpty || !images.isEmpty || !files.isEmpty }
 }

@@ -9,6 +9,7 @@ struct WorkView: View {
     /// The last part of an answer that is still coming.
     let isLive: Bool
     let onOpen: (URL) -> Void
+    var memories: (any MemoryRepository)?
     @State private var isOpen = false
     @State private var isHovered = false
     @Environment(\.showsAssistantSteps) private var opensAtFirst
@@ -25,7 +26,10 @@ struct WorkView: View {
             }
             ForEach(work.tools) { tool in
                 if let widget = tool.widget {
-                    WidgetView(widget: widget, onOpen: onOpen).transition(.opacity.combined(with: .offset(y: 6)))
+                    WidgetView(widget: widget, id: tool.id, date: tool.finishedAt, onOpen: onOpen).transition(.opacity.combined(with: .offset(y: 6)))
+                }
+                if let change = tool.memoryChange, let memories {
+                    MemoryLine(change: change, memories: memories).transition(.opacity.combined(with: .offset(y: 6)))
                 }
             }
         }
@@ -112,10 +116,13 @@ struct WorkView: View {
 }
 
 struct ThinkingLine: View {
+    /// What it does instead, when it is something else.
+    var label: String?
+
     var body: some View {
         HStack(spacing: 6) {
             NocthlyFace(mood: .thinking).foregroundStyle(NTheme.textPrimary).frame(height: 12)
-            Text(L("Pensando", "Thinking")).nText(.caption, NTheme.textPrimary).nShimmer()
+            Text(label ?? L("Pensando", "Thinking")).nText(.caption, NTheme.textPrimary).lineLimit(1).truncationMode(.middle).nShimmer()
         }
         .frame(minHeight: NTheme.minimumTarget)
         .accessibilityElement(children: .combine)
@@ -198,10 +205,12 @@ struct FieldList: View {
         VStack(alignment: .leading, spacing: NTheme.Space.s) {
             ForEach(Array(fields.enumerated()), id: \.offset) { _, field in
                 HStack(alignment: .firstTextBaseline, spacing: NTheme.Space.m) {
-                    Text(field.label)
-                        .nText(.caption, NTheme.textSecondary)
-                        .lineLimit(2)
-                        .frame(width: 84, alignment: .leading)
+                    if !field.label.isEmpty {
+                        Text(field.label)
+                            .nText(.caption, NTheme.textSecondary)
+                            .lineLimit(2)
+                            .frame(width: 84, alignment: .leading)
+                    }
                     Text(field.value)
                         .nText(.body, NTheme.textPrimary)
                         .frame(maxWidth: .infinity, alignment: .leading)

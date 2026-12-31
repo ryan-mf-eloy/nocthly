@@ -7,6 +7,7 @@ public enum StoreError: Error, Hashable, Sendable {
     case newerVersion
     case conversationNotFound
     case meetingNotFound
+    case projectNotFound
     case unsupportedImage(mimeType: String)
     case mirrorFolderUnavailable(path: String)
     case diskFull
@@ -40,6 +41,8 @@ extension StoreError: LocalizedError {
             L("Esta conversa foi apagada.", "This conversation was deleted.")
         case .meetingNotFound:
             L("Esta reunião foi apagada.", "This meeting was deleted.")
+        case .projectNotFound:
+            L("Este projeto foi apagado.", "This project was deleted.")
         case .unsupportedImage(let mimeType):
             L("Formato de imagem não suportado: \(mimeType).", "Unsupported image format: \(mimeType).")
         case .mirrorFolderUnavailable(let path):

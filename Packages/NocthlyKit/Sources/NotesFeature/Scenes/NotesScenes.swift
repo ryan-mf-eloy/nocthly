@@ -14,6 +14,8 @@ public enum NotesScenes {
                 model.makeRoom()
             },
             scene("notes-meeting", route: NotesSamples.meetingNoteID),
+            // Written during a meeting of the calendar.
+            scene("notes-event") { $0.select(NotesSamples.draftID) },
             scene("notes-linked") { model in
                 model.select(NotesSamples.meetingNoteID)
                 model.open(.note(title: NotesSamples.draftTitle))

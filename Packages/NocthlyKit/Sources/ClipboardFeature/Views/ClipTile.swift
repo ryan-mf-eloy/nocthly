@@ -39,11 +39,15 @@ struct ClipTile: View {
     }
 
     private var surface: some View {
-        ClipFaceView(clip: clip, face: tile.face, words: words, pictures: model.pictures, file: { model.services.clips.imageURL(for: clip.id) }, size: tile.frame.size)
+        ClipFaceView(
+            clip: clip, face: tile.face, words: words, pictures: model.pictures, file: { model.services.clips.imageURL(for: clip.id) }, preview: model.previews[clip.id],
+            size: tile.frame.size, isActive: showsActions
+        )
             .frame(width: tile.frame.width, height: tile.frame.height, alignment: .topLeading)
             .overlay(alignment: .bottom) { shade }
             .overlay(alignment: .bottomLeading) { foot }
             .background(NTheme.textPrimary.opacity(isActive ? 0.11 : 0.075))
+            .background { if clip.kind == .link { SiteVisit(clip: clip, model: model) } }
             .clipShape(shape)
             .overlay { edge }
             .overlay { if let sign { CopyRing().id(sign.turn) } }
@@ -158,7 +162,7 @@ struct ClipTile: View {
     private func described(_ content: some View) -> some View {
         content
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(ClipWords.description(of: clip, face: tile.face, now: model.now()))
+            .accessibilityLabel(ClipWords.description(of: clip, face: tile.face, preview: model.previews[clip.id], now: model.now()))
             .accessibilityHint(L("Copia de novo", "Copies it again"))
             .accessibilityAddTraits(isCurrent ? [.isButton, .isSelected] : .isButton)
             .accessibilityAction { onCopy(false) }

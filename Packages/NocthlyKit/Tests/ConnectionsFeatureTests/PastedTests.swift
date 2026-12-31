@@ -16,6 +16,7 @@ import Testing
     @Test(arguments: [
         ("https://mcp.linear.com/mcp", "linear"), (" mcp.notion.com ", "notion"), ("https://notion.com", "notion"), ("Notion", "notion"),
         ("agenda", "google-calendar"), ("calendar", "google-calendar"), ("drive", "google-drive"), ("e-mail", "gmail"), ("GitH", "github"),
+        ("youtube", "vidiq"), ("https://gitlab.com", "gitlab"), ("PostHog", "posthog"),
         ("https://127.0.0.1:27124/mcp/", "obsidian"), ("claude mcp add --transport http linear https://mcp.linear.com/mcp", "linear"),
         (#"{"mcpServers": {"tasks": {"url": "https://mcp.linear.com/mcp"}}}"#, "linear"),
         ("npx -y mcp-remote https://mcp.linear.com/sse", "linear"),
@@ -31,6 +32,19 @@ import Testing
     func knowsAnAddress(_ text: String, _ signIn: CustomServerForm.SignIn) throws {
         let form = try #require(address(text))
         #expect(form.signIn == signIn && form.build() != nil)
+    }
+
+    /// A company's own GitLab is not gitlab.com, and answers at the same path.
+    @Test func aGitLabOfOnesOwnIsReachedWhereItAnswers() throws {
+        for text in ["gitlab.acme.com", "https://gitlab.acme.com/"] {
+            #expect(try #require(address(text)).url?.absoluteString == "https://gitlab.acme.com/api/v4/mcp")
+        }
+        #expect(address("https://code.acme.com/api/v4/mcp") != nil)
+    }
+
+    /// The program would be given a token, so that is what is asked for.
+    @Test func aProgramForGitHubIsConnectedWithAToken() throws {
+        #expect(try #require(address("npx -y mcp-remote https://api.githubcopilot.com/mcp/")).signIn == .key)
     }
 
     @Test func knowsACommand() throws {
@@ -122,7 +136,7 @@ import Testing
         #expect(PastedValues.find(text, for: inputs("slack")) == [
             .clientID: "7184920365.8102937465", .clientSecret: "0a1b2c3d4e5f60718293a4b5c6d7e8f9",
         ])
-        #expect(PastedValues.find("export TOKEN=\"github_pat_11ABCDEFG0aBcDeFgHiJkL\"", for: inputs("github"))
+        #expect(PastedValues.find("export TOKEN=\"github_pat_11ABCDEFG0aBcDeFgHiJkL\"", for: SampleCatalog.gitHubByToken.inputs)
             == [.token: "github_pat_11ABCDEFG0aBcDeFgHiJkL"])
         #expect(PastedValues.find("qualquer coisa", for: inputs("slack")).isEmpty)
     }

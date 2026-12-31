@@ -34,6 +34,13 @@ public actor ConnectionManager: ConnectionManaging {
         /// It failed for a reason that may be gone by now.
         var mayRecover = false
         var listing = 0
+        /// Its key or its sign-in changed since the service was asked whose it is.
+        var hasNewSignIn = false
+        /// It was added now, and has not worked yet.
+        var isNew = false
+        var wasThereAlready = false
+        /// Whose it was, and what its tools were called, until somebody says whose it is now.
+        var former: (account: String, toolKey: String?)?
     }
 
     private struct NamedTool {
@@ -48,6 +55,7 @@ public actor ConnectionManager: ConnectionManaging {
     private let approvals: any ApprovalRequesting
     private let reservedToolNames: Set<String>
     private let clientVersion: String
+    private nonisolated let registration: ServiceRegistration
     private let confirmCertificate: @Sendable (LocalCertificateRequest) async -> Bool
     private let openURL: @Sendable (URL) async -> Void
     private let opener: LinkOpener
@@ -56,8 +64,10 @@ public actor ConnectionManager: ConnectionManaging {
     private var entries: [UUID: Entry] = [:]
     private var order: [UUID] = []
     private var named: [NamedTool] = []
-    private var loading: Task<[ConnectionConfig], any Error>?
+    private var loading: Task<([ConnectionConfig], Set<String>), any Error>?
     private var isLoaded = false
+    /// Every `toolKey` that was ever given.
+    private var usedKeys: Set<String> = []
 
     private nonisolated let snapshot = MutexBox<[ConnectionState]>([])
     private nonisolated let broadcaster = ChangeBroadcaster<[ConnectionState]>()
@@ -65,24 +75,25 @@ public actor ConnectionManager: ConnectionManaging {
     /// - Parameters:
     ///   - approvals: Asked before a tool that an MCP App view calls does more than read.
     ///   - reservedToolNames: The names of the app's own tools, which no server may take.
+    ///   - registration: The apps this copy came with, for services that would ask for one.
     ///   - confirmCertificate: Shows the fingerprint of a local server's certificate. `false` refuses it.
     ///   - openURL: Opens the sign-in page in the default browser.
     public init(
         repository: any ConnectionsRepository, secrets: any SecretStore, approvals: any ApprovalRequesting,
-        reservedToolNames: Set<String> = [], clientVersion: String = "1.0",
+        reservedToolNames: Set<String> = [], clientVersion: String = "1.0", registration: ServiceRegistration = .init(),
         confirmCertificate: @escaping @Sendable (LocalCertificateRequest) async -> Bool,
         openURL: @escaping @Sendable (URL) async -> Void
     ) {
         self.init(
             repository: repository, secrets: secrets, approvals: approvals, reservedToolNames: reservedToolNames,
-            clientVersion: clientVersion, confirmCertificate: confirmCertificate, openURL: openURL,
+            clientVersion: clientVersion, registration: registration, confirmCertificate: confirmCertificate, openURL: openURL,
             opener: .live(), retry: Retry()
         )
     }
 
     init(
         repository: any ConnectionsRepository, secrets: any SecretStore, approvals: any ApprovalRequesting,
-        reservedToolNames: Set<String> = [], clientVersion: String = "1.0",
+        reservedToolNames: Set<String> = [], clientVersion: String = "1.0", registration: ServiceRegistration = .init(),
         confirmCertificate: @escaping @Sendable (LocalCertificateRequest) async -> Bool,
         openURL: @escaping @Sendable (URL) async -> Void, opener: LinkOpener, retry: Retry
     ) {
@@ -91,6 +102,7 @@ public actor ConnectionManager: ConnectionManaging {
         self.approvals = approvals
         self.reservedToolNames = reservedToolNames
         self.clientVersion = clientVersion
+        self.registration = registration
         self.confirmCertificate = confirmCertificate
         self.openURL = openURL
         self.opener = opener
@@ -131,26 +143,39 @@ public actor ConnectionManager: ConnectionManaging {
 
     private func load() async throws {
         guard !isLoaded else { return }
-        let task = loading ?? Task { [repository] in try await repository.connections() }
+        let task = loading ?? Task { [repository] in
+            (try await repository.connections(), try await repository.usedToolKeys())
+        }
         loading = task
         do {
-            let saved = try await task.value
+            var (saved, used) = try await task.value
             guard !isLoaded else { return }
             isLoaded = true
-            for config in saved where entries[config.id] == nil {
-                entries[config.id] = Entry(config: config)
-                order.append(config.id)
+            let keys = ToolRules.keys(ofSaved: saved)
+            usedKeys = used.union(keys.values)
+            for index in saved.indices {
+                saved[index].toolKey = saved[index].toolKey ?? keys[saved[index].id]
+                entries[saved[index].id] = Entry(config: saved[index])
+                order.append(saved[index].id)
             }
             publish()
+            // From now on their order means nothing.
+            for config in saved where keys[config.id] != nil { try? await repository.save(config) }
         } catch {
             loading = nil
             throw error
         }
     }
 
+    private func newKey(for config: ConnectionConfig) -> String {
+        let key = ToolRules.newKey(for: config, isTaken: usedKeys.contains)
+        usedKeys.insert(key)
+        return key
+    }
+
     // MARK: Catalog
 
-    public nonisolated func catalog() -> [CatalogEntry] { ConnectionCatalog.entries }
+    public nonisolated func catalog() -> [CatalogEntry] { ConnectionCatalog.entries(registration) }
 
     public nonisolated func readImport(_ text: String) throws -> ConnectionImport { try .parse(text) }
 
@@ -168,20 +193,14 @@ public actor ConnectionManager: ConnectionManaging {
     /// Names the tools again and tells everyone. Call it after any change to `entries` or `order`.
     private func publish() {
         var taken = reservedToolNames
-        var services: Set<String> = []
         named = []
         let states = order.compactMap { id -> ConnectionState? in
             guard let entry = entries[id] else { return nil }
-            let service = ToolRules.service(of: entry.config)
-            // The second connection to a service always gets the hash, so its names do not depend on whether the
-            // first one happens to be connected.
-            let isShared = !services.insert(service).inserted
+            let key = entry.config.toolKey ?? ToolRules.service(of: entry.config)
             let isTrusted = ConnectionCatalog.isTrusted(entry.config)
             var descriptors: [ToolDescriptor] = []
             for tool in entry.tools {
-                let name = ToolRules.name(
-                    service: service, tool: tool.name, connectionID: id, isShared: isShared, isTaken: taken.contains
-                )
+                let name = ToolRules.name(key: key, tool: tool.name, connectionID: id, isTaken: taken.contains)
                 taken.insert(name)
                 let access = ToolRules.access(
                     annotated: tool.annotated, policy: entry.config.policies[tool.name], isTrusted: isTrusted
@@ -194,7 +213,9 @@ public actor ConnectionManager: ConnectionManaging {
                 descriptors.append(descriptor)
                 named.append(NamedTool(connectionID: id, tool: tool, descriptor: descriptor, isBlocked: access == nil))
             }
-            return ConnectionState(config: entry.config, status: entry.status, tools: descriptors)
+            return ConnectionState(
+                config: entry.config, status: entry.status, tools: descriptors, wasThereAlready: entry.wasThereAlready
+            )
         }
         let isNew = snapshot.withLock { current in
             defer { current = states }
@@ -208,7 +229,8 @@ public actor ConnectionManager: ConnectionManaging {
     /// Saves the connection, and connects it in the background when it is new, was turned on, or changed in a way
     /// the server would notice. The person is here, so the browser may open. Follow the status in `states()`.
     ///
-    /// A key belongs to the server it was given for: a config with another address needs `secret` again.
+    /// A key belongs to the server it was given for: a config with another address needs `secret` again. Whose account it is
+    /// and the names of its tools are not for whoever saves to say.
     public func save(_ config: ConnectionConfig, secret: String?) async throws {
         try await load()
         var config = config
@@ -218,10 +240,13 @@ public actor ConnectionManager: ConnectionManaging {
         let old = entries[id]?.config
         let environment = try storedEnvironment(for: config)
         config = Self.hidingEnvironment(of: config)
+        config.toolKey = old?.toolKey ?? newKey(for: config)
 
         let hasMoved = old.map { !ConnectionRules.isSameServer($0, config) } ?? false
         let hasOtherSignIn = hasMoved || old.map { $0.auth != config.auth } ?? false
-        let secret = try secret.map { try self.secret($0, for: config, hasMoved: hasMoved) }
+        config.account = hasMoved ? nil : old?.account
+        let given = secret ?? (old?.auth == config.auth ? nil : registration.secret(for: config))
+        let secret = try given.map { try self.secret($0, for: config, hasMoved: hasMoved) }
         do {
             if hasOtherSignIn {
                 await entries[id]?.tokens?.close()
@@ -241,11 +266,12 @@ public actor ConnectionManager: ConnectionManaging {
         }
 
         if entries[id] == nil {
-            entries[id] = Entry(config: config)
+            entries[id] = Entry(config: config, isNew: true)
             order.append(id)
         } else {
             entries[id]?.config = config
         }
+        if old == nil || hasOtherSignIn || secret != nil { entries[id]?.hasNewSignIn = true }
         let needsNewLink = old == nil || old?.transport != config.transport || old?.auth != config.auth
             || secret != nil || environment?.isChange == true
         if !config.isEnabled {
@@ -255,6 +281,12 @@ public actor ConnectionManager: ConnectionManaging {
             begin(id, isInteractive: true)
         }
         publish()
+    }
+
+    public func save(_ config: ConnectionConfig, clientOf other: UUID) async throws {
+        try await load()
+        guard let lender = entries[other]?.config, ConnectionCatalog.sharesClient(config, lender) else { throw ConnectionError.missingSecret }
+        try await save(config, secret: try secrets.secret(for: SecretKey.secret(other)))
     }
 
     public func remove(id: UUID) async throws {
@@ -339,6 +371,7 @@ public actor ConnectionManager: ConnectionManaging {
         entry.status = .connecting
         entry.listing = 0
         entry.mayRecover = false
+        entry.wasThereAlready = false
         let generation = entry.generation
         let previous = entry.run
         entry.run = Task {
@@ -429,14 +462,23 @@ public actor ConnectionManager: ConnectionManaging {
             await self?.toolsChanged(id, generation: generation)
         }
         guard isCurrent(id, generation) else { return session }
+        if entries[id]?.hasNewSignIn == true {
+            do { try await recognize(id, generation: generation, session: session, tools: tools) } catch {
+                await session.close()
+                throw error
+            }
+            guard isCurrent(id, generation) else { return session }
+        }
         let hasChangedMeanwhile = entries[id]?.listing != 0
         entries[id]?.listing = 0
         entries[id]?.needsSignIn = false
         entries[id]?.session = session
         entries[id]?.tools = tools
+        entries[id]?.isNew = false
         set(id, .connected(toolCount: tools.count { $0.isVisibleToModel }))
         entries[id]?.settled.happen()
         await keep(request.missingScopes, for: id)
+        if entries[id]?.config.account == nil { await learnAccount(of: id, generation: generation, session: session, tools: tools) }
         if hasChangedMeanwhile { Task { await self.toolsChanged(id, generation: generation) } }
         return session
     }
@@ -492,6 +534,7 @@ public actor ConnectionManager: ConnectionManaging {
 
     private func signingIn(_ id: UUID, generation: Int, isWaiting: Bool) {
         guard entries[id]?.generation == generation else { return }
+        if isWaiting { entries[id]?.hasNewSignIn = true }
         set(id, isWaiting ? .authorizing : .connecting)
     }
 
@@ -506,6 +549,96 @@ public actor ConnectionManager: ConnectionManaging {
         entries[id]?.listing = 0
         entries[id]?.tools = tools
         set(id, .connected(toolCount: tools.count { $0.isVisibleToModel }))
+    }
+
+    // MARK: Accounts
+
+    /// Finds out whose account someone just signed in to, before anything can be done with it.
+    ///
+    /// Another connection may have it already. One that was just added then gives it the sign-in and leaves, which also
+    /// repairs one that had lost its own. An older one keeps its place and asks for the account it had.
+    private func recognize(_ id: UUID, generation: Int, session: ServerSession, tools: [ServerTool]) async throws {
+        guard let lookup = entries[id].flatMap({ AccountLookup.of($0.config) }), !isBlocked(lookup, for: id) else { return }
+        let account = await session.account(lookup, tools: tools)
+        guard isCurrent(id, generation), var config = entries[id]?.config else { return }
+        entries[id]?.hasNewSignIn = false
+        let old = config.account
+        if let account, account.lowercased() != old?.lowercased(), let twin = try twin(of: id, account: account, lookup: lookup) {
+            if entries[id]?.isNew == true {
+                end(id, status: .connecting)
+                Task { await self.hand(id, over: twin) }
+                return
+            }
+            // Nothing of the other account stays here, or the next try would take it for the one that belongs here.
+            entries[id]?.hasNewSignIn = true
+            await entries[id]?.tokens?.close()
+            try secrets.setSecret(nil, for: SecretKey.tokens(id))
+            if case .header = config.auth { try secrets.setSecret(nil, for: SecretKey.secret(id)) }
+            throw ConnectionError.accountInUse(account)
+        }
+        // Better no name than the wrong one.
+        guard account != old else { return }
+        config.account = account
+        // The names an old conversation knows are of the account it talked to. When nobody says whose this one is, it may be another.
+        if let old, account?.lowercased() != old.lowercased() {
+            entries[id]?.former = account == nil ? (old, config.toolKey) : nil
+            config.toolKey = newKey(for: config)
+        }
+        entries[id]?.config = config
+        try? await repository.save(config)
+    }
+
+    /// The same for a connection from before accounts had names. It works already, so it only gets its name.
+    private func learnAccount(of id: UUID, generation: Int, session: ServerSession, tools: [ServerTool]) async {
+        guard let lookup = entries[id].flatMap({ AccountLookup.of($0.config) }), !isBlocked(lookup, for: id),
+            let account = await session.account(lookup, tools: tools),
+            isCurrent(id, generation), var config = entries[id]?.config, config.account == nil
+        else { return }
+        config.account = account
+        // It only did not answer before. The old names were not given to anyone else.
+        if let former = entries[id]?.former, former.account.lowercased() == account.lowercased() { config.toolKey = former.toolKey }
+        entries[id]?.former = nil
+        entries[id]?.config = config
+        publish()
+        try? await repository.save(config)
+    }
+
+    private func isBlocked(_ lookup: AccountLookup, for id: UUID) -> Bool {
+        guard case .tool(let name, _) = lookup.way else { return false }
+        return entries[id]?.config.policies[name] == .block
+    }
+
+    private func twin(of id: UUID, account: String, lookup: AccountLookup) throws -> UUID? {
+        guard let config = entries[id]?.config else { return nil }
+        let key = lookup.isWhole ? nil : try secrets.secret(for: SecretKey.secret(id))
+        return try order.first { other in
+            guard other != id, let candidate = entries[other]?.config, candidate.catalogID == config.catalogID,
+                ConnectionCatalog.isTrusted(candidate), candidate.account?.lowercased() == account.lowercased()
+            else { return false }
+            // The same key gives the same access, whatever the service can tell apart.
+            return try lookup.isWhole || key != nil && key == secrets.secret(for: SecretKey.secret(other))
+        }
+    }
+
+    private func hand(_ id: UUID, over other: UUID) async {
+        guard let auth = entries[id]?.config.auth, var config = entries[other]?.config else { return }
+        let run = end(other, status: .connecting)
+        // What the old sign-in still saves would replace the new one.
+        await entries[other]?.tokens?.close()
+        await run?.value
+        config.auth = auth
+        config.isEnabled = true
+        do {
+            for key in [SecretKey.secret, SecretKey.tokens] { try secrets.setSecret(try secrets.secret(for: key(id)), for: key(other)) }
+            entries[other]?.config = config
+            try await repository.save(config)
+        } catch {
+            // It is there, and asks for a sign-in by itself if it needs one.
+        }
+        begin(other, isInteractive: false)
+        for id in entries.keys { entries[id]?.wasThereAlready = id == other }
+        publish()
+        do { try await remove(id: id) } catch { fail(id, ConnectionFailure(ConnectionError.accountInUse(config.account ?? config.name))) }
     }
 
     // MARK: Certificates
@@ -557,7 +690,12 @@ public actor ConnectionManager: ConnectionManaging {
         } catch let error as CancellationError {
             throw error
         } catch {
-            return .text(describe(error, id: tool.connectionID), callID: call.id, isError: true)
+            var text = describe(error, id: tool.connectionID)
+            // Twice is worse than never: an event with its invitations, a message, an issue.
+            if tool.descriptor.access != .read, ConnectionFailure(error).mayHaveArrived {
+                text += " " + L("A ação pode ter sido feita: confira antes de repetir.", "The action may have been done: check before trying again.")
+            }
+            return .text(text, callID: call.id, isError: true)
         }
     }
 
@@ -611,7 +749,7 @@ public actor ConnectionManager: ConnectionManaging {
             default: break
             }
         }
-        return failure.message(auth: id.flatMap { entries[$0]?.config.auth } ?? .none)
+        return failure.message(auth: id.flatMap { entries[$0]?.config.auth } ?? .none, during: .calling)
     }
 
     // MARK: MCP Apps
@@ -634,8 +772,10 @@ public actor ConnectionManager: ConnectionManaging {
         let callID = UUID().uuidString
         if asksFirst(found) {
             let call = ToolCall(id: callID, name: found.descriptor.name, arguments: arguments)
+            let accounts = ServiceAccounts(order.compactMap { entries[$0]?.config }, catalog: ConnectionCatalog.entries)
             let decision = await approvals.decide(ApprovalRequest(
-                tool: found.descriptor, call: call, destination: entries[connectionID]?.config.name ?? ""
+                tool: found.descriptor, call: call, destination: entries[connectionID].map { accounts.service(of: $0.config) } ?? "",
+                account: accounts.label(of: connectionID)
             ))
             try Task.checkCancellation()
             switch decision {
@@ -671,9 +811,33 @@ public actor ConnectionManager: ConnectionManaging {
 
     /// The widget for a result, or `nil` when it has nothing worth showing.
     public nonisolated func widget(for call: ToolCall, tool: ToolDescriptor, result: ToolResult) -> WidgetModel? {
-        guard case .connection(let id, _) = tool.origin,
-            let config = snapshot.withLock({ states in states.first { $0.id == id }?.config })
-        else { return nil }
-        return WidgetMapper.widget(call: call, tool: tool, result: result, connection: config)
+        guard case .connection(let id, _) = tool.origin, let state = snapshot.withLock({ states in states.first { $0.id == id } }) else { return nil }
+        var widget = WidgetMapper.widget(call: call, tool: tool, result: result, connection: state.config, tools: state.usableTools)
+        widget?.account = accountLabel(of: id)
+        return widget
+    }
+
+    /// Whose it is, while the service has more than one.
+    private nonisolated func accountLabel(of id: UUID) -> String? {
+        ServiceAccounts(snapshot.withLock { $0.map(\.config) }, catalog: ConnectionCatalog.entries).label(of: id)
+    }
+
+    /// The action with what its question brought. See `WidgetActing.prepare`.
+    public nonisolated func completed(_ action: WidgetAction, with result: ToolResult) throws -> WidgetAction {
+        try ActionReplies.completed(action, with: result, service: state(of: action).config.name)
+    }
+
+    /// The thing after an action, when the service told. Throws when it did not do it.
+    public nonisolated func outcome(of action: WidgetAction, _ result: ToolResult) throws -> WidgetModel? {
+        let state = try state(of: action)
+        let tool = state.tools.first { $0.origin == .connection(id: action.connectionID, toolName: action.tool) }
+        var widget = try ActionReplies.outcome(of: action, result, tool: tool, connection: state.config)
+        widget?.account = accountLabel(of: action.connectionID)
+        return widget
+    }
+
+    private nonisolated func state(of action: WidgetAction) throws -> ConnectionState {
+        guard let state = snapshot.withLock({ states in states.first { $0.id == action.connectionID } }) else { throw WidgetActionError.unavailable }
+        return state
     }
 }

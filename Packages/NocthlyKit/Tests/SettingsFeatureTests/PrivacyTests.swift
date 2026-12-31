@@ -86,8 +86,23 @@ struct ErasureTests {
             let text = ErasureText.consequence(.everything, count, isMirrored: false)
             #expect(text.contains("12 conversations, 1 meeting, 34 notes, and 3 connections"))
             #expect(!text.contains("capture in the history") && !text.contains("0 "))
-            #expect(text.contains("AI keys"))
+            #expect(text.contains("your AI and transcription keys"))
             #expect(text.hasSuffix("This cannot be undone."))
+        }
+    }
+
+    @Test func whatTheAssistantKnowsHasItsOwnWords() {
+        let count = StoredDataCount(notes: 34, terms: 1, memories: 5, knowledge: 2)
+        inLanguage(.portuguese) {
+            #expect(ErasureText.question(.personal, count) == "Apagar o que o assistente sabe?")
+            #expect(ErasureText.amount(.personal, count) == "8 itens")
+            let text = ErasureText.consequence(.personal, count, isMirrored: true)
+            #expect(text.contains("2 fontes de conhecimento, 1 jargão e 5 memórias"))
+            // The notes are not part of it, and the files of the person never are.
+            #expect(!text.contains("34") && !text.contains("Markdown") && text.contains("Seus arquivos"))
+        }
+        inLanguage(.english) {
+            #expect(ErasureText.consequence(.everything, count, isMirrored: false).contains("2 knowledge sources, 1 glossary term, and 5 memories"))
         }
     }
 

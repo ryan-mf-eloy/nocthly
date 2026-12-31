@@ -432,6 +432,17 @@ struct HomeModelTests {
         #expect(notch.state.phase == .expanded(.notes(note: id)))
     }
 
+    @Test func aNoteMadeDuringAMeetingIsKeptWithIt() async throws {
+        var services = AppServices.demo(isEmpty: true)
+        let now = Date()
+        services.calendar = DemoCalendar([
+            CalendarEvent(id: "a", title: "Weekly", start: now.addingTimeInterval(-86_400), end: now.addingTimeInterval(86_400 * 3650), attendees: ["Marina"]),
+        ])
+        let id = try await model(services).createNote()
+        for _ in 0..<1_000 where try await services.notes.note(id: id)?.event == nil { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(try await services.notes.note(id: id)?.event?.id == "a")
+    }
+
     // MARK: Projects
 
     private func recent(_ model: HomeModel) -> [RecentItem] { if case .items(let items) = model.recents { items } else { [] } }
@@ -454,6 +465,26 @@ struct HomeModelTests {
         model.question = L("lança", "launch")
         await model.search()
         #expect(model.results.isEmpty)
+    }
+
+    /// An account that was signed in to here needs nothing from the Mac.
+    @Test func theAgendaIsThereWithoutThePermissionOfTheMac() async {
+        struct Nothing: PermissionsService {
+            func status(of kind: PermissionKind) -> PermissionStatus { .notDetermined }
+            func request(_ kind: PermissionKind) -> PermissionStatus { .denied }
+            func openSettings(for kind: PermissionKind) {}
+        }
+        var services = AppServices.demo()
+        services.permissions = Nothing()
+        services.calendar = DemoCalendar(DemoData.events, accounts: [DemoData.calendars[0]])
+        let locked = model(services)
+        await locked.loadAgenda()
+        #expect(locked.agenda == .needsPermission(canAsk: true))
+
+        services.calendar = DemoCalendar(DemoData.events, accounts: [DemoData.calendars[1]])
+        let model = model(services)
+        await model.loadAgenda()
+        #expect(model.agenda == .events(DemoData.events))
     }
 
     @Test func theNextEventIsNotOneOfAnotherProject() async {

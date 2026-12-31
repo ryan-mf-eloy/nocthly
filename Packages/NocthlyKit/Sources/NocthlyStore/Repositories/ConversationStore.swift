@@ -4,8 +4,13 @@ import NocthlyCore
 
 public struct ConversationStore: ConversationsRepository {
     private let database: NocthlyDatabase
+    private let undoTime: Duration
 
-    public init(database: NocthlyDatabase) { self.database = database }
+    /// - Parameter undoTime: how long the files of a deleted conversation wait for it to be brought back.
+    public init(database: NocthlyDatabase, undoTime: Duration = .seconds(60)) {
+        self.database = database
+        self.undoTime = undoTime
+    }
 
     /// Most recently active first.
     public func conversations(in projectID: UUID?, limit: Int) async throws -> [Conversation] {
@@ -28,24 +33,34 @@ public struct ConversationStore: ConversationsRepository {
     public func save(_ conversation: Conversation) async throws {
         try await database.write([.conversations]) { db in
             try db.execute(sql: """
-                INSERT INTO conversation (id, title, createdAt, updatedAt, model, backendSessionID, projectID)
-                VALUES (?, ?, ?, ?, ?, ?, \(ProjectStore.existing))
+                INSERT INTO conversation (id, title, createdAt, updatedAt, model, backendSessionID, projectID, hasNotes)
+                VALUES (?, ?, ?, ?, ?, ?, \(ProjectStore.existing), ?)
                 ON CONFLICT (id) DO UPDATE SET
                     title = excluded.title, createdAt = excluded.createdAt, updatedAt = excluded.updatedAt,
-                    model = excluded.model,
+                    model = excluded.model, hasNotes = conversation.hasNotes OR excluded.hasNotes,
                     -- An answer that ends after the conversation moved must not bring back the session of the other project.
                     backendSessionID = CASE WHEN conversation.projectID IS excluded.projectID THEN excluded.backendSessionID END
                 """, arguments: [
                     conversation.id, conversation.title, conversation.createdAt.stored, conversation.updatedAt.stored,
-                    try conversation.model.map(JSONColumn.encode), conversation.backendSessionID, conversation.projectID,
+                    try conversation.model.map(JSONColumn.encode), conversation.backendSessionID, conversation.projectID, conversation.hasNotes,
                 ])
         }
     }
 
-    /// Deletes the conversation and its messages.
+    /// Deletes the conversation and its messages. Its files go a little later, or with the orphans of a later launch if the app quits first.
     public func delete(id: UUID) async throws {
-        try await database.write([.conversations]) { try $0.execute(sql: "DELETE FROM conversation WHERE id = ?", arguments: [id]) }
+        let files = try await database.write([.conversations]) { db in
+            let files = try AttachmentStore.files(of: id, db)
+            try db.execute(sql: "DELETE FROM conversation WHERE id = ?", arguments: [id])
+            return files
+        }
         await database.emptyLog()
+        guard !files.isEmpty else { return }
+        Task(priority: .background) { [database, undoTime] in
+            try await Task.sleep(for: undoTime)
+            // Brought back meanwhile, its messages mention them again.
+            try await AttachmentStore(database: database).removeOrphans(among: files, olderThan: 0)
+        }
     }
 
     public func messages(in conversationID: UUID) async throws -> [ChatMessage] {
@@ -92,6 +107,25 @@ public struct ConversationStore: ConversationsRepository {
     public func changes() -> AsyncStream<Void> { database.changes(in: .conversations) }
 }
 
+extension ConversationStore: WidgetDeedsRepository {
+    /// One that a newer version kept in a way this one cannot read is left out.
+    public func deeds(in conversationID: UUID) async throws -> [WidgetDeed] {
+        try await database.read { db in
+            try String.fetchAll(db, sql: "SELECT deed FROM deed WHERE conversationID = ? ORDER BY pk", arguments: [conversationID])
+                .compactMap { try? JSONColumn.decode(from: $0) }
+        }
+    }
+
+    /// No list of conversations changes with it.
+    public func save(_ deed: WidgetDeed, in conversationID: UUID) async throws {
+        try await database.write([]) { db in
+            try db.requiring(.conversationNotFound) {
+                try db.execute(sql: "INSERT INTO deed (conversationID, deed) VALUES (?, ?)", arguments: [conversationID, try JSONColumn.encode(deed)])
+            }
+        }
+    }
+}
+
 extension Database {
     /// Runs a statement whose only foreign key is its parent, and names the missing parent when it fails.
     func requiring(_ missingParent: StoreError, _ body: () throws -> Void) throws {
@@ -109,7 +143,7 @@ private extension Conversation {
             id: row["id"], title: row["title"],
             createdAt: Date(stored: row["createdAt"]), updatedAt: Date(stored: row["updatedAt"]),
             model: try (row["model"] as String?).map { try JSONColumn.decode(from: $0) },
-            backendSessionID: row["backendSessionID"], projectID: row["projectID"]
+            backendSessionID: row["backendSessionID"], projectID: row["projectID"], hasNotes: row["hasNotes"]
         )
     }
 }

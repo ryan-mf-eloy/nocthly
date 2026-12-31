@@ -63,7 +63,7 @@ struct HTMLGlance {
 
     private mutating func read(_ piece: Substring) {
         // Line ends in the source are only spaces.
-        var words = piece.contains("&") ? Self.decoded(piece) : String(piece)
+        var words = piece.contains("&") ? HTMLEntities.decoded(piece) : String(piece)
         words = String(words.map { $0.isNewline || $0 == "\t" ? " " : $0 })
         if words.allSatisfy(\.isWhitespace) {
             guard let last = text.last, !last.isWhitespace else { return }
@@ -72,30 +72,6 @@ struct HTMLGlance {
             text += words
             if openLinks == 0 { hasTextOutside = true }
         }
-    }
-
-    private static let names = ["amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'", "nbsp": "\u{a0}"]
-
-    private static func decoded(_ text: Substring) -> String {
-        var result = "", rest = text
-        while let start = rest.firstIndex(of: "&") {
-            result += rest[..<start]
-            rest = rest[start...]
-            guard let end = rest.prefix(12).firstIndex(of: ";") else {
-                result += "&"
-                rest = rest.dropFirst()
-                continue
-            }
-            let name = rest[rest.index(after: start)..<end]
-            let code = name.hasPrefix("#x") || name.hasPrefix("#X") ? UInt32(name.dropFirst(2), radix: 16) : name.hasPrefix("#") ? UInt32(name.dropFirst()) : nil
-            if let known = names[String(name)] ?? code.flatMap(Unicode.Scalar.init).map({ String(Character($0)) }) {
-                result += known
-            } else {
-                result += rest[...end]
-            }
-            rest = rest[rest.index(after: end)...]
-        }
-        return result + rest
     }
 
     // MARK: Tags
@@ -124,7 +100,7 @@ struct HTMLGlance {
         /// Of the `style` attribute, in lowercase.
         var style: [(property: String, value: String)] {
             guard let style = value(of: "style") else { return [] }
-            return HTMLGlance.decoded(style[...]).lowercased().split(separator: ";").compactMap { rule in
+            return HTMLEntities.decoded(style).lowercased().split(separator: ";").compactMap { rule in
                 guard let colon = rule.firstIndex(of: ":") else { return nil }
                 return (
                     rule[..<colon].trimmingCharacters(in: .whitespaces),

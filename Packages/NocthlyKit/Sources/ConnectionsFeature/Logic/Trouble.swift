@@ -38,6 +38,8 @@ nonisolated enum Trouble: Hashable {
         ("pede login", "asks for a sign-in", { .asksForKey }),
         ("não segue o padrão", "does not follow the MCP", { .other(L("login não suportado", "unsupported sign-in")) }),
         ("Entre de novo", "Sign in again", { .signIn }),
+        // Another connection has the account this one was signed in to.
+        ("Entre com outra conta", "Sign in with another account", { .signIn }),
         ("O login não foi", "The sign-in was", { .signIn }),
         ("O login foi", "The sign-in was", { .signIn }),
         ("não tem acesso", "has no access", { .other(L("conta sem acesso", "no access")) }),

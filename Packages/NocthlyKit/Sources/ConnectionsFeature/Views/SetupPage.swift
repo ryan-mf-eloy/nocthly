@@ -14,19 +14,21 @@ struct SetupPage: View {
                 .padding(.top, NTheme.Space.l)
             NPages(page, depth: page.depth) { page in
                 switch page {
+                case .step where setup.steps.isEmpty: SignInView(setup: setup)
                 case .step(let step): SetupStepView(model: model, setup: setup, step: step)
-                case .attempt: AttemptView(setup: setup)
+                case .attempt: AttemptView(model: model, setup: setup)
                 }
             }
             // Tall enough for any of its pages, so the panel stays still from one to the next.
             .frame(minHeight: 118, alignment: .top)
-            NStepDots(count: setup.steps.count, current: setup.step).opacity(setup.steps.count > 1 && setup.isNew ? 1 : 0)
+            NStepDots(count: setup.steps.count, current: setup.step).opacity(setup.hasGuide && setup.lender == nil ? 1 : 0)
         }
         .padding(.horizontal, NTheme.Space.inset)
         .padding(.bottom, NTheme.Space.xl)
         .frame(maxWidth: .infinity)
         .fitsPanel(model.notch)
         .frame(maxHeight: .infinity, alignment: .top)
+        .overlay(alignment: .bottomLeading) { ways.padding(.leading, NTheme.Space.inset - NTheme.Space.s).padding(.bottom, NTheme.Space.m) }
         .overlay(alignment: .bottomTrailing) { shortcuts.padding(.trailing, NTheme.Space.inset - NTheme.Space.s).padding(.bottom, NTheme.Space.m) }
         .nAnimation(.page, value: page)
     }
@@ -38,18 +40,44 @@ struct SetupPage: View {
         var depth: Int { if case .step(let step) = self { step } else { 99 } }
     }
 
-    private var page: Page { setup.isBusy ? .attempt : .step(setup.step) }
+    /// With the app of another account there is nothing to fill in, even when the attempt fails.
+    private var page: Page { setup.isBusy || setup.lender != nil ? .attempt : .step(setup.step) }
+
+    /// The same service with a token instead of the browser, or the other way around.
+    private var ways: some View {
+        HStack(spacing: NTheme.Space.xs) {
+            ForEach(setup.otherWays, id: \.auth) { way in
+                NButton(ConnectionWords.use(way), kind: .ghost) { setup.use(way) }
+            }
+        }
+    }
 
     /// For who has been here before.
     @ViewBuilder
     private var shortcuts: some View {
-        if !setup.isAtTheEnd {
+        if !setup.isAtTheEnd, setup.lender == nil {
             NButton(L("Já tenho", "I already have it"), kind: .ghost) { setup.advance(toEnd: true) }.transition(.opacity)
         }
     }
 }
 
 // MARK: - A page
+
+/// Nothing to fill in: the browser does it all.
+private struct SignInView: View {
+    let setup: SetupModel
+
+    var body: some View {
+        VStack(spacing: NTheme.Space.l) {
+            if case .failed(let message) = setup.phase {
+                Text(message).nText(.body, NTheme.textPrimary).multilineTextAlignment(.center).lineLimit(4)
+                    .fixedSize(horizontal: false, vertical: true).frame(maxWidth: 440)
+            }
+            NButton(ConnectionWords.signIn(to: setup.form.entry), symbol: "arrow.up.right", kind: .primary, size: .large) { setup.submit() }
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
 
 private struct SetupStepView: View {
     let model: ConnectionsModel
@@ -70,15 +98,44 @@ private struct SetupStepView: View {
                     ForEach(setup.steps[step].copies, id: \.self) { CopyChip(text: $0, system: model.services.system) }
                 }
             }
-            if let page = setup.steps[step].page {
+            if !setup.steps[step].choices.isEmpty { ChoicePicker(setup: setup, choices: setup.steps[step].choices) }
+            if let page {
                 NButton(page.title.text, symbol: "arrow.up.right", kind: .primary, size: .large) {
                     model.services.system.open(page.url)
                     setup.advance()
                 }
+            } else if step < setup.steps.count - 1 {
+                // Several things to copy, one at a time: only the person knows when the last one is there.
+                NButton(L("Continuar", "Continue"), kind: .primary, size: .large) { setup.advance() }
             }
             if step == setup.steps.count - 1 { ValueField(model: model, setup: setup) }
         }
         .frame(maxWidth: .infinity)
+    }
+
+    private var page: SetupStep.Page? {
+        let step = setup.steps[step]
+        return step.choices.indices.contains(setup.choice) ? step.choices[setup.choice].page : step.page
+    }
+}
+
+/// How much the assistant may do at the service. The page that opens has the permissions of the choice filled in.
+private struct ChoicePicker: View {
+    @Bindable var setup: SetupModel
+    let choices: [SetupStep.Choice]
+
+    var body: some View {
+        VStack(spacing: NTheme.Space.s) {
+            NSegmented(
+                choices.enumerated().map { NOption($0.offset, $0.element.title.text) }, selection: $setup.choice,
+                label: L("O que o Nocthly pode fazer", "What Nocthly may do")
+            )
+            if choices.indices.contains(setup.choice) {
+                Text(choices[setup.choice].detail.text).nText(.caption, NTheme.textSecondary).multilineTextAlignment(.center)
+                    .contentTransition(.opacity)
+            }
+        }
+        .nAnimation(.control, value: setup.choice)
     }
 }
 
@@ -210,24 +267,48 @@ private struct ValueMark: View {
 // MARK: - The attempt
 
 private struct AttemptView: View {
+    let model: ConnectionsModel
     let setup: SetupModel
 
     var body: some View {
         VStack(spacing: NTheme.Space.l) {
-            if setup.phase == .done {
+            switch setup.phase {
+            case .done:
                 NCheckmark(size: 30).transition(.opacity)
                 Text(L("Conectado", "Connected")).nText(.heading, NTheme.textPrimary).transition(.opacity)
-            } else {
+            case .connecting, .waiting:
                 HStack(spacing: NTheme.Space.m) {
                     NSpinner(size: 15, color: NTheme.textSecondary)
                     Text(words).nText(.heading, NTheme.textPrimary).contentTransition(.opacity)
                 }
-                NButton(L("Cancelar", "Cancel"), kind: .ghost) { setup.cancel() }
+                NButton(L("Cancelar", "Cancel"), kind: .ghost, action: cancel)
+            case .failed(let message):
+                Text(message).nText(.body, NTheme.textPrimary).multilineTextAlignment(.center).lineLimit(4)
+                    .fixedSize(horizontal: false, vertical: true).frame(maxWidth: 440).transition(.opacity)
+                NButton(L("Tentar de novo", "Try again"), kind: .primary) { setup.submit() }
+            case .filling:
+                EmptyView()
             }
+            if setup.lender != nil, setup.phase != .done { otherApp }
         }
         .frame(maxWidth: .infinity)
         .nAnimation(.control, value: setup.phase)
         .accessibilityElement(children: .contain)
+    }
+
+    /// The company says no in the browser, and nobody tells this app about it. So the way out is always there.
+    private var otherApp: some View {
+        HStack(spacing: NTheme.Space.xs) {
+            Text(ConnectionWords.otherApp(setup.form.entry.id)).nText(.caption, NTheme.textSecondary)
+            NButton(L("Criar app", "Make an app"), size: .small) { setup.makeApp() }
+        }
+        .transition(.opacity)
+    }
+
+    private func cancel() {
+        setup.cancel()
+        // There is no page of the guide to go back to.
+        if setup.lender != nil { model.goBack() }
     }
 
     private var words: String {

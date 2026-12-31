@@ -24,9 +24,12 @@ Os textos completos das licenças e os arquivos NOTICE vão dentro do app, em `A
 | [Geist e Geist Mono](https://github.com/vercel/geist-font) | OFL-1.1, texto em `NocthlyDesign/Resources/Fonts/OFL.txt` | Fonte da interface |
 | [Simple Icons](https://github.com/simple-icons/simple-icons) | CC0-1.0 | Traçado de parte dos logos |
 | [gilbarbara/logos](https://github.com/gilbarbara/logos) | CC0-1.0 | Traçado de parte dos logos |
+| [thesvg](https://github.com/glincker/thesvg) | MIT | Letras do logo do vidIQ |
 | [Lobe Icons](https://github.com/lobehub/lobe-icons) | MIT | Traçado de parte dos logos de IA |
 | [Listas de palavras do BIP-39](https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki) | MIT | Reconhecer frases de recuperação de carteiras, para não guardá-las nos copiados |
 | [Lucide](https://github.com/lucide-icons/lucide) | ISC | Ícones do filme em `docs/video`. Não vão dentro do app |
+
+Dois logos não têm desenho livre completo e foram refeitos a partir do que a própria empresa mostra: o do Superhuman, do site superhuman.com, e o círculo e o triângulo do vidIQ, do ícone de vidiq.com. No do PostHog, o ouriço é branco, para aparecer sobre o preto.
 
 As licenças acima cobrem o desenho dos arquivos, não as marcas. Nomes e logos são de seus donos, aparecem só para identificar o serviço e não indicam parceria nem apoio.
 

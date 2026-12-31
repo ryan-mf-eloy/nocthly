@@ -9,21 +9,23 @@ final class BrowserSignIn: OAuthAuthorizationDelegate {
 
     private let listener: LoopbackListener?
     private let canPresent: MutexBox<Bool>
+    private let account: String?
     /// The server that is about to be asked.
     private let issuer = MutexBox<String?>(nil)
     private let openURL: @Sendable (URL) async -> Void
     private let onWaiting: @Sendable (Bool) async -> Void
     private let onMissingScopes: @Sendable (Set<String>) async -> Void
 
-    /// `onWaiting` hears when the browser opens and when the answer arrives. `onMissingScopes` hears what a server wants
+    /// `account` is the one to sign in to again, when it is known. `onWaiting` hears when the browser opens and when the answer arrives. `onMissingScopes` hears what a server wants
     /// beyond what the person agreed to, when nobody is there to be asked.
     init(
-        isInteractive: Bool, openURL: @escaping @Sendable (URL) async -> Void,
+        isInteractive: Bool, account: String? = nil, openURL: @escaping @Sendable (URL) async -> Void,
         onWaiting: @escaping @Sendable (Bool) async -> Void,
         onMissingScopes: @escaping @Sendable (Set<String>) async -> Void = { _ in }
     ) throws {
         listener = isInteractive ? try LoopbackListener() : nil
         canPresent = MutexBox(isInteractive)
+        self.account = account
         self.openURL = openURL
         self.onWaiting = onWaiting
         self.onMissingScopes = onMissingScopes
@@ -69,7 +71,7 @@ final class BrowserSignIn: OAuthAuthorizationDelegate {
             let state = URLComponents(url: url, resolvingAgainstBaseURL: false)?
                 .queryItems?.first(where: { $0.name == "state" })?.value
         else { throw ConnectionError.signInRequired }
-        let page = Self.adjusted(url)
+        let page = Self.adjusted(url, account: account)
         guard ["https", "http"].contains(page.scheme?.lowercased()) else { throw ConnectionError.invalidAddress }
 
         listener.expect(state: state, issuer: issuer.withLock { $0 })
@@ -92,13 +94,24 @@ final class BrowserSignIn: OAuthAuthorizationDelegate {
         }
     }
 
-    /// Google only issues a refresh token when asked with its own parameters.
-    static func adjusted(_ url: URL) -> URL {
-        guard url.host?.lowercased() == "accounts.google.com",
+    /// Google only issues a refresh token when asked with its own parameters. It goes on with the account that is open in
+    /// the browser unless told to ask, or told which one: https://developers.google.com/identity/protocols/oauth2/native-app
+    /// GitHub does the same: https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps
+    static func adjusted(_ url: URL, account: String? = nil) -> URL {
+        guard let host = url.host?.lowercased(), ["accounts.google.com", "github.com"].contains(host),
             var components = URLComponents(url: url, resolvingAgainstBaseURL: false)
         else { return url }
         let present = Set(components.queryItems?.map(\.name) ?? [])
-        let extra = [("access_type", "offline"), ("prompt", "consent")].filter { !present.contains($0.0) }
+        let isGitHub = host == "github.com"
+        let hint = account.flatMap { isGitHub || $0.contains("@") ? $0.addingPercentEncoding(withAllowedCharacters: .alphanumerics) : nil }
+        var extra: [(String, String)]
+        if isGitHub {
+            extra = [hint.map { ("login", $0) } ?? ("prompt", "select_account")]
+        } else {
+            extra = [("access_type", "offline"), ("prompt", hint == nil ? "select_account%20consent" : "consent")]
+            if let hint { extra.append(("login_hint", hint)) }
+        }
+        extra.removeAll { present.contains($0.0) }
         // The encoded form keeps what the SDK escaped, such as "+".
         components.percentEncodedQueryItems = (components.percentEncodedQueryItems ?? [])
             + extra.map { URLQueryItem(name: $0.0, value: $0.1) }

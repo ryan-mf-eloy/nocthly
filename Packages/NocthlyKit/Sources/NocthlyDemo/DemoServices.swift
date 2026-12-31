@@ -34,7 +34,7 @@ extension AppServices {
             ],
             meetingControl: DemoMeetingControl(live: isEmpty ? nil : DemoData.live),
             capture: DemoCapture(),
-            calendar: DemoCalendar(isEmpty ? [] : DemoData.events),
+            calendar: DemoCalendar(isEmpty ? [] : DemoData.events, accounts: isEmpty ? [] : DemoData.calendars),
             permissions: DemoPermissions(),
             secrets: InMemorySecretStore(isEmpty ? [:] : ["anthropicAPI": "demo"]),
             approvals: approvals,
@@ -46,6 +46,17 @@ extension AppServices {
             handoff: AssistantHandoff()
         )
         services.exporter = DemoExporter()
+        services.files = DemoFiles()
+        services.attachments = DemoAttachments()
+        services.dictation = DemoDictation()
+        services.transcriptionKeys = DemoTranscriptionKeys()
+        if let calendar = services.calendar as? DemoCalendar {
+            services.calendarDesk = CalendarDesk(calendar, own: DemoCalendarSignIn(calendar), permissions: services.permissions)
+        }
+        services.linkPreviews = DemoLinkPreviews(isEmpty ? [:] : DemoData.sites)
+        services.glossary = DemoGlossary(isEmpty ? [] : DemoData.terms)
+        services.memories = DemoMemories(isEmpty ? [] : DemoData.memories)
+        services.knowledge = DemoKnowledge(isEmpty ? [] : DemoData.knowledge)
         return services
     }
 }
@@ -134,12 +145,13 @@ public final class DemoMeetings: MeetingsRepository {
     public func save(_ meeting: Meeting) {
         items.withLock { all in
             var meeting = meeting
-            if let known = all[meeting.id] { meeting.projectID = known.meeting.projectID }
+            if let known = all[meeting.id] { (meeting.projectID, meeting.event) = (known.meeting.projectID, known.meeting.event) }
             all[meeting.id, default: MeetingRecord(meeting: meeting)].meeting = meeting
         }
         broadcaster.send(())
     }
     func move(_ id: UUID, to projectID: UUID?) { items.withLock { $0[id]?.meeting.projectID = projectID }; broadcaster.send(()) }
+    public func link(_ id: UUID, to event: CalendarEvent?) { items.withLock { $0[id]?.meeting.link(to: event) }; broadcaster.send(()) }
     public func append(_ segments: [TranscriptSegment], to meetingID: UUID) {
         items.withLock { $0[meetingID]?.segments += segments }
         broadcaster.send(())
@@ -295,9 +307,18 @@ public final class DemoMeetingControl: MeetingControlling {
         liveBroadcaster.send(live)
         return DemoData.meetingID
     }
-    public func setProject(_ id: UUID?) {
+    public func setProject(_ id: UUID?) { change { $0.record.meeting.projectID = id } }
+    public func link(to event: CalendarEvent?) { change { $0.record.meeting.link(to: event) } }
+    public func setLanguage(_ locale: String) -> Bool {
+        change { $0.record.meeting.language = locale }
+        return true
+    }
+    private func change(_ body: (inout LiveMeeting) -> Void) {
         let live = current.withLock { live in
-            live?.record.meeting.projectID = id
+            if var changed = live {
+                body(&changed)
+                live = changed
+            }
             return live
         }
         liveBroadcaster.send(live)
@@ -344,6 +365,37 @@ public final class DemoNoteImages: NoteImageStoring {
     public func url(for path: String) -> URL? { files.withLock { $0[path] } }
 }
 
+/// Says what a file is by its name, and that there is something in it.
+public struct DemoFiles: FileReading {
+    public init() {}
+    public func describe(_ url: URL) throws -> FileAttachment {
+        let kind: FileAttachment.Kind = switch url.pathExtension.lowercased() {
+        case "": throw FileReadingError.folder
+        case "pdf", "doc", "docx", "rtf", "html": .document
+        case "xlsx", "csv": .sheet
+        case "pptx": .slides
+        case "png", "jpg", "jpeg", "heic": .image
+        case "mp3", "m4a", "wav": .audio
+        case "mp4", "mov": .video
+        default: .text
+        }
+        return FileAttachment(name: url.lastPathComponent, kind: kind, mimeType: kind == .document ? "application/pdf" : "text/plain", byteCount: 184_000)
+    }
+    public func read(_ url: URL) -> FileContent { FileContent(text: L("Checklist do lançamento", "Launch checklist")) }
+}
+
+/// Copies nothing: a file stays where it is, and one nobody added is anywhere.
+public final class DemoAttachments: AttachmentsRepository {
+    private let files: MutexBox<[UUID: URL]>
+    private let contents = MutexBox<[UUID: FileContent]>([:])
+    public init(_ files: [UUID: URL] = [:]) { self.files = MutexBox(files) }
+    public func add(_ file: FileAttachment, from url: URL) { files.withLock { $0[file.id] = url } }
+    public func url(for id: UUID) -> URL? { files.withLock { $0[id] } ?? URL(fileURLWithPath: "/tmp/nocthly-demo/\(id.uuidString)") }
+    public func content(of id: UUID) -> FileContent? { contents.withLock { $0[id] } }
+    public func save(_ content: FileContent, of id: UUID) { contents.withLock { $0[id] = content } }
+    public func delete(id: UUID) { files.withLock { $0[id] = nil }; contents.withLock { $0[id] = nil } }
+}
+
 /// A Mac with two drives, one of them not signed in, and without the others.
 public struct DemoStorage: StorageLocating {
     public init() {}
@@ -369,7 +421,7 @@ public struct DemoEraser: DataErasing {
     private let isEmpty: Bool
     public init(isEmpty: Bool = false) { self.isEmpty = isEmpty }
     public func count() -> StoredDataCount {
-        isEmpty ? StoredDataCount() : StoredDataCount(conversations: 12, meetings: 8, notes: 34, captures: 21, connections: 3, clips: 57, projects: 2)
+        isEmpty ? StoredDataCount() : StoredDataCount(conversations: 12, meetings: 8, notes: 34, captures: 21, connections: 3, clips: 57, projects: 2, terms: 12, memories: 5, knowledge: 2)
     }
     public func erase(_ scope: DataScope) {}
 }
@@ -389,12 +441,102 @@ public struct DemoUpdates: UpdateChecking {
     }
 }
 
-public struct DemoCalendar: CalendarService {
-    private let items: [CalendarEvent]
-    public init(_ events: [CalendarEvent]) { items = events }
-    public func events(from start: Date, to end: Date) -> [CalendarEvent] { items }
-    public func changes() -> AsyncStream<Void> { AsyncStream { _ in } }
+public final class DemoCalendar: CalendarService {
+    private let items: MutexBox<[CalendarEvent]>
+    private let list: MutexBox<[CalendarAccount]>
+    private let broadcaster = ChangeBroadcaster<Void>()
+
+    public init(_ events: [CalendarEvent], accounts: [CalendarAccount] = []) {
+        items = MutexBox(events)
+        list = MutexBox(accounts)
+    }
+
+    public func events(from start: Date, to end: Date) -> [CalendarEvent] { items.withLock { $0 } }
+    public func changes() -> AsyncStream<Void> { broadcaster.stream() }
     public func addReminder(title: String, notes: String?, due: Date?) {}
+    public func accounts() -> [CalendarAccount] { list.withLock { $0 } }
+    public func hasOwnAccounts() -> Bool { accounts().contains { $0.route != .mac } }
+
+    public func reply(_ reply: EventReply, to event: CalendarEvent) {
+        items.withLock { items in for index in items.indices where items[index].id == event.id { items[index].reply = reply } }
+        broadcaster.send(())
+    }
+
+    public func create(_ draft: CalendarDraft, in place: String?) -> CalendarEvent {
+        let event = CalendarEvent(
+            id: UUID().uuidString, title: draft.title, start: draft.start, end: draft.end, isAllDay: draft.isAllDay, attendees: draft.guests, location: draft.location
+        )
+        items.withLock { $0.append(event) }
+        broadcaster.send(())
+        return event
+    }
+
+    func change(_ change: (inout [CalendarAccount]) -> Void) {
+        list.withLock(change)
+        broadcaster.send(())
+    }
+}
+
+/// Signs in to an account that nobody has, after a moment.
+struct DemoCalendarSignIn: CalendarConnecting {
+    let calendar: DemoCalendar
+    init(_ calendar: DemoCalendar) { self.calendar = calendar }
+
+    var routes: [CalendarAccount.Route] { [.google, .outlook] }
+
+    func signIn(_ route: CalendarAccount.Route, again accountID: String?) async throws -> String {
+        try await Task.sleep(for: .seconds(1.6))
+        let id = accountID ?? UUID().uuidString
+        calendar.change { accounts in
+            if let index = accounts.firstIndex(where: { $0.id == id }) { return accounts[index].problem = nil }
+            accounts.append(CalendarAccount(
+                id: id, route: route, serviceID: route == .google ? "google-calendar" : "outlook", name: "luiza.prado@example.com",
+                calendars: [.init(id: "\(id)/1", name: L("Pessoal", "Personal"), colorHex: "#33B679")]
+            ))
+        }
+        return id
+    }
+
+    func approvalPage(for route: CalendarAccount.Route) -> URL? { route == .outlook ? URL(string: "https://example.com/approve") : nil }
+    func remove(_ accountID: String) { calendar.change { $0.removeAll { $0.id == accountID } } }
+    func removeAll() { calendar.change { $0.removeAll { $0.route != .mac } } }
+}
+
+/// Hears what it was given, and goes on until the person has enough.
+public final class DemoDictation: DictationService {
+    private let updates: [DictationUpdate]?
+    private let error: DictationProblem?
+    private let current = MutexBox<AsyncThrowingStream<DictationUpdate, any Error>.Continuation?>(nil)
+
+    public init(_ updates: [DictationUpdate]? = nil, error: DictationProblem? = nil) {
+        self.updates = updates
+        self.error = error
+    }
+
+    public func listen(locale: String?, vocabulary: [String]) -> AsyncThrowingStream<DictationUpdate, any Error> {
+        let (stream, continuation) = AsyncThrowingStream<DictationUpdate, any Error>.makeStream()
+        for update in updates ?? Self.sample { continuation.yield(update) }
+        if let error { continuation.finish(throwing: error) }
+        current.withLock { $0 = continuation }
+        return stream
+    }
+
+    public func finish() async { current.withLock { $0 }?.finish() }
+
+    private static var sample: [DictationUpdate] {
+        [
+            .listening, .level(0.8),
+            .text(
+                settled: L("Resuma a reunião de ontem", "Summarize yesterday's meeting"),
+                volatile: L("e diga o que ficou para a Marina", "and tell me what is left for Marina")
+            ),
+        ]
+    }
+}
+
+public struct DemoTranscriptionKeys: TranscriptionKeyTesting {
+    public init() {}
+    public func test(_ key: String, for engine: TranscriptionEngineID) async throws {}
 }
 
 public struct DemoPermissions: PermissionsService {

@@ -596,12 +596,16 @@ import Testing
         let screen = Screen([note("# Plano\nO beta atrasou")])
         await screen.load()
         let notion = ConnectionConfig(name: "Notion", catalogID: "notion", transport: .http(url: URL(filePath: "/")))
-        screen.model.send(to: notion)
+        screen.model.send(to: NoteDestination(config: notion, name: "Notion"))
         let draft = screen.services.handoff.take()
         // The person reads it before anything goes out.
         #expect(draft?.sendsNow == false)
         #expect(draft?.text.contains("Notion") == true)
         #expect(draft?.context.notes.first?.contains("O beta atrasou") == true)
+
+        // With two accounts the assistant is told which one, and the person reads it.
+        screen.model.send(to: NoteDestination(config: notion, name: "Notion", account: "bia@example.com"))
+        #expect(screen.services.handoff.take()?.text.contains("bia@example.com") == true)
         screen.close()
     }
 
@@ -613,6 +617,21 @@ import Testing
         }
         let following = Task { await screen.model.followConnections() }
         await eventually { screen.model.destinations.map(\.name) == ["Notion", "Slack"] }
+        following.cancel()
+        screen.close()
+    }
+
+    @Test func offersEachAccountOfAService() async throws {
+        let entry = CatalogEntry(
+            id: "gmail", name: "Gmail", summary: BilingualText("", ""), transport: .http(url: try #require(URL(string: "https://mail.example.com/mcp"))),
+            auth: .oauth, signIn: .oneClick, helpURL: URL(filePath: "/"), symbol: "envelope"
+        )
+        let screen = Screen([note("a")]) { $0.connections = ConnectionsOfACatalogue(entries: [entry]) }
+        for name in ["Gmail", "Casa"] {
+            try await screen.services.connections.save(ConnectionConfig(name: name, catalogID: "gmail", transport: entry.transport), secret: nil)
+        }
+        let following = Task { await screen.model.followConnections() }
+        await eventually { screen.model.destinations.filter { $0.name == "Gmail" }.map(\.account) == ["Gmail", "Casa"] }
         following.cancel()
         screen.close()
     }

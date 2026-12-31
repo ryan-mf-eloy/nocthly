@@ -147,10 +147,10 @@ extension MeetingsFeatureSuite {
         @Test func theNoticeSaysWhereItWillGo() async {
             let services = await services()
             services.projectDesk.use(casa.id)
-            await MeetingPeeks.announce(call, services: services, in: notch)
+            await MeetingPeeks.announce(call, settings: AppSettings.Meetings(), services: services, in: notch)
             #expect(notch.state.peeks.first?.message == "Review · Casa")
-            #expect(inLanguage(.english) { MeetingPeeks.detected(DetectedMeeting(bundleID: "b", appName: "Zoom"), in: aurora).message } == "Should Nocthly assist in Aurora?")
-            await MeetingPeeks.announce(nil, services: services, in: notch)
+            #expect(inLanguage(.english) { MeetingPeeks.detected(CallDetails(call: DetectedMeeting(bundleID: "b", appName: "Zoom")), in: aurora).message } == "Should Nocthly assist in Aurora?")
+            await MeetingPeeks.announce(nil, settings: AppSettings.Meetings(), services: services, in: notch)
             #expect(notch.state.peeks.isEmpty)
         }
 

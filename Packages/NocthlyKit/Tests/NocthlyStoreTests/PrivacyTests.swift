@@ -83,7 +83,7 @@ struct PrivacyTests {
         #expect(opened.damagedFile == nil)
         #expect(try await NoteStore(database: opened.database).search("guardada", in: nil, limit: 5).count == 1)
         // It is still to be done.
-        #expect(try await opened.database.read(Schema.migrator.appliedMigrations) == ["1", "2"])
+        #expect(try await opened.database.read(Schema.migrator.appliedMigrations) == ["1", "2", "4", "5", "6"])
     }
 
     // MARK: A Mac that goes off
@@ -231,6 +231,23 @@ struct PrivacyTests {
         // Never over the last one.
         #expect(try await exporter.export(to: home.url) != folder)
         #expect(try home.read("meu.txt") == "meu")
+    }
+
+    @Test func whatTheAssistantKnowsGoesInWordsAPersonReads() async throws {
+        let home = try TemporaryFolder(), launch = Project(name: "Lançamento")
+        try await ProjectStore(database: database).save(launch)
+        try await GlossaryStore(database: database).save(GlossaryTerm(term: "OKR", meaning: "Metas do trimestre", sounds: ["oquei erre"], projectID: launch.id))
+        try await MemoryStore(database: database).save(Memory(text: "Prefere reuniões\nde manhã"))
+        try await KnowledgeStore(database: database, files: nil).save(text: "Azul petróleo", titled: "Marca: cores", id: nil, projectID: nil)
+        var settings = AppSettings()
+        (settings.general.userName, settings.assistant.role, settings.ai.instructions) = ("Ana", "Cuido do produto", "Sem rodeios.")
+        let folder = try await DataExporter(database: database) { [settings] in settings }.export(to: home.url)
+        let place = "\(folder.lastPathComponent)/\(L("Assistente", "Assistant"))", page = try home.read("\(place)/\(L("Assistente", "Assistant")).md")
+        for line in ["Ana", "Cuido do produto", "\nSem rodeios.\n", "- **OKR** (Lançamento): Metas do trimestre", "- Prefere reuniões de manhã\n", "- Marca: cores\n"] {
+            #expect(page.contains(line), "\(line)")
+        }
+        #expect(try home.read("\(place)/\(L("Assistente", "Assistant")).json").contains("oquei erre"))
+        #expect(try home.read("\(place)/\(L("Conhecimento", "Knowledge"))/Marca- cores.md") == "Azul petróleo")
     }
 
     @Test func aLongTextThatWasCopiedGoesWhole() async throws {

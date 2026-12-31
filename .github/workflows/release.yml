@@ -1,5 +1,5 @@
 name: Release
-# A tag makes a draft release. The other two only prove that a disk image is built and opens: no secrets, nothing published.
+# A tag makes a draft release. The other two only prove that a disk image is built and opens: not signed, nothing published.
 on:
   push:
     tags: ["v*"]
@@ -41,6 +41,13 @@ jobs:
           NOTARY_KEY_P8: ${{ github.event_name == 'push' && secrets.NOTARY_KEY_P8 || '' }}
           NOTARY_KEY_ID: ${{ github.event_name == 'push' && secrets.NOTARY_KEY_ID || '' }}
           NOTARY_ISSUER: ${{ github.event_name == 'push' && secrets.NOTARY_ISSUER || '' }}
+          # The names of the app at Google and Microsoft, for their calendars. Optional, see docs/AGENDAS.md.
+          GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ github.event_name != 'pull_request' && secrets.GOOGLE_CLIENT_SECRET || '' }}
+          MICROSOFT_CLIENT_ID: ${{ vars.MICROSOFT_CLIENT_ID }}
+          # The same for signing in with GitHub, see docs/GITHUB.md. Its own names cannot start with GITHUB.
+          GH_CLIENT_ID: ${{ vars.GH_CLIENT_ID }}
+          GH_CLIENT_SECRET: ${{ github.event_name != 'pull_request' && secrets.GH_CLIENT_SECRET || '' }}
         run: scripts/release.sh "${VERSION#v}"
       - name: Open it as a person does
         run: scripts/check-release.sh dist/*.dmg

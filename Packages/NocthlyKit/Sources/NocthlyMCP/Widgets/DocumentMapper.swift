@@ -41,6 +41,7 @@ enum DocumentMapper {
         if row.symbol == "doc.text" || row.symbol == "tablecells" {
             let place = item.text("path", "breadcrumb") ?? item.names("ancestors", "parents").joined(separator: " › ").nonEmpty ?? item.find("parent")?.text("title", "name")
             row.detail = .page(.init(kind: row.symbol == "tablecells" ? .database : .page, emoji: emoji(item.find("icon")) ?? title.emoji, place: place))
+            if kind == "page" { context.mark(&row, as: Things.page(item["id"]?.stringValue, context)) }
         }
         return row
     }
@@ -56,9 +57,10 @@ enum DocumentMapper {
         // The nearest comes first.
         let parents = path.map { $0.matches(of: /\btitle="([^"]{1,80})"/).map { Markup.decoded(String($0.1)) }.reversed().joined(separator: " › ") }
         guard !markdown.isEmpty || url != nil else { return nil }
-        let about = WidgetModel.Row(id: url?.absoluteString ?? name, title: split.rest, url: url, detail: .page(.init(
+        var about = WidgetModel.Row(id: url?.absoluteString ?? name, title: split.rest, url: url, detail: .page(.init(
             emoji: emoji(icon) ?? emoji(element["icon"].map { .string($0) }) ?? split.emoji, place: parents?.nonEmpty
         )))
+        context.mark(&about, as: Things.page(url?.absoluteString, context))
         return context.page(about, markdown, title: name, place: "")
     }
 

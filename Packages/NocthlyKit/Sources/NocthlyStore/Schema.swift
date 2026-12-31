@@ -4,12 +4,21 @@ import GRDB
 /// Released migrations never change. Add a new one instead.
 enum Schema {
     /// The last migration that the code depends on. Those after it only clean up.
-    static let required = "2"
+    static let required = "6"
 
     static var migrator: DatabaseMigrator {
         var migrator = DatabaseMigrator()
         migrator.registerMigration("1") { try $0.execute(sql: version1) }
         migrator.registerMigration("2") { try $0.execute(sql: version2) }
+        // Before the next one, which may never end where an index is damaged, and must not keep this from existing.
+        migrator.registerMigration("4") { try $0.execute(sql: version4) }
+        migrator.registerMigration("5") { db in
+            // Some builds from before the release had it in the one above.
+            guard try !db.columns(in: "conversation").contains(where: { $0.name == "hasNotes" }) else { return }
+            // Nobody knows it of the conversations from before.
+            try db.execute(sql: "ALTER TABLE conversation ADD COLUMN hasNotes INTEGER NOT NULL DEFAULT 1")
+        }
+        migrator.registerMigration("6") { try $0.execute(sql: version6) }
         // Until here, what was deleted stayed in the search tables. Once: from here on each deletion does it.
         migrator.registerMigration("3") { db in
             for index in ["note_search", "segment_search"] { try NocthlyDatabase.forgetWords(in: index, db) }
@@ -236,5 +245,109 @@ enum Schema {
             VALUES ('delete', old.pk, old.text, old.title, old.sourceName);
             INSERT INTO clip_search(rowid, text, title, sourceName) VALUES (new.pk, new.text, new.title, new.sourceName);
         END;
+        """
+    private static let version4 = """
+        ALTER TABLE connection ADD COLUMN account TEXT;
+        ALTER TABLE connection ADD COLUMN toolKey TEXT;
+        -- Every `toolKey` ever given. One is not given again after its connection is gone.
+        CREATE TABLE used_tool_key (key TEXT PRIMARY KEY) WITHOUT ROWID;
+
+        -- A calendar that was signed in to here, without the servers of `connection`. Its tokens are in the keychain.
+        CREATE TABLE calendar_account (
+            pk INTEGER PRIMARY KEY,
+            id BLOB NOT NULL UNIQUE,
+            route TEXT NOT NULL,
+            name TEXT NOT NULL,
+            createdAt REAL NOT NULL
+        );
+
+        -- What the person did on the widgets of a conversation: a `WidgetDeed`.
+        CREATE TABLE deed (
+            pk INTEGER PRIMARY KEY,
+            conversationID BLOB NOT NULL REFERENCES conversation(id) ON DELETE CASCADE,
+            deed TEXT NOT NULL
+        );
+        CREATE INDEX deed_order ON deed(conversationID);
+
+        -- The picture is in `Clips/<id>/`, and leaves with the clip.
+        CREATE TABLE link_preview (
+            clipID BLOB PRIMARY KEY REFERENCES clip(id) ON DELETE CASCADE,
+            title TEXT,
+            summary TEXT,
+            siteName TEXT,
+            hasImage INTEGER NOT NULL,
+            fetchedAt REAL NOT NULL
+        ) WITHOUT ROWID;
+
+        CREATE TABLE term (
+            pk INTEGER PRIMARY KEY,
+            id BLOB NOT NULL UNIQUE,
+            term TEXT NOT NULL,
+            meaning TEXT NOT NULL,
+            sounds TEXT NOT NULL,
+            projectID BLOB REFERENCES project(id) ON DELETE CASCADE,
+            createdAt REAL NOT NULL
+        );
+        CREATE TABLE memory (
+            pk INTEGER PRIMARY KEY,
+            id BLOB NOT NULL UNIQUE,
+            text TEXT NOT NULL,
+            projectID BLOB REFERENCES project(id) ON DELETE CASCADE,
+            conversationID BLOB REFERENCES conversation(id) ON DELETE SET NULL,
+            createdAt REAL NOT NULL,
+            updatedAt REAL NOT NULL
+        );
+        CREATE TABLE knowledge (
+            pk INTEGER PRIMARY KEY,
+            id BLOB NOT NULL UNIQUE,
+            kind TEXT NOT NULL,
+            title TEXT NOT NULL,
+            url TEXT,
+            -- As the person wrote it. Of files and folders only the passages are kept.
+            text TEXT,
+            projectID BLOB REFERENCES project(id) ON DELETE CASCADE,
+            state TEXT NOT NULL,
+            skippedCount INTEGER NOT NULL,
+            createdAt REAL NOT NULL,
+            updatedAt REAL NOT NULL
+        );
+        -- One file of a source, to read again only what changed. Also those that could not be read, or they would be tried each time.
+        CREATE TABLE knowledge_file (
+            pk INTEGER PRIMARY KEY,
+            sourceID BLOB NOT NULL REFERENCES knowledge(id) ON DELETE CASCADE,
+            path TEXT NOT NULL,
+            modifiedAt REAL,
+            byteCount INTEGER NOT NULL,
+            -- `KnowledgeSource.Problem`
+            problem TEXT,
+            UNIQUE (sourceID, path)
+        );
+        CREATE TABLE passage (
+            pk INTEGER PRIMARY KEY,
+            fileID INTEGER NOT NULL REFERENCES knowledge_file(pk) ON DELETE CASCADE,
+            place TEXT,
+            text TEXT NOT NULL,
+            -- The names of what it is in, which are only searched.
+            subject TEXT NOT NULL
+        );
+        CREATE INDEX passage_file ON passage(fileID);
+        CREATE VIRTUAL TABLE passage_search USING fts5(
+            text, subject, content='passage', content_rowid='pk',
+            tokenize='unicode61 remove_diacritics 2', prefix='1 2 3'
+        );
+        CREATE TRIGGER passage_inserted AFTER INSERT ON passage BEGIN
+            INSERT INTO passage_search(rowid, text, subject) VALUES (new.pk, new.text, new.subject);
+        END;
+        CREATE TRIGGER passage_deleted AFTER DELETE ON passage BEGIN
+            INSERT INTO passage_search(passage_search, rowid, text, subject) VALUES ('delete', old.pk, old.text, old.subject);
+        END;
+        """
+
+    // `event` is a `LinkedEvent`. Its id is also in a column, to find what belongs to an event and to its series.
+    private static let version6 = """
+        ALTER TABLE meeting ADD COLUMN event TEXT;
+        ALTER TABLE meeting ADD COLUMN language TEXT;
+        ALTER TABLE note ADD COLUMN event TEXT;
+        CREATE INDEX meeting_event ON meeting(calendarEventID) WHERE calendarEventID IS NOT NULL;
         """
 }

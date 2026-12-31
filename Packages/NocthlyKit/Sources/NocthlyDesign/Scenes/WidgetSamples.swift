@@ -345,6 +345,13 @@ enum WidgetSamples {
         ), "Supabase", "supabase", title)
     }
 
+    static var users: WidgetModel {
+        let title = L("Usuários ativos por dia", "Daily active users")
+        return number(.init(
+            style: .line, label: title, points: zip(days, [412, 438, 401, 377, 460, 498, 512, 505, 489, 530, 561, 548, 602, 634]).map { .init($0, $1) }
+        ), "PostHog", "posthog", title)
+    }
+
     static var bars: WidgetModel {
         let title = L("Visitas por país", "Visits by country")
         return number(.init(style: .bars, label: title, points: [

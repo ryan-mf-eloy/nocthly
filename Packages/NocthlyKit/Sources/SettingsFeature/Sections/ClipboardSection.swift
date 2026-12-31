@@ -19,6 +19,12 @@ struct ClipboardSection: View {
                 .setting(.clipboardHistory)
                 if isOn { going.setting(.clipboardPause).transition(.opacity) }
                 days.setting(.clipboardDays)
+                NToggle(
+                    SettingID.clipboardPreviews.title, detail: L("O site vê uma visita deste Mac", "The site sees a visit from this Mac"),
+                    isOn: $settings.settings.clipboard.previewsLinks
+                )
+                .settingsLine()
+                .setting(.clipboardPreviews)
             }
             VStack(alignment: .leading, spacing: NTheme.Space.xs) {
                 SettingsGroup(L("Nunca é guardado", "Never saved")) {

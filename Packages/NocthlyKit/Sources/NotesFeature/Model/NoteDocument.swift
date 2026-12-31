@@ -173,6 +173,9 @@ final class NoteDocument: Identifiable {
     /// Only what this page believes. Whoever calls it tells the repository, once the note is there.
     func setProject(_ id: UUID?) { note.projectID = id }
 
+    /// Only what this page believes, as with the project.
+    func setEvent(_ event: LinkedEvent?) { note.event = event }
+
     /// Takes a version changed outside the screen, unless it would replace text the person has just written.
     /// The saver then finds the other version when it writes, and keeps it.
     func adopt(_ stored: Note) {

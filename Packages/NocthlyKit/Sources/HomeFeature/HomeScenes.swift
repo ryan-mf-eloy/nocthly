@@ -9,7 +9,14 @@ public enum HomeScenes {
         [
             // At rest, with the keyboard in another app: no caret, and the keys that bring it.
             scene("home-next-event", HomeSamples.services(events: [HomeSamples.nextCall], captures: HomeSamples.captures)),
+            // The same meeting last week was transcribed.
+            scene("home-event-series", HomeSamples.services(events: [HomeSamples.nextCall], met: HomeSamples.lastWeek)),
             scene("home-later-event", HomeSamples.services(events: [HomeSamples.laterCall])),
+            // Somebody asks whether the person goes: three notches to answer, the one that was given, and one that did not get there.
+            scene("home-invitation", HomeSamples.services(events: [HomeSamples.invitation(.pending)])),
+            scene("home-invitation-answered", HomeSamples.services(events: [HomeSamples.invitation(.tentative)])),
+            scene("home-invitation-failed", HomeSamples.refusing(HomeSamples.invitation(.pending))),
+            scene("home-invitation-mac", HomeSamples.services(events: [HomeSamples.macInvitation])),
             scene("home-free", HomeSamples.services(events: [])),
             scene("home-meeting", HomeSamples.services(live: DemoData.live)),
             scene("home-recording", HomeSamples.services(recordingSince: DemoData.now.addingTimeInterval(-74))),
@@ -21,6 +28,15 @@ public enum HomeScenes {
             scene("home-ready", HomeSamples.services(events: [HomeSamples.nextCall]), hasKeyboard: true),
             scene("home-typing", HomeSamples.services(), question: L("lança", "launch"), height: 36 + 6 + 40 + 8 + 5 * 36 + 9 + 20),
             scene("home-long-question", HomeSamples.services(), question: HomeSamples.longQuestion, height: 36 + 6 + 120 + 8 + 2 * 36 + 9 + 20),
+            // Speaking instead: while it is heard, the first time in a language, and without the microphone.
+            scene("home-dictating", HomeSamples.services(), speaks: true, height: 36 + 6 + 80 + 8 + 2 * 36 + 9 + 20),
+            scene(
+                "home-dictation-language", HomeSamples.speaking(DemoDictation([.preparing(progress: 0.42)])), speaks: true,
+                height: 36 + 6 + 40 + 40 + 14 + 96 + 20
+            ),
+            scene(
+                "home-dictation-problem", HomeSamples.speaking(DemoDictation(error: .noMicrophone)), speaks: true, height: 36 + 6 + 40 + 40 + 14 + 96 + 20
+            ),
             // With projects: everything together, one of them in use, and one with nothing in it.
             scene("home-projects", HomeSamples.services(events: [HomeSamples.nextCall]), projects: .everything),
             scene("home-project", HomeSamples.services(events: DemoData.events), projects: .one(DemoData.launchProjectID)),
@@ -38,7 +54,7 @@ public enum HomeScenes {
 
     private static func scene(
         _ name: String, _ services: AppServices, activities: [LiveActivity] = [], approval: ApprovalRequest? = nil, question: String = "",
-        hasModel: Bool = true, hasKeyboard: Bool = false, projects: Projects = .none, height: CGFloat? = nil
+        speaks: Bool = false, hasModel: Bool = true, hasKeyboard: Bool = false, projects: Projects = .none, height: CGFloat? = nil
     ) -> SnapshotScene {
         let notch = NotchModel()
         notch.send(.open(.home))
@@ -59,6 +75,8 @@ public enum HomeScenes {
                 .environment(\.nShowsProjects, projects == .open)
                 .nocthlyEnvironment()
                 .task { if projects != .none { await desk.reload() } }
+                // Not before there is a field: the scenes are made long before they are drawn.
+                .onAppear { if speaks { model.dictation.start() } }
         }
     }
 }
@@ -67,9 +85,10 @@ public enum HomeScenes {
 private enum HomeSamples {
     static func services(
         live: LiveMeeting? = nil, events: [CalendarEvent] = DemoData.events, captures: [CaptureItem] = [], recordingSince: Date? = nil,
-        playing: NowPlaying? = nil
+        playing: NowPlaying? = nil, met: Meeting? = nil
     ) -> AppServices {
         var services = AppServices.demo()
+        if let met { services.meetings = DemoMeetings([MeetingRecord(meeting: met)]) }
         services.media = DemoMedia(playing)
         services.meetingControl = DemoMeetingControl(live: live)
         services.calendar = DemoCalendar(events)
@@ -78,6 +97,21 @@ private enum HomeSamples {
         captures.forEach(store.save)
         services.captures = store
         return services
+    }
+
+    static func speaking(_ dictation: DemoDictation) -> AppServices {
+        var services = services()
+        services.dictation = dictation
+        return services
+    }
+
+    static var lastWeek: Meeting {
+        var event = nextCall
+        event.start -= 604_800
+        event.end -= 604_800
+        var known = LinkedEvent(event)
+        known.id = "\(event.id)@1"
+        return Meeting(title: event.title, appName: "Google Meet", startedAt: event.start, endedAt: event.end, attendees: event.attendees, event: known)
     }
 
     static let newProjectID = UUID()
@@ -127,6 +161,30 @@ private enum HomeSamples {
             calendarName: L("Trabalho", "Work"), colorHex: "#34D399", attendees: ["Marina Alves", "Theo Brandt", "Priya Nair"],
             joinURL: URL(string: "https://meet.google.com/abc-defg-hij")
         )
+    }
+
+    static func invitation(_ reply: EventReply) -> CalendarEvent {
+        var event = nextCall
+        event.start += 1200
+        event.end += 1200
+        event.reply = reply
+        return event
+    }
+
+    /// Only the calendar of the Mac can answer it.
+    static var macInvitation: CalendarEvent {
+        var event = laterCall
+        event.awaitsReply = true
+        event.url = URL(filePath: "/System/Applications/Calendar.app")
+        return event
+    }
+
+    static func refusing(_ event: CalendarEvent) -> AppServices {
+        var services = services(events: [event])
+        let desk = CalendarDesk(BrokenCalendar(), permissions: services.permissions)
+        desk.answer(.accepted, to: event)
+        services.calendarDesk = desk
+        return services
     }
 
     static var laterCall: CalendarEvent {
@@ -181,6 +239,7 @@ private struct BrokenCalendar: CalendarService {
     func events(from start: Date, to end: Date) throws -> [CalendarEvent] { throw Broken() }
     func changes() -> AsyncStream<Void> { AsyncStream { _ in } }
     func addReminder(title: String, notes: String?, due: Date?) throws { throw Broken() }
+    func reply(_ reply: EventReply, to event: CalendarEvent) throws { throw CalendarFailure.tooSlow }
 }
 
 private struct BrokenNotes: NotesRepository {

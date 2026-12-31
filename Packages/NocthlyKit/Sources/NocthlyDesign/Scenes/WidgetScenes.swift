@@ -3,7 +3,7 @@ import SwiftUI
 
 /// What the services answer, as it sits in a conversation, and what is about to be sent to them.
 enum WidgetScenes {
-    static func all() -> [SnapshotScene] { agenda + work + talk + pages + pictures + numbers + data + previews }
+    static func all() -> [SnapshotScene] { agenda + work + actions + talk + pages + pictures + numbers + data + previews }
 
     // MARK: - Agenda
 
@@ -26,6 +26,7 @@ enum WidgetScenes {
             widget("agenda-one", WidgetSamples.agenda([today[2]]), 230),
             widget("agenda-free", WidgetSamples.free, 190),
             widget("agenda-week", WidgetSamples.agenda(WidgetSamples.week), 290),
+            scene("agenda-reply", 170) { ReplyStates() },
             scene("agenda-week-open", 440) {
                 NServiceHead(id: "google-calendar", name: "Google Calendar", place: L("próximos dias", "coming days"))
                 NDayLines(WidgetSamples.week.map(NEvent.init), openDay: WidgetSamples.at(0, 0)) { _ in }
@@ -43,12 +44,48 @@ enum WidgetScenes {
         ]
     }
 
+    // MARK: - What can be done
+
+    private static var actions: [SnapshotScene] {
+        let pull = ActionSamples.pullRequest, all = ActionSamples.pullActions()
+        let subject = L("Contrato da Atlas, versão final", "Atlas contract, final version")
+        return [
+            action("pull-request", pull, 236),
+            action("pull-request-approve", pull, 310, ActionSamples.desk(.approve, of: all)),
+            action("pull-request-changes", pull, 330, ActionSamples.desk(.requestChanges, of: all, text: L(
+                "O rosto cobre a hora quando a reunião começa agora. Dá para deslocar o texto?", "The face covers the time when a meeting starts now. Can the text move aside?"
+            ))),
+            action("pull-request-merge", pull, 300, ActionSamples.desk(.merge, of: all)),
+            action("pull-request-merging", pull, 300, ActionSamples.desk(.merge, of: all, .working)),
+            action("pull-request-refused", pull, 330, ActionSamples.desk(.merge, of: all, .failed(
+                "Head branch was modified. Review and try the merge again.", canRetry: true
+            ))),
+            action("pull-request-merged", pull, 236, ActionSamples.desk(after: [ActionSamples.deed(.approve), ActionSamples.deed(.merge)])),
+            action("merge-request", ActionSamples.mergeRequest, 236),
+            action("pull-requests-open", ActionSamples.pullRequests, 260, ActionSamples.desk(after: [ActionSamples.deed(.approve, on: "nocthly/app#212")])),
+            action("issues-status", ActionSamples.issues, 420, ActionSamples.desk(.setStatus, of: ActionSamples.taskActions, serviceID: "linear", choice: "4")),
+            action("mail-answer", ActionSamples.conversation, 440, ActionSamples.desk(.reply, of: ActionSamples.mailActions, title: subject, serviceID: "gmail", text: L(
+                "Oi, Carla. Está tudo certo, assino hoje.", "Hi Carla, all good, I am signing it today."
+            ))),
+            action("mail-archived", ActionSamples.conversation, 330, ActionSamples.desk(after: [ActionSamples.deed(.archive, on: ActionSamples.mail)])),
+            action("agenda-invitation", ActionSamples.agenda, 290),
+            action("agenda-answering", ActionSamples.agenda, 330, ActionSamples.desk(
+                .accept, of: ActionSamples.eventActions, title: L("Revisão do lançamento", "Launch review"), serviceID: "google-calendar"
+            )),
+            action("agenda-answered", ActionSamples.agenda, 290, ActionSamples.desk(after: [ActionSamples.deed(.accept, on: ActionSamples.event)])),
+            action("messages-reply", ActionSamples.messages, 460, ActionSamples.desk(
+                .reply, of: [ActionSamples.messages.about?.actions?.first].compactMap(\.self), serviceID: "slack", text: L("Aprovado, pode subir.", "Approved, go ahead.")
+            )),
+        ]
+    }
+
     // MARK: - Messages and mail
 
     private static var talk: [SnapshotScene] {
         [
             widget("messages", WidgetSamples.messages, 300),
             widget("mail", WidgetSamples.mail, 290),
+            widget("mail-account", mailOfOneAccount, 290),
             widget("mail-open", WidgetSamples.conversation, 414),
         ]
     }
@@ -80,6 +117,7 @@ enum WidgetScenes {
     private static var numbers: [SnapshotScene] {
         [
             widget("number", WidgetSamples.number, 150),
+            widget("line-posthog", WidgetSamples.users, 250),
             widget("line", WidgetSamples.line, 240),
             widget("line-entrance", WidgetSamples.line, 240, entrance: 0.5),
             widget("bars", WidgetSamples.bars, 240),
@@ -103,6 +141,7 @@ enum WidgetScenes {
         [
             preview("message", "slack", "Slack", "slack_send_message", WidgetSamples.sentMessage, 140),
             preview("mail", "gmail", "Gmail", "create_draft", WidgetSamples.sentMail, 300),
+            preview("mail-account", "gmail", "Gmail", "create_draft", WidgetSamples.sentMail, 300, account: "ana@acme.exemplo"),
             preview("event", "google-calendar", "Google Calendar", "create_event", WidgetSamples.sentEvent, 254),
             preview("issue", "linear", "Linear", "save_issue", WidgetSamples.sentIssue, 166),
             preview("page", "notion", "Notion", "notion-create-pages", WidgetSamples.sentPage, 252),
@@ -118,10 +157,23 @@ enum WidgetScenes {
         scene(name, height, now: now, entrance: entrance) { WidgetView(widget: model) { _ in } }
     }
 
+    private static func action(_ name: String, _ model: WidgetModel, _ height: CGFloat, _ desk: WidgetDesk = ActionSamples.desk()) -> SnapshotScene {
+        scene("action-\(name)", height) { WidgetView(widget: model) { _ in }.environment(\.widgetDesk, desk) }
+    }
+
     private static func preview(
-        _ name: String, _ id: String, _ service: String, _ tool: String, _ arguments: JSONValue, _ height: CGFloat
+        _ name: String, _ id: String, _ service: String, _ tool: String, _ arguments: JSONValue, _ height: CGFloat, account: String? = nil
     ) -> SnapshotScene {
-        scene("preview-\(name)", height) { ActionPreview(serviceID: id, serviceName: service, toolName: tool, arguments: arguments) }
+        scene("preview-\(name)", height) {
+            ActionPreview(serviceID: id, serviceName: service, account: account, toolName: tool, arguments: arguments)
+        }
+    }
+
+    /// With more than one at the service, the head says whose it is.
+    private static var mailOfOneAccount: WidgetModel {
+        var mail = WidgetSamples.mail
+        mail.account = "ana@acme.exemplo"
+        return mail
     }
 
     /// As wide as an answer in the panel.
@@ -135,5 +187,30 @@ enum WidgetScenes {
             .environment(\.nEntrance, entrance)
             .nocthlyEnvironment()
         return SnapshotScene("widget-\(name)", size: CGSize(width: NotchLayout.panelWidth, height: height)) { view }
+    }
+}
+
+/// Before and after an answer, with the others in sight again, on its way, and what an account shows.
+private struct ReplyStates: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: NTheme.Space.xl) {
+            HStack(spacing: NTheme.Space.xl) {
+                ForEach([EventReply.pending, .accepted, .tentative, .declined], id: \.self) { reply($0) }
+            }
+            HStack(spacing: NTheme.Space.xl) {
+                ForEach([EventReply.accepted, .tentative, .declined], id: \.self) { reply($0, isOpen: true) }
+                reply(.accepted, isSending: true)
+            }
+            NCalendarPicker([
+                .init(id: "1", name: L("Trabalho", "Work"), colorHex: "#7C7CFF"),
+                .init(id: "2", name: L("Time de produto", "Product team"), colorHex: "#33B679"),
+                .init(id: "3", name: L("Feriados no Brasil", "Holidays in Brazil"), colorHex: "#F6BF26"),
+                .init(id: "4", name: L("Pessoal", "Personal"), colorHex: "#E67C73"),
+            ], hidden: ["3"]) { _ in }
+        }
+    }
+
+    private func reply(_ reply: EventReply, isSending: Bool = false, isOpen: Bool = false) -> some View {
+        ReplyNotches(reply: reply, paint: EventPaint(hex: "#34D399"), isSending: isSending, isOpen: isOpen) { _ in }
     }
 }

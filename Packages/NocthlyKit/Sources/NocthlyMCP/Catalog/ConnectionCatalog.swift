@@ -4,9 +4,14 @@ import NocthlyCore
 /// The services Nocthly offers by name.
 public enum ConnectionCatalog {
     public static let entries: [CatalogEntry] = [
-        notion, granola, linear, higgsfield, atlassian, todoist, clickUp, airtable, sentry, intercom, stripe,
-        slack, gmail, googleCalendar, googleDrive, github, obsidian,
+        notion, granola, linear, higgsfield, atlassian, todoist, clickUp, airtable, gitlab, sentry, postHog, intercom, stripe,
+        superhuman, vidIQ, slack, gmail, googleCalendar, googleDrive, github, obsidian,
     ]
+
+    static func entries(_ registration: ServiceRegistration) -> [CatalogEntry] {
+        guard registration.hasGitHub else { return entries }
+        return entries.map { $0.id == github.id ? github(shipped: registration.gitHub) : $0 }
+    }
 
     public static func entry(id: String?) -> CatalogEntry? {
         id.flatMap { id in entries.first { $0.id == id } }
@@ -26,6 +31,28 @@ public enum ConnectionCatalog {
     static func isTrusted(_ config: ConnectionConfig) -> Bool {
         guard let known = entry(id: config.catalogID), case .http(let url) = config.transport else { return false }
         return entry(for: url)?.id == known.id
+    }
+
+    /// Whether `config` may sign in with the client, and the secret, of `lender`.
+    static func sharesClient(_ config: ConnectionConfig, _ lender: ConnectionConfig) -> Bool {
+        guard isTrusted(config), isTrusted(lender), let one = entry(id: config.catalogID), let other = entry(id: lender.catalogID),
+            case .oauthClient(let mine, _) = config.auth, case .oauthClient(let theirs, _) = lender.auth
+        else { return false }
+        return one.sharesClient(with: other) && mine == theirs
+    }
+
+    /// What a service has to be told with each request, besides the key.
+    static func headers(for config: ConnectionConfig) -> [String: String] {
+        guard isTrusted(config) else { return [:] }
+        return switch config.catalogID {
+        // The usual tools, and those of the workflow runs. A name GitHub does not know is ignored, and a tool the token does
+        // not allow answers so: https://github.com/github/github-mcp-server/blob/main/docs/remote-server.md
+        case github.id: ["X-MCP-Toolsets": "default,actions"]
+        // Hundreds of tools behind two, one of which only reads. Without the second header there is one, and every question
+        // would need a yes: https://posthog.com/docs/model-context-protocol/tools
+        case postHog.id: ["x-posthog-mcp-mode": "cli", "x-posthog-split-writes": "true"]
+        default: [:]
+        }
     }
 
     private static func trimmed(_ path: String) -> String {
@@ -130,6 +157,34 @@ extension ConnectionCatalog {
         helpURL: constant("https://docs.stripe.com/mcp"), symbol: "creditcard"
     )
 
+    static let gitlab = CatalogEntry(
+        id: "gitlab", name: "GitLab",
+        summary: BilingualText("Projetos, issues e merge requests", "Projects, issues and merge requests"),
+        transport: http("https://gitlab.com/api/v4/mcp"), auth: .oauth, signIn: .oneClick,
+        helpURL: constant("https://docs.gitlab.com/user/model_context_protocol/mcp_server/"), symbol: "chevron.left.forwardslash.chevron.right"
+    )
+
+    static let superhuman = CatalogEntry(
+        id: "superhuman", name: "Superhuman",
+        summary: BilingualText("E-mails, rascunhos e agenda", "Email, drafts and calendar"),
+        transport: http("https://mcp.mail.superhuman.com/mcp"), auth: .oauth, signIn: .oneClick,
+        helpURL: constant("https://help.superhuman.com/hc/en-us/articles/46005696690317-Superhuman-Mail-MCP-Server"), symbol: "envelope"
+    )
+
+    static let postHog = CatalogEntry(
+        id: "posthog", name: "PostHog",
+        summary: BilingualText("Métricas, funis e flags do seu produto", "Metrics, funnels and flags of your product"),
+        transport: http("https://mcp.posthog.com/mcp"), auth: .oauth, signIn: .oneClick,
+        helpURL: constant("https://posthog.com/docs/model-context-protocol"), symbol: "chart.bar"
+    )
+
+    static let vidIQ = CatalogEntry(
+        id: "vidiq", name: "vidIQ",
+        summary: BilingualText("Canais, vídeos e ideias para o YouTube", "Channels, videos and ideas for YouTube"),
+        transport: http("https://mcp.vidiq.com/mcp"), auth: .oauth, signIn: .oneClick,
+        helpURL: constant("https://support.vidiq.com/en/articles/15082430-vidiq-mcp"), symbol: "play.rectangle"
+    )
+
     // MARK: The person's own OAuth client
 
     private static let slackScopes = [
@@ -169,6 +224,46 @@ extension ConnectionCatalog {
         ],
         helpURL: constant("https://docs.slack.dev/ai/slack-mcp-server/connect-to-harnesses"), symbol: "number"
     )
+
+    private static let githubSummary = BilingualText("Repositórios, issues e pull requests", "Repositories, issues and pull requests")
+    private static let githubServer = http("https://api.githubcopilot.com/mcp/")
+    private static let githubHelp = constant(
+        "https://docs.github.com/en/copilot/how-tos/provide-context/use-mcp/set-up-the-github-mcp-server"
+    )
+    private static let githubSymbol = "chevron.left.forwardslash.chevron.right"
+
+    /// GitHub registers no app by itself, so signing in takes the one that came with this copy or one that the person makes.
+    /// - Parameter shipped: the client ID of this copy. Its secret goes from the registration to the keychain.
+    static func github(shipped: String?) -> CatalogEntry {
+        CatalogEntry(
+            id: "github", name: "GitHub", summary: githubSummary, transport: githubServer,
+            auth: .oauthClient(clientID: shipped ?? "", scopes: ["repo", "read:org", "read:user"]),
+            signIn: shipped == nil ? .ownClient : .oneClick,
+            inputs: shipped == nil ? client(id: #"(Ov|Iv)[0-9A-Za-z.]{14,}|[0-9a-f]{20}"#, secret: "[0-9a-f]{40}") : [],
+            steps: shipped == nil ? [
+                SetupStep(
+                    BilingualText("Crie no GitHub o app que vai entrar por você.", "Create the app at GitHub that signs you in."),
+                    page: page("GitHub", "https://github.com/settings/applications/new")
+                ),
+                SetupStep(
+                    BilingualText(
+                        "Cole os três campos, na ordem, e clique em Register application.",
+                        "Paste the three fields, in order, and click Register application."
+                    ),
+                    // The port may be any other when the app signs in, and the path may not:
+                    // https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps#loopback-redirect-urls
+                    copies: ["Nocthly", "https://github.com", "http://127.0.0.1\(LoopbackListener.path)"]
+                ),
+                SetupStep(BilingualText(
+                    "Clique em Generate a new client secret. Copie o Client ID e o segredo.",
+                    "Click Generate a new client secret. Copy the Client ID and the secret."
+                )),
+            ] : [],
+            helpURL: githubHelp, symbol: githubSymbol, ways: [githubByToken]
+        )
+    }
+
+    static let github = github(shipped: nil)
 
     static let gmail = google(
         id: "gmail", name: "Gmail", host: "gmailmcp",
@@ -225,14 +320,16 @@ extension ConnectionCatalog {
 
     // MARK: A key or token
 
-    /// A token for reading code and working with issues and pull requests. All of it can be changed on the page.
-    private static let githubToken = "https://github.com/settings/personal-access-tokens/new"
-        + "?name=Nocthly&expires_in=90&contents=read&issues=write&pull_requests=write"
+    /// GitHub's page for a token, with the permissions chosen. All of it can be changed there.
+    /// https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens
+    private static func githubToken(_ permissions: String) -> SetupStep.Page {
+        page("GitHub", "https://github.com/settings/personal-access-tokens/new?name=Nocthly&expires_in=90&\(permissions)")
+    }
 
-    static let github = CatalogEntry(
+    private static let githubByToken = CatalogEntry(
         id: "github", name: "GitHub",
-        summary: BilingualText("Repositórios, issues e pull requests", "Repositories, issues and pull requests"),
-        transport: http("https://api.githubcopilot.com/mcp/"),
+        summary: githubSummary,
+        transport: githubServer,
         auth: .header(name: "Authorization", prefix: "Bearer "), signIn: .token,
         inputs: [.init(
             kind: .token, label: BilingualText("Token", "Token"), placeholder: "github_pat_…",
@@ -244,14 +341,27 @@ extension ConnectionCatalog {
                     "Escolha os repositórios e clique em Generate token.",
                     "Choose the repositories and click Generate token."
                 ),
-                page: page("GitHub", githubToken)
+                choices: [
+                    SetupStep.Choice(
+                        BilingualText("Ler e comentar", "Read and comment"),
+                        detail: BilingualText(
+                            "Lê o código. Cria e comenta issues e pull requests.", "Reads code. Creates and comments on issues and pull requests."
+                        ),
+                        page: githubToken("contents=read&issues=write&pull_requests=write")
+                    ),
+                    SetupStep.Choice(
+                        BilingualText("Também merge e CI", "Merge and CI too"),
+                        detail: BilingualText(
+                            "Grava no código: faz merge e roda o CI de novo, com a sua aprovação.",
+                            "Writes to the code: merges and runs CI again, with your approval."
+                        ),
+                        page: githubToken("contents=write&issues=write&pull_requests=write&actions=write")
+                    ),
+                ]
             ),
             SetupStep(BilingualText("Copie o token que o GitHub mostra.", "Copy the token GitHub shows.")),
         ],
-        helpURL: constant(
-            "https://docs.github.com/en/copilot/how-tos/provide-context/use-mcp/set-up-the-github-mcp-server"
-        ),
-        symbol: "chevron.left.forwardslash.chevron.right"
+        helpURL: githubHelp, symbol: githubSymbol
     )
 
     static let obsidian = CatalogEntry(

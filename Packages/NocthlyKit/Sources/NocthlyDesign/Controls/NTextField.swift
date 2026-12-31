@@ -70,10 +70,7 @@ public struct NTextField: View {
                     .contentTransition(.symbolEffect(.replace))
                     .accessibilityHidden(true)
             }
-            TextField(label ?? placeholder, text: $text, prompt: fieldPrompt(placeholder))
-                .textFieldStyle(.plain)
-                .autocorrectionDisabled()
-                .focused(focus)
+            NLineField(placeholder, text: $text, label: label, focus: focus)
                 .onSubmit { onSubmit?() }
         }
     }
@@ -107,10 +104,7 @@ public struct NSecureField: View {
     public var body: some View {
         FieldFrame(label: label, size: size, error: error, autofocus: autofocus, externalFocus: externalFocus) { focus in
             Image(systemName: "key").font(NTheme.Fonts.symbol(13)).foregroundStyle(NTheme.textSecondary).accessibilityHidden(true)
-            SecureField(label ?? placeholder, text: $text, prompt: fieldPrompt(placeholder))
-                .textFieldStyle(.plain)
-                .autocorrectionDisabled()
-                .focused(focus)
+            NLineField(placeholder, text: $text, label: label, isSecure: true, focus: focus)
                 .onSubmit { onSubmit?() }
         }
     }
@@ -155,13 +149,11 @@ public struct NSearchField: View {
     public var body: some View {
         HStack(spacing: isOpen ? NTheme.Space.xs : 0) {
             NIconButton("magnifyingglass", label: isOpen ? "" : placeholder) { isFocused = true }
+                .environment(\.nForcedState, nil)
                 .allowsHitTesting(!isOpen)
                 // Only a drawing once the field is there, and one without a name.
                 .accessibilityHidden(isOpen)
-            TextField(placeholder, text: $text, prompt: fieldPrompt(placeholder))
-                .textFieldStyle(.plain)
-                .autocorrectionDisabled()
-                .focused($isFocused)
+            NLineField(placeholder, text: $text, focus: $isFocused)
                 .onSubmit { onSubmit?() }
                 .onKeyPress(phases: [.down, .repeat]) { press in
                     guard let onKey, NSTextInputContext.current?.client.hasMarkedText() != true else { return .ignored }
@@ -207,10 +199,6 @@ public struct NSearchField: View {
     }
 
     private var isOpen: Bool { !collapses || forced?.isFocused ?? (isFocused && hasKeyboard) || !text.isEmpty }
-}
-
-private func fieldPrompt(_ text: String) -> Text {
-    Text(text).foregroundStyle(NTheme.textTertiary)
 }
 
 /// Caption, text, the rule that lights up with the keyboard, and the error.

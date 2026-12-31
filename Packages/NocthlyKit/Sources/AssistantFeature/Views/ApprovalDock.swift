@@ -44,7 +44,7 @@ struct ApprovalDock: View {
         }
         .onExitCommand { if hasKeyboard { answer(.deny) } }
         .task {
-            AccessibilityNotification.Announcement(ApprovalText.question(for: request)).post()
+            AccessibilityNotification.Announcement([question, request.account].compactMap(\.self).joined(separator: " ")).post()
             // Someone who was writing keeps the decision out of the way of the keyboard until they click.
             if thread.draft.isEmpty { isFocused = true }
             try? await Task.sleep(for: Self.arming)
@@ -58,6 +58,14 @@ struct ApprovalDock: View {
         .accessibilityLabel(L("Pedido de aprovação", "Approval request"))
     }
 
+    /// Of the action of a widget that asks for it, which knows what it is doing by more than the name of a tool.
+    /// The action the person confirmed. What one asks before that is a question like any other.
+    private var draft: WidgetActionDraft? {
+        session.thread(waitingFor: request)?.widgetAction(waitingFor: request).flatMap { $0.isConfirmed ? $0 : nil }
+    }
+
+    private var question: String { draft.map { $0.sentence + "?" } ?? ApprovalText.question(for: request) }
+
     private var isDestructive: Bool { request.tool.access == .destructive }
     private var service: ToolService { thread.catalog.service(of: request) }
 
@@ -65,10 +73,13 @@ struct ApprovalDock: View {
         HStack(spacing: NTheme.Space.s) {
             // The drawing below begins with it.
             if preview == nil { ServiceIcon(id: service.iconID, name: service.name, size: 18).accessibilityHidden(true) }
-            Text(ApprovalText.question(for: request))
+            Text(question)
                 .nText(.title, NTheme.textPrimary)
                 .lineLimit(2)
                 .accessibilityAddTraits(.isHeader)
+            if preview == nil, let account = request.account {
+                Text(account).nText(.caption, NTheme.textSecondary).lineLimit(1).truncationMode(.middle)
+            }
             if let origin { Text(origin).nText(.caption, NTheme.textSecondary).lineLimit(1) }
             Spacer(minLength: 0)
             if count > 1 { Text(L("1 de \(count)", "1 of \(count)")).nText(.caption, NTheme.textTertiary).fixedSize() }
@@ -79,7 +90,8 @@ struct ApprovalDock: View {
 
     private var preview: ActionPreview? {
         ActionPreview(
-            serviceID: service.iconID, serviceName: service.name, toolName: toolName, arguments: request.call.arguments
+            serviceID: service.iconID, serviceName: service.name, account: request.account, toolName: toolName,
+            arguments: request.call.arguments
         )
     }
 
@@ -88,9 +100,15 @@ struct ApprovalDock: View {
         if case .connection(_, let name) = request.tool.origin { name } else { request.tool.name }
     }
 
+    /// Of an action of a widget the app put the arguments together, and says them as the widget did.
+    private func fields(besides preview: ActionPreview?) -> [ToolText.Field] {
+        if preview == nil, let draft { return draft.details.map { ToolText.Field(key: "", label: "", value: $0) } }
+        return ApprovalText.fields(of: request, undrawn: preview?.missingKeys, noteTitle: noteTitle)
+    }
+
     /// Whatever the drawing and the question do not show is listed. The person decides from what they see here.
     @ViewBuilder private var content: some View {
-        let preview = preview, fields = ApprovalText.fields(of: request, undrawn: preview?.missingKeys, noteTitle: noteTitle)
+        let preview = preview, fields = fields(besides: preview)
         if preview != nil || !fields.isEmpty {
             NScroll(position: $position) {
                 VStack(alignment: .leading, spacing: NTheme.Space.m) {
@@ -132,10 +150,11 @@ struct ApprovalDock: View {
     private var buttons: some View {
         HStack(spacing: NTheme.Space.s) {
             if isDestructive {
-                Text(L("Não dá para desfazer", "This cannot be undone")).nText(.caption, NTheme.danger)
+                // The service says it of all that its tool does. Of this one thing more is known.
+                if draft?.canBeUndone != true { Text(L("Não dá para desfazer", "This cannot be undone")).nText(.caption, NTheme.danger) }
             } else {
                 NMenu(icon: "ellipsis", label: L("Mais opções", "More options"), items: [
-                    NMenuItem(L("Sempre permitir", "Always allow"), symbol: "checkmark.shield", detail: L("Não pergunta mais por esta ação", "Stops asking for this action")) {
+                    NMenuItem(always.title, symbol: "checkmark.shield", detail: always.detail) {
                         answer(.allowAlways)
                     },
                 ], alignment: .leading)
@@ -145,9 +164,14 @@ struct ApprovalDock: View {
             if takesKeys { NShortcutHint(isDestructive ? "↵" : "esc").transition(.opacity) }
             NButton(L("Agora não", "Not now"), kind: isDestructive ? .primary : .ghost) { answer(.deny) }
             if takesKeys, !isDestructive { NShortcutHint("↵").transition(.opacity) }
-            NButton(ApprovalText.verb(for: request), kind: isDestructive ? .danger : .primary) { answer(.allowOnce) }
+            NButton(draft?.confirmation ?? ApprovalText.verb(for: request), kind: isDestructive ? .danger : .primary) { answer(.allowOnce) }
                 .keyboardShortcut(isDestructive ? nil : KeyboardShortcut(.return, modifiers: .command))
         }
+    }
+
+    private var always: (title: String, detail: String) {
+        MemoryText(request).map { _ in MemoryText.always }
+            ?? (L("Sempre permitir", "Always allow"), L("Não pergunta mais por esta ação", "Stops asking for this action"))
     }
 
     /// Someone who was writing has the keys in the sentence, not here.

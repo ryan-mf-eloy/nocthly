@@ -19,7 +19,7 @@ public struct ConnectionsRootView: View {
     }
 
     public var body: some View {
-        NScreen(model.notch, title: model.page == .list ? L("Conexões", "Connections") : nil, back: back) {
+        NScreen(model.notch, title: title, back: back) {
             actions
         } content: {
             NPages(model.page, depth: model.page.depth) { page in
@@ -31,12 +31,21 @@ public struct ConnectionsRootView: View {
         .task { await model.watch() }
     }
 
+    private var title: String? {
+        switch model.page {
+        case .list: L("Conexões", "Connections")
+        case .calendars: L("Agendas", "Calendars")
+        case .detail, .setup, .server, .review: nil
+        }
+    }
+
     private var back: NBack? { model.back.map { NBack($0) { model.goBack() } } }
 
     @ViewBuilder
     private func content(_ page: ConnectionsModel.Page) -> some View {
         switch page {
         case .list: ConnectionsListPage(model: model)
+        case .calendars: if let desk = model.services.calendarDesk { CalendarsPage(model: model, desk: desk) }
         case .detail(let id):
             if let state = model.state(id) { ConnectionDetailPage(model: model, state: state, search: search, open: open) }
         case .setup: if let setup = model.setup { SetupPage(model: model, setup: setup) }
@@ -61,7 +70,14 @@ public struct ConnectionsRootView: View {
                     model.services.system.open(entry.helpURL)
                 }
             }
-        case .list, .server, .review:
+        case .list:
+            if model.states?.isEmpty == false || model.isSearching {
+                NSearchField(
+                    L("Buscar serviço", "Search services"), text: $model.search, collapses: true, isFocused: $model.isFinding,
+                    onMove: { model.move($0 < 0 ? .up : .down) }, onSubmit: { model.activate() }
+                )
+            }
+        case .calendars, .server, .review:
             EmptyView()
         }
     }

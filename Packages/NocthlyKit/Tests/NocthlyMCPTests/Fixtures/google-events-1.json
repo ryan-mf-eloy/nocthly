@@ -1,0 +1,16 @@
+{"summary":"luiza@example.com","timeZone":"America/Sao_Paulo","accessRole":"owner","events":[
+ {"id":"plan1","status":"confirmed","htmlLink":"https://www.google.com/calendar/event?eid=plan1","summary":"Planejamento do trimestre",
+  "location":"Sala Azul","organizer":{"email":"theo@example.com","displayName":"Theo Brandt"},
+  "start":{"dateTime":"2026-01-22T15:00:00-03:00","timeZone":"America/Sao_Paulo"},"end":{"dateTime":"2026-01-22T16:00:00-03:00","timeZone":"America/Sao_Paulo"},
+  "attendees":[
+   {"email":"theo@example.com","displayName":"Theo Brandt","organizer":true,"responseStatus":"accepted"},
+   {"email":"luiza@example.com","displayName":"Luiza Prado","self":true,"responseStatus":"needsAction"},
+   {"email":"c_room@resource.calendar.google.com","displayName":"Sala Azul","resource":true,"responseStatus":"accepted"}],
+  "conferenceData":{"videoEntryPoint":{"uri":"https://meet.google.com/abc-defg-hij","label":"meet.google.com/abc-defg-hij"}},"eventType":"DEFAULT"},
+ {"id":"weekly_20260122T130000Z","status":"confirmed","summary":"Revisão semanal","recurringEventId":"weekly","colorId":"11",
+  "originalStartTime":{"dateTime":"2026-01-22T10:00:00-03:00","timeZone":"America/Sao_Paulo"},
+  "organizer":{"email":"luiza@example.com","self":true},
+  "start":{"dateTime":"2026-01-22T10:30:00-03:00"},"end":{"dateTime":"2026-01-22T11:00:00-03:00"},
+  "attendees":[{"email":"luiza@example.com","self":true,"organizer":true,"responseStatus":"accepted"},{"email":"marina@example.com","responseStatus":"declined"}]},
+ {"id":"gone","status":"cancelled","start":{"dateTime":"2026-01-22T12:00:00-03:00"},"end":{"dateTime":"2026-01-22T13:00:00-03:00"}}
+],"nextPageToken":"e2"}

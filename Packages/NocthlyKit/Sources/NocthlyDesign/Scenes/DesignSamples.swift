@@ -5,6 +5,10 @@ import NocthlyCore
 enum DesignSamples {
     /// One model of each line, with the levels it really has.
     static let models: [ModelInfo] = {
+        // Each has a drawing of its own.
+        let geminis = [
+            "gemini-4-carbon", "gemini-4-neon", "gemini-helium", "gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.1-pro-preview",
+        ]
         func model(_ backend: BackendID, _ id: String, _ efforts: ReasoningEffort...) -> ModelInfo {
             ModelInfo(ref: ModelRef(backend: backend, model: id), name: id, efforts: efforts, defaultEffort: .medium)
         }
@@ -14,7 +18,7 @@ enum DesignSamples {
             model(.openAIAPI, $0, .low, .medium, .high, .xhigh, .max)
         } + ["gpt-6.1-terra", "gpt-6-luna"].map {
             model(.openAIAPI, $0, .off, .low, .medium, .high, .xhigh, .max)
-        } + ["gemini-carbon", "gemini-neon", "gemini-helium", "gemini-flash"].map {
+        } + geminis.map {
             model(.geminiAPI, $0, .low, .medium, .high)
         }
     }()

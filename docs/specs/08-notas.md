@@ -39,6 +39,10 @@ O rosto, na tira da seleção ou no cabeçalho (⌘J), abre um campo e os pedido
 
 No banco (`note`), com busca própria. Apagar uma nota refaz o índice, para que as palavras dela não fiquem no arquivo (spec 07). A nota de uma reunião nasce no projeto em que a reunião está naquele momento, na mesma transação.
 
+## O evento da nota
+
+Uma nota começada durante uma reunião da agenda (com outras pessoas ou link, e só uma naquela hora) fica com esse evento, uma vez. Acima do texto aparece a marca com o nome dele, que troca ou tira. Uma nota solta só tem o contorno tracejado entre os botões, em dias com eventos. A escolha da pessoa vale mais que a do app, que não pensa de novo. A nota que veio de uma reunião mostra a reunião, e o evento é o dela; se a reunião for apagada, a nota fica com o evento.
+
 ## Espelho em pasta
 
 Opcional. Cada nota vira `<título>.md` com `nocthly_id` no cabeçalho YAML. Mudança externa mais nova que a nota atualiza o app; se os dois lados mudaram, o app guarda a versão externa como nota nova com "(conflito)". O app nunca apaga arquivo que não criou.

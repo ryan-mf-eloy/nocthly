@@ -45,24 +45,37 @@ private struct FakeCapture: AudioCapturing {
 
 /// Reports a guess when it hears something and one final event at the end.
 private struct FakeEngine: TranscriptionEngine {
-    var preparation: @Sendable () async throws -> Void = {}
+    var installation: @Sendable () async throws -> Void = {}
+    var preparation: @Sendable () async -> Void = {}
     /// Number of times it fails for a source before it works.
     var failures: [AudioSource: Int] = [:]
+    var failure: any Error = Failure()
     let calls = MutexBox<[AudioSource: Int]>([:])
+    let favoured = MutexBox<[String]>([])
 
-    func prepare(progress: @escaping @Sendable (Double?) -> Void) async throws {
+    var isInstalled: Bool { true }
+
+    func install(progress: @escaping @Sendable (Double?) -> Void) async throws {
         progress(0.5)
-        try await preparation()
+        try await installation()
     }
 
+    func prepare() async { await preparation() }
+
     func transcribe(
-        _ chunks: AsyncStream<AudioChunk>, from source: AudioSource, emit: @escaping @Sendable (TranscriptionUpdate) -> Void
+        _ chunks: AsyncStream<AudioChunk>, from source: AudioSource, favouring vocabulary: [String],
+        heard: @escaping @Sendable (TimeInterval) -> Void, emit: @escaping @Sendable (TranscriptionUpdate) -> Void
     ) async throws {
+        favoured.withLock { $0 = vocabulary }
         let call = calls.withLock {
             $0[source, default: 0] += 1
             return $0[source, default: 0]
         }
-        if call <= failures[source, default: 0] { throw Failure() }
+        if call <= failures[source, default: 0] {
+            // It dies while it listens, not before.
+            for await chunk in chunks where chunk.samples.contains(where: { $0 != 0 }) { break }
+            throw failure
+        }
 
         var start: TimeInterval?
         var end: TimeInterval = 0
@@ -83,12 +96,13 @@ private struct Meeting {
     let task: Task<Void, any Error>
 
     init(
-        _ capture: FakeCapture = .healthy, _ engine: FakeEngine = FakeEngine(), folder: URL? = nil,
-        lead: Duration = .seconds(30)
+        _ capture: FakeCapture = .healthy, _ engine: FakeEngine = FakeEngine(), rescue: FakeEngine? = nil,
+        sources: [AudioSource] = [.me, .others], folder: URL? = nil
     ) {
         let (updates, sink) = AsyncStream.makeStream(of: TranscriptionUpdate.self)
         let session = TranscriptionSession(
-            engine: engine, capture: capture, audioFolder: folder, microphoneLead: lead, retryDelay: .milliseconds(1)
+            engine: engine, rescue: rescue.map { .init(engine: $0, from: .deepgram) }, vocabulary: ["Aurora"],
+            capture: capture, sources: sources, audioFolder: folder, retryDelay: .milliseconds(1)
         ) { sink.yield($0) }
         self.session = session
         self.updates = updates
@@ -139,11 +153,11 @@ struct TranscriptionSessionTests {
         #expect(updates.warnings.isEmpty)
     }
 
-    @Test func microphoneOpensBeforeTheMeetingApp() async throws {
+    @Test func macOSAsksAboutOneSourceAtATime() async throws {
         let gate = AsyncStream.makeStream(of: Void.self)
         let capture = FakeCapture { source, ring, report in
-            report(.opening)
             if source == .me { for await _ in gate.stream { break } }
+            report(.opening)
             report(.started)
             FakeCapture.play(into: ring)
             await FakeCapture.untilCancelled()
@@ -168,7 +182,7 @@ struct TranscriptionSessionTests {
             }
             await FakeCapture.untilCancelled()
         }
-        let meeting = Meeting(capture, lead: .milliseconds(10))
+        let meeting = Meeting(capture)
         let updates = await meeting.collect { _, all in
             if all.guesses(.others) > 0 { await meeting.session.stop() }
         }
@@ -245,9 +259,61 @@ struct TranscriptionSessionTests {
         await #expect(throws: Failure.self) { try await meeting.task.value }
     }
 
+    @Test func anotherLanguageTakesOverAndHearsWhatWasNotUnderstood() async throws {
+        let before = FakeEngine(), after = FakeEngine()
+        let meeting = Meeting(.healthy, before)
+        var hasChanged = false
+        let updates = await meeting.collect { _, all in
+            guard all.guesses(.me) > 0, all.guesses(.others) > 0 else { return }
+            if !hasChanged {
+                hasChanged = true
+                await #expect(throws: Never.self) { try await meeting.session.change(to: after, rescue: nil) { _ in } }
+            }
+            // Each source was heard again, from its first word.
+            if all.guesses(.me) > 1, all.guesses(.others) > 1 { await meeting.session.stop() }
+        }
+        try await meeting.task.value
+        #expect(before.calls.withLock { $0 } == [.me: 1, .others: 1])
+        #expect(after.calls.withLock { $0 } == [.me: 1, .others: 1])
+        let finals = updates.events.filter(\.isFinal)
+        #expect(finals.count == 2 && Set(finals.map(\.source)) == [.me, .others])
+        #expect(finals.allSatisfy { final in updates.events.first { $0.source == final.source }?.start == final.start })
+        #expect(updates.warnings.isEmpty && updates.filter { $0 == .listening }.count == 1)
+    }
+
+    @Test func aLanguageThatCannotBeUsedChangesNothing() async throws {
+        let before = FakeEngine(), after = FakeEngine(installation: { throw TranscriptionFailure.modelUnavailable })
+        let meeting = Meeting(.healthy, before, sources: [.me])
+        let updates = await meeting.collect { _, all in
+            guard all.guesses(.me) == 1 else { return }
+            await #expect(throws: TranscriptionFailure.modelUnavailable) {
+                try await meeting.session.change(to: after, rescue: nil) { _ in }
+            }
+            await meeting.session.stop()
+        }
+        try await meeting.task.value
+        #expect(updates.events.filter(\.isFinal).count == 1)
+        #expect(before.calls.withLock { $0 } == [.me: 1] && after.calls.withLock { $0.isEmpty })
+    }
+
+    @Test func aLanguageChosenDuringTheDownloadIsTheOneThatIsInstalled() async throws {
+        let before = FakeEngine(installation: { try await Task.sleep(for: .seconds(60)) }), after = FakeEngine()
+        let meeting = Meeting(.healthy, before, sources: [.me])
+        var hasChanged = false
+        _ = await meeting.collect { update, all in
+            if update == .preparing(progress: 0.5), !hasChanged {
+                hasChanged = true
+                await #expect(throws: Never.self) { try await meeting.session.change(to: after, rescue: nil) { _ in } }
+            }
+            if all.guesses(.me) > 0 { await meeting.session.stop() }
+        }
+        try await meeting.task.value
+        #expect(before.calls.withLock { $0.isEmpty } && after.calls.withLock { $0 } == [.me: 1])
+    }
+
     @Test func stoppingDuringTheDownloadEndsWithoutListening() async throws {
         let capture = FakeCapture.healthy
-        let engine = FakeEngine(preparation: { try await Task.sleep(for: .seconds(60)) })
+        let engine = FakeEngine(installation: { try await Task.sleep(for: .seconds(60)) })
         let meeting = Meeting(capture, engine)
         let updates = await meeting.collect { update, _ in
             if update == .preparing(progress: 0.5) { await meeting.session.stop() }
@@ -257,8 +323,61 @@ struct TranscriptionSessionTests {
         #expect(capture.opened.withLock { $0.isEmpty })
     }
 
-    @Test func failedPreparationIsThrown() async {
-        let meeting = Meeting(.healthy, FakeEngine(preparation: { throw TranscriptionFailure.modelUnavailable }))
+    @Test func whatIsSaidWhileTheEngineLoadsIsNotLost() async throws {
+        let loaded = AsyncStream.makeStream(of: Void.self)
+        let engine = FakeEngine(preparation: { for await _ in loaded.stream { break } })
+        let meeting = Meeting(.healthy, engine)
+        let updates = await meeting.collect { update, all in
+            // The microphone is already open, and everybody can see that.
+            if update == .listening { loaded.continuation.yield() }
+            if all.guesses(.me) > 0, all.guesses(.others) > 0 { await meeting.session.stop() }
+        }
+        #expect(Set(updates.events.filter(\.isFinal).map(\.source)) == [.me, .others])
+        #expect(engine.favoured.withLock { $0 } == ["Aurora"])
+    }
+
+    @Test func thisMacTakesOverFromAServiceThatDoesNotAnswer() async throws {
+        let cloud = FakeEngine(failures: [.me: .max, .others: .max], failure: CloudSpeechProblem.unreachable)
+        let mac = FakeEngine()
+        let meeting = Meeting(.healthy, cloud, rescue: mac)
+        let updates = await meeting.collect { _, all in
+            if all.guesses(.me) > 0, all.guesses(.others) > 0 { await meeting.session.stop() }
+        }
+        try await meeting.task.value
+        #expect(cloud.calls.withLock { $0 } == [.me: 3, .others: 3])
+        // What the service heard and never wrote down is heard again.
+        #expect(Set(updates.events.filter(\.isFinal).map(\.source)) == [.me, .others])
+        #expect(updates.warnings == [MeetingWarning(CloudSpeechProblem.unreachable.handover(from: .deepgram))])
+    }
+
+    @Test func aRefusedKeyIsNotTriedAgain() async throws {
+        let cloud = FakeEngine(failures: [.me: .max], failure: CloudSpeechProblem.refusedKey)
+        let meeting = Meeting(.healthy, cloud, rescue: FakeEngine(), sources: [.me])
+        _ = await meeting.collect { _, all in
+            if all.guesses(.me) > 0 { await meeting.session.stop() }
+        }
+        #expect(cloud.calls.withLock { $0 } == [.me: 1])
+    }
+
+    @Test func onlyTheMicrophoneOpensForADictation() async throws {
+        let capture = FakeCapture.healthy
+        let meeting = Meeting(capture, sources: [.me])
+        let updates = await meeting.collect { _, all in
+            if all.guesses(.me) > 0 { await meeting.session.stop() }
+        }
+        try await meeting.task.value
+        #expect(capture.opened.withLock { $0 } == [.me])
+        #expect(Set(updates.events.map(\.source)) == [.me])
+    }
+
+    @Test func aDictationWithoutAMicrophoneIsAnError() async {
+        let meeting = Meeting(FakeCapture { _, _, _ in throw Failure() }, sources: [.me])
+        _ = await meeting.collect { _, _ in }
+        await #expect(throws: TranscriptionFailure.noAudio) { try await meeting.task.value }
+    }
+
+    @Test func failedInstallationIsThrown() async {
+        let meeting = Meeting(.healthy, FakeEngine(installation: { throw TranscriptionFailure.modelUnavailable }))
         _ = await meeting.collect { _, _ in }
         await #expect(throws: TranscriptionFailure.modelUnavailable) { try await meeting.task.value }
     }

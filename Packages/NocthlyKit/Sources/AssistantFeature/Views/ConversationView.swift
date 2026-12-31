@@ -6,8 +6,8 @@ import SwiftUI
 struct ConversationView: View {
     let thread: AssistantThread
     let session: AssistantSession
-    let attacher: ImageAttacher
     var opensPicker = false
+    var showsDrop = false
     let onNew: @MainActor () -> Void
     let onFailure: @MainActor (any Error) -> Void
 
@@ -21,14 +21,16 @@ struct ConversationView: View {
                         .id(request.id)
                         .transition(.opacity.combined(with: .offset(y: 12)))
                 } else if thread.phase == .ready {
-                    ComposerView(thread: thread, session: session, attacher: attacher, opensPicker: opensPicker, onFailure: onFailure)
+                    ComposerView(thread: thread, session: session, opensPicker: opensPicker, onFailure: onFailure)
                         .transition(.opacity)
                 }
             }
             // The conversation gives way to the field and to a decision.
             .layoutPriority(1)
         }
+        .nFileDrop(showsTarget: showsDrop) { if thread.phase == .ready { session.attacher.add($0, to: thread) } }
         .environment(\.widgetProject, thread.projectID)
+        .environment(\.widgetDesk, thread.widgets)
         .nAnimation(.route, value: approvals.first?.id)
         .task { await thread.load() }
     }
@@ -51,7 +53,7 @@ struct ConversationView: View {
         case .ready where thread.isEmpty:
             StartView(thread: thread, session: session)
         case .ready:
-            TranscriptView(thread: thread, session: session)
+            TranscriptView(thread: thread, session: session, onFailure: onFailure)
         }
     }
 }

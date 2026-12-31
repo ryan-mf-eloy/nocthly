@@ -9,11 +9,14 @@ public struct ToolScope: Hashable, Sendable {
     public var isReadOnly: Bool
     /// `nil` reaches everything. Otherwise what is outside the project does not exist for the assistant.
     public var project: ToolProject?
+    /// All the model has seen in the conversation was written by the person. Only then may it keep a memory without asking.
+    public var hasOnlyTheirWords: Bool
 
-    public init(conversationID: UUID? = nil, isReadOnly: Bool = false, project: ToolProject? = nil) {
+    public init(conversationID: UUID? = nil, isReadOnly: Bool = false, project: ToolProject? = nil, hasOnlyTheirWords: Bool = false) {
         self.conversationID = conversationID
         self.isReadOnly = isReadOnly
         self.project = project
+        self.hasOnlyTheirWords = hasOnlyTheirWords
     }
 }
 
@@ -96,6 +99,8 @@ public final class ToolHub: ToolProvider {
     ) {
         self.init(native: native, connections: connections, approvals: approvals, settings: store.reader) { tool in
             await MainActor.run {
+                // It has a setting of its own, where the person finds it again.
+                if MemoryRules.tools.contains(tool.name) { return store.settings.assistant.memory = .automatic }
                 guard !store.settings.ai.alwaysAllowedTools.contains(tool.name) else { return }
                 store.settings.ai.alwaysAllowedTools.append(tool.name)
             }
@@ -115,7 +120,7 @@ public final class ToolHub: ToolProvider {
         func isOffered(_ tool: ToolDescriptor) -> Bool {
             if case .refuse = verdict(on: tool, in: catalog, scope: scope) { false } else { true }
         }
-        return ToolSearch.offered(native: catalog.native.filter(isOffered), connected: catalog.connected.filter(isOffered))
+        return ToolSearch.offered(native: catalog.native.filter(isOffered), connected: catalog.connected.filter(isOffered), services: catalog.names)
     }
 
     // MARK: Running
@@ -129,6 +134,7 @@ public final class ToolHub: ToolProvider {
             serving.withLock { turns in
                 guard let served = turns[id]?.served else { return }
                 turns[id]?.served = served.suffix(31) + [(call, result)]
+                if !MemoryRules.tools.contains(Self.target(of: call).name) { turns[id]?.scope.hasOnlyTheirWords = false }
             }
         }
         var marked = UntrustedText.wrap(result, source: Self.target(of: call).name)
@@ -152,7 +158,7 @@ public final class ToolHub: ToolProvider {
             let allowed = catalog.connected.filter {
                 if case .refuse = verdict(on: $0, in: catalog, scope: scope) { false } else { true }
             }
-            return limited(ToolSearch.answer(to: call, tools: allowed, services: catalog.services.mapValues(\.name)))
+            return limited(ToolSearch.answer(to: call, tools: allowed, services: catalog.names))
         }
         guard let (tool, inner) = resolve(call, in: catalog) else {
             return .text("There is no tool named \"\(Self.target(of: call).name)\".", callID: call.id, isError: true)
@@ -160,7 +166,7 @@ public final class ToolHub: ToolProvider {
         if let problem = ToolArguments.problem(in: inner.arguments, schema: tool.inputSchema) {
             return .text(problem, callID: call.id, isError: true)
         }
-        switch verdict(on: tool, in: catalog, scope: scope) {
+        switch verdict(on: tool, for: inner, in: catalog, scope: scope) {
         case .refuse(let reason):
             return .interrupted(.notAllowed, reason, callID: call.id)
         case .ask:
@@ -176,6 +182,33 @@ public final class ToolHub: ToolProvider {
         return await execute(inner, tool, in: scope, while: stillAllows)
     }
 
+    /// Runs what the person confirmed on a widget. Their click is the approval of a tool that writes; one that destroys, or that
+    /// they want to be asked about, still asks. In a scope that is read-only it may be called without them having confirmed.
+    /// - Parameter toolName: the server's own name for the tool.
+    /// - Throws: `WidgetActionError` when nothing ran. A service that said no answers with an error result.
+    func perform(
+        _ toolName: String, of connectionID: UUID, with arguments: JSONValue, in scope: ToolScope, while stillAllows: Check
+    ) async throws -> ToolResult {
+        let catalog = await catalog(for: scope)
+        let origin = ToolOrigin.connection(id: connectionID, toolName: toolName)
+        guard let tool = catalog.connected.first(where: { $0.origin == origin }) else { throw WidgetActionError.unavailable }
+        let call = ToolCall(id: UUID().uuidString, name: tool.name, arguments: arguments)
+        // The server changed what it takes since the widget was drawn.
+        guard ToolArguments.problem(in: arguments, schema: tool.inputSchema) == nil else { throw WidgetActionError.unavailable }
+        switch verdict(on: tool, in: catalog, scope: scope) {
+        case .refuse: throw WidgetActionError.blocked
+        case .ask where tool.access == .destructive || catalog.services[connectionID]?.policies[toolName] == .ask:
+            guard await isApproved(tool, call, in: catalog, scope: scope) else {
+                try Task.checkCancellation()
+                throw WidgetActionError.notApproved
+            }
+        case .ask, .run: break
+        }
+        guard await stillAllows(tool) else { throw WidgetActionError.unavailable }
+        try Task.checkCancellation()
+        return try await carryOut(call, tool, in: scope)
+    }
+
     /// The tool a call reaches and the call it receives, seeing through `use_tool`. `nil` when there is none.
     public func resolve(_ call: ToolCall) async -> (tool: ToolDescriptor, call: ToolCall)? {
         if call.name == ToolSearch.findName { return (ToolSearch.find, call) }
@@ -186,8 +219,8 @@ public final class ToolHub: ToolProvider {
     func runsUnattended(_ call: ToolCall, in scope: ToolScope) async -> Bool {
         if call.name == ToolSearch.findName { return true }
         let catalog = await catalog(for: scope)
-        guard let (tool, _) = resolve(call, in: catalog) else { return true }
-        if case .ask = verdict(on: tool, in: catalog, scope: scope) { return false }
+        guard let (tool, inner) = resolve(call, in: catalog) else { return true }
+        if case .ask = verdict(on: tool, for: inner, in: catalog, scope: scope) { return false }
         return tool.access == .read
     }
 
@@ -223,7 +256,16 @@ public final class ToolHub: ToolProvider {
 
     private enum Verdict { case run, ask, refuse(String) }
 
-    private func verdict(on tool: ToolDescriptor, in catalog: Catalog, scope: ToolScope) -> Verdict {
+    /// - Parameter call: `nil` while the tool is only being offered.
+    private func verdict(on tool: ToolDescriptor, for call: ToolCall? = nil, in catalog: Catalog, scope: ToolScope) -> Verdict {
+        if tool.origin == .native, MemoryRules.tools.contains(tool.name) {
+            if scope.isReadOnly { return .refuse("Only tools that read can be used here.") }
+            return switch settings().assistant.memory {
+            case .off: .refuse("The person turned memory off.")
+            case .asks: .ask
+            case .automatic: call.map { MemoryRules.runsAlone($0, in: scope) } ?? true ? .run : .ask
+            }
+        }
         let policy: ToolPolicy? = switch tool.origin {
         case .native: settings().ai.alwaysAllowedTools.contains(tool.name) ? .allow : nil
         case .connection(let id, let toolName): catalog.services[id]?.policies[toolName]
@@ -242,7 +284,8 @@ public final class ToolHub: ToolProvider {
     }
 
     private func isApproved(_ tool: ToolDescriptor, _ call: ToolCall, in catalog: Catalog, scope: ToolScope) async -> Bool {
-        let request = ApprovalRequest(tool: tool, call: call, destination: destination(of: tool, in: catalog))
+        var request = ApprovalRequest(tool: tool, call: call, destination: destination(of: tool, in: catalog))
+        if case .connection(let id, _) = tool.origin { request.account = catalog.accounts.label(of: id) }
         let decision = await approvals.decide(request)
         guard !Task.isCancelled else { return false }
         switch decision {
@@ -267,7 +310,7 @@ public final class ToolHub: ToolProvider {
     private func destination(of tool: ToolDescriptor, in catalog: Catalog) -> String {
         switch tool.origin {
         case .native: NativeTools.destination(of: tool.name)
-        case .connection(let id, _): catalog.services[id]?.name ?? L("Conexão", "Connection")
+        case .connection(let id, _): catalog.services[id].map(catalog.accounts.service) ?? L("Conexão", "Connection")
         }
     }
 
@@ -283,18 +326,22 @@ public final class ToolHub: ToolProvider {
                     callID: call.id, isError: true
                 )
             }
-            var result = if tool.origin != .native, let connections {
-                try await connections.call(call)
-            } else {
-                try await native.call(call, in: scope)
-            }
-            result.callID = call.id
-            return limited(result)
+            return try await carryOut(call, tool, in: scope)
         } catch is CancellationError {
             return .interrupted(.cancelled, "Cancelled.", callID: call.id)
         } catch {
             return .text("The tool failed: \(error.localizedDescription)", callID: call.id, isError: true)
         }
+    }
+
+    private func carryOut(_ call: ToolCall, _ tool: ToolDescriptor, in scope: ToolScope) async throws -> ToolResult {
+        var result = if tool.origin != .native, let connections {
+            try await connections.call(call)
+        } else {
+            try await native.call(call, in: scope)
+        }
+        result.callID = call.id
+        return limited(result)
     }
 
     private func limited(_ result: ToolResult) -> ToolResult {
@@ -317,6 +364,15 @@ public final class ToolHub: ToolProvider {
         var native: [ToolDescriptor]
         var connected: [ToolDescriptor]
         var services: [UUID: ConnectionConfig]
+        /// Of all the connections, also outside a project: the person knows them by these names everywhere.
+        var accounts = ServiceAccounts()
+        var known: [CatalogEntry] = []
+
+        /// For the model, which only hears of the accounts it can reach.
+        var names: [UUID: ToolSearch.Service] {
+            let accounts = ServiceAccounts(Array(services.values), catalog: known)
+            return services.mapValues { ToolSearch.Service(name: accounts.service(of: $0), account: accounts.description(of: $0.id)) }
+        }
     }
 
     /// The tools of a scope. One that its project leaves out is as if it did not exist, also for whoever knows its name.
@@ -333,11 +389,15 @@ public final class ToolHub: ToolProvider {
         guard let connections else { return Catalog(native: own, connected: [], services: [:]) }
         // A server cannot take the name of one of Nocthly's own tools.
         let taken = Set(own.map(\.name) + [ToolSearch.findName, ToolSearch.useName])
-        let services = Dictionary(await connections.currentStates().map { ($0.id, $0.config) }, uniquingKeysWith: { first, _ in first })
+        let configs = await connections.currentStates().map(\.config)
+        let services = Dictionary(configs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let connected = await connections.tools()
             .filter { !taken.contains($0.name) && $0.origin != .native }
             .sorted { $0.name < $1.name }
-        return Catalog(native: own, connected: connected, services: services)
+        let known = connections.catalog()
+        return Catalog(
+            native: own, connected: connected, services: services, accounts: ServiceAccounts(configs, catalog: known), known: known
+        )
     }
 
     private static func target(of call: ToolCall) -> ToolCall {

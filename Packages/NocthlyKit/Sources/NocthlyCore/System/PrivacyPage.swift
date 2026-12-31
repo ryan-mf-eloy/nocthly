@@ -12,6 +12,9 @@ public enum PrivacyPage {
 
     /// The other addresses of the same page. Empty when it is not one of these.
     public static func alternatives(to url: URL) -> [URL] {
+        if url == CalendarDesk.internetAccounts {
+            return ["com.apple.preferences.internetaccounts", ""].compactMap { URL(string: "x-apple.systempreferences:\($0)") }
+        }
         guard url.scheme == "x-apple.systempreferences", let list = url.query else { return [] }
         let all = addresses(list)
         return all.contains(url) ? all.filter { $0 != url } : []

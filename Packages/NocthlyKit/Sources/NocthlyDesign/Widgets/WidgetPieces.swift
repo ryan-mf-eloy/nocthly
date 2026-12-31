@@ -164,18 +164,28 @@ struct PersonMark: View {
 }
 
 /// Puts things side by side, and on the next line when there is no more room.
-nonisolated struct Wrap: Layout {
-    var spacing: CGFloat = 14
-    var lineSpacing: CGFloat = 8
+public nonisolated struct Wrap: Layout {
+    private let spacing: CGFloat
+    private let lineSpacing: CGFloat
+    private let isTrailing: Bool
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+    /// - Parameter isTrailing: the lines end together instead of beginning together.
+    public init(spacing: CGFloat = 14, lineSpacing: CGFloat = 8, isTrailing: Bool = false) {
+        self.spacing = spacing
+        self.lineSpacing = lineSpacing
+        self.isTrailing = isTrailing
+    }
+
+    public func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
         let width = proposal.width ?? .infinity
         let frames = Self.frames(of: sizes(of: subviews, width: width), width: width, spacing: spacing, lineSpacing: lineSpacing)
         return CGSize(width: frames.map(\.maxX).max() ?? 0, height: frames.map(\.maxY).max() ?? 0)
     }
 
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
-        let frames = Self.frames(of: sizes(of: subviews, width: bounds.width), width: bounds.width, spacing: spacing, lineSpacing: lineSpacing)
+    public func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        let frames = Self.frames(
+            of: sizes(of: subviews, width: bounds.width), width: bounds.width, spacing: spacing, lineSpacing: lineSpacing, isTrailing: isTrailing
+        )
         for (subview, frame) in zip(subviews, frames) {
             subview.place(
                 at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), anchor: .topLeading,
@@ -193,13 +203,14 @@ nonisolated struct Wrap: Layout {
     }
 
     /// Things of different heights on one line are centred on it.
-    static func frames(of sizes: [CGSize], width: CGFloat, spacing: CGFloat, lineSpacing: CGFloat) -> [CGRect] {
+    static func frames(of sizes: [CGSize], width: CGFloat, spacing: CGFloat, lineSpacing: CGFloat, isTrailing: Bool = false) -> [CGRect] {
         var frames: [CGRect] = []
         var line: [CGRect] = []
         var x: CGFloat = 0, y: CGFloat = 0
         func close() {
             let height = line.map(\.height).max() ?? 0
-            frames += line.map { $0.offsetBy(dx: 0, dy: (height - $0.height) / 2) }
+            let shift = isTrailing ? width - (line.last?.maxX ?? width) : 0
+            frames += line.map { $0.offsetBy(dx: shift, dy: (height - $0.height) / 2) }
             y += height + lineSpacing
             line = []
             x = 0

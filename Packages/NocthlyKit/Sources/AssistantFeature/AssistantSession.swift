@@ -27,6 +27,9 @@ public final class AssistantSession {
     /// The conversation that starts with the next question.
     private(set) var fresh: AssistantThread
     let models: ModelChoices
+    let attacher: Attacher
+    /// The microphone of the composer.
+    let dictation: FieldDictation
 
     @ObservationIgnored let services: AppServices
     @ObservationIgnored let notch: NotchModel
@@ -50,9 +53,13 @@ public final class AssistantSession {
         self.notch = notch
         dependencies = AssistantThread.Dependencies(
             assistant: services.assistant, conversations: services.conversations, connections: services.connections,
-            projects: services.projects, desk: services.projectDesk, widget: widget, now: now, settling: settling
+            projects: services.projects, desk: services.projectDesk, widget: widget, actions: services.widgetActions, live: LiveTools(), now: now,
+            settling: settling
         )
-        models = ModelChoices(backends: services.backends, settings: settings)
+        let models = ModelChoices(backends: services.backends, settings: settings)
+        self.models = models
+        attacher = Attacher(services: services) { models.support }
+        dictation = FieldDictation(services, settings: settings)
         fresh = AssistantThread(isNew: true, dependencies: dependencies)
         onNotice = { [weak notch] in notch?.send(.show($0)) }
         prepare(fresh)
@@ -71,6 +78,11 @@ public final class AssistantSession {
             },
             Task { [weak self, changes = services.conversations.changes()] in
                 for await _ in changes { await self?.refreshThreads() }
+            },
+            Task { [weak self, live = dependencies.live, states = services.connections.states()] in
+                for await states in states where live.take(states) {
+                    for thread in self?.threads ?? [] { await thread.redrawWidgets() }
+                }
             },
         ]
     }
@@ -117,10 +129,17 @@ public final class AssistantSession {
         let content = ComposerDraft(draft), project = draft.context.projectID
         guard draft.sendsNow, content.canSend else {
             fresh.draft.add(content)
+            attacher.add(draft.files, to: fresh)
             if let project { fresh.choose(project) }
             return
         }
         send(content) { if let project { $0.choose(project) } else { $0.followProject() } }
+    }
+
+    /// Shows a file of a question in the app the person uses for it.
+    func open(_ file: FileAttachment) async throws {
+        guard let url = await services.attachments?.url(for: file.id) else { throw FileReadingError.missing }
+        services.system.open(url)
     }
 
     /// A suggestion of the new conversation, asked in the project that conversation shows.
@@ -143,10 +162,18 @@ public final class AssistantSession {
         notch.write(in: .assistant(conversation: nil))
     }
 
+    /// The person leaves the last question as it was.
+    func cancelEditing(_ thread: AssistantThread) {
+        let left = thread.draft.files.map(\.id)
+        thread.endEditing()
+        attacher.stop(left)
+    }
+
     /// Forgets a conversation that is being deleted.
     func forget(_ conversation: UUID) {
         if let thread = threads.first(where: { $0.id == conversation }) {
             thread.stop()
+            attacher.stop(thread.files)
             threads.removeAll { $0 === thread }
         }
         markSeen(conversation)
@@ -164,13 +191,16 @@ public final class AssistantSession {
         thread.onStart = { [weak self] in self?.didStart($0) }
         thread.onToolStart = { [weak self] in self?.matchApprovals() }
         thread.onEnd = { [weak self] in self?.didEnd($0) }
+        thread.widgets?.isWaiting = { [weak self, weak thread] draft in
+            self?.approvals.contains { thread?.widgetAction(waitingFor: $0) === draft } == true
+        }
     }
 
     private func keep(_ thread: AssistantThread) {
         threads.append(thread)
         while threads.count > Self.keptThreads,
               let index = threads.firstIndex(where: {
-                  !$0.isRunning && $0.draft.isEmpty && !unread.contains($0.id) && $0 !== thread
+                  !$0.isRunning && $0.draft.isEmpty && $0.widgets?.isBusy != true && !unread.contains($0.id) && $0 !== thread
               }) {
             threads.remove(at: index)
         }
@@ -182,6 +212,7 @@ public final class AssistantSession {
             await thread.refresh()
             if thread.phase == .missing { markSeen(thread.id) }
         }
+        for thread in [fresh] + threads { await attacher.dropErased(from: thread) }
     }
 
     private func markSeen(_ conversation: UUID) {
@@ -202,6 +233,7 @@ public final class AssistantSession {
     private func didEnd(_ thread: AssistantThread) {
         running.removeAll { $0 === thread }
         matchApprovals()
+        if thread.outcome == .stopped { attacher.stop(thread.turns.last?.files.map(\.id) ?? []) }
         guard thread.outcome != .stopped, !isShowing(thread.id) else { return }
         unread.insert(thread.id)
         let peek = Self.peek(for: thread)
@@ -213,9 +245,16 @@ public final class AssistantSession {
 
     /// The assistant's screen is open, on this conversation.
     func show(_ conversation: UUID?) {
+        if !isOnScreen { lookAtKnowledge() }
         isOnScreen = true
         approvals.forEach { notch.send(.dismissPeek(id: $0.id)) }
         if let conversation { markSeen(conversation) }
+    }
+
+    /// What the person gave to look things up in may have changed on the disk. A question may be next.
+    private func lookAtKnowledge() {
+        guard let knowledge = services.knowledge else { return }
+        Task { await knowledge.refresh() }
     }
 
     func hide() {
@@ -232,7 +271,7 @@ public final class AssistantSession {
 
     /// The thread an approval belongs to. `nil` when something else asked, such as an app inside a widget.
     func thread(waitingFor request: ApprovalRequest) -> AssistantThread? {
-        running.first { $0.waitingTool(for: request) != nil }
+        running.first { $0.waitingTool(for: request) != nil } ?? threads.first { $0.widgetAction(waitingFor: request) != nil }
     }
 
     /// Those of the conversation on screen come first; otherwise the oldest does.
@@ -271,7 +310,8 @@ public final class AssistantSession {
         let service = (thread ?? fresh).catalog.service(of: request).iconID ?? (request.tool.origin == .native ? nil : request.destination)
         return Peek(
             id: request.id, symbol: "hand.raised", service: service,
-            title: ApprovalText.question(for: request), message: ToolText.mainValue(of: request.call.arguments) ?? "",
+            title: thread?.widgetAction(waitingFor: request).flatMap { $0.isConfirmed ? $0.sentence + "?" : nil } ?? ApprovalText.question(for: request),
+            message: ToolText.mainValue(of: request.call.arguments) ?? "",
             actions: [
                 Peek.Action(id: PeekAction.review, title: L("Ver", "Review"), isPrimary: true),
                 Peek.Action(id: PeekAction.deny, title: L("Agora não", "Not now")),

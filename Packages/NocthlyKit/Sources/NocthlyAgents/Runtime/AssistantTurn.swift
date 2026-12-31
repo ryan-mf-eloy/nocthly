@@ -16,6 +16,10 @@ final class AssistantTurn {
     private var messages: [ChatMessage] = []
     private var questionID = UUID()
     private var notes = ""
+    /// Now or in a question of before.
+    private var hasNotes = false
+    /// Read once: what is done on the widgets while this turn runs goes with the next question.
+    private var deeds: [WidgetDeed] = []
     private var usage = TokenUsage()
     private var draft: AnswerDraft
     private var hasAnswered = false
@@ -29,6 +33,9 @@ final class AssistantTurn {
     /// What the bridge's calls say they belong to, for such a backend.
     private var servedTurn: UUID?
     private var stillAllows: ToolHub.Check = { _ in true }
+    private var files = FileDelivery()
+    /// Something of the answer came for the last request, whatever it was.
+    private var wasHeard = false
 
     init(_ dependencies: AgentRuntime.Dependencies, conversationID: UUID, emit: @escaping (AssistantUpdate) -> Void) {
         self.dependencies = dependencies
@@ -42,16 +49,21 @@ final class AssistantTurn {
         let conversation = try await dependencies.conversations.conversation(id: conversationID)
         projectID = conversation?.projectID
         let choice = try await dependencies.router.choose(
-            for: context.purpose, override: conversation?.model, needsImages: !context.images.isEmpty
+            for: context.purpose, override: conversation?.model, needsImages: !context.images.isEmpty || context.files.contains { $0.kind == .image }
         )
         let project = try await Self.project(of: conversation, context: context, dependencies)
-        let scope = ToolScope(conversationID: conversationID, isReadOnly: context.purpose == .meetingAnswer, project: project.map(ToolProject.init))
+        var scope = ToolScope(conversationID: conversationID, isReadOnly: context.purpose == .meetingAnswer, project: project.map(ToolProject.init))
+        scope.hasOnlyTheirWords = hasOnlyTheirWords
         // A model must not think it has tools it cannot reach.
         let reachesTools = choice.backend.id != .appleOnDevice
             && (!choice.backend.runsToolLoop || dependencies.bridge?.isReady() ?? true)
         // Fixed for the whole turn: changing the tools between steps would invalidate the provider's cache.
         let tools = reachesTools ? await dependencies.tools.tools(in: scope) : []
-        let system = SystemPrompt.text(settings: dependencies.settings(), purpose: context.purpose, hasTools: !tools.isEmpty, project: project)
+        let settings = dependencies.settings(), isBrief = context.purpose == .meetingAnswer || choice.backend.id == .appleOnDevice
+        let personal = await PersonalContext(
+            dependencies.personal, usesMemory: settings.assistant.memory != .off, projectID: project?.id, conversationID: conversationID, isBrief: isBrief
+        )
+        let system = SystemPrompt.text(settings: settings, purpose: context.purpose, hasTools: !tools.isEmpty, project: project, personal: personal)
         // A backend's session only holds the messages it saw, so it is useless after another one answered.
         let lastBackend = messages.last { $0.role == .assistant }?.model?.backend
         let session = lastBackend == choice.backend.id ? conversation?.backendSessionID : nil
@@ -68,20 +80,35 @@ final class AssistantTurn {
             }
         }
 
+        try await deliverFiles(to: choice.backend.id)
         for step in 1...Self.stepLimit {
-            let request = AgentRequest(
-                model: choice.model.model, system: system, messages: outgoing(isLastStep: step == Self.stepLimit),
-                tools: tools, maxOutputTokens: Self.outputLimit, effort: choice.effort, sessionID: session,
-                // The conversation of a meeting's answer is thrown away as soon as it is written.
-                keepsSession: context.purpose != .meetingAnswer
-            )
-            let reason = try await answer(request, from: choice)
+            func request() -> AgentRequest {
+                var request = AgentRequest(
+                    model: choice.model.model, system: system, messages: outgoing(isLastStep: step == Self.stepLimit),
+                    tools: tools, maxOutputTokens: Self.outputLimit, effort: choice.effort, sessionID: session,
+                    // The conversation of a meeting's answer is thrown away as soon as it is written.
+                    keepsSession: context.purpose != .meetingAnswer
+                )
+                request.originals = files.originals
+                return request
+            }
+            let reason: StopReason
+            do {
+                reason = try await answer(request(), from: choice)
+            } catch AgentError.invalidResponse where !wasHeard && !files.originals.isEmpty {
+                // A file the service does not like must not end the conversation: from now on it goes as text.
+                let refused = Set(files.originals.keys)
+                dependencies.refusedFiles.withLock { $0[choice.backend.id, default: []].formUnion(refused) }
+                try await deliverFiles(to: choice.backend.id)
+                reason = try await answer(request(), from: choice)
+            }
             let calls = messages.last?.role == .assistant ? messages.last?.toolCalls ?? [] : []
             guard reason == .toolUse, !choice.backend.runsToolLoop, !calls.isEmpty else {
                 try await finish(reason, choice: choice)
                 return
             }
             if step < Self.stepLimit {
+                scope.hasOnlyTheirWords = hasOnlyTheirWords
                 try await runTools(calls, scope: scope)
             } else {
                 try await stopAtLimit(calls, model: choice.model)
@@ -97,23 +124,27 @@ final class AssistantTurn {
         let repository = dependencies.conversations, id = conversationID, date = dependencies.now()
         let existing = try await repository.conversation(id: id)
         messages = try await repository.messages(in: id)
-        let title = provisionalTitle(text, now: existing?.title ?? "")
+        deeds = await dependencies.deeds(id)
+        let title = provisionalTitle(text.isEmpty ? context.files.first?.name ?? "" : text, now: existing?.title ?? "")
         provisionalTitle = title
         dependencies.provisionalTitles.withLock { [conversationID] in $0[conversationID] = title }
+        notes = context.notes.filter { !$0.isEmpty }.map { UntrustedText.wrap($0, source: "context") }.joined(separator: "\n\n")
+        let hasNotes = existing?.hasNotes == true || !notes.isEmpty
+        self.hasNotes = hasNotes
         if existing == nil {
-            let conversation = Conversation(id: id, title: title ?? "", createdAt: date, updatedAt: date, projectID: context.projectID)
+            let conversation = Conversation(id: id, title: title ?? "", createdAt: date, updatedAt: date, projectID: context.projectID, hasNotes: hasNotes)
             try await durably { try await repository.save(conversation) }
         } else {
             try await dependencies.updates.update(id) {
                 $0.updatedAt = date
+                $0.hasNotes = hasNotes
                 if let title { $0.title = title }
             }
         }
 
         let images = context.images.map(ImageFitting.fit).map(MessagePart.image)
-        let question = ChatMessage(role: .user, parts: images + (text.isEmpty ? [] : [.text(text)]), createdAt: date)
+        let question = ChatMessage(role: .user, parts: images + context.files.map(MessagePart.file) + (text.isEmpty ? [] : [.text(text)]), createdAt: date)
         questionID = question.id
-        notes = context.notes.filter { !$0.isEmpty }.map { UntrustedText.wrap($0, source: "context") }.joined(separator: "\n\n")
         if !notes.isEmpty, notes.count <= Self.longestKeptNote {
             dependencies.pastNotes.withLock { [notes] all in
                 if all.count >= 200 { all.removeAll() }
@@ -126,7 +157,7 @@ final class AssistantTurn {
 
     /// `nil` once it has a real title. The first question may have had no answer, for instance without an AI to ask.
     private func provisionalTitle(_ text: String, now title: String) -> String? {
-        let first = messages.first { $0.role == .user }.map { ConversationTitle.provisional(from: $0.text) }
+        let first = messages.first { $0.role == .user }.map { ConversationTitle.provisional(from: $0.text.isEmpty ? $0.files.first?.name ?? "" : $0.text) }
         guard title.isEmpty || title == first || title == dependencies.provisionalTitles.withLock({ [conversationID] in $0[conversationID] }) else { return nil }
         // Later words say less about what the conversation is about.
         return title.isEmpty ? ConversationTitle.provisional(from: text) : first ?? ConversationTitle.provisional(from: text)
@@ -160,8 +191,9 @@ final class AssistantTurn {
         // is how its screen tells later, when it is read again, that one was interrupted.
         if reason != .cancelled { try await dependencies.updates.update(conversationID) { $0.updatedAt = date } }
         if let provisionalTitle, reason != .cancelled, reason != .refusal,
-           let question = messages.first(where: { $0.id == questionID })?.text,
-           let answer = messages.last(where: { $0.role == .assistant })?.text, !question.isEmpty {
+           let asked = messages.first(where: { $0.id == questionID }),
+           let answer = messages.last(where: { $0.role == .assistant })?.text, !asked.text.isEmpty || !asked.files.isEmpty {
+            let question = (asked.files.map(\.mention) + [asked.text]).joined(separator: " ")
             // Runs on its own: the person already has the answer, and closing the panel must not lose the title.
             Task { [dependencies, conversationID] in
                 await ConversationTitle.write(
@@ -188,6 +220,15 @@ final class AssistantTurn {
 
     // MARK: What the model sees
 
+    /// The same for all steps of the turn.
+    private func deliverFiles(to backend: BackendID) async throws {
+        guard let reader = dependencies.files, let repository = dependencies.attachments else { return }
+        files = try await FileDelivery(ConversationHistory.prepared(messages), FileDelivery.Context(
+            backend: backend, questionID: questionID, refused: dependencies.refusedFiles.withLock { $0[backend] ?? [] },
+            reader: reader, repository: repository, onReading: { [emit] in emit(.reading($0)) }
+        ))
+    }
+
     /// The history with everything that is not the person's own words marked. Never changes what was already sent
     /// in this turn, only adds to it.
     private func outgoing(isLastStep: Bool) -> [ChatMessage] {
@@ -209,9 +250,15 @@ final class AssistantTurn {
 
     private func described(_ message: ChatMessage) -> ChatMessage {
         let kept = message.id == questionID ? notes : dependencies.pastNotes.withLock { $0[message.id] } ?? ""
-        let sections = [SystemPrompt.timestamp(message.createdAt), kept, message.text].filter { !$0.isEmpty }
+        let before = messages.last { $0.role == .user && $0.createdAt < message.createdAt }?.createdAt ?? .distantPast
+        let done = WidgetDeed.note(deeds.filter { $0.date > before && $0.date <= message.createdAt })
+        let pieces = message.files.map { files.pieces[$0.id] ?? FileDelivery.Piece(text: $0.mention) }
+        let sections = [SystemPrompt.timestamp(message.createdAt), done, kept] + pieces.map(\.text) + [message.text]
+        // Whole files first, then pictures, then words: the order the services ask for.
+        let originals = message.files.filter { files.pieces[$0.id]?.isOriginal == true }.map(MessagePart.file)
+        let images = message.parts.filter { if case .image = $0 { true } else { false } } + pieces.flatMap(\.images).map(MessagePart.image)
         var message = message
-        message.parts = message.parts.filter { if case .image = $0 { true } else { false } } + [.text(sections.joined(separator: "\n\n"))]
+        message.parts = originals + images + [.text(sections.filter { !$0.isEmpty }.joined(separator: "\n\n"))]
         return message
     }
 
@@ -224,15 +271,35 @@ final class AssistantTurn {
         return message
     }
 
+    /// Whether nothing of what the model has seen came from a tool, a picture, a file or a note of the app. What it wrote after seeing
+    /// something of the kind may repeat it, so one of them is enough for the rest of the conversation.
+    private var hasOnlyTheirWords: Bool {
+        guard !hasNotes else { return false }
+        var names: [String: String] = [:]
+        for call in messages.flatMap(\.toolCalls) { names[call.id] = call.name }
+        return messages.allSatisfy { message in
+            message.parts.allSatisfy { part in
+                switch part {
+                case .text: message.role != .user || message.text.count <= MemoryRules.longestTyped
+                case .image, .file: false
+                case .toolResult(let result): names[result.callID].map(MemoryRules.tools.contains) ?? false
+                case .reasoning, .toolCall: true
+                }
+            }
+        }
+    }
+
     // MARK: Answer
 
     private func answer(_ request: AgentRequest, from choice: ModelRouter.Choice) async throws -> StopReason {
-        try await dependencies.retry.run { didShow in
+        wasHeard = false
+        return try await dependencies.retry.run { didShow in
             draft = AnswerDraft(model: choice.model, date: dependencies.now())
             do {
                 var stop: StopReason?
                 let events = ToolHub.$servedTurn.withValue(servedTurn) { choice.backend.stream(request) }
                 for try await event in events {
+                    wasHeard = true
                     switch event {
                     case .completed(let reason): stop = reason
                     case .usage(let more):

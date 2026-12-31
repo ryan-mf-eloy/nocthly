@@ -91,7 +91,7 @@ struct ClipboardView: View {
                         L("Não deu para abrir os copiados", "The clipboard could not be opened"), symbol: "exclamationmark.triangle",
                         actionTitle: L("Tentar de novo", "Try again")
                     ) { Task { await model.retry() } }
-                case .firstUse: ClipFirstUse(isStarting: model.isStarting) { model.turnOn() }
+                case .firstUse: ClipFirstUse(isStarting: model.isStarting, visitsSites: model.visitsSites) { model.turnOn() }
                 case .blocked:
                     NEmptyState(
                         L("O macOS está bloqueando", "macOS is blocking this"),

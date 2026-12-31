@@ -14,11 +14,15 @@ public nonisolated struct MeetingStartRequest: Hashable, Sendable {
         self.event = event
     }
 
+    public init(_ details: CallDetails) { self.init(call: details.call, event: details.event) }
+
+    /// `nil` when neither the calendar nor the call says it.
+    var name: String? {
+        [event?.title, call?.title].lazy.compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.first { !$0.isEmpty }
+    }
+
     var title: String {
-        for title in [event?.title, call?.title] {
-            let title = title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            if !title.isEmpty { return title }
-        }
+        if let name { return name }
         guard let app = call?.appName, !app.isEmpty else { return L("Nova reunião", "New meeting") }
         return L("Reunião no \(app)", "\(app) meeting")
     }
@@ -51,8 +55,12 @@ nonisolated struct MeetingStarter: Sendable {
 
     init(control: any MeetingControlling) { self.control = control }
 
-    func start(_ told: ParticipantsTold, in project: UUID?) async throws -> UUID {
-        try await control.start(told.request.call, event: told.request.event, project: project)
+    /// - Parameter event: the one it belongs to, as the app thinks (`isSuggested`) or as the person said. The app still looks for
+    ///   one when it thinks of none, but not when the person said so.
+    func start(_ told: ParticipantsTold, event: CalendarEvent?, isSuggested: Bool = true, in project: UUID?) async throws -> UUID {
+        let id = try await control.start(told.request.call, event: event, project: project)
+        if !isSuggested { await control.link(to: event) }
+        return id
     }
 
     /// Listens again after the transcription failed. The participants were already told about this meeting.
@@ -95,6 +103,8 @@ nonisolated struct MeetingDisclosure: Hashable, Sendable {
 
     var appName: String?
     var isInBrowser: Bool
+    /// What turns the audio into text.
+    var engine: TranscriptionEngineID
     var keepsAudio: Bool
     /// What the others share is kept as images. Without this, only the ones the person saves by hand.
     var keepsImages: Bool
@@ -103,7 +113,8 @@ nonisolated struct MeetingDisclosure: Hashable, Sendable {
     init(settings: AppSettings, request: MeetingStartRequest) {
         let app = request.call?.appName ?? ""
         appName = app.isEmpty ? nil : app
-        isInBrowser = request.call.map(CallService.isInBrowser) ?? false
+        isInBrowser = request.call?.isInBrowser ?? false
+        engine = settings.meetings.engine
         keepsAudio = settings.meetings.keepsAudio
         keepsImages = settings.meetings.capturesSharedScreen
         let backends = [ModelPurpose.summary, .quick, .meetingAnswer].compactMap { settings.model(for: $0)?.backend }
@@ -126,7 +137,14 @@ nonisolated struct MeetingDisclosure: Hashable, Sendable {
 
     /// The way of the audio.
     var audio: String {
-        keepsAudio
+        if let service = engine.serviceName {
+            // Deepgram is asked not to keep it. ElevenLabs only accepts that from companies with a contract.
+            let way = engine == .deepgram
+                ? L("O áudio vai para a \(service), que não o guarda", "The audio goes to \(service), which does not keep it")
+                : L("O áudio vai para a \(service), que pode guardá-lo", "The audio goes to \(service), which may keep it")
+            return keepsAudio ? way + L(". Uma cópia fica neste Mac", ". A copy stays on this Mac") : way
+        }
+        return keepsAudio
             ? L("O áudio vira texto neste Mac e fica guardado nele", "Audio becomes text on this Mac and is kept on it")
             : L("O áudio vira texto neste Mac e é descartado", "Audio becomes text on this Mac and is discarded")
     }
@@ -134,7 +152,9 @@ nonisolated struct MeetingDisclosure: Hashable, Sendable {
     /// The way of the text.
     var text: String {
         guard case .providers(let providers) = destination else {
-            return L("O texto não sai deste Mac", "The text never leaves this Mac")
+            return engine.sendsAudio
+                ? L("O resumo é feito neste Mac", "The summary is made on this Mac")
+                : L("O texto não sai deste Mac", "The text never leaves this Mac")
         }
         let name = providers.isEmpty
             ? L("a IA escolhida nos Ajustes", "the AI chosen in Settings")
@@ -155,19 +175,22 @@ nonisolated struct MeetingDisclosure: Hashable, Sendable {
 
     /// Ready to paste in the chat of the call. In the language of the meeting, not of the interface.
     func notice(in language: AppLanguage) -> String {
+        let service = engine.serviceName
         let isLocal = destination == .thisMac
         switch language {
         case .portuguese:
-            return "Oi, pessoal. Estou usando o Nocthly para transcrever e resumir esta reunião no meu Mac"
+            return "Oi, pessoal. Estou usando o Nocthly para transcrever e resumir esta reunião" + (service == nil ? " no meu Mac" : "")
                 + (keepsImages ? ", com imagens do que for compartilhado. " : ". ")
-                + (keepsAudio ? "O áudio fica guardado só comigo" : "O áudio não é gravado")
-                + (isLocal ? " e nada sai do meu computador. " : keepsImages ? ", e uma IA lê o texto da reunião e as imagens. " : ", e uma IA lê o texto da reunião. ")
+                + (service.map { "O áudio vai para a \($0) virar texto" + (keepsAudio ? " e fica guardado comigo" : "") }
+                    ?? (keepsAudio ? "O áudio fica guardado só comigo" : "O áudio não é gravado"))
+                + (isLocal ? (service == nil ? " e nada sai do meu computador. " : ". ") : keepsImages ? ", e uma IA lê o texto da reunião e as imagens. " : ", e uma IA lê o texto da reunião. ")
                 + "Se alguém preferir que eu desligue, é só me avisar."
         case .english:
-            return "Hi, everyone. I'm using Nocthly to transcribe and summarize this meeting on my Mac"
+            return "Hi, everyone. I'm using Nocthly to transcribe and summarize this meeting" + (service == nil ? " on my Mac" : "")
                 + (keepsImages ? ", with images of what is shared. " : ". ")
-                + (keepsAudio ? "The audio is kept only by me" : "The audio is not recorded")
-                + (isLocal ? " and nothing leaves my computer. " : keepsImages ? ", and an AI reads the text of the meeting and the images. " : ", and an AI reads the text of the meeting. ")
+                + (service.map { "The audio goes to \($0) to become text" + (keepsAudio ? " and is kept by me" : "") }
+                    ?? (keepsAudio ? "The audio is kept only by me" : "The audio is not recorded"))
+                + (isLocal ? (service == nil ? " and nothing leaves my computer. " : ". ") : keepsImages ? ", and an AI reads the text of the meeting and the images. " : ", and an AI reads the text of the meeting. ")
                 + "If anyone would rather I turn it off, just tell me."
         }
     }

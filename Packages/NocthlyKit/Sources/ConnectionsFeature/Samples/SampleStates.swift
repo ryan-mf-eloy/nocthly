@@ -34,9 +34,11 @@ nonisolated enum SampleStates {
     }
 
     static var github: ConnectionState {
-        state("github", id: 3, status: .failed(message: L(
+        var github = state("github", id: 3, status: .failed(message: L(
             "O servidor recusou a chave. Confira se ela está certa.", "The server refused the key. Check that it is right."
         )))
+        github.config.auth = SampleCatalog.gitHubByToken.auth
+        return github
     }
 
     static var linear: ConnectionState { state("linear", id: 4, status: .authorizing) }
@@ -75,6 +77,32 @@ nonisolated enum SampleStates {
             tool("move_file", L("Mover um arquivo", "Move a file"), L("Move ou renomeia.", "Moves or renames."), .write, id, "files"),
             tool("delete_file", L("Apagar um arquivo", "Delete a file"), L("Apaga de vez.", "Deletes for good."), .destructive, id, "files"),
         ])
+    }
+
+    /// Two people at Google, the second one with a name for it.
+    static var gmails: [ConnectionState] {
+        [account("gmail", id: 7, "ana@exemplo.com"), account("gmail", id: 21, "ana@acme.exemplo", name: L("Trabalho", "Work"))]
+    }
+
+    /// Two at a service that does not say whose account it is.
+    static var linears: [ConnectionState] { [account("linear", id: 4, nil), account("linear", id: 22, nil, name: "Linear 2")] }
+
+    /// As after some months of use.
+    static var many: [ConnectionState] {
+        var work = gmails[1]
+        work.status = gmail.status
+        return [notion, granola, gmails[0], work, github] + linears + ["google-calendar", "google-drive", "atlassian", "todoist"].enumerated()
+            .map { account($1, id: 30 + $0, "ana@exemplo.com") } + [files, slack]
+    }
+
+    private static func account(_ service: String, id: Int, _ account: String?, name: String? = nil) -> ConnectionState {
+        var state = state(service, id: id, tools: [("search", L("Buscar", "Search"), "", .read)])
+        state.config.account = account
+        if let name { state.config.name = name }
+        if case .oauthClient(_, let scopes) = state.config.auth {
+            state.config.auth = .oauthClient(clientID: "123456789012-abc.apps.googleusercontent.com", scopes: scopes)
+        }
+        return state
     }
 
     static var all: [ConnectionState] { [notion, granola, gmail, linear, obsidian, files, slack] }

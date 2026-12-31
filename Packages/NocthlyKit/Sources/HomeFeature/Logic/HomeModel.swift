@@ -32,16 +32,21 @@ final class HomeModel {
     let services: AppServices
     let notch: NotchModel
     let desk: ProjectDesk
+    /// The microphone of the line.
+    let dictation: FieldDictation
     private let settings: SettingsStore
     private let fixedNow: Date?
 
-    /// - Parameter fixedNow: a pretend current time, for snapshots and tests.
-    init(services: AppServices, notch: NotchModel, settings: SettingsStore, fixedNow: Date? = nil) {
+    /// - Parameters:
+    ///   - dictation: one that stays when the screen goes away.
+    ///   - fixedNow: a pretend current time, for snapshots and tests.
+    init(services: AppServices, notch: NotchModel, settings: SettingsStore, dictation: FieldDictation? = nil, fixedNow: Date? = nil) {
         self.services = services
         self.notch = notch
         self.settings = settings
         self.fixedNow = fixedNow
         desk = services.projectDesk
+        self.dictation = dictation ?? FieldDictation(services, settings: settings)
     }
 
     /// `nil` shows everything.
@@ -125,6 +130,7 @@ final class HomeModel {
             var steady = meeting
             steady?.levels = [:]
             steady?.volatile = [:]
+            steady?.continued = [:]
             guard live != steady else { continue }
             let isAnother = live?.record.meeting.id != steady?.record.meeting.id
             live = steady
@@ -175,7 +181,7 @@ final class HomeModel {
     }
 
     func loadAgenda() async {
-        let status = await services.permissions.status(of: .calendar)
+        let status = await services.calendarAccess()
         guard status == .granted || status == .unknown else {
             agenda = .needsPermission(canAsk: status == .notDetermined)
             return
@@ -292,7 +298,10 @@ final class HomeModel {
         switch choice {
         case .ask: ask()
         case .note: try await createNote()
-        case .open(let id): if let result = results.first(where: { $0.id == id }) { open(result.item.route) }
+        case .open(let id):
+            guard let result = results.first(where: { $0.id == id }) else { return }
+            dictation.forget()
+            open(result.item.route)
         }
     }
 
@@ -303,6 +312,11 @@ final class HomeModel {
     func ask(withImage png: Data) {
         let context = AssistantContext(images: [ImageAttachment(data: png, mimeType: "image/png")], projectID: projectID)
         services.handoff.ask(AssistantDraft(text: question, context: context), in: notch)
+        question = ""
+    }
+
+    func ask(withFiles files: [URL]) {
+        services.handoff.ask(AssistantDraft(text: question, context: AssistantContext(projectID: projectID), files: files), in: notch)
         question = ""
     }
 
@@ -320,6 +334,13 @@ final class HomeModel {
         let body = question.trimmingCharacters(in: .whitespacesAndNewlines)
         let note = Note(body: body, createdAt: now(), updatedAt: now(), projectID: projectID)
         try await services.notes.save(note)
+        // The note does not wait for the calendar.
+        Task { [services] in
+            guard await services.calendarAccess() == .granted, let event = await services.calendar.meetingNow(note.createdAt),
+                  let stored = try? await services.notes.note(id: note.id), stored.event == nil
+            else { return }
+            try? await services.notes.link(note.id, to: LinkedEvent(event))
+        }
         clear()
         notch.write(in: .notes(note: note.id))
         return note.id

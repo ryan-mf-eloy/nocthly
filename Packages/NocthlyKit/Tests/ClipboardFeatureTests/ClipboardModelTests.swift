@@ -275,6 +275,15 @@ struct ClipboardModelTests {
         #expect(desk.notch.hasKeyboard)
     }
 
+    @Test func copiedFilesGoToTheAssistantThemselves() async {
+        let files = clip("/Users/ana/Desktop/plan.pdf\n/Users/ana/Desktop/notes.txt", .files)
+        let desk = Desk([files])
+        await desk.model.ask(about: files)
+        let draft = desk.services.handoff.take()
+        #expect(draft?.files == files.fileURLs)
+        #expect(draft?.context.notes.isEmpty == true && draft?.sendsNow == false)
+    }
+
     @Test func anImageThatIsGoneIsNotAsked() async {
         let image = Clip(kind: .image, copiedAt: noon, pixelWidth: 10, pixelHeight: 10)
         let desk = Desk()

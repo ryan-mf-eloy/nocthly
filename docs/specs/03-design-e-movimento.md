@@ -81,7 +81,7 @@ O tempo é uma linha, e os eventos são pequenos notches pendurados nela: cantos
 
 ## Esforço máximo
 
-`NEffortSlider` mostra exatamente os níveis que o modelo aceita. No último, a linha se abre numa faixa com um desenho em movimento, um por fabricante e linha de modelos (`EffortEffect`): Claude em pixels com o rosto do Nocthly, OpenAI em pontos (ondas, sol, colinas, lua), Gemini em luz com faíscas. Só anima à vista, e fica parado com movimento reduzido.
+`NEffortSlider` mostra exatamente os níveis que o modelo aceita. No último, a linha se abre numa faixa com um desenho em movimento, um por fabricante e linha de modelos (`EffortEffect`): Claude em pixels com o rosto do Nocthly, OpenAI em pontos (ondas, sol, colinas, lua), Gemini em partículas de luz, um desenho pelo nome de cada modelo (`EffortLight`): Carbon é uma rede de grafeno, Neon são tubos de gás, Helium são bolhas que sobem, Hydrogen é um elétron em volta do núcleo, Flash são riscos rápidos, Flash-Lite é uma estrelinha de festa, e Pro ou um nome desconhecido é uma aurora. Cada desenho é uma função do tempo, sem estado guardado. O `NModelChip` guarda o mesmo desenho, pequeno e discreto, atrás do nome do modelo, a no máximo 16 quadros por segundo. Só anima à vista: o chip some com o painel, um nível abaixo do último não tem desenho, e com movimento reduzido ele fica parado.
 
 ## Fundos
 
@@ -121,10 +121,10 @@ O rosto é vetorial, medido da imagem de referência: dois olhos arredondados, n
 
 | Grupo | Componentes |
 |---|---|
-| Estrutura | `NScreen`, `NPanelHeader`, `NBack`, `NPages`, `NScroll`, `NDivider`, `NSectionHeader`, `NRow` |
+| Estrutura | `NScreen`, `NPanelHeader`, `NBack`, `NPages`, `NScroll`, `NDivider`, `NSectionHeader`, `NRow`, `NPlainRow` (com controles ao lado), `NExpandableRow` (abre no lugar) |
 | Escolher | `NPill`, `NSegmented`, `NMenu`, `NPopover`, `NPicker`, `NChoice` (miniaturas), `NStepSlider` (níveis), `NEffortSlider` (esforço), `NModelPicker` e `NModelChip` (modelo e esforço), `NProjectSwitcher` (o projeto em uso), `NToggle`, `NSlider` |
-| Escrever | `NTextField` (`regular`, `large`, `display`), `NSecureField`, `NTextArea`, `NSearchField` |
+| Escrever | `NTextField` (`regular`, `large`, `display`), `NSecureField`, `NTextArea`, `NSearchField`, `NLineField` (uma linha sem moldura, base dos outros; o texto de exemplo é desenhado por ela, porque o do AppKit desce e é cortado quando o campo ganha o teclado) |
 | Agir | `NButton`, `NIconButton`, `NConfirm`, `NToast` |
 | Dizer | `NBanner`, `NEmptyState`, `NStatusDot`, `NStepDots`, `NCheckmark`, `NSpinner`, `nShimmer`, `NShortcutHint`, `NKeycaps` |
 | Pedir permissão | `NPermissionPrompt` (no lugar do conteúdo que falta), `NPermissionButton` (numa linha), `NPermissionSteps` ("Você" e "Os outros") |
-| Mostrar | `ServiceIcon`, `NAppIcon` (o ícone de um app deste Mac), `NMediaCover` e `NPlayingBars` (o que toca), `NProjectMark`, `NAvatar`, `NAvatarStack`, `NocthlyFace`, `Waveform`, `MarkdownView`, `NServiceHead`, `WidgetView`, `NEventLine`, `NDayLines`, `ActionPreview`, `NotchShape`, `NotchBackground` |
+| Mostrar | `ServiceIcon`, `NAppIcon` (o ícone de um app deste Mac), `NMediaCover` e `NPlayingBars` (o que toca), `NProjectMark`, `NAvatar`, `NAvatarStack`, `NFileChip` e `NFileIcon` (um arquivo, pelo tipo), `NocthlyFace`, `Waveform`, `MarkdownView`, `NServiceHead`, `WidgetView`, `NEventLine`, `NDayLines`, `ActionPreview`, `NotchShape`, `NotchBackground` |

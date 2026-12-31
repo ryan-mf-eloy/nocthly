@@ -57,6 +57,8 @@ struct MinuteButton: View {
 struct EditableTitle: View {
     let title: String
     var style = NTextStyle.heading
+    /// A picture of the field, empty, which otherwise takes a click.
+    var showsField = false
     let onCommit: @MainActor (String) -> Void
     @State private var draft = ""
     @State private var isEditing = false
@@ -65,7 +67,7 @@ struct EditableTitle: View {
 
     var body: some View {
         ZStack(alignment: .leading) {
-            if isEditing { field } else { text }
+            if isEditing || showsField { field } else { text }
         }
         .frame(minHeight: NTheme.minimumTarget)
         // The click that starts the editing is also the one that asks for the keyboard.
@@ -73,10 +75,8 @@ struct EditableTitle: View {
     }
 
     private var field: some View {
-        TextField(L("Título da reunião", "Meeting title"), text: $draft)
-            .textFieldStyle(.plain)
+        NLineField(L("Título da reunião", "Meeting title"), text: $draft, focus: $isFocused)
             .nText(style, NTheme.textPrimary)
-            .focused($isFocused)
             .onSubmit {
                 commit()
                 returnKeyboard()
@@ -186,9 +186,19 @@ enum HighlightedText {
 struct CalledText: View {
     let text: String
     let ranges: [Range<String.Index>]
+    /// May still change, so it is softer.
+    var ending: String?
+
+    /// Opacity of words that may still change.
+    nonisolated static let draft = 0.45
 
     var body: some View {
-        if ranges.isEmpty { Text(text) } else { lit.textRenderer(NamePill()) }
+        if ranges.isEmpty { ended(Text(text)) } else { ended(lit).textRenderer(NamePill()) }
+    }
+
+    private func ended(_ words: Text) -> Text {
+        guard let ending, !ending.isEmpty else { return words }
+        return Text("\(words)\(Text(verbatim: " " + ending).foregroundStyle(NTheme.textPrimary.opacity(Self.draft)))")
     }
 
     private var lit: Text {

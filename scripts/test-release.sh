@@ -12,6 +12,7 @@ failures=0
 tool() { { echo '#!/bin/bash'; echo "echo \"$1 \$*\" >> \"\$CALLS\""; cat; } > "$bin/$1"; chmod +x "$bin/$1"; }
 tool xcodebuild <<'T'
 [ -z "${SIGNING_CERT_P12:-}${SIGNING_CERT_PASSWORD:-}${NOTARY_KEY_P8:-}${NOTARY_KEY_ID:-}${NOTARY_ISSUER:-}" ] || { echo "the build sees the secrets"; exit 1; }
+for word in "$@"; do [ "${last:-}" != -xcconfig ] || sed 's/^/xcconfig /' "$word" >> "$CALLS"; last=$word; done
 app=build/Release/Build/Products/Release/Nocthly.app/Contents
 mkdir -p "$app/MacOS" "$app/Resources" "$app/Frameworks/MediaRemoteAdapter.framework/Versions/A"
 touch "$app/MacOS/Nocthly" "$app/MacOS/nocthly-bridge" "$app/Resources/mediaremote-adapter.pl" ${EXTRA_CODE:+"$app/Resources/$EXTRA_CODE"}
@@ -71,7 +72,10 @@ in_order "^xcodebuild .*MARKETING_VERSION=[0-9.]+ " \
   "^codesign --force --sign - --timestamp=none [^ ]*MediaRemoteAdapter.framework$" \
   "^codesign --force --sign - .*--options runtime --identifier app.nocthly.bridge .*nocthly-bridge$" \
   "^codesign --force --sign - .*--options runtime --entitlements .*Nocthly.app$" "^hdiutil create .*UDZO" "^ditto -c -k .*zip$"
-never "^xcrun|^spctl|Nocthly.app.dmg"
+never "^xcrun|^spctl|Nocthly.app.dmg|^xcconfig"
+
+run "with the names of the services" ok GOOGLE_CLIENT_ID=1-a.apps.googleusercontent.com MICROSOFT_CLIENT_ID= GH_CLIENT_ID=Ov23liA
+expect "^xcconfig GOOGLE_CLIENT_ID = 1-a.apps.googleusercontent.com$"; expect "^xcconfig GH_CLIENT_ID = Ov23liA$"; never "^xcconfig MICROSOFT|^xcodebuild .*googleusercontent"
 
 secrets=(SIGNING_CERT_P12=eA== SIGNING_CERT_PASSWORD=x NOTARY_KEY_P8=k NOTARY_KEY_ID=i NOTARY_ISSUER=s)
 apple="Developer ID Application: Someone (TEAM)"

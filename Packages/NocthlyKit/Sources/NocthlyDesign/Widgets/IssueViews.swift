@@ -92,8 +92,8 @@ struct IssueList: View {
         )
         GrowingList(rows) { row, _, isFollowed in
             if let issue = row.issue {
-                LinkRow(
-                    url: row.url, label: IssueStyle.spoken(row, issue, format), showsDivider: isFollowed, onOpen: onOpen
+                ActionRow(
+                    row: row, label: IssueStyle.spoken(row, issue, format), showsDivider: isFollowed, inset: columns.titleStart, onOpen: onOpen
                 ) {
                     IssueRow(title: row.title, issue: issue, serviceID: serviceID, columns: columns, format: format)
                 }
@@ -106,6 +106,9 @@ struct IssueList: View {
 private struct IssueColumns {
     var hasPriority: Bool
     var keyWidth: CGFloat
+    static let spacing: CGFloat = 10
+
+    var titleStart: CGFloat { (hasPriority ? 14 + Self.spacing : 0) + (keyWidth > 0 ? keyWidth + Self.spacing : 0) + 14 + Self.spacing }
 }
 
 private struct IssueRow: View {
@@ -116,7 +119,7 @@ private struct IssueRow: View {
     let format: WidgetFormat
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: IssueColumns.spacing) {
             if columns.hasPriority { PriorityBars(level: issue.priority ?? 0) }
             if columns.keyWidth > 0 {
                 Text(issue.key ?? "")
@@ -146,7 +149,7 @@ private struct IssueRow: View {
         }
     }
 
-    private var isOver: Bool { [.done, .merged, .cancelled].contains(issue.state) }
+    private var isOver: Bool { !issue.isOpen }
 }
 
 /// One issue as a small page: what it is, how it is going, and its text.
@@ -168,6 +171,7 @@ struct IssuePage: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
             IssueFacts(issue: issue, serviceID: serviceID, format: format)
+            ActionPanel(row: row, onOpen: onOpen)
             if !markdown.allSatisfy(\.isWhitespace) {
                 Collapsible(limit: 150) { MarkdownView(markdown, onOpen: onOpen) }.padding(.top, 2)
             }
@@ -267,6 +271,37 @@ struct PriorityBars: View {
     }
 }
 
+/// A branch that asks to come back, or that did. The symbols of the system for it are hardly there at this size.
+private nonisolated struct BranchShape: Shape {
+    let isMerged: Bool
+
+    func path(in rect: CGRect) -> Path {
+        let side = min(rect.width, rect.height) / 14
+        func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.minX + x * side, y: rect.minY + y * side) }
+        func ring(_ x: CGFloat, _ y: CGFloat) -> CGRect { CGRect(origin: point(x - 1.8, y - 1.8), size: CGSize(width: 3.6 * side, height: 3.6 * side)) }
+        var path = Path()
+        path.addEllipse(in: ring(3, 2.7))
+        path.addEllipse(in: ring(3, 11.3))
+        path.move(to: point(3, 4.5))
+        path.addLine(to: point(3, 9.5))
+        if isMerged {
+            path.addEllipse(in: ring(11, 8))
+            path.move(to: point(3, 4.5))
+            path.addCurve(to: point(9.2, 8), control1: point(3.4, 7), control2: point(6, 8))
+        } else {
+            path.addEllipse(in: ring(11, 11.3))
+            path.move(to: point(11, 9.5))
+            path.addLine(to: point(11, 5.2))
+            path.addQuadCurve(to: point(8.5, 2.7), control: point(11, 2.7))
+            path.addLine(to: point(7, 2.7))
+            path.move(to: point(8.8, 0.9))
+            path.addLine(to: point(7, 2.7))
+            path.addLine(to: point(8.8, 4.5))
+        }
+        return path
+    }
+}
+
 /// How far an issue has come, as a circle that fills up. Pull requests have the mark of their branch.
 struct StateMark: View {
     let issue: WidgetModel.Issue
@@ -276,9 +311,7 @@ struct StateMark: View {
         let color = IssueStyle.color(issue, serviceID: serviceID).color
         Group {
             if issue.isPullRequest {
-                Image(systemName: issue.state == .merged ? "arrow.triangle.merge" : "arrow.triangle.pull")
-                    .font(NTheme.Fonts.symbol(11.5, weight: .medium))
-                    .foregroundStyle(color)
+                BranchShape(isMerged: issue.state == .merged).stroke(color, style: StrokeStyle(lineWidth: 1.3, lineCap: .round, lineJoin: .round))
             } else {
                 circle(color)
             }

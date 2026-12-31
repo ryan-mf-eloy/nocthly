@@ -33,6 +33,18 @@ public struct AppServices: Sendable {
     public var storageMover: (any StorageMoving)?
     /// Writes everything out for the person to take away. `nil` where there is nothing to write.
     public var exporter: (any DataExporting)?
+    // What these are for is not on screen where they are `nil`.
+    public var files: (any FileReading)?
+    public var attachments: (any AttachmentsRepository)?
+    public var dictation: (any DictationService)?
+    /// Tries the keys of the services that transcribe meetings.
+    public var transcriptionKeys: (any TranscriptionKeyTesting)?
+    public var glossary: (any GlossaryRepository)?
+    public var memories: (any MemoryRepository)?
+    public var knowledge: (any KnowledgeService)?
+    public var linkPreviews: (any LinkPreviewing)?
+    public var widgetActions: (any WidgetActing)?
+    public var calendarDesk: CalendarDesk?
 
     public init(
         notes: any NotesRepository, conversations: any ConversationsRepository, meetings: any MeetingsRepository,
@@ -75,6 +87,13 @@ public struct AppServices: Sendable {
         get { GuidedPermissions(center: permissionCenter) }
         set { permissionCenter = PermissionCenter(newValue) }
     }
+
+    /// What there is of an agenda to show. An account that was signed in to here needs nothing from the Mac.
+    public func calendarAccess() async -> PermissionStatus {
+        let status = await permissionCenter.service.status(of: .calendar)
+        if status != .granted, await calendar.hasOwnAccounts() { return .granted }
+        return status
+    }
 }
 
 /// Pending approvals, shared between the agent runtime that waits and the UI that answers.
@@ -103,6 +122,8 @@ public protocol SystemActions: Sendable {
     func pickImage() async -> URL?
     /// - Parameter kinds: file extensions, such as "json".
     func pickFile(kinds: [String]) async -> URL?
+    /// Several files of any kind. Empty when cancelled.
+    func pickFiles() async -> [URL]
     func revealInFinder(_ url: URL)
     /// Starts the interactive screenshot flow.
     func beginScreenshot()
@@ -121,6 +142,7 @@ public protocol SystemActions: Sendable {
 extension SystemActions {
     public var launchesAtLogin: Bool? { nil }
     public func pickFile(kinds: [String]) async -> URL? { nil }
+    public func pickFiles() async -> [URL] { [] }
     public func reopen() { quit() }
 }
 

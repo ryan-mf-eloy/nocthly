@@ -54,7 +54,7 @@ import Testing
     }
 
     @Test func refusesAPasteWithMoreThanTheKey() {
-        var form = SetupForm(entry: SampleCatalog.entry("github"))
+        var form = SetupForm(entry: SampleCatalog.gitHubByToken)
         form[.token] = "export TOKEN=github_pat_1"
         #expect(form.problems[.token] != nil)
         form[.token] = "github_pat_1\n"

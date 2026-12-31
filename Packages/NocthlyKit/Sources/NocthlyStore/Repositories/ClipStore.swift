@@ -6,10 +6,12 @@ import NocthlyCore
 ///
 /// Backups take the pinned ones whole. The files of the others stay out: they are gone from here in days, and would be in
 /// the backups for years.
-public struct ClipStore: ClipsRepository {
+public struct ClipStore: ClipsRepository, LinkPreviewsRepository {
     /// Bigger than this goes to a file, so that lists and searches stay quick.
     static let inlineLimit = 32 * 1024
     static let imageName = "image"
+    /// The picture that the site of a link has for it.
+    static let previewName = "preview"
     /// A text that is shown with at least this many bytes may be only the beginning of the one that was copied.
     static let shortenedLength = 50_000
     /// Everything but the content, which is only read to be pasted.
@@ -78,10 +80,11 @@ public struct ClipStore: ClipsRepository {
         return try await database.write([.clips]) { db in
             var clip = clip
             // In the same step as the writing, or one thing copied twice at the same time would be two.
-            let known = try Row.fetchOne(db, sql: "SELECT id, isPinned FROM clip WHERE fingerprint = ?", arguments: [print])
+            let known = try Row.fetchOne(db, sql: "SELECT id, isPinned, title FROM clip WHERE fingerprint = ?", arguments: [print])
             if let known {
                 clip.id = known["id"]
                 clip.isPinned = known["isPinned"]
+                clip.title = clip.title ?? known["title"]
             }
             let isNew = known == nil, folder = self.folder(of: clip.id)
             // The files come first: a clip without its content is worse than a file nobody mentions, which is removed at the
@@ -89,7 +92,7 @@ public struct ClipStore: ClipsRepository {
             let files = MutexBox<Set<String>>([])
             db.afterNextTransaction { _ in
                 // Copied again from another app, it may not have the same formats.
-                Self.removeFiles(besides: files.withLock { $0 }, in: folder)
+                Self.removeFiles(besides: files.withLock { $0 }.union([Self.previewName]), in: folder)
             } onRollback: { _ in
                 if isNew { try? FileManager.default.removeItemIfPresent(at: folder) }
             }
@@ -177,6 +180,50 @@ public struct ClipStore: ClipsRepository {
     }
 
     public func changes() -> AsyncStream<Void> { database.changes(in: .clips) }
+
+    // MARK: Links
+
+    public func previews(of clips: [UUID]) async throws -> [UUID: LinkPreview] {
+        guard !clips.isEmpty else { return [:] }
+        return try await database.read { db in
+            let places = repeatElement("?", count: clips.count).joined(separator: ", ")
+            let rows = try Row.fetchAll(
+                db, sql: "SELECT clipID, title, summary, siteName, hasImage FROM link_preview WHERE clipID IN (\(places))", arguments: StatementArguments(clips)
+            )
+            return Dictionary(uniqueKeysWithValues: rows.map { row in
+                let id: UUID = row["clipID"]
+                return (id, LinkPreview(title: row["title"], summary: row["summary"], siteName: row["siteName"], imageURL: row["hasImage"] ? picture(of: id) : nil))
+            })
+        }
+    }
+
+    /// Says nothing to who watches the clips: the list is the same, and who asked gets the answer.
+    @discardableResult
+    public func save(_ preview: LinkPreview, picture: Data?, of clip: UUID) async throws -> LinkPreview? {
+        let folder = folder(of: clip), file = folder.appending(path: Self.previewName)
+        return try await database.write([]) { db in
+            guard let isPinned = try Bool.fetchOne(db, sql: "SELECT isPinned FROM clip WHERE id = ?", arguments: [clip]) else { return nil }
+            db.afterNextTransaction { _ in } onRollback: { _ in try? FileManager.default.removeItemIfPresent(at: file) }
+            if let picture {
+                try NocthlyDatabase.makePrivateFolder(folder)
+                try NocthlyDatabase.writePrivateFile(picture, to: file)
+                Self.setBackup(of: folder, isPinned)
+            }
+            try db.execute(sql: """
+                INSERT OR REPLACE INTO link_preview (clipID, title, summary, siteName, hasImage, fetchedAt) VALUES (?, ?, ?, ?, ?, ?)
+                """, arguments: [clip, preview.title, preview.summary, preview.siteName, picture != nil, Date().stored])
+            // A link that came without a title is found by the one of its page.
+            if let title = preview.title { try db.execute(sql: "UPDATE clip SET title = ? WHERE id = ? AND title IS NULL", arguments: [title, clip]) }
+            var kept = preview
+            kept.imageURL = picture == nil ? nil : file
+            return kept
+        }
+    }
+
+    private func picture(of id: UUID) -> URL? {
+        let url = folder(of: id).appending(path: Self.previewName)
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
 
     // MARK: Files
 

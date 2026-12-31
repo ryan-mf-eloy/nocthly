@@ -14,12 +14,18 @@ public final class AgentRuntime: AssistantService {
         var bridge: BridgeListener?
         var settings: @Sendable () -> AppSettings
         var widget: WidgetBuilder
+        var deeds: @Sendable (UUID) async -> [WidgetDeed]
         var retry: RetryPolicy
         var now: @Sendable () -> Date
         /// Context notes of earlier turns, by message. Sending them again unchanged keeps the provider's cache valid.
         var pastNotes = MutexBox<[UUID: String]>([:])
+        var personal = PersonalSources()
         /// The first words that stand for a title until an answer brings a better one, by conversation.
         var provisionalTitles = MutexBox<[UUID: String]>([:])
+        var files: (any FileReading)?
+        var attachments: (any AttachmentsRepository)?
+        /// Files a service said no to, which go to it as text from then on.
+        var refusedFiles = MutexBox<[BackendID: Set<UUID>]>([:])
     }
 
     private struct Running { var token: UUID, task: Task<Void, Never> }
@@ -29,15 +35,19 @@ public final class AgentRuntime: AssistantService {
 
     /// - Parameters:
     ///   - bridge: how command-line backends reach the tools. While it cannot listen they answer without any.
+    ///   - files: with `attachments`, opens the files of the questions. Without them a model only gets their names.
+    ///   - personal: what every answer takes into account about the person.
     ///   - widget: draws a tool result natively. `nil` results show as plain text.
+    ///   - deeds: what the person did on the widgets of a conversation, which the model is told.
     public init(
         conversations: any ConversationsRepository, projects: any ProjectsRepository, router: ModelRouter, tools: ToolHub, bridge: BridgeListener? = nil,
+        files: (any FileReading)? = nil, attachments: (any AttachmentsRepository)? = nil, personal: PersonalSources = PersonalSources(),
         settings: @escaping @Sendable () -> AppSettings, widget: @escaping WidgetBuilder,
-        retry: RetryPolicy = RetryPolicy(), now: @escaping @Sendable () -> Date = { Date() }
+        deeds: @escaping @Sendable (UUID) async -> [WidgetDeed] = { _ in [] }, retry: RetryPolicy = RetryPolicy(), now: @escaping @Sendable () -> Date = { Date() }
     ) {
         dependencies = Dependencies(
             conversations: conversations, projects: projects, updates: ConversationUpdates(repository: conversations), router: router, tools: tools,
-            bridge: bridge, settings: settings, widget: widget, retry: retry, now: now
+            bridge: bridge, settings: settings, widget: widget, deeds: deeds, retry: retry, now: now, personal: personal, files: files, attachments: attachments
         )
     }
 

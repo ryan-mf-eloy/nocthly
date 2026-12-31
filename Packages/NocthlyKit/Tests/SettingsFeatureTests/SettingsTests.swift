@@ -1,7 +1,7 @@
 import Foundation
 import NocthlyCore
 import NocthlyDemo
-import NocthlyDesign
+@testable import NocthlyDesign
 import Testing
 @testable import SettingsFeature
 
@@ -181,8 +181,8 @@ struct SettingsModelTests {
 
     @Test func listsKeepAValueTheyDoNotOffer() {
         #expect(FrameRates.options(current: 50).map(\.value) == [24, 30, 50, 60])
-        #expect(MeetingLanguages.options(current: "nl-NL").contains { $0.value == "nl-NL" })
-        #expect(MeetingLanguages.options(current: "pt-BR").filter { $0.value == "pt-BR" }.count == 1)
+        #expect(GeneralSection.spoken(current: "nl-NL").contains { $0.value == "nl-NL" })
+        #expect(GeneralSection.spoken(current: "pt-BR").filter { $0.value == "pt-BR" }.count == 1)
     }
 }
 
@@ -205,8 +205,45 @@ struct SettingsSearchTests {
     @Test func findsByOtherWords() {
         #expect(first("openai") == .chatGPT)
         #expect(first("obsidian vault") == .notesFolder)
+        #expect(first("dois dedos") == .opensWithPull)
+        #expect(first("two fingers") == .opensWithPull)
         #expect(SettingsSearch.results(for: "dropbox") == [.place])
         #expect(SettingsSearch.results(for: "zoom teams") == [.noticesMeetings])
+    }
+
+    @Test func theTimesBeforeAMeetingAreFoundAndAdded() {
+        #expect(first("lembrete") == .beforeMeetings)
+        #expect(first("reminder") == .beforeMeetings)
+        #expect(MeetingLeads.toggled(5, in: [10]) == [5, 10])
+        #expect(MeetingLeads.toggled(10, in: [10]).isEmpty)
+        #expect(MeetingLeads.summary([]) == nil)
+        inLanguage(.english) { #expect(MeetingLeads.summary([30, 5]) == "5 and 30 min before, in the notch") }
+    }
+
+    @Test func theNoticesOfMeetingsAreThreeChoices() {
+        var meetings = AppSettings.Meetings()
+        #expect(meetings.notices == .once)
+        for choice in MeetingNotices.allCases {
+            meetings.notices = choice
+            #expect(meetings.notices == choice)
+        }
+        // Coming back from "never" is a choice too.
+        #expect(!meetings.detectsMeetings)
+        meetings.notices = .always
+        #expect(meetings.detectsMeetings && meetings.repeatsNotices)
+    }
+
+    @Test @MainActor func aMutedAppIsToldAboutAgainAndTheWayBack() throws {
+        let model = makeModel()
+        model.settings.settings.meetings.mutedApps = ["com.example.one", "com.example.two"]
+        let app = try #require(model.mutedApps.first)
+        // Not on this Mac, it still has something to be called.
+        #expect(app.name == "one")
+        model.unmute(app)
+        #expect(model.settings.settings.meetings.mutedApps == ["com.example.two"])
+        let undo = try #require(model.toast?.action)
+        undo()
+        #expect(model.settings.settings.meetings.mutedApps == ["com.example.one", "com.example.two"])
     }
 
     /// Someone who types the beginning of a name wants that one, not another that mentions it.
@@ -240,12 +277,12 @@ struct SettingsNavigationTests {
     @Test func searchOpensTheFoldAndGivesTheKeyboardBack() async {
         let model = makeModel()
         model.notch.write(in: .settings(.general))
-        model.query = "nemotron"
+        model.query = "suggestions"
         #expect(model.isSearching)
         model.openPicked()
         #expect(model.notch.state.route == .settings(.meetings))
         #expect(model.unfolded == [.meetings])
-        #expect(model.sought == .transcription)
+        #expect(model.sought == .insights)
         #expect(!model.isSearching)
         #expect(!model.notch.hasKeyboard)
     }

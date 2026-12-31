@@ -14,7 +14,7 @@ public struct ModelRouter: Sendable {
         public var effort: ReasoningEffort?
     }
 
-    static let order: [BackendID] = [.claudeCLI, .codexCLI, .antigravityCLI, .anthropicAPI, .openAIAPI, .geminiAPI, .appleOnDevice]
+    static let order = BackendID.automaticOrder
     /// Starting a program for a title takes longer than the title, so small tasks try the keys first.
     static let quickOrder: [BackendID] = [.anthropicAPI, .openAIAPI, .geminiAPI, .claudeCLI, .codexCLI, .antigravityCLI, .appleOnDevice]
 

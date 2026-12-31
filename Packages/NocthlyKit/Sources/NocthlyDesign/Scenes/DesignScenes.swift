@@ -102,15 +102,46 @@ public enum DesignScenes {
                 NStepSlider(levels, selection: .constant(0), label: "").frame(width: 360)
                     .environment(\.nForcedState, ControlState(isFocused: true))
             },
-            scene("design-effort", 800, 500) {
+            scene("design-files", 720, 250) {
+                HStack(spacing: NTheme.Space.l) { ForEach(FileAttachment.Kind.allCases, id: \.self) { NFileIcon($0, height: 40) } }
+                HStack(spacing: NTheme.Space.m) {
+                    NFileChip(L("Contrato.pdf", "Contract.pdf"), kind: .document, detail: L("12 páginas", "12 pages"), onOpen: {})
+                    NFileChip(L("Contrato.pdf", "Contract.pdf"), kind: .document, detail: L("12 páginas", "12 pages"), onOpen: {})
+                        .environment(\.nForcedState, ControlState(isHovered: true))
+                    NFileChip(L("Ligação com o cliente de ontem.m4a", "Yesterday's client call.m4a"), kind: .audio, detail: "22:05", onRemove: {})
+                }
+                HStack(spacing: NTheme.Space.m) {
+                    NFileChip(L("Orçamento.xlsx", "Budget.xlsx"), kind: .sheet, detail: L("Lendo", "Reading"), status: .busy, onRemove: {})
+                    NFileChip(
+                        L("Salários.xlsx", "Salaries.xlsx"), kind: .sheet, detail: FileReadingError.locked.localizedDescription, status: .problem, onRemove: {}
+                    )
+                }
+            },
+            scene("design-effort", 800, 430) {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: NTheme.Space.xl), count: 3), spacing: NTheme.Space.l) {
                     NEffortSlider(model: DesignSamples.models[0], effort: .constant(.medium))
                     NEffortSlider(model: DesignSamples.models[0], effort: .constant(.high))
-                    ForEach(DesignSamples.models) { model in
+                    ForEach(DesignSamples.models.filter { $0.ref.backend != .geminiAPI }) { model in
                         NEffortSlider(model: model, effort: .constant(model.efforts.last))
                     }
                 }
                 // A still picture of the drawings, always the same one.
+                .environment(\.nocthlyReduceMotion, true)
+            },
+            scene("design-effort-gemini", 800, 340) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: NTheme.Space.xl), count: 3), spacing: NTheme.Space.l) {
+                    ForEach(DesignSamples.models.filter { $0.ref.backend == .geminiAPI }) { model in
+                        NEffortSlider(model: model, effort: .constant(model.efforts.last))
+                    }
+                }
+                .environment(\.nocthlyReduceMotion, true)
+            },
+            scene("design-effort-chips", 800, 190) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 4), alignment: .leading, spacing: NTheme.Space.m) {
+                    ForEach(DesignSamples.models) { model in NModelChip(model: model, effort: model.efforts.last, isOpen: false) {} }
+                    NModelChip(model: DesignSamples.models[0], effort: .medium, isOpen: false) {}
+                    NModelChip(model: nil, effort: nil, isOpen: false) {}
+                }
                 .environment(\.nocthlyReduceMotion, true)
             },
             scene("design-keys", 720, 200) {
@@ -148,6 +179,12 @@ public enum DesignScenes {
                     }
                 }
             },
+            // Each with the keyboard in the empty field, over the same words typed: both stand on the same line.
+            scene("design-field-keyboard", 420, 110) { emptyAndTyped { NTextField($0, text: $1) } },
+            scene("design-field-keyboard-large", 420, 130) { emptyAndTyped { NTextField($0, text: $1, size: .large) } },
+            scene("design-field-keyboard-display", 420, 130) { emptyAndTyped { NTextField($0, text: $1, size: .display) } },
+            scene("design-field-keyboard-secure", 420, 110) { emptyAndTyped { NSecureField($0, text: $1) } },
+            scene("design-field-keyboard-search", 420, 110) { emptyAndTyped { NSearchField($0, text: $1) } },
             scene("design-settings", 720, 430) {
                 HStack(alignment: .top, spacing: NTheme.Space.xxl) {
                     VStack(alignment: .leading, spacing: NTheme.Space.l) {
@@ -283,6 +320,12 @@ public enum DesignScenes {
         ]
     }
 
+    @ViewBuilder private static func emptyAndTyped(@ViewBuilder _ field: (String, Binding<String>) -> some View) -> some View {
+        let words = L("Nome de um projeto", "Name of a project")
+        field(words, .constant("")).environment(\.nForcedState, ControlState(isFocused: true)).keyboardInFirstField()
+        field("", .constant(words))
+    }
+
     // MARK: - Lists, cards and text
 
     private static var content: [SnapshotScene] {
@@ -313,6 +356,13 @@ public enum DesignScenes {
                     }
                     row(L("selecionada", "selected"), isSelected: true)
                     NRow(L("Sem ação", "No action"), trailing: { NToggle(label: "", isOn: .constant(true)) })
+                }
+            },
+            scene("design-expandable", 560, 300) {
+                VStack(spacing: 0) {
+                    expandable("Gmail", "gmail", isOpen: true)
+                    expandable("Notion", "notion", isOpen: false, arrow: .whenActive).environment(\.nForcedState, ControlState(isHovered: true))
+                    expandable("Slack", "slack", isOpen: false, arrow: .whenActive)
                 }
             },
             scene("design-empty", 720, 260) {
@@ -377,6 +427,24 @@ public enum DesignScenes {
             ForEach(Array(allStates.enumerated()), id: \.offset) { _, state in
                 control.environment(\.nForcedState, state.value).disabled(state.isDisabled)
             }
+        }
+    }
+
+    private static func expandable(_ name: String, _ id: String, isOpen: Bool, arrow: NDisclosure = .always) -> some View {
+        NExpandableRow(contents: "", isOpen: isOpen, arrow: arrow, onToggle: {}) {
+            HStack(spacing: NTheme.Space.m) {
+                ServiceIcon(id: id, name: name)
+                Text(name).nText(.label, NTheme.textPrimary)
+            }
+        } controls: { _ in
+            NStatusDot(label: "")
+        } content: {
+            ForEach(["ana@exemplo.com", "ana@acme.exemplo"], id: \.self) { account in
+                NPlainRow(height: 34, action: {}) { Text(account).nText(.body, NTheme.textPrimary) } controls: { _ in
+                    NToggle(label: "", isOn: .constant(true))
+                }
+            }
+            .padding(.leading, NTheme.Space.xxxl)
         }
     }
 

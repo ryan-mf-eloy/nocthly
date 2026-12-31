@@ -5,7 +5,7 @@ import NocthlyCore
 /// recognise, and the generic one takes over.
 enum ServiceMappers {
     static func widget(_ payload: Payload, _ context: WidgetContext) -> WidgetModel? {
-        switch context.connection.catalogID {
+        switch context.service {
         case "notion": DocumentMapper.notion(payload, context)
         case "granola": MeetingMapper.granola(payload, context)
         case "linear": issues(payload, context)
@@ -14,6 +14,9 @@ enum ServiceMappers {
         case "google-calendar": CalendarMapper.google(payload, context)
         case "google-drive": DocumentMapper.drive(payload, context)
         case "github": issues(payload, context)
+        case "gitlab": issues(payload, context, reading: GitLabMapper.plain)
+        case "superhuman": MailMapper.gmail(payload, context)
+        case "posthog": PostHogMapper.widget(payload, context)
         case "higgsfield": higgsfield(payload, context)
         case "obsidian": DocumentMapper.obsidian(payload, context)
         default: nil
@@ -23,21 +26,25 @@ enum ServiceMappers {
     /// A search that found nothing. What stands around the missing list, such as the time zone of the calendar, would
     /// look like an answer.
     static func foundNothing(_ payload: Payload, _ context: WidgetContext) -> Bool {
+        if context.connection.catalogID == "posthog" { return !PostHogMapper.isAnswer(payload, context) }
         guard let json = payload.json, json.list == nil else { return false }
         return switch (context.connection.catalogID, context.toolName) {
         case ("google-calendar", "list_events"), ("google-calendar", "search_events"): json.items("events")?.isEmpty ?? true
-        case ("gmail", "search_threads"): json.items("threads")?.isEmpty ?? true
-        case ("gmail", "list_drafts"): json.items("drafts")?.isEmpty ?? true
+        case ("gmail", "search_threads"), ("superhuman", "list_threads"): json.items("threads")?.isEmpty ?? true
+        case ("gmail", "list_drafts"), ("superhuman", "list_drafts"): json.items("drafts")?.isEmpty ?? true
         default: false
         }
     }
 
-    private static func issues(_ payload: Payload, _ context: WidgetContext) -> WidgetModel? {
+    /// - Parameter plain: brings an item to the shape the others have.
+    private static func issues(
+        _ payload: Payload, _ context: WidgetContext, reading plain: (JSONValue) -> JSONValue = { $0 }
+    ) -> WidgetModel? {
         guard let json = payload.json else { return nil }
-        if let items = json.items("issues", "items", "pull_requests", "results", "nodes") ?? json.list {
-            return IssueMapper.list(items.filter { IssueMapper.key(of: $0) != nil }, context)
+        if let items = json.items("issues", "items", "pull_requests", "work_items", "results", "nodes") ?? json.list {
+            return IssueMapper.list(items.map(plain).filter { IssueMapper.key(of: $0) != nil }, context)
         }
-        let item = json.find("issue", "pull_request") ?? json
+        let item = plain(json.find("issue", "pull_request", "work_item") ?? json)
         return IssueMapper.key(of: item) == nil ? nil : IssueMapper.page(item, context)
     }
 

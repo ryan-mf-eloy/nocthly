@@ -145,10 +145,13 @@ final class HistoryModel {
     /// Deletes a conversation and returns what brings it back.
     func delete(_ conversation: Conversation) async throws -> () async throws -> Void {
         let messages = try await repository.messages(in: conversation.id)
+        // What was done on its cards, or they would offer it again.
+        let cards = repository as? any WidgetDeedsRepository, deeds = try await cards?.deeds(in: conversation.id) ?? []
         try await repository.delete(id: conversation.id)
         return { [repository] in
             try await repository.save(conversation)
             for message in messages { try await repository.save(message, in: conversation.id) }
+            for deed in deeds { try await cards?.save(deed, in: conversation.id) }
         }
     }
 }

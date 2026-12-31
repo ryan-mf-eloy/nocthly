@@ -73,7 +73,7 @@ enum GeminiInteractions {
         if let effort { generation["thinking_level"] = .string(effort.rawValue) }
         var body: [String: JSONValue] = [
             "model": .string(model),
-            "input": .array(steps(request.messages)),
+            "input": .array(steps(request.messages, originals: request.originals)),
             "generation_config": .object(generation),
             "store": false,
             "stream": true,
@@ -90,13 +90,13 @@ enum GeminiInteractions {
         return .object(body)
     }
 
-    private static func steps(_ messages: [ChatMessage]) -> [JSONValue] {
+    private static func steps(_ messages: [ChatMessage], originals: [UUID: Data]) -> [JSONValue] {
         var names: [String: String] = [:]
         for call in messages.flatMap(\.toolCalls) { names[call.id] = call.name }
         return messages.flatMap { message -> [JSONValue] in
             switch message.role {
             case .user:
-                let content = message.parts.compactMap(contentItem)
+                let content = message.parts.compactMap { contentItem($0, originals) }
                 return content.isEmpty ? [] : [["type": "user_input", "content": .array(content)]]
             case .assistant:
                 return assistantSteps(message)
@@ -137,19 +137,30 @@ enum GeminiInteractions {
                 ]
                 step["signature"] = callSignatures[call.id]
                 steps.append(.object(step))
-            case .text, .image, .toolResult:
+            case .text, .image, .file, .toolResult:
                 continue
             }
         }
         return steps
     }
 
-    private static func contentItem(_ part: MessagePart) -> JSONValue? {
+    private static func contentItem(_ part: MessagePart, _ originals: [UUID: Data]) -> JSONValue? {
         switch part {
         case .text(let text): text.isEmpty ? nil : ["type": "text", "text": .string(text)]
         case .image(let image): imageItem(image)
+        case .file(let file): fileItem(file, originals[file.id])
         case .reasoning, .toolCall, .toolResult: nil
         }
+    }
+
+    private static func fileItem(_ file: FileAttachment, _ data: Data?) -> JSONValue {
+        guard let data else { return ["type": "text", "text": .string(file.mention)] }
+        let type = switch file.kind {
+        case .audio: "audio"
+        case .video: "video"
+        default: "document"
+        }
+        return ["type": .string(type), "data": .string(data.base64EncodedString()), "mime_type": .string(file.mimeType)]
     }
 
     private static func imageItem(_ image: ImageAttachment) -> JSONValue {

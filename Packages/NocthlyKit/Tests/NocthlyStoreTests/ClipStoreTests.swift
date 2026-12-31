@@ -210,6 +210,72 @@ struct ClipStoreTests {
         #expect(old.contains("SEARCH clip USING INDEX clip_order (isPinned=?)") && !old.contains("TEMP B-TREE"))
     }
 
+    // MARK: Links
+
+    private let page = LinkPreview(title: "Pão de fermentação natural", summary: "Do começo ao fim", siteName: "Exemplo")
+
+    @Test func whatASiteSaysOfALinkStaysWithTheClipAndLeavesWithIt() async throws {
+        let link = try await copy("https://example.com/pao", kind: .link), other = try await copy("https://example.com/bolo", kind: .link)
+        let kept = try #require(try await store.save(page, picture: pngBytes, of: link.id))
+        #expect(try Data(contentsOf: try #require(kept.imageURL)) == pngBytes)
+        #expect(try await store.previews(of: [link.id, other.id]) == [link.id: kept])
+        #expect(try await store.previews(of: []).isEmpty)
+        #expect(try permissions(of: try #require(kept.imageURL)) == 0o600)
+        try await store.delete(id: link.id)
+        #expect(files().isEmpty)
+        #expect(try await store.previews(of: [link.id]).isEmpty)
+        #expect(try await database.read { try Int.fetchOne($0, sql: "SELECT count(*) FROM link_preview") } == 0)
+    }
+
+    @Test func aSiteWithNothingToSayIsRemembered() async throws {
+        let link = try await copy("https://example.com", kind: .link)
+        #expect(try await store.save(LinkPreview(), picture: nil, of: link.id) == LinkPreview())
+        #expect(try await store.previews(of: [link.id]) == [link.id: LinkPreview()])
+        #expect(files().isEmpty)
+    }
+
+    /// The clip may have been erased while its site was answering.
+    @Test func nothingIsKeptOfAClipThatIsGone() async throws {
+        let link = try await copy("https://example.com", kind: .link)
+        try await store.delete(id: link.id)
+        #expect(try await store.save(page, picture: pngBytes, of: link.id) == nil)
+        #expect(files().isEmpty)
+    }
+
+    @Test func copyingALinkAgainKeepsItsPictureAndItsTitle() async throws {
+        let link = try await copy("https://example.com/pao", kind: .link)
+        let kept = try await store.save(page, picture: pngBytes, of: link.id)
+        let again = try await copy("https://example.com/pao", kind: .link)
+        #expect(again.title == page.title)
+        #expect(try await store.previews(of: [link.id])[link.id] == kept)
+        #expect(files().count == 2, "its folder and its picture")
+    }
+
+    @Test func aLinkIsFoundByTheTitleOfItsPageUnlessTheAppSaidOne() async throws {
+        let plain = try await copy("https://example.com/1", kind: .link)
+        let named = try await store.save(Clip(kind: .link, text: "https://example.com/2", title: "Do app"), payload: payload(Data("2".utf8)))
+        let changes = store.changes()
+        for clip in [plain, named] { try await store.save(page, picture: nil, of: clip.id) }
+        #expect(try await store.clips(matching: "fermentacao", kind: nil, limit: 5).map(\.id) == [plain.id])
+        #expect(try await store.clip(id: named.id)?.title == "Do app")
+        #expect(await !receivesChange(changes), "the list is the same")
+    }
+
+    @Test func aPictureLeftOutOfABackupIsOnlyMissing() async throws {
+        let link = try await copy("https://example.com/pao", kind: .link)
+        try await store.save(page, picture: pngBytes, of: link.id)
+        try FileManager.default.removeItem(at: database.clipsFolder)
+        #expect(try await store.removeLeftovers() == 0)
+        #expect(try await store.previews(of: [link.id]) == [link.id: page])
+    }
+
+    @Test func aPreviewThatCannotBeWrittenLeavesNoFile() async throws {
+        let link = try await copy("https://example.com/pao", kind: .link)
+        try await database.write([]) { try $0.execute(sql: "CREATE TRIGGER full BEFORE INSERT ON link_preview BEGIN SELECT raise(ABORT, 'full'); END") }
+        await #expect(throws: StoreError.self) { try await store.save(page, picture: pngBytes, of: link.id) }
+        #expect(files().filter { $0.hasSuffix(ClipStore.previewName) }.isEmpty)
+    }
+
     // MARK: After a crash
 
     @Test func aFolderWithoutAClipIsRemovedAndTheOthersStay() async throws {

@@ -10,13 +10,27 @@ struct FakeFailure: Error {}
 final class FakeTranscriber: MeetingTranscribing {
     private struct State: Sendable {
         var requests: [TranscriptionRequest] = []
+        var warmUps: [TranscriptionRequest] = []
         var continuation: AsyncThrowingStream<TranscriptionUpdate, any Error>.Continuation?
         var cancelled = 0
+        var languages: [String] = []
     }
     private let state = MutexBox(State())
 
     var requests: [TranscriptionRequest] { state.withLock { $0.requests } }
+    var warmUps: [TranscriptionRequest] { state.withLock { $0.warmUps } }
     var cancelled: Int { state.withLock { $0.cancelled } }
+
+    /// Asked for while it runs. `changing` is what a change waits for.
+    var languages: [String] { state.withLock { $0.languages } }
+    let changing = MutexBox<@Sendable (String, @Sendable (Double?) -> Void) async throws -> Void>({ _, _ in })
+
+    func setLanguage(_ locale: String, progress: @escaping @Sendable (Double?) -> Void) async throws {
+        state.withLock { $0.languages.append(locale) }
+        try await changing.withLock { $0 }(locale, progress)
+    }
+
+    func warmUp(_ request: TranscriptionRequest) { state.withLock { $0.warmUps.append(request) } }
 
     func transcribe(_ request: TranscriptionRequest) -> AsyncThrowingStream<TranscriptionUpdate, any Error> {
         let (stream, continuation) = AsyncThrowingStream<TranscriptionUpdate, any Error>.makeStream()
@@ -50,6 +64,10 @@ struct FinishingTranscriber: TranscriptionFinishing {
 
     func transcribe(_ request: TranscriptionRequest) -> AsyncThrowingStream<TranscriptionUpdate, any Error> {
         base.transcribe(request)
+    }
+
+    func setLanguage(_ locale: String, progress: @escaping @Sendable (Double?) -> Void) async throws {
+        try await base.setLanguage(locale, progress: progress)
     }
 
     /// Delivers a lot at once, so that whoever listens is still reading when this returns.
@@ -120,6 +138,26 @@ final class FakeText: TextGenerating {
     }
 }
 
+final class FakeGlossary: GlossaryRepository {
+    private let items: MutexBox<[GlossaryTerm]>
+    private let broadcaster = ChangeBroadcaster<Void>()
+
+    init(_ terms: [GlossaryTerm]) { items = MutexBox(terms) }
+
+    func terms(in projectID: UUID?) async throws -> [GlossaryTerm] {
+        items.withLock { $0.filter { projectID == nil || $0.projectID == nil || $0.projectID == projectID } }
+    }
+    func save(_ term: GlossaryTerm) async throws {
+        items.withLock { $0.append(term) }
+        broadcaster.send(())
+    }
+    func delete(id: UUID) async throws {
+        items.withLock { $0.removeAll { $0.id == id } }
+        broadcaster.send(())
+    }
+    func changes() -> AsyncStream<Void> { broadcaster.stream() }
+}
+
 final class FakeMeetings: MeetingsRepository {
     private let items = MutexBox<[UUID: MeetingRecord]>([:])
     private let failing = MutexBox(false)
@@ -133,6 +171,8 @@ final class FakeMeetings: MeetingsRepository {
         get { failing.withLock { $0 } }
         set { failing.withLock { $0 = newValue } }
     }
+    /// How many times each meeting was written whole.
+    let writes = MutexBox<[UUID: Int]>([:])
     var all: [MeetingRecord] { items.withLock { Array($0.values) } }
     subscript(id: UUID) -> MeetingRecord? { items.withLock { $0[id] } }
 
@@ -150,10 +190,16 @@ final class FakeMeetings: MeetingsRepository {
         try check()
         items.withLock { all in
             var saved = meeting
-            // As the real one: moving it is another call.
-            if let known = all[meeting.id] { saved.projectID = known.meeting.projectID }
+            // As the real one: moving it is another call, and so is its event.
+            if let known = all[meeting.id] { (saved.projectID, saved.event) = (known.meeting.projectID, known.meeting.event) }
             all[meeting.id, default: MeetingRecord(meeting: saved)].meeting = saved
         }
+        writes.withLock { $0[meeting.id, default: 0] += 1 }
+        broadcaster.send(())
+    }
+    func link(_ id: UUID, to event: CalendarEvent?) async throws {
+        try check()
+        items.withLock { $0[id]?.meeting.link(to: event) }
         broadcaster.send(())
     }
     func append(_ segments: [TranscriptSegment], to meetingID: UUID) async throws {
@@ -375,8 +421,13 @@ struct FakePicture: Hashable, Sendable {
 struct FakeCalendar: CalendarService {
     var items: [CalendarEvent] = []
     var error: (any Error)?
+    /// Answers only when nobody waits any more.
+    var isStuck = false
+    var wait: @Sendable () async -> Void = {}
     func events(from start: Date, to end: Date) async throws -> [CalendarEvent] {
+        await wait()
         if let error { throw error }
+        if isStuck { try await Task.sleep(for: .seconds(3600)) }
         return items
     }
     func changes() -> AsyncStream<Void> { AsyncStream { _ in } }

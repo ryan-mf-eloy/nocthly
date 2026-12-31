@@ -22,8 +22,20 @@ public enum MultilingualModel {
         URL.applicationSupportDirectory.appending(path: "Nocthly/Models/Multilingual", directoryHint: .isDirectory)
     }
 
-    /// Written once everything loaded: a folder with files may be half a download.
-    private static var marker: URL { folder.appending(path: "ready", directoryHint: .notDirectory) }
+    /// Written once everything loaded: a folder with files may be half a download. Every step length is a model of its own.
+    private static var marker: URL {
+        folder.appending(path: "ready-\(MultilingualTranscriber.step)", directoryHint: .notDirectory)
+    }
 
-    static func markInstalled() throws { try Data().write(to: marker) }
+    /// - Parameter recognizer: the folder of the recogniser in use. What earlier versions of the app used lies beside it.
+    static func markInstalled(recognizer: URL) throws {
+        guard !isInstalled else { return }
+        try Data().write(to: marker)
+        let files = FileManager.default
+        let siblings = try? files.contentsOfDirectory(at: recognizer.deletingLastPathComponent(), includingPropertiesForKeys: nil)
+        for folder in siblings ?? [] where folder.lastPathComponent != recognizer.lastPathComponent && folder.lastPathComponent.hasSuffix("ms") {
+            try? files.removeItem(at: folder)
+        }
+        try? files.removeItem(at: self.folder.appending(path: "ready", directoryHint: .notDirectory))
+    }
 }

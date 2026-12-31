@@ -7,18 +7,23 @@ import NocthlyCore
 /// come from outside and change shape, so everything here is a guess that falls through to the next when it fails.
 public enum WidgetMapper {
     /// `nil` when the result is an error, is empty, or only confirms that something was done.
+    /// - Parameters:
+    ///   - tools: those of the connection that the person may use now. Without them, the widget has no actions.
+    ///   - showsApps: `false` draws a tool that has its own view natively too.
     public static func widget(
-        call: ToolCall, tool: ToolDescriptor, result: ToolResult, connection: ConnectionConfig,
-        now: Date = .now, timeZone: TimeZone = .current
+        call: ToolCall, tool: ToolDescriptor, result: ToolResult, connection: ConnectionConfig, tools: [ToolDescriptor] = [],
+        showsApps: Bool = true, now: Date = .now, timeZone: TimeZone = .current
     ) -> WidgetModel? {
         guard !result.isError else { return nil }
         var toolName = tool.name
         if case .connection(_, let name) = tool.origin { toolName = name }
         let context = WidgetContext(
-            call: call, toolName: toolName, toolTitle: tool.title, connection: connection, now: now,
-            dates: DateReader(timeZone: timeZone)
+            call: call, toolName: toolName, toolTitle: tool.title, connection: connection,
+            tools: Dictionary(tools.compactMap { tool in
+                if case .connection(connection.id, let name) = tool.origin { (name, tool) } else { nil }
+            }, uniquingKeysWith: { first, _ in first }), now: now, dates: DateReader(timeZone: timeZone)
         )
-        if let uri = tool.appResourceURI, uri.hasPrefix("ui://") {
+        if showsApps, let uri = tool.appResourceURI, uri.hasPrefix("ui://") {
             return context.widget(
                 .app(connectionID: connection.id, resourceURI: uri, input: call.arguments, result: result)
             )
@@ -38,6 +43,8 @@ struct WidgetContext {
     var toolName: String
     var toolTitle: String
     var connection: ConnectionConfig
+    /// What can be used of the connection now, by the server's names.
+    var tools: [String: ToolDescriptor] = [:]
     var now: Date
     var dates: DateReader
 
@@ -56,7 +63,7 @@ struct WidgetContext {
     func widget(_ content: WidgetModel.Content, title: String? = nil, url: URL? = nil, place: String? = nil) -> WidgetModel {
         let name = ConnectionCatalog.entry(id: connection.catalogID)?.name ?? connection.name
         return WidgetModel(
-            title: clipped(title ?? self.title, 160), serviceName: name, serviceID: connection.catalogID,
+            title: clipped(title ?? self.title, 160), serviceName: name, serviceID: connection.catalogID, connectionID: connection.id,
             content: content, openURL: url, place: place
         )
     }

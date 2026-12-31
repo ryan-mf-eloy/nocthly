@@ -36,6 +36,7 @@ public enum FifteenDefault: DefaultProvider { public static var defaultValue: Do
 public enum ZeroDefault: DefaultProvider { public static var defaultValue: Int { 0 } }
 public enum ThirtyDefault: DefaultProvider { public static var defaultValue: Int { 30 } }
 public enum SixtyDefault: DefaultProvider { public static var defaultValue: Int { 60 } }
+public enum TenMinutesDefault: DefaultProvider { public static var defaultValue: [Int] { [10] } }
 
 public enum NilDefault<Wrapped: Codable & Hashable & Sendable>: DefaultProvider {
     public static var defaultValue: Wrapped? { nil }
@@ -63,6 +64,8 @@ extension AppSettings.General: DefaultInitializable {}
 extension AppSettings.Appearance: DefaultInitializable {}
 extension AppSettings.Privacy: DefaultInitializable {}
 extension AppSettings.AI: DefaultInitializable {}
+extension AppSettings.Assistant: DefaultInitializable {}
+extension AppSettings.Calendars: DefaultInitializable {}
 extension AppSettings.Meetings: DefaultInitializable {}
 extension AppSettings.Notes: DefaultInitializable {}
 extension AppSettings.Storage: DefaultInitializable {}

@@ -63,10 +63,12 @@ public struct CatalogEntry: Hashable, Identifiable, Sendable {
     public var helpURL: URL
     /// SF Symbol to use when there is no glyph for `id`.
     public var symbol: String
+    /// Other ways to sign in to the same service, each as this entry would be with only that way.
+    public var ways: [CatalogEntry]
 
     public init(
         id: String, name: String, summary: BilingualText, transport: ConnectionTransport, auth: ConnectionAuth,
-        signIn: SignIn, inputs: [Input] = [], steps: [SetupStep] = [], helpURL: URL, symbol: String
+        signIn: SignIn, inputs: [Input] = [], steps: [SetupStep] = [], helpURL: URL, symbol: String, ways: [CatalogEntry] = []
     ) {
         self.id = id
         self.name = name
@@ -78,6 +80,22 @@ public struct CatalogEntry: Hashable, Identifiable, Sendable {
         self.steps = steps
         self.helpURL = helpURL
         self.symbol = symbol
+        self.ways = ways
+    }
+
+    /// The way a connection signs in, which may be another one than the first.
+    public func way(of auth: ConnectionAuth) -> CatalogEntry {
+        ([self] + ways).first { way in
+            switch (way.auth, auth) {
+            case (.oauth, .oauth), (.oauthClient, .oauthClient), (.header, .header), (.none, .none): true
+            default: false
+            }
+        } ?? self
+    }
+
+    /// Whether the OAuth client made for one also works for the other: both are made on the same page.
+    public func sharesClient(with other: CatalogEntry) -> Bool {
+        signIn == .ownClient && other.signIn == .ownClient && steps.first?.page?.url == other.steps.first?.page?.url
     }
 
     public struct MissingInput: LocalizedError, Hashable, Sendable {
@@ -95,8 +113,8 @@ public struct CatalogEntry: Hashable, Identifiable, Sendable {
         }
         var auth = auth
         var secret = values[.token]
-        if case .oauthClient(_, let scopes) = auth {
-            auth = .oauthClient(clientID: values[.clientID] ?? "", scopes: scopes)
+        if case .oauthClient(let shipped, let scopes) = auth {
+            auth = .oauthClient(clientID: values[.clientID] ?? shipped, scopes: scopes)
             secret = values[.clientSecret]
         }
         return NewConnection(
@@ -192,6 +210,7 @@ extension ConnectionTransport {
 extension ConnectionManaging {
     public func catalog() -> [CatalogEntry] { [] }
     public func readImport(_ text: String) throws -> ConnectionImport { ConnectionImport(connections: []) }
+    public func save(_ config: ConnectionConfig, clientOf other: UUID) async throws { try await save(config, secret: nil) }
 
     public func setPolicy(_ policy: ToolPolicy, for tool: String, of connectionID: UUID) async throws {
         guard var config = await currentStates().first(where: { $0.id == connectionID })?.config else { return }

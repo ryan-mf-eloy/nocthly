@@ -37,6 +37,16 @@ struct ActionPreviewTests {
         #expect(missing("send_message", ["to": "ana@a.test", "subject": "Hi", "body": "Text"]) == [])
     }
 
+    @Test func theEventOfTheAppItself() throws {
+        let made = try #require(draft("event_create", [
+            "title": "Review", "start": "2027-01-15T12:00", "end": "2027-01-15T12:45", "attendees": ["ana@a.test"], "location": "Room 1", "description": "Q1",
+            "video_call": true, "calendar": "Work",
+        ]))
+        guard case .event(let event) = made.content else { return #expect(Bool(false)) }
+        #expect(event.hasCall && event.people == ["ana@a.test"] && event.end == event.start.addingTimeInterval(2700))
+        #expect(made.target == "Work" && made.missingKeys.isEmpty)
+    }
+
     @Test func event() throws {
         let made = try #require(draft("create_event", [
             "summary": "Lunch", "start": ["dateTime": "2027-01-15T12:00:00-03:00"], "end": ["dateTime": "2027-01-15T13:00:00-03:00"],

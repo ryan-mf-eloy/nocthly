@@ -1,8 +1,8 @@
 import CoreGraphics
 import Foundation
 
-/// Two fingers over the open panel: sideways to the next or the previous screen, or back from a detail, and up to
-/// close it. Everything follows the fingers, and nothing happens until they have gone far enough.
+/// Two fingers over the notch: sideways to the next or the previous screen, or back from a detail, up to close the panel
+/// and down to open it. Everything follows the fingers, and nothing happens until they have gone far enough.
 ///
 /// Pure: the window layer feeds it the events of the trackpad and does what it answers.
 nonisolated struct PanelSwipe: Equatable, Sendable {
@@ -15,9 +15,14 @@ nonisolated struct PanelSwipe: Equatable, Sendable {
         var hasPrevious = true
         var hasNext = true
         var canClose = true
+        /// The panel is closed, and they are over the notch.
+        var canOpen = false
+
+        /// The closed notch: there is nothing to do with it but pull it down.
+        static let closed = Ground(scrollsSideways: true, hasPrevious: false, hasNext: false, canClose: false, canOpen: true)
     }
 
-    enum Goal: Equatable, Sendable { case previous, next, close }
+    enum Goal: Equatable, Sendable { case previous, next, close, open }
 
     enum Answer: Equatable, Sendable {
         /// Too early to tell. The event is kept.
@@ -28,6 +33,8 @@ nonisolated struct PanelSwipe: Equatable, Sendable {
         case slide(CGFloat)
         /// The bottom of the panel is this far above its place.
         case lift(CGFloat)
+        /// The bottom of the closed notch is this far below its place.
+        case drop(CGFloat)
     }
 
     /// Travel that tells one direction from the other.
@@ -35,13 +42,20 @@ nonisolated struct PanelSwipe: Equatable, Sendable {
     /// Travel that is enough by itself.
     static let sideways: CGFloat = 80
     static let up: CGFloat = 56
+    static let down: CGFloat = 56
+    /// Coming back above this takes `down` back. The space between the two keeps a trembling hand from going to and fro.
+    static let downAgain: CGFloat = 42
     /// A quick flick is enough with less.
     static let flick: CGFloat = 480
     static let flickTravel: CGFloat = 22
+    /// Fingers that rest for this long have no speed any more, whatever they had before.
+    static let rest: TimeInterval = 0.1
     /// The furthest the content goes when there is nothing on that side.
     static let wall: CGFloat = 26
+    /// The furthest the edge of the panel goes up, or that of the notch down, while it is held.
+    static let reach: CGFloat = 170
 
-    private enum Way { case unknown, sideways, up, none }
+    private enum Way { case unknown, sideways, up, down, none }
 
     let ground: Ground
     private var way = Way.unknown
@@ -51,6 +65,8 @@ nonisolated struct PanelSwipe: Equatable, Sendable {
     private var pace: CGSize?
     private var speed: CGSize { pace ?? .zero }
     private var lastTime: TimeInterval?
+    /// The notch came down far enough to open by the distance alone. It opens too, without this, with a quick flick.
+    private(set) var isLow = false
 
     init(ground: Ground) { self.ground = ground }
 
@@ -62,20 +78,23 @@ nonisolated struct PanelSwipe: Equatable, Sendable {
         if let lastTime, time > lastTime {
             let interval = CGFloat(time - lastTime)
             let now = CGSize(width: x / interval, height: y / interval)
-            pace = pace.map {
+            let last = interval < Self.rest ? pace : nil
+            pace = last.map {
                 CGSize(width: 0.6 * $0.width + 0.4 * now.width, height: 0.6 * $0.height + 0.4 * now.height)
             } ?? now
         }
         lastTime = time
+        isLow = way == .down && travel.height >= (isLow ? Self.downAgain : Self.down)
         switch way {
         case .unknown: return .wait
         case .none: return .leave
         case .sideways: return .slide(offset)
         case .up: return .lift(offset)
+        case .down: return .drop(offset)
         }
     }
 
-    /// What happens if the fingers leave now. The trackpad ticks each time this changes.
+    /// What happens if the fingers leave now. The trackpad ticks each time this changes, and with `isLow` on the way down.
     var goal: Goal? {
         switch way {
         case .sideways:
@@ -87,6 +106,8 @@ nonisolated struct PanelSwipe: Equatable, Sendable {
         case .up:
             let isFlick = -speed.height >= Self.flick && -travel.height >= Self.flickTravel
             return -travel.height >= Self.up || isFlick ? .close : nil
+        case .down:
+            return isLow || (speed.height >= Self.flick && travel.height >= Self.flickTravel) ? .open : nil
         case .unknown, .none:
             return nil
         }
@@ -100,13 +121,16 @@ nonisolated struct PanelSwipe: Equatable, Sendable {
             way = ground.scrollsSideways ? .none : .sideways
         } else if travel.height < 0, y > x * 1.3, ground.canClose, !ground.scrollsVertically {
             way = .up
+        } else if travel.height > 0, y > x, ground.canOpen {
+            way = .down
         } else {
             way = .none
         }
     }
 
     private var offset: CGFloat {
-        if way == .up { return Self.eased(max(-travel.height, 0), limit: 170) }
+        if way == .up { return Self.eased(max(-travel.height, 0), limit: Self.reach) }
+        if way == .down { return Self.eased(max(travel.height, 0), limit: Self.reach) }
         let isOpen = travel.width > 0 ? ground.hasPrevious : ground.hasNext
         let distance = Self.eased(abs(travel.width), limit: isOpen ? 260 : Self.wall)
         return travel.width < 0 ? -distance : distance
@@ -127,7 +151,7 @@ nonisolated struct PanelPinch: Equatable, Sendable {
     /// - Returns: how far the bottom of the panel goes up.
     mutating func move(by magnification: CGFloat) -> CGFloat {
         total += magnification
-        return PanelSwipe.eased(max(-total, 0) * 260, limit: 170)
+        return PanelSwipe.eased(max(-total, 0) * 260, limit: PanelSwipe.reach)
     }
 
     var closes: Bool { total <= Self.enough }

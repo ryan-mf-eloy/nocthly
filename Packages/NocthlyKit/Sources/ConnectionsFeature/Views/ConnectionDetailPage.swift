@@ -49,14 +49,10 @@ struct ConnectionDetailPage: View {
         VStack(spacing: 0) {
             ForEach(groups) { group in
                 if group.access != groups.first?.access { NDivider() }
-                GroupRow(model: model, state: state, group: group, isOpen: isOpen(group), isSelected: cursor == group.access.rawValue, isFiltered: isSearching) {
+                GroupRow(model: model, state: state, group: group, isOpen: isOpen(group), cursor: cursor, isFiltered: isSearching) {
                     toggle(group.access)
                 }
                 .id(group.access.rawValue)
-                if isOpen(group) {
-                    ToolList(model: model, state: state, group: group, cursor: cursor)
-                        .transition(.opacity.combined(with: .offset(y: -6)))
-                }
             }
         }
         .opacity(state.config.isEnabled ? 1 : 0.5)
@@ -111,10 +107,10 @@ private struct ConnectionHeading: View {
         HStack(spacing: NTheme.Space.l) {
             ConnectionLogo(model: model, config: state.config, size: 40).saturation(state.config.isEnabled ? 1 : 0)
             if model.renaming == state.id {
-                RenameField(name: state.config.name) { model.finishRenaming(state.id, as: $0) }.transition(.opacity)
+                RenameField(name: isAutomatic ? "" : state.config.name) { model.finishRenaming(state.id, as: $0) }.transition(.opacity)
             } else {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(state.config.name).nText(.heading, NTheme.textPrimary).lineLimit(1).accessibilityAddTraits(.isHeader)
+                    Text(title).nText(.heading, NTheme.textPrimary).lineLimit(1).accessibilityAddTraits(.isHeader)
                     if let detail {
                         Text(detail).nText(.caption, NTheme.textSecondary).lineLimit(1).truncationMode(.middle).nTooltip(detail)
                     }
@@ -122,20 +118,28 @@ private struct ConnectionHeading: View {
                 .transition(.opacity)
             }
             Spacer(minLength: NTheme.Space.m)
-            NToggle(label: L("Usar \(state.config.name)", "Use \(state.config.name)"), isOn: $model[isEnabled: state.id])
+            NToggle(label: L("Usar \(model.fullName(state.config))", "Use \(model.fullName(state.config))"), isOn: $model[isEnabled: state.id])
         }
         .frame(minHeight: 48)
         .nAnimation(.control, value: model.renaming)
     }
 
-    /// Only what the name does not tell: the service of a renamed connection, or where another server is.
+    private var title: String { model.title(state.config) }
+
+    /// What the name does not tell: whose it is, the service of a renamed connection, or where another server is.
     private var detail: String? {
         guard let service = model.service(of: state.config) else { return ConnectionWords.destination(state.config.transport) }
-        return state.config.name == service.name ? nil : service.name
+        let words = [title == service.name ? nil : service.name, state.config.account].compactMap(\.self)
+        return words.isEmpty ? nil : words.joined(separator: " · ")
+    }
+
+    /// Nobody chose the name, so there is nothing of it to keep.
+    private var isAutomatic: Bool {
+        model.service(of: state.config).map { ServiceAccounts.isAutomatic(state.config.name, service: $0.name) } ?? false
     }
 }
 
-private struct RenameField: View {
+struct RenameField: View {
     let onDone: @MainActor (String?) -> Void
     @State private var name: String
     @Environment(\.nHasKeyboard) private var hasKeyboard
@@ -196,23 +200,27 @@ private struct Notice: View {
     private func failed(_ message: String) -> some View {
         switch Trouble(message) {
         case .signIn:
-            line(message, "person.crop.circle.badge.exclamationmark") { button(L("Entrar de novo", "Sign in again")) }
+            line(message, "person.crop.circle.badge.exclamationmark") { fix(.signIn) }
         case .key:
             line(message, "key") {
                 NButton(L("Tentar de novo", "Try again"), kind: .ghost) { model.reconnect(state.id) }
-                NButton(ConnectionWords.change(state.config.auth), kind: .primary) { model.edit(state) }
+                fix(.key)
             }
         case .asksForKey:
-            line(message, "key") { NButton(L("Usar uma chave", "Use a key"), kind: .primary) { model.edit(state, signIn: .key) } }
+            line(message, "key") { fix(.asksForKey) }
         case .needsClient:
             line(L("Este servidor pede um app seu para o login.", "This server asks for an app of yours to sign in."), "person.badge.key") {
-                NButton(L("Informar o app", "Enter the app"), kind: .primary) { model.edit(state, signIn: .browser) }
+                fix(.needsClient)
             }
         case .offline:
-            line(message, "wifi.slash") { button(L("Tentar de novo", "Try again")) }
-        case .other:
-            line(message, "exclamationmark.circle") { button(L("Tentar de novo", "Try again")) }
+            line(message, "wifi.slash") { fix(.offline) }
+        case .other(let words):
+            line(message, "exclamationmark.circle") { fix(.other(words)) }
         }
+    }
+
+    private func fix(_ trouble: Trouble) -> some View {
+        NButton(ConnectionWords.fix(trouble, auth: state.config.auth), kind: .primary) { model.fix(state) }
     }
 
     private func button(_ title: String) -> some View { NButton(title, kind: .primary) { model.reconnect(state.id) } }
@@ -246,13 +254,14 @@ private struct GroupRow: View {
     let state: ConnectionState
     let group: ToolPolicies.Group
     let isOpen: Bool
-    let isSelected: Bool
+    let cursor: String?
     let isFiltered: Bool
     let onToggle: @MainActor () -> Void
-    @Environment(\.nocthlyReduceMotion) private var reduceMotion
 
     var body: some View {
-        PlainRow(height: 44, isSelected: isSelected, action: onToggle) {
+        NExpandableRow(
+            contents: L("ferramentas", "tools"), height: 44, isOpen: isOpen, isSelected: cursor == group.access.rawValue, onToggle: onToggle
+        ) {
             HStack(spacing: NTheme.Space.m) {
                 Image(systemName: ConnectionWords.symbol(group.access)).font(NTheme.Fonts.symbol(14)).foregroundStyle(NTheme.textSecondary)
                     .frame(width: 20)
@@ -265,9 +274,8 @@ private struct GroupRow: View {
             .accessibilityAddTraits(.isButton)
         } controls: { _ in
             if !isFiltered { choice }
-            NIconButton("chevron.down", label: isOpen ? L("Esconder", "Hide") : L("Ver ferramentas", "Show tools"), action: onToggle)
-                .rotationEffect(.degrees(isOpen ? -180 : 0))
-                .padding(.trailing, -6)
+        } content: {
+            ToolList(model: model, state: state, group: group, cursor: cursor)
         }
     }
 
@@ -392,8 +400,8 @@ struct ConnectionMenu: View {
                 isService ? ConnectionWords.change(state.config.auth) : L("Editar", "Edit"), symbol: isService ? "key" : "slider.horizontal.3"
             ) { model.edit(state) })
         }
-        if let entry = model.service(of: state.config) {
-            items.append(NMenuItem(L("Outra conta", "Another account"), symbol: "person.badge.plus") { model.open(entry) })
+        if let entry = model.service(of: state.config), model.takesAnother(entry) {
+            items.append(NMenuItem(L("Adicionar conta", "Add account"), symbol: "person.badge.plus") { model.open(entry) })
         }
         items.append(.separator)
         if let title = ConnectionWords.signOut(state.config.auth) {
@@ -404,7 +412,7 @@ struct ConnectionMenu: View {
     }
 
     private var words: (title: String, message: String, confirm: String) {
-        let name = state.config.name
+        let name = model.fullName(state.config)
         return switch model.question {
         case .remove: (
             L("Remover \(name)?", "Remove \(name)?"),

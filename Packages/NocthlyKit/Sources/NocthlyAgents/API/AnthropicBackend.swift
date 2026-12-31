@@ -107,7 +107,7 @@ enum AnthropicMessages {
         var body: [String: JSONValue] = [
             "model": .string(model),
             "max_tokens": .int(min(max(request.outputLimit(thinking: effort), 1), 128_000)),
-            "messages": .array(messages(request.messages, replaysReasoning: replaysReasoning)),
+            "messages": .array(messages(request.messages, originals: request.originals, replaysReasoning: replaysReasoning)),
             "stream": true,
             // Caches the longest prefix seen before: the tools, the system prompt and the earlier messages.
             "cache_control": ["type": "ephemeral"],
@@ -165,12 +165,12 @@ enum AnthropicMessages {
         }
     }
 
-    static func messages(_ messages: [ChatMessage], replaysReasoning: Bool) -> [JSONValue] {
+    static func messages(_ messages: [ChatMessage], originals: [UUID: Data] = [:], replaysReasoning: Bool) -> [JSONValue] {
         var turns: [(role: String, content: [JSONValue])] = []
         for message in messages {
             let content = message.role == .assistant
                 ? assistantContent(message, replaysReasoning: replaysReasoning)
-                : message.parts.compactMap(userBlock)
+                : message.parts.compactMap { userBlock($0, originals) }
             guard !content.isEmpty else { continue }
             let role = message.role == .assistant ? "assistant" : "user"
             if turns.last?.role == role {
@@ -202,7 +202,7 @@ enum AnthropicMessages {
                     "type": "tool_use", "id": .string(callID(call.id)), "name": .string(call.name),
                     "input": call.arguments.objectValue.map(JSONValue.object) ?? [:],
                 ]
-            case .image, .toolResult:
+            case .image, .file, .toolResult:
                 return nil
             }
         }
@@ -213,12 +213,18 @@ enum AnthropicMessages {
         return try? JSONValue(parsing: String(signature.dropFirst(blockPrefix.count)))
     }
 
-    private static func userBlock(_ part: MessagePart) -> JSONValue? {
+    private static func userBlock(_ part: MessagePart, _ originals: [UUID: Data]) -> JSONValue? {
         switch part {
         case .text(let text):
             return text.isEmpty ? nil : ["type": "text", "text": .string(text)]
         case .image(let image):
             return imageBlock(image)
+        case .file(let file):
+            guard let data = originals[file.id] else { return ["type": "text", "text": .string(file.mention)] }
+            return [
+                "type": "document", "title": .string(String(file.name.prefix(200))),
+                "source": ["type": "base64", "media_type": .string(file.mimeType), "data": .string(data.base64EncodedString())],
+            ]
         case .toolResult(let result):
             var content: [JSONValue] = []
             for item in result.content {

@@ -92,6 +92,7 @@ private struct NotchStage: View {
                     .transition(.notchContent(presentation))
                     .id(phase.contentKey)
             }
+            PulledFace(presentation: presentation)
         }
     }
 
@@ -190,6 +191,26 @@ nonisolated extension NotchMetrics {
             height = newValue.first.second
             topRadius = newValue.second.first
             bottomRadius = newValue.second.second
+        }
+    }
+}
+
+/// Comes out from behind the camera housing while the closed notch is pulled, and wakes up when letting go opens it.
+private struct PulledFace: View {
+    let presentation: NotchPresentation
+
+    var body: some View {
+        if let pull = presentation.pull {
+            let presence = min(max((pull.drop - 14) / 26, 0), 1)
+            NocthlyFace(mood: pull.isEnough ? .neutral : .sleeping, isActive: false)
+                .frame(width: 24, height: 23)
+                .foregroundStyle(NTheme.textPrimary)
+                .opacity(presence)
+                .scaleEffect(0.8 + 0.2 * presence)
+                .frame(height: pull.drop)
+                .padding(.top, pull.place)
+                .transition(.opacity.animation(.easeOut(duration: NotchMotion.contentExit)))
+                .accessibilityHidden(true)
         }
     }
 }

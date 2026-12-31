@@ -63,6 +63,23 @@ struct ServerSession: Sendable {
         try await client.callTool(name: tool, arguments: arguments, meta: Metadata(progressToken: .random))
     }
 
+    /// Whose account this is, as the service says. `nil` when it does not say, or not in time: it is never worth a failure.
+    func account(_ lookup: AccountLookup, tools: [ServerTool]) async -> String? {
+        let client = client, link = link
+        return try? await Client.withTimeout(.seconds(10)) {
+            switch lookup.way {
+            case .page(let page):
+                guard let data = try await link.read?(page) else { return nil }
+                return lookup.account(in: String(decoding: data, as: UTF8.self))
+            case .tool(let name, let arguments):
+                guard tools.contains(where: { $0.name == name && $0.annotated != .destructive }) else { return nil }
+                let result = ToolResult(callID: "", try await client.callTool(name: name, arguments: (arguments.objectValue ?? [:]).mapValues(Value.init)))
+                guard !result.isError else { return nil }
+                return lookup.account(in: result.structured?.jsonString ?? result.text)
+            }
+        }
+    }
+
     func waitUntilClosed() async -> (any Error)? {
         // The wait itself ignores cancellation.
         await withTaskCancellationHandler {
@@ -116,7 +133,10 @@ struct ConnectionFailure: Sendable {
         default:
             true
         }
-        if case .signInRequired? = error as? ConnectionError { needsSignIn = true }
+        switch error as? ConnectionError {
+        case .signInRequired, .accountInUse: needsSignIn = true
+        default: break
+        }
         if (error as? HTTPStatusError)?.statusCode == 401 { needsSignIn = true }
         self.needsSignIn = needsSignIn
     }
@@ -135,14 +155,35 @@ struct ConnectionFailure: Sendable {
         }
     }
 
+    /// The call may have reached the service, and only its answer did not come back.
+    var mayHaveArrived: Bool {
+        switch error {
+        case let error as URLError:
+            ![.notConnectedToInternet, .dataNotAllowed, .cannotFindHost, .dnsLookupFailed, .cannotConnectToHost, .secureConnectionFailed].contains(error.code)
+        case let error as HTTPStatusError: error.statusCode >= 500 && error.statusCode != 503
+        case let error as MCPError:
+            switch error {
+            case .connectionClosed, .transportError: true
+            default: false
+            }
+        case is DecodingError: true
+        default: false
+        }
+    }
+
     private static func underlying(_ error: any Error) -> any Error {
         var error = error
         while case .transportError(let inner)? = error as? MCPError { error = inner }
         return error
     }
 
-    /// For the person. Bodies and headers of the server stay out of it: they can hold secrets.
-    func message(auth: ConnectionAuth) -> String {
+    /// What was being done when it failed. The same number says that there is no server, or only that there is no such event.
+    enum Moment { case connecting, calling }
+
+    /// For the person. Of what the server wrote only its reason is shown, without anything that looks like a key.
+    func message(auth: ConnectionAuth, during moment: Moment = .connecting) -> String {
+        if let reason { return Self.known(reason) ?? L("O serviço recusou: \(reason)", "The service refused: \(reason)") }
+        if moment == .calling, let message = callMessage { return message }
         switch error {
         case let error as ConnectionError:
             return error.errorDescription ?? ""
@@ -178,6 +219,51 @@ struct ConnectionFailure: Sendable {
             }
         default:
             return L("Não foi possível conectar.", "Could not connect.")
+        }
+    }
+
+    /// What the server itself says.
+    private var reason: String? {
+        guard let error = error as? MCPError else { return nil }
+        let text: String? = switch error {
+        case .invalidParams(let detail), .invalidRequest(let detail), .internalError(let detail): detail
+        case .serverError(_, let message, _): message
+        default: nil
+        }
+        return text.flatMap(RefusalReader.tidy)
+    }
+
+    /// Refusals that ask for one step, in the words of the app.
+    static func known(_ reason: String) -> String? {
+        if reason.contains("has not been used in project") || reason.contains("SERVICE_DISABLED") {
+            let page = reason.firstMatch(of: /https:\/\/console\.(developers|cloud)\.google\.com\/[\w\/.?=&%-]+/).map { " \($0.0)" } ?? ""
+            return L("Falta ligar esta API no seu projeto do Google Cloud. Ligue, espere alguns minutos e tente de novo.\(page)",
+                     "This API is not turned on in your Google Cloud project. Turn it on, wait a few minutes and try again.\(page)")
+        }
+        return nil
+    }
+
+    private var callMessage: String? {
+        switch error {
+        case let error as HTTPStatusError:
+            switch error.statusCode {
+            case 400, 422: L("O serviço não aceitou os dados do pedido.", "The service did not accept what was asked.")
+            case 403: L("Esta conta não tem permissão para isso.", "This account is not allowed to do that.")
+            case 404 where !error.isSessionExpired, 410: L("O serviço não encontrou o que foi pedido.", "The service did not find what was asked for.")
+            case 409: L("O serviço diz que isso mudou enquanto isso. Olhe de novo e tente outra vez.",
+                        "The service says it changed in the meantime. Look again and retry.")
+            default: nil
+            }
+        case is DecodingError:
+            L("O serviço respondeu de um jeito que o Nocthly não entendeu.",
+              "The service answered in a way Nocthly did not understand.")
+        case let error as MCPError:
+            switch error {
+            case .connectionClosed, .notConnected, .unsupportedProtocolVersion, .transportError: nil
+            case .methodNotFound: L("O serviço não tem essa ação.", "The service does not have that action.")
+            default: L("O serviço não conseguiu fazer o que foi pedido.", "The service could not do what was asked.")
+            }
+        default: nil
         }
     }
 

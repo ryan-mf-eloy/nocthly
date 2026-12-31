@@ -12,7 +12,8 @@ public struct NativeTools: NativeToolProvider {
     /// Every name the app itself answers to, `find_tools` and `use_tool` included. No connected server may take one.
     public static let names: Set<String> = [
         "notes_search", "notes_read", "notes_create", "notes_update", "meetings_search", "meeting_current",
-        "calendar_events", "reminder_create", "screen_capture", ToolSearch.findName, ToolSearch.useName,
+        "calendar_events", "event_create", "reminder_create", "screen_capture", "knowledge_search", MemoryRules.save, MemoryRules.forget,
+        ToolSearch.findName, ToolSearch.useName,
     ]
 
     private let notes: any NotesRepository
@@ -22,6 +23,8 @@ public struct NativeTools: NativeToolProvider {
     private let liveMeeting: @Sendable () async -> LiveMeeting?
     private let eventProjects: @Sendable ([CalendarEvent]) async -> [CalendarEvent.ID: UUID]?
     private let displayID: @Sendable () async -> UInt32?
+    private let knowledge: (any KnowledgeService)?
+    private let memories: (any MemoryRepository)?
     private let now: @Sendable () -> Date
     private let dates: ToolDates
 
@@ -29,11 +32,13 @@ public struct NativeTools: NativeToolProvider {
     ///   - liveMeeting: the meeting being assisted right now. See `currentMeeting(of:)`.
     ///   - eventProjects: the projects that events belong to, as far as anybody can tell. `nil` when they cannot be read.
     ///   - displayID: the display to capture when no window is asked for. `nil` uses the main one.
+    ///   - knowledge: what the person gave to look things up in. Its tool is only there when there is something.
     public init(
         notes: any NotesRepository, meetings: any MeetingsRepository, calendar: any CalendarService,
         capture: any CaptureService, liveMeeting: @escaping @Sendable () async -> LiveMeeting?,
         eventProjects: @escaping @Sendable ([CalendarEvent]) async -> [CalendarEvent.ID: UUID]? = { _ in [:] },
         displayID: @escaping @Sendable () async -> UInt32? = { nil },
+        knowledge: (any KnowledgeService)? = nil, memories: (any MemoryRepository)? = nil,
         now: @escaping @Sendable () -> Date = { Date() }, timeZone: TimeZone = .current
     ) {
         self.notes = notes
@@ -43,6 +48,8 @@ public struct NativeTools: NativeToolProvider {
         self.liveMeeting = liveMeeting
         self.eventProjects = eventProjects
         self.displayID = displayID
+        self.knowledge = knowledge
+        self.memories = memories
         self.now = now
         dates = ToolDates(timeZone: timeZone)
     }
@@ -56,14 +63,23 @@ public struct NativeTools: NativeToolProvider {
     /// What an approval says the action reaches.
     static func destination(of tool: String) -> String {
         switch tool {
+        case "event_create": L("Agenda", "Calendar")
         case "reminder_create": L("Lembretes", "Reminders")
         case "screen_capture": L("Sua tela", "Your screen")
         case "notes_create", "notes_update": L("Notas", "Notes")
+        case MemoryRules.save, MemoryRules.forget: L("Memória", "Memory")
         default: "Nocthly"
         }
     }
 
     public func tools() async -> [ToolDescriptor] {
+        var tools = Self.standard
+        if let knowledge, let sources = try? await knowledge.sources(in: nil), !sources.isEmpty { tools.append(Self.knowledgeSearch) }
+        if memories != nil { tools += [Self.memorySave, Self.memoryForget] }
+        return tools
+    }
+
+    private static var standard: [ToolDescriptor] {
         [
             ToolDescriptor(
                 name: "notes_search", title: L("Buscar notas", "Search notes"),
@@ -117,6 +133,19 @@ public struct NativeTools: NativeToolProvider {
                 ]), access: .read
             ),
             ToolDescriptor(
+                name: "event_create", title: L("Criar evento", "Create event"),
+                description: "Creates an event in the person's calendar, in any account they connected: Google, Outlook or the ones of the Mac. Prefer it over the tools of one service. Guests get an invitation. Do not try again after a failure that does not say what to change.",
+                inputSchema: Self.schema([
+                    "title": Self.string("What the event is called."),
+                    "start": Self.string("ISO 8601 date and time in the person's time zone, with no offset. A date alone makes it last the whole day."),
+                    "end": Self.string("The same for when it ends. For whole days, the last day. One hour after start when left out."),
+                    "attendees": ["type": "array", "items": ["type": "string"], "description": "E-mail addresses to invite. Only ones the person gave or that you found; never guess."],
+                    "location": Self.string("Where it is."), "description": Self.string("Details for everybody who sees the event."),
+                    "video_call": ["type": "boolean", "description": "True to add a call link of the service, when the person wants an online meeting."],
+                    "calendar": Self.string("The name of the calendar or the account, only when the person says which one."),
+                ], required: ["title", "start"]), access: .write
+            ),
+            ToolDescriptor(
                 name: "reminder_create", title: L("Criar lembrete", "Create reminder"),
                 description: "Adds a reminder to Apple Reminders.",
                 inputSchema: Self.schema([
@@ -133,6 +162,37 @@ public struct NativeTools: NativeToolProvider {
         ]
     }
 
+    private static var knowledgeSearch: ToolDescriptor {
+        ToolDescriptor(
+            name: "knowledge_search", title: L("Buscar no conhecimento", "Search knowledge"),
+            description: "Searches the documents, folders and texts the person gave you to look things up in. Returns passages with where each one is. Search again with other words when nothing fits.",
+            inputSchema: schema([
+                "query": string("The words the passage would have, in the language of the documents."), "limit": count("Most passages to return.", 12),
+            ], required: ["query"]), access: .read
+        )
+    }
+
+    private static var memorySave: ToolDescriptor {
+        ToolDescriptor(
+            name: MemoryRules.save, title: L("Lembrar", "Remember"),
+            description: "Keeps one lasting fact for every later conversation: who the person is, how they work, what they prefer or decided. Use it when they ask you to remember, or tell you something that will still matter in a month. Not for what only matters now, nor for what you already keep.",
+            inputSchema: schema([
+                "text": string("One short sentence about the person, in their language."),
+                "replaces": string("The memory this one corrects, exactly as it is written in what you keep."),
+                "everywhere": ["type": "boolean", "description": "In a project: true when it is about the person and not only about the project."],
+                "private": ["type": "boolean", "description": "True for a secret, health, money, or something about another person."],
+            ], required: ["text"]), access: .write
+        )
+    }
+
+    private static var memoryForget: ToolDescriptor {
+        ToolDescriptor(
+            name: MemoryRules.forget, title: L("Esquecer", "Forget"),
+            description: "Deletes one of the facts you keep, when the person asks or says it is no longer true.",
+            inputSchema: schema(["text": string("The memory, exactly as it is written in what you keep.")], required: ["text"]), access: .write
+        )
+    }
+
     public func call(_ call: ToolCall, in scope: ToolScope) async throws -> ToolResult {
         let project = scope.project?.id
         return switch call.name {
@@ -143,8 +203,12 @@ public struct NativeTools: NativeToolProvider {
         case "meetings_search": try await searchMeetings(call, in: project)
         case "meeting_current": await currentMeeting(call, in: project)
         case "calendar_events": try await calendarEvents(call, in: project)
+        case "event_create": try await createEvent(call)
         case "reminder_create": try await createReminder(call)
         case "screen_capture": try await captureScreen(call)
+        case "knowledge_search": try await searchKnowledge(call, in: project)
+        case MemoryRules.save: try await saveMemory(call, in: scope)
+        case MemoryRules.forget: try await forgetMemory(call, in: project)
         default: .text("There is no tool named \"\(call.name)\".", callID: call.id, isError: true)
         }
     }
@@ -267,6 +331,9 @@ public struct NativeTools: NativeToolProvider {
     private func describe(_ record: MeetingRecord, segments: [TranscriptSegment]) -> String {
         var sections = ["# \(headline(record.meeting))"]
         if !record.meeting.attendees.isEmpty { sections.append("People: \(record.meeting.attendees.joined(separator: ", "))") }
+        if let event = record.meeting.event, !event.title.isEmpty {
+            sections.append("Calendar event: \(event.title), \(dates.text(event.start)) to \(dates.text(event.end))")
+        }
         if !record.meeting.summary.isEmpty { sections.append("## Summary\n\(record.meeting.summary)") }
         let insights = record.insights.map { insight in
             "- \(insight.kind.rawValue)\(insight.isDone ? " (done)" : ""): \(insight.text)\(insight.owner.map { " — \($0)" } ?? "")"
@@ -294,16 +361,23 @@ public struct NativeTools: NativeToolProvider {
         let last = end.hasTime && end.date > start.date ? end.date
             : dates.calendar.date(byAdding: .day, value: 1, to: dates.calendar.startOfDay(for: end.date)) ?? end.date
         guard last > start.date else { return .text("`end` must come after `start`.", callID: call.id, isError: true) }
-        let events = try await calendar.events(from: start.date, to: last).sorted { ($0.start, $0.title) < ($1.start, $1.title) }
+        // Nobody sees what comes later, so a slow account is waited for, and one that failed is told.
+        let events = try await calendar.events(from: start.date, to: last, patience: .seconds(10)).sorted { ($0.start, $0.title) < ($1.start, $1.title) }
+        let gap = await calendar.accounts().contains { $0.problem != nil }
+            ? "\nSome calendars could not be read now, so events may be missing. Say so to the person." : ""
         let range = "\(dates.text(start.date)) to \(dates.text(last))"
         guard !events.isEmpty else {
-            return ToolResult(callID: call.id, content: [.text("No events from \(range).")], structured: ["events": []])
+            return ToolResult(callID: call.id, content: [.text("No events from \(range).\(gap)")], structured: ["events": []])
         }
         let places = project == nil ? [:] : await eventProjects(events)
         let isElsewhere = { (event: CalendarEvent) in
             guard let places else { return true }
             return places[event.id].map { $0 != project } ?? false
         }
+        let assisted = Dictionary(
+            ((try? await meetings.meetings(in: project, limit: 200)) ?? []).compactMap { meeting in meeting.event.map { ($0.id, meeting.id) } },
+            uniquingKeysWith: { latest, _ in latest }
+        )
         let lines = events.map { event in
             var line = event.isAllDay ? "- \(dates.text(event.start, withTime: false)), all day: " : "- \(dates.text(event.start)) to \(dates.text(event.end)): "
             guard !isElsewhere(event) else { return line + "busy, with something outside this project" }
@@ -311,12 +385,58 @@ public struct NativeTools: NativeToolProvider {
             if !event.calendarName.isEmpty { line += " [\(event.calendarName)]" }
             if !event.attendees.isEmpty { line += "; with \(event.attendees.joined(separator: ", "))" }
             if let url = event.joinURL { line += "; \(url.absoluteString)" }
+            if let id = assisted[event.id] { line += "; transcript: meeting [\(id)]" }
             return line
         }
         return ToolResult(
-            callID: call.id, content: [.text("Events from \(range):\n" + lines.joined(separator: "\n"))],
+            callID: call.id, content: [.text("Events from \(range):\n" + lines.joined(separator: "\n") + gap)],
             structured: ["events": try JSONValue(encoding: events.filter { !isElsewhere($0) })]
         )
+    }
+
+    private func createEvent(_ call: ToolCall) async throws -> ToolResult {
+        let title = text(call, "title")
+        guard !title.isEmpty else { return .text("`title` cannot be empty.", callID: call.id, isError: true) }
+        guard let start = dates.parse(text(call, "start")) else { return badDate(call) }
+        let isAllDay = !start.hasTime
+        guard let end = date(call, "end", default: (isAllDay ? start.date : start.date.addingTimeInterval(3600), start.hasTime)) else { return badDate(call) }
+        guard end.hasTime == start.hasTime else {
+            return .text("`start` and `end` must both be dates, or both have a time.", callID: call.id, isError: true)
+        }
+        let last = isAllDay ? dates.calendar.date(byAdding: .day, value: 1, to: end.date) ?? end.date : end.date
+        guard last > start.date else { return .text("`end` must come after `start`.", callID: call.id, isError: true) }
+        guard let guests = guests(call) else {
+            return .text("`attendees` must be a list of e-mail addresses.", callID: call.id, isError: true)
+        }
+        if let wrong = guests.first(where: { $0.wholeMatch(of: /[^\s@]+@[^\s@]+/) == nil }) {
+            return .text("\"\(wrong)\" is not an e-mail address. Ask the person for it.", callID: call.id, isError: true)
+        }
+        let location = text(call, "location"), notes = text(call, "description"), place = text(call, "calendar")
+        let event: CalendarEvent
+        do {
+            event = try await calendar.create(CalendarDraft(
+                title: title, start: start.date, end: last, isAllDay: isAllDay, guests: guests, location: location.isEmpty ? nil : location,
+                notes: notes.isEmpty ? nil : notes, wantsCall: call.arguments["video_call"]?.boolValue == true
+            ), in: place.isEmpty ? nil : place)
+        } catch CalendarFailure.unconfirmed {
+            return .text("The calendar did not confirm. The event may have been created: look with calendar_events before trying again.", callID: call.id, isError: true)
+        }
+        var line = "Created \"\(event.title)\", \(isAllDay ? "\(dates.text(event.start, withTime: false)), all day" : "\(dates.text(event.start)) to \(dates.text(event.end))")"
+        if !event.calendarName.isEmpty { line += " [\(event.calendarName)]" }
+        if !guests.isEmpty { line += "; invited \(guests.joined(separator: ", "))" }
+        if let url = event.joinURL { line += "; \(url.absoluteString)" }
+        return ToolResult(callID: call.id, content: [.text(line + ".")], structured: ["events": [try JSONValue(encoding: event)]])
+    }
+
+    /// In any of the ways models write them. `nil` when somebody would be left out.
+    private func guests(_ call: ToolCall) -> [String]? {
+        guard let written = call.arguments["attendees"], !written.isNull else { return [] }
+        if let line = written.stringValue {
+            return line.split(whereSeparator: { ",;".contains($0) }).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        }
+        guard let list = written.arrayValue else { return nil }
+        let guests = list.compactMap { ($0.stringValue ?? $0["email"]?.stringValue)?.trimmingCharacters(in: .whitespaces) }
+        return guests.count == list.count ? guests : nil
     }
 
     private func createReminder(_ call: ToolCall) async throws -> ToolResult {
@@ -341,6 +461,83 @@ public struct NativeTools: NativeToolProvider {
 
     private func badDate(_ call: ToolCall) -> ToolResult {
         .text("Dates must be ISO 8601, e.g. 2026-12-30 or 2026-12-30T15:00.", callID: call.id, isError: true)
+    }
+
+    // MARK: Knowledge
+
+    private func searchKnowledge(_ call: ToolCall, in project: UUID?) async throws -> ToolResult {
+        guard let knowledge else { return .text("There is nothing to search.", callID: call.id, isError: true) }
+        let query = text(call, "query")
+        guard !query.isEmpty else { return .text("`query` cannot be empty.", callID: call.id, isError: true) }
+        let found = try await knowledge.search(query, in: project, limit: limit(call, default: 6, max: 12))
+        let passages = found.enumerated().map { index, passage in
+            "[\(index + 1)] \(([passage.sourceTitle] + (passage.place.map { [$0] } ?? [])).joined(separator: " › "))\n\(passage.text)"
+        }
+        // An answer that does not know this would say that there is nothing there.
+        let missing = try await knowledge.sources(in: project).compactMap { source -> String? in
+            switch source.state {
+            case .waiting, .reading: "\(source.title): still being read, so part of it may be missing here."
+            case .failed(let problem): "\(source.title): could not be read now. \(problem.localizedDescription)"
+            case .ready: nil
+            }
+        }
+        let answer = passages.isEmpty ? ["No passage has \"\(query)\"."] : passages
+        return ToolResult(callID: call.id, content: [.text((answer + missing.prefix(5)).joined(separator: "\n\n"))], structured: [
+            "passages": .array(found.map { ["source": .string($0.sourceTitle), "place": $0.place.map(JSONValue.string) ?? .null, "text": .string($0.text)] }),
+        ])
+    }
+
+    // MARK: Memory
+
+    private func saveMemory(_ call: ToolCall, in scope: ToolScope) async throws -> ToolResult {
+        guard let memories else { return .text("There is no memory here.", callID: call.id, isError: true) }
+        let written = text(call, "text").split(whereSeparator: \.isNewline).joined(separator: " ")
+        guard !written.isEmpty else { return .text("`text` cannot be empty.", callID: call.id, isError: true) }
+        guard written.count <= MemoryRules.longestText else {
+            return .text("Too long: keep one fact, in at most \(MemoryRules.longestText) characters.", callID: call.id, isError: true)
+        }
+        let kept = try await memories.memories(in: scope.project?.id)
+        let isForAll = call.arguments["everywhere"]?.boolValue == true, project = isForAll ? nil : scope.project?.id
+        // One that is kept for another project does not help in this one.
+        if let same = kept.first(where: { Self.isSame($0.text, written) && ($0.projectID == nil || $0.projectID == project) }) {
+            return .text("Already kept: \(same.text)", callID: call.id)
+        }
+        let date = now(), old = text(call, "replaces")
+        var memory = Memory(text: written, projectID: project, conversationID: scope.conversationID, createdAt: date, updatedAt: date)
+        var before: Memory?
+        if !old.isEmpty {
+            guard let found = kept.first(where: { Self.isSame($0.text, old) }) else { return noMemory(call, among: kept) }
+            before = found
+            (memory.id, memory.projectID, memory.createdAt) = (found.id, isForAll ? nil : found.projectID, found.createdAt)
+        } else if let narrow = kept.first(where: { Self.isSame($0.text, written) && $0.projectID == scope.project?.id }) {
+            // The same, from now on for every project.
+            before = narrow
+            (memory.id, memory.createdAt) = (narrow.id, narrow.createdAt)
+        }
+        try await memories.save(memory)
+        return ToolResult(callID: call.id, content: [.text("Kept: \(written)")], structured: MemoryChange(before: before, after: memory).structured)
+    }
+
+    private func forgetMemory(_ call: ToolCall, in project: UUID?) async throws -> ToolResult {
+        guard let memories else { return .text("There is no memory here.", callID: call.id, isError: true) }
+        let kept = try await memories.memories(in: project), written = text(call, "text")
+        guard let found = kept.first(where: { Self.isSame($0.text, written) }) else { return noMemory(call, among: kept) }
+        try await memories.delete(id: found.id)
+        return ToolResult(callID: call.id, content: [.text("Forgotten: \(found.text)")], structured: MemoryChange(before: found).structured)
+    }
+
+    /// What the person was asked about has to be what is changed, so close is not enough.
+    private func noMemory(_ call: ToolCall, among kept: [Memory]) -> ToolResult {
+        guard !kept.isEmpty else { return .text("Nothing is kept yet.", callID: call.id, isError: true) }
+        let list = kept.prefix(60).map { "- \($0.text)" }.joined(separator: "\n")
+        return .text("No memory is written exactly like that. These are the ones kept:\n\(list)", callID: call.id, isError: true)
+    }
+
+    private static func isSame(_ first: String, _ second: String) -> Bool {
+        func plain(_ text: String) -> String {
+            text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).split { !$0.isLetter && !$0.isNumber }.joined(separator: " ")
+        }
+        return plain(first) == plain(second)
     }
 
     // MARK: Screen

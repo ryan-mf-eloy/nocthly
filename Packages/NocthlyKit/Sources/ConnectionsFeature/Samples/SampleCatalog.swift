@@ -12,9 +12,13 @@ nonisolated enum SampleCatalog {
         oneClick("todoist", "Todoist", BilingualText("Tarefas, projetos e prazos", "Tasks, projects and due dates")),
         oneClick("clickup", "ClickUp", BilingualText("Tarefas, listas e documentos", "Tasks, lists and docs")),
         oneClick("airtable", "Airtable", BilingualText("Bases, tabelas e registros", "Bases, tables and records")),
+        oneClick("gitlab", "GitLab", BilingualText("Projetos, issues e merge requests", "Projects, issues and merge requests")),
         oneClick("sentry", "Sentry", BilingualText("Erros e desempenho dos seus apps", "Errors and performance of your apps")),
+        oneClick("posthog", "PostHog", BilingualText("Métricas, funis e flags do seu produto", "Metrics, funnels and flags of your product")),
         oneClick("intercom", "Intercom", BilingualText("Conversas e contatos do suporte", "Support conversations and contacts")),
         oneClick("stripe", "Stripe", BilingualText("Pagamentos, clientes e assinaturas", "Payments, customers and subscriptions")),
+        oneClick("superhuman", "Superhuman", BilingualText("E-mails, rascunhos e agenda", "Email, drafts and calendar")),
+        oneClick("vidiq", "vidIQ", BilingualText("Canais, vídeos e ideias para o YouTube", "Channels, videos and ideas for YouTube")),
         ownClient("slack", "Slack", BilingualText("Canais, conversas e busca", "Channels, conversations and search"), steps: [
             SetupStep(
                 BilingualText("Escolha o workspace e clique em Create.", "Choose the workspace and click Create."),
@@ -26,14 +30,7 @@ nonisolated enum SampleCatalog {
         google("gmail", "Gmail", BilingualText("Leitura, busca e rascunhos de e-mail", "Read, search and draft email")),
         google("google-calendar", "Google Calendar", BilingualText("Eventos e horários livres", "Events and free time")),
         google("google-drive", "Google Drive", BilingualText("Arquivos, documentos e busca", "Files, documents and search")),
-        token("github", "GitHub", BilingualText("Repositórios, issues e pull requests", "Repositories, issues and pull requests"),
-              address: "https://api.githubcopilot.com/mcp/", pattern: #"github_pat_\w{20,}"#, steps: [
-            SetupStep(
-                BilingualText("Escolha os repositórios e clique em Generate token.", "Choose the repositories and click Generate token."),
-                page: .init(BilingualText("Abrir o GitHub", "Open GitHub"), url: url("https://github.com/settings/personal-access-tokens/new"))
-            ),
-            SetupStep(BilingualText("Copie o token que o GitHub mostra.", "Copy the token GitHub shows.")),
-        ]),
+        gitHub(shipped: false),
         token("obsidian", "Obsidian", BilingualText("As notas do seu cofre, neste Mac", "The notes in your vault, on this Mac"),
               address: "https://127.0.0.1:27124/mcp/", pattern: "[0-9a-f]{64}", steps: [
             SetupStep(
@@ -43,6 +40,57 @@ nonisolated enum SampleCatalog {
             SetupStep(BilingualText("Copie a chave em Ajustes > Local REST API.", "Copy the key from Settings > Local REST API.")),
         ]),
     ]
+
+    /// - Parameter shipped: whether this copy came with an app of its own for signing in.
+    static func gitHub(shipped: Bool) -> CatalogEntry {
+        var entry = ownClient("github", "GitHub", gitHubSummary, steps: shipped ? [] : [
+            SetupStep(
+                BilingualText("Crie no GitHub o app que vai entrar por você.", "Create the app at GitHub that signs you in."),
+                page: .init(openGitHub, url: url("https://github.com/settings/applications/new"))
+            ),
+            SetupStep(
+                BilingualText(
+                    "Cole os três campos, na ordem, e clique em Register application.", "Paste the three fields, in order, and click Register application."
+                ),
+                copies: ["Nocthly", "https://github.com", "http://127.0.0.1/callback"]
+            ),
+            SetupStep(BilingualText(
+                "Clique em Generate a new client secret. Copie o Client ID e o segredo.",
+                "Click Generate a new client secret. Copy the Client ID and the secret."
+            )),
+        ], id: "Ov23li[0-9A-Za-z]{14}", secret: "[0-9a-f]{40}")
+        if shipped { (entry.signIn, entry.inputs, entry.auth) = (.oneClick, [], .oauthClient(clientID: "Ov23liNocthly", scopes: ["repo"])) }
+        entry.transport = gitHubByToken.transport
+        entry.ways = [gitHubByToken]
+        return entry
+    }
+
+    static let gitHubByToken = token(
+        "github", "GitHub", gitHubSummary,
+        address: "https://api.githubcopilot.com/mcp/", pattern: #"github_pat_\w{20,}"#, steps: [
+        SetupStep(
+            BilingualText("Escolha os repositórios e clique em Generate token.", "Choose the repositories and click Generate token."),
+            choices: [
+                .init(
+                    BilingualText("Ler e comentar", "Read and comment"),
+                    detail: BilingualText("Lê o código, escreve em issues e pull requests.", "Reads the code, writes in issues and pull requests."),
+                    page: .init(openGitHub, url: url("https://github.com/settings/personal-access-tokens/new"))
+                ),
+                .init(
+                    BilingualText("Também merge e CI", "Merge and CI too"),
+                    detail: BilingualText(
+                        "Grava no código: faz merge e roda o CI de novo, com a sua aprovação.",
+                        "Writes to the code: merges and runs CI again, with your approval."
+                    ),
+                    page: .init(openGitHub, url: url("https://github.com/settings/personal-access-tokens/new?contents=write"))
+                ),
+            ]
+        ),
+        SetupStep(BilingualText("Copie o token que o GitHub mostra.", "Copy the token GitHub shows.")),
+    ])
+
+    private static let gitHubSummary = BilingualText("Repositórios, issues e pull requests", "Repositories, issues and pull requests")
+    private static let openGitHub = BilingualText("Abrir o GitHub", "Open GitHub")
 
     static func entry(_ id: String) -> CatalogEntry {
         // Only called with the ids above.

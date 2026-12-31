@@ -7,7 +7,7 @@ import Observation
 /// What the settings sections share. Lives as long as the screen; does nothing until a section loads its part.
 @Observable
 final class SettingsModel {
-    enum FolderTarget { case general, captures, notes, export }
+    enum FolderTarget { case general, captures, notes, export, knowledge, document }
     /// What takes the whole screen of the settings.
     enum Page: Hashable { case sections, licences }
 
@@ -23,6 +23,8 @@ final class SettingsModel {
     let calls: CallWatch
     let storage: StorageModel
     let clipboard: ClipboardOptions
+    let transcription: TranscriptionModel
+    let personal: PersonalModel
 
     private(set) var page = Page.sections
     /// The parts that were opened. They stay so while the settings are on screen.
@@ -74,6 +76,9 @@ final class SettingsModel {
         calls = CallWatch(control: services.meetingControl)
         storage = StorageModel(storage: services.storage, settings: settings, mover: mover)
         clipboard = ClipboardOptions(services: services, settings: settings)
+        transcription = TranscriptionModel(secrets: services.secrets, tester: services.transcriptionKeys, settings: settings)
+        personal = PersonalModel(services: services)
+        personal.say = { [weak self] in self?.toast = $0 }
     }
 
     // MARK: - Going around
@@ -109,6 +114,7 @@ final class SettingsModel {
     /// Goes to a setting and shows which one it is.
     func seek(_ id: SettingID) {
         if let fold = id.fold { unfolded.insert(fold) }
+        if let part = id.part { personal.part = part }
         open(id.section)
         notch.returnKeyboard()
         sought = id
@@ -193,13 +199,23 @@ final class SettingsModel {
 
     func pickFolder(for target: FolderTarget) {
         Task {
-            let prompt = target == .export ? L("Exportar para cá", "Export here") : L("Guardar aqui", "Save here")
-            guard let url = await whilePinned({ await services.system.pickFolder(prompt: prompt) }) else { return }
+            let prompt = switch target {
+            case .export: L("Exportar para cá", "Export here")
+            case .knowledge: L("Consultar esta", "Use this one")
+            case .general, .captures, .notes, .document: L("Guardar aqui", "Save here")
+            }
+            let replacing = personal.replacing
+            personal.replacing = nil
+            guard let url = await whilePinned({
+                await target == .document ? services.system.pickFile(kinds: []) : services.system.pickFolder(prompt: prompt)
+            }) else { return }
             switch target {
             case .general: storage.use(url)
             case .captures: settings.settings.capture.folder = url
             case .notes: settings.settings.notes.mirrorFolder = url
             case .export: await export(to: url)
+            case .knowledge, .document:
+                if let replacing { await personal.replace(replacing, with: url) } else { await personal.add([url]) }
             }
         }
     }
@@ -244,8 +260,9 @@ final class SettingsModel {
 
     /// What runs without asking: Nocthly's own tools, then the ones of each connection.
     var allowedActions: [AllowedAction] {
-        settings.settings.ai.alwaysAllowedTools.map(AllowedAction.init(native:))
-            + connections.flatMap(\.allowedTools).map(AllowedAction.init)
+        let accounts = ServiceAccounts(connections.map(\.config), catalog: services.connections.catalog())
+        return settings.settings.ai.alwaysAllowedTools.map(AllowedAction.init(native:))
+            + connections.flatMap(\.allowedTools).map { AllowedAction($0, source: accounts.fullName(of: $0.connection)) }
     }
 
     /// Runs while the list is visible.
@@ -289,6 +306,32 @@ final class SettingsModel {
     }
 
     // MARK: - Meetings
+
+    /// The apps whose calls are not told about, as the person said in a notice.
+    var mutedApps: [MacApp] { settings.settings.meetings.mutedApps.map { MacApps.named($0) } }
+
+    func unmute(_ app: MacApp) {
+        guard let index = settings.settings.meetings.mutedApps.firstIndex(of: app.id) else { return }
+        settings.settings.meetings.mutedApps.remove(at: index)
+        toast = NToastItem(L("As chamadas do \(app.name) voltam a ter aviso", "Calls on \(app.name) are told about again")) { [settings] in
+            guard !settings.settings.meetings.mutedApps.contains(app.id) else { return }
+            settings.settings.meetings.mutedApps.insert(app.id, at: min(index, settings.settings.meetings.mutedApps.count))
+        }
+    }
+
+    func transcribe(with engine: TranscriptionEngineID) {
+        if transcription.choose(engine) { notch.write(in: .settings(.meetings)) }
+    }
+
+    /// - Parameter engine: `nil` stops.
+    func editTranscriptionKey(of engine: TranscriptionEngineID?) {
+        transcription.edit(engine)
+        if engine == nil { notch.returnKeyboard() } else { notch.write(in: .settings(.meetings)) }
+    }
+
+    func saveTranscriptionKey() async {
+        if await transcription.save() { notch.returnKeyboard() }
+    }
 
     /// How many days a meeting stays. What is already older goes at once, so that is asked first.
     func keepMeetings(for days: Int, now: Date = Date()) async {
@@ -338,6 +381,7 @@ nonisolated extension SettingsSection {
         case .general: L("Geral", "General")
         case .appearance: L("Aparência", "Appearance")
         case .ai: L("Inteligência", "Intelligence")
+        case .assistant: L("Assistente", "Assistant")
         case .storage: L("Onde guardar", "Storage")
         case .meetings: L("Reuniões", "Meetings")
         case .capture: L("Capturas", "Captures")

@@ -46,16 +46,23 @@ enum IssueMapper {
             due: context.date(fields.find("dueDate", "due", "dueOn", "deadline")), isPullRequest: isPullRequest
         )
         if isPullRequest { (issue.checks, issue.review) = (checks(item), review(item)) }
-        return .init(
+        var row = WidgetModel.Row(
             id: key ?? item.text("id") ?? "", title: title, subtitle: subtitle(issue, item), trailing: trailing(issue, item, context),
             symbol: symbol(issue), url: url, detail: .issue(issue)
         )
+        context.mark(&row, as: Things.issue(item, key: key, isPullRequest: isPullRequest, context))
+        return row
     }
 
     static func key(of item: JSONValue) -> String? {
         let named = [item.text("identifier"), item.text("key"), item.text("id"), item.text("customId")].compactMap { $0 }
             .first { $0.wholeMatch(of: /[A-Z][A-Z0-9]*-\d+/) != nil }
-        return named ?? (item.find("number", "iid")?.intValue).map { "#\($0)" }
+        return named ?? number(of: item).map { "#\($0)" }
+    }
+
+    /// GitLab writes its own as text in some answers.
+    static func number(of item: JSONValue) -> Int? {
+        item.find("number")?.intValue ?? item.find("iid").flatMap { $0.intValue ?? $0.stringValue.flatMap { Int($0) } }
     }
 
     static func page(of item: JSONValue) -> URL? {
@@ -66,6 +73,8 @@ enum IssueMapper {
     static func repository(of item: JSONValue) -> String? {
         if let name = item.find("repository")?.text("full_name", "nameWithOwner", "name") { return name }
         let address = item.text("repository_url") ?? page(of: item)?.absoluteString
+        // Everything of a project of GitLab is after a dash, however many groups it is in.
+        if let match = address?.firstMatch(of: /^https?:\/\/[^\/\s]+\/([^\s?#]+?)\/-\/(?:merge_requests|issues|work_items|epics)\//) { return String(match.1) }
         guard let match = address?.firstMatch(of: /github\.com\/(?:repos\/)?([^\/\s]+\/[^\/\s]+)/) else { return nil }
         return String(match.1)
     }
@@ -89,6 +98,8 @@ enum IssueMapper {
         guard let word = name?.lowercased() else {
             if let done = item.find("completed", "isCompleted", "checked", "done")?.boolValue { return (done ? .done : .todo, nil, nil) }
             if item.find("completedAt") != nil { return (.done, nil, nil) }
+            // Todoist only says it of what is done.
+            if context.service == "todoist", item.has("projectId") { return (.todo, nil, nil) }
             return item.has("completedAt", "isCompleted", "completed") ? (.todo, nil, nil) : nil
         }
         if isPullRequest(item), let state: Issue.State = ["open": .open, "opened": .open, "closed": .cancelled, "merged": .merged][word] {
@@ -123,10 +134,13 @@ enum IssueMapper {
         let number = value.intValue ?? value.find("value")?.intValue
         if let number {
             // Todoist counts the other way around.
-            if context.connection.name.lowercased().contains("todoist") { return (1...4).contains(number) ? [0, 3, 2, 1][number - 1] : nil }
+            if context.service == "todoist" { return (1...4).contains(number) ? [0, 3, 2, 1][number - 1] : nil }
             return (0...4).contains(number) ? number : nil
         }
-        return switch (value.find("name", "priority") ?? value).displayText?.lowercased() {
+        let name = (value.find("name", "priority") ?? value).displayText?.lowercased()
+        // Its tools say p1 to p4, and p1 is the most urgent.
+        if context.service == "todoist", let name { return ["p1": 1, "p2": 2, "p3": 3][name] }
+        return switch name {
         case "urgent", "highest", "critical", "blocker", "p0", "urgente": 1
         case "high", "p1", "alta": 2
         case "medium", "normal", "moderate", "p2", "média": 3

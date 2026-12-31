@@ -7,11 +7,19 @@ enum ToolSearch {
     static let findName = "find_tools"
     static let useName = "use_tool"
 
+    /// What a connection is called, for whoever has to choose one.
+    struct Service: Hashable, Sendable {
+        var name: String
+        /// Whose it is, when the service has more than one.
+        var account: String?
+    }
+
     static var find: ToolDescriptor { ToolDescriptor(
         name: findName, title: L("Buscar ferramentas", "Find tools"),
         description: """
             Searches the tools of the services the person connected, such as documents, mail, chat, issues or payments. \
-            Returns the matching tools with their input schemas. Run one with use_tool.
+            Returns the matching tools with their input schemas. Run one with use_tool. When a service has more than one \
+            account, a tool comes with one name for each of them.
             """,
         inputSchema: [
             "type": "object",
@@ -38,38 +46,68 @@ enum ToolSearch {
     ) }
 
     /// What the model is offered. The order never changes between requests, so providers can reuse their cache.
-    static func offered(native: [ToolDescriptor], connected: [ToolDescriptor]) -> [ToolDescriptor] {
-        native.count + connected.count > limit ? native + [find, use] : native + connected
+    static func offered(native: [ToolDescriptor], connected: [ToolDescriptor], services: [UUID: Service]) -> [ToolDescriptor] {
+        guard native.count + connected.count <= limit else { return native + [find, use] }
+        return native + connected.map { tool in
+            guard let account = service(of: tool, in: services)?.account else { return tool }
+            var tool = tool
+            tool.description = "For the account \(account). \(tool.description)"
+            return tool
+        }
     }
 
-    static func matches(_ query: String, in tools: [ToolDescriptor], services: [UUID: String], limit: Int = 8) -> [ToolDescriptor] {
+    private static func service(of tool: ToolDescriptor, in services: [UUID: Service]) -> Service? {
+        guard case .connection(let id, _) = tool.origin else { return nil }
+        return services[id]
+    }
+
+    /// The same tool of every account of its service, the one that fits best first.
+    static func matches(_ query: String, in tools: [ToolDescriptor], services: [UUID: Service], limit: Int = 8) -> [[ToolDescriptor]] {
         let terms = Set(words(query))
         guard !terms.isEmpty else { return [] }
         let scored = tools.map { tool -> (tool: ToolDescriptor, score: Int) in
             let name = words(tool.name) + words(tool.title), description = Set(words(tool.description))
-            var service: [String] = []
-            if case .connection(let id, _) = tool.origin { service = words(services[id] ?? "") }
+            let found = Self.service(of: tool, in: services), service = words(found?.name ?? "") + words(found?.account ?? "")
             let score = terms.reduce(0) { total, term in
                 total + (name.contains(term) ? 4 : name.contains { $0.hasPrefix(term) || term.hasPrefix($0) } ? 2 : 0)
                     + (service.contains(term) ? 3 : 0) + (description.contains(term) ? 1 : 0)
             }
             return (tool, score)
         }
-        return scored.filter { $0.score > 0 }
-            .sorted { ($1.score, $0.tool.name) < ($0.score, $1.tool.name) }
-            .prefix(limit).map(\.tool)
+        var groups: [[ToolDescriptor]] = [], places: [String: Int] = [:]
+        for tool in scored.filter({ $0.score > 0 }).sorted(by: { ($1.score, $0.tool.name) < ($0.score, $1.tool.name) }).map(\.tool) {
+            var key = tool.name
+            if let found = service(of: tool, in: services), found.account != nil, case .connection(_, let name) = tool.origin {
+                key = "\(found.name)/\(name)"
+            }
+            if let place = places[key] {
+                groups[place].append(tool)
+            } else {
+                places[key] = groups.count
+                groups.append([tool])
+            }
+        }
+        return Array(groups.prefix(limit))
     }
 
-    static func answer(to call: ToolCall, tools: [ToolDescriptor], services: [UUID: String]) -> ToolResult {
+    static func answer(to call: ToolCall, tools: [ToolDescriptor], services: [UUID: Service]) -> ToolResult {
         let found = matches(call.arguments["query"]?.stringValue ?? "", in: tools, services: services)
         guard !found.isEmpty else {
-            let names = Set(services.values).sorted().joined(separator: ", ")
+            let names = Dictionary(grouping: services.values, by: \.name).sorted { $0.key < $1.key }.map { name, all in
+                let accounts = all.compactMap(\.account).sorted()
+                return accounts.isEmpty ? name : "\(name) (\(accounts.joined(separator: ", ")))"
+            }.joined(separator: ", ")
             return .text("No tool matches. Connected services: \(names.isEmpty ? "none" : names). Try other words.", callID: call.id)
         }
-        let list = found.map { tool -> JSONValue in
-            [
-                "name": .string(tool.name), "description": .string(String(tool.description.prefix(600))),
-                "input_schema": tool.inputSchema,
+        let list = found.compactMap { tools -> JSONValue? in
+            guard let tool = tools.first else { return nil }
+            let accounts = tools.compactMap { tool -> JSONValue? in
+                guard let account = service(of: tool, in: services)?.account else { return nil }
+                return ["account": .string(account), "name": .string(tool.name)]
+            }
+            return [
+                accounts.isEmpty ? "name" : "names": accounts.isEmpty ? .string(tool.name) : .array(accounts),
+                "description": .string(String(tool.description.prefix(600))), "input_schema": tool.inputSchema,
             ]
         }
         return .text(JSONValue.array(list).jsonString, callID: call.id)

@@ -1,10 +1,11 @@
 import Foundation
+import NocthlyCore
 
 /// Keeps a captured stream aligned with the meeting. Missing audio becomes silence, so the position in the
 /// stream always tells the time in the meeting, whatever the device did meanwhile.
 struct StreamTimeline: Sendable {
     /// What recognisers and files get: 16 kHz mono.
-    static let sampleRate = 16_000.0
+    static let sampleRate = AudioChunk.sampleRate
 
     struct Placement: Equatable {
         /// Samples of silence to add before the audio.

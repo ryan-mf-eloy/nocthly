@@ -56,11 +56,11 @@ nonisolated enum ClipWords {
     }
 
     /// For VoiceOver, which sees no picture, no colour and no icon.
-    static func description(of clip: Clip, face: ClipFace, now: Date) -> String {
+    static func description(of clip: Clip, face: ClipFace, preview: LinkPreview? = nil, now: Date) -> String {
         let what = switch face.look {
         case .text(let text, _): text
         case .code(let text, _): L("Código: \(text)", "Code: \(text)")
-        case .link(let link, let title): L("Link: \(title), \(link.host)", "Link: \(title), \(link.host)")
+        case .link(let link, let title): L("Link: \(preview?.title ?? title), \(link.host)", "Link: \(preview?.title ?? title), \(link.host)")
         case .image: [L("Imagem", "Image"), size(of: clip)].compactMap(\.self).joined(separator: ", ")
         case .color: L("Cor \(clip.text)", "Color \(clip.text)")
         case .files(let files): files.map(\.lastPathComponent).formatted(.list(type: .and).locale(AppLanguage.current.locale))

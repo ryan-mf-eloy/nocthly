@@ -15,13 +15,25 @@ extension MeetingController {
     }
 
     private func transcribe(_ session: MeetingSession, run: Int) async {
-        if !session.hasLookedForEvent { await attachEvent(to: session) }
+        let preferences = settings()
+        let engine = Self.engine(preferences.meetings.engine, after: session.engine)
+        if session.engine == nil { session.engine = engine }
+        session.record.meeting.language = engine.asksLanguage ? session.language : nil
+        // Beside the first words, which wait for no calendar.
+        if !session.hasLookedForEvent {
+            session.hasLookedForEvent = true
+            let lookup = Task { await attachEvent(to: session) }
+            // Apple's engine cannot be told names. For the others they are worth a moment.
+            if engine != .apple {
+                try? await withDeadline(Self.namesLimit, clock: clock) { await lookup.value }
+            }
+        }
+        await readGlossary(of: session)
         guard isCurrent(run, of: session) else { return }
 
-        let preferences = settings()
         var request = TranscriptionRequest(
-            appBundleID: session.call?.bundleID, locale: preferences.meetings.locale ?? Self.systemLocale,
-            vocabulary: Self.vocabulary(for: session), engine: preferences.meetings.engine
+            appBundleID: session.call?.bundleID, locale: session.language,
+            vocabulary: Self.vocabulary(for: session), engine: engine
         )
         if preferences.meetings.keepsAudio {
             request.audioFolder = try? meetings.folder(for: session.id)
@@ -112,6 +124,7 @@ extension MeetingController {
         var event = event
         event.start += session.offset
         event.end += session.offset
+        event.text = session.corrector.correct(event.text)
         return event
     }
 
@@ -179,18 +192,19 @@ extension MeetingController {
 
     // MARK: Request
 
-    private static var systemLocale: String {
-        let language = AppLanguage.current.rawValue
-        let prefix = String(language.prefix(2))
-        return Locale.preferredLanguages.first { $0.lowercased().hasPrefix(prefix) } ?? language
+    /// The one in the settings, also when the meeting goes on after a failure: changing it may be what fixes it. But the
+    /// audio of a meeting does not go to a service nobody was told about.
+    private static func engine(_ wanted: TranscriptionEngineID, after told: TranscriptionEngineID?) -> TranscriptionEngineID {
+        guard let told, wanted.sendsAudio, wanted != told else { return wanted }
+        return told.sendsAudio ? .apple : told
     }
 
-    /// Names are what recognisers get wrong most.
+    /// Names are what recognisers get wrong most, and the terms of the person's own world.
     private static func vocabulary(for session: MeetingSession) -> [String] {
-        var seen: Set<String> = []
-        let names = [session.people.userName] + session.people.aliases + session.people.attendees
-            + names(in: session.record.meeting.title)
-        return names.filter { !$0.isEmpty && !$0.contains("@") && seen.insert(SpeechText.fold($0)).inserted }.prefix(100).map { $0 }
+        let others = session.people.attendees + names(in: session.record.meeting.title)
+        return SpeechVocabulary.words(
+            person: [session.people.userName] + session.people.aliases, others: others.filter { !$0.contains("@") }, terms: session.terms
+        )
     }
 
     /// Capitalised words of a title that are not everyday words: products, projects, companies.
@@ -200,20 +214,32 @@ extension MeetingController {
             .map { String($0.raw) }
     }
 
+    /// The terms of the project of the meeting and those of everywhere. What was already said stays as it is.
+    func readGlossary(of session: MeetingSession) async {
+        while let glossary, session.isRunning {
+            let project = session.record.meeting.projectID
+            guard let terms = try? await glossary.terms(in: project) else { return }
+            // It moved to another project meanwhile.
+            guard session.record.meeting.projectID == project else { continue }
+            session.terms = terms.filter { $0.projectID == nil || $0.projectID == project }
+            session.corrector = GlossaryCorrector(session.terms)
+            return
+        }
+    }
+
     /// A slow or forbidden calendar only costs the title and the names.
     private func attachEvent(to session: MeetingSession) async {
-        session.hasLookedForEvent = true
         let now = clock.now()
-        let events = try? await withDeadline(.seconds(2), clock: clock) { [calendar] in
-            try await calendar.events(
-                from: now.addingTimeInterval(-EventMatcher.late - 12 * 3600), to: now.addingTimeInterval(EventMatcher.early)
-            )
-        }
-        guard session.isRunning, let event = EventMatcher.event(for: session.call, in: events ?? [], at: now) else { return }
-        session.record.meeting.title = event.title.isEmpty ? session.record.meeting.title : event.title
-        session.record.meeting.attendees = event.attendees
-        session.record.meeting.calendarEventID = event.id
+        let events = await events(around: now, within: .seconds(2))
+        guard session.isRunning, !session.isEventChosen, let event = EventMatcher.event(for: session.call, in: events, at: now) else { return }
+        attach(event, to: session)
+    }
+
+    /// The name and the people come from the event.
+    func attach(_ event: CalendarEvent?, to session: MeetingSession) {
+        session.record.meeting.link(to: event, replacing: [session.givenTitle])
         updatePeople(in: session)
+        link(session, to: event)
         save(session.record.meeting, of: session)
         publish(session)
     }
@@ -238,6 +264,7 @@ extension MeetingController {
             },
             Task { await watch(session) },
             Task { await followEdits(of: session) },
+            Task { await followGlossary(of: session) },
         ]
     }
 
@@ -269,21 +296,41 @@ extension MeetingController {
         }
     }
 
+    /// A term can be added while people talk, from what was just heard.
+    private func followGlossary(of session: MeetingSession) async {
+        guard let glossary else { return }
+        let changes = glossary.changes()
+        await readGlossary(of: session)
+        for await _ in changes {
+            guard !Task.isCancelled else { return }
+            await readGlossary(of: session)
+        }
+    }
+
     func readEdits(of session: MeetingSession) async {
         // What is saved after this began, or could not be saved, may not be in what is read.
         let shots = Set(session.record.shots.map(\.id)), insights = Set(session.record.insights.map(\.id)).subtracting(session.unsavedInsights)
         session.hasUnreadEdits = true
-        guard session.pendingSaves == 0, let stored = try? await meetings.record(id: session.id), session.pendingSaves == 0 else { return }
+        session.readings += 1
+        let (saves, reading) = (session.saves, session.readings)
+        guard session.pendingSaves == 0, let stored = try? await meetings.record(id: session.id), session.saves == saves, session.readings == reading
+        else { return }
         session.hasUnreadEdits = false
-        var hasChanged = false
+        var hasChanged = false, hasMoved = false
         if stored.meeting.title != session.record.meeting.title {
             session.record.meeting.title = stored.meeting.title
+            hasChanged = true
+        }
+        if stored.meeting.event != session.record.meeting.event {
+            session.record.meeting.event = stored.meeting.event
+            session.record.meeting.attendees = stored.meeting.attendees
+            updatePeople(in: session)
             hasChanged = true
         }
         if stored.meeting.projectID != session.record.meeting.projectID {
             session.record.meeting.projectID = stored.meeting.projectID
             answerAgain(in: session)
-            hasChanged = true
+            (hasChanged, hasMoved) = (true, true)
         }
         let gone = shots.subtracting(stored.shots.map(\.id))
         if !gone.isEmpty {
@@ -307,5 +354,6 @@ extension MeetingController {
             }
         }
         if hasChanged { publish(session) }
+        if hasMoved { await readGlossary(of: session) }
     }
 }

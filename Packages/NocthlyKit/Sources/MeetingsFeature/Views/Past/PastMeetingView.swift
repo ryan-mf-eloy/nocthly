@@ -129,12 +129,18 @@ private struct PastTitle: View {
                         // Gets its room first. A stack halves what is left, which cut the name of the project with room to spare.
                         Text(MeetingText.moment(of: meeting, clock: model.clock)).nText(.caption, NTheme.textSecondary).lineLimit(1)
                             .layoutPriority(2)
+                        NEventChip(
+                            meeting.event, beside: MeetingText.title(of: meeting), at: meeting.startedAt, in: model.services,
+                            calendar: model.clock.calendar, maximum: 160
+                        ) { event in Task { await past.link(to: event) } }
+                            // The line is lower than a button.
+                            .padding(.vertical, -4)
+                            .layoutPriority(1)
                         if !past.people.isEmpty {
                             NAvatarStack(past.people, side: 16, limit: 5).nTooltip(past.people.joined(separator: ", "))
                         }
                         if model.projects.project(meeting.projectID) != nil {
                             NProjectChip(model.projects, selected: meeting.projectID, maximum: 160) { model.move(meeting, to: $0) }
-                                // The line is lower than a button.
                                 .padding(.vertical, -4)
                                 // After the moment and before the people, or each would get an equal part of the line.
                                 .layoutPriority(1)

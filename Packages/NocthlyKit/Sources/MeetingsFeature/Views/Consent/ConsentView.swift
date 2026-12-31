@@ -11,6 +11,12 @@ struct ConsentView: View {
 
     private static let button: CGFloat = 34
 
+    /// What has to be ready for the first words.
+    private struct Listening: Hashable {
+        var engine: TranscriptionEngineID
+        var language: String?
+    }
+
     var body: some View {
         NScreen(model.notch, back: NBack(L("Reuniões", "Meetings")) { model.cancelConsent() }) {
             VStack(alignment: .leading, spacing: 0) {
@@ -41,7 +47,13 @@ struct ConsentView: View {
         .nAnimation(.control, value: consent.problem)
         .fitsPanel(model.notch, height: fittingHeight)
         .task { await consent.followPermissions() }
-        .task { await consent.findPlace() }
+        .task {
+            // The event tells the project. Both can wait for a slow calendar, and nothing else does.
+            await consent.findEvent()
+            await consent.findPlace()
+        }
+        .task(id: Listening(engine: consent.disclosure.engine, language: consent.language)) { await consent.warmUp() }
+        .onChange(of: model.settings.settings) { consent.follow($1) }
     }
 
     /// Nothing of this may be below the edge, so the panel stretches when a message or a long name needs it.
@@ -51,22 +63,33 @@ struct ConsentView: View {
     }
 
     private var title: some View {
-        HStack(spacing: NTheme.Space.m) {
+        VStack(alignment: .leading, spacing: NTheme.Space.xs) {
             HStack(spacing: NTheme.Space.m) {
-                if let service = consent.service { ServiceIcon(id: service, name: consent.disclosure.appName ?? service, size: 22) }
-                Text(consent.form.request.title).nText(.display, NTheme.textPrimary).lineLimit(1).minimumScaleFactor(0.8)
+                if consent.service != nil || consent.app != nil {
+                    CallMark(service: consent.service, app: consent.app, name: consent.disclosure.appName ?? consent.service ?? "", size: 22)
+                }
+                Text(consent.title).nText(.display, NTheme.textPrimary).lineLimit(1).minimumScaleFactor(0.8).contentTransition(.opacity)
             }
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 0)
-            // Already chosen, so it asks nothing.
-            if let place = consent.place {
-                NProjectChip(model.projects, selected: place.project, maximum: 180, alignment: .trailing) { consent.choose($0) }
-                    .padding(.trailing, -9)
-                    .transition(.opacity)
+            // All of it already chosen, so it asks nothing.
+            HStack(spacing: NTheme.Space.xs) {
+                LanguageChip(selected: consent.language, isMain: consent.disclosure.engine.sendsAudio) { model.speak($0) }
+                if let link = consent.link {
+                    NEventChip(
+                        link.event.map(LinkedEvent.init), beside: consent.title, at: model.clock.now(), in: model.services, calendar: model.clock.calendar
+                    ) { event in Task { await consent.link(to: event) } }
+                        .transition(.opacity)
+                }
+                if let place = consent.place {
+                    NProjectChip(model.projects, selected: place.project, maximum: 180) { consent.choose($0) }.transition(.opacity)
+                }
             }
+            // Their signs line up with the title.
+            .padding(.leading, -6)
         }
         .nAnimation(.control, value: consent.place)
+        .nAnimation(.control, value: consent.link)
     }
 }
 
@@ -130,7 +153,11 @@ private struct Paths: View {
             Path(text: disclosure.audio) {
                 PathSymbol("waveform")
             } to: {
-                PathSymbol(disclosure.keepsAudio ? "internaldrive" : "laptopcomputer")
+                if let service = disclosure.engine.serviceName {
+                    ServiceIcon(id: disclosure.engine.rawValue, name: service, size: 16).frame(width: 28)
+                } else {
+                    PathSymbol(disclosure.keepsAudio ? "internaldrive" : "laptopcomputer")
+                }
             }
             NDivider()
             Path(text: disclosure.text) {

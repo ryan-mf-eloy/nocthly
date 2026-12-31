@@ -14,6 +14,7 @@ public struct ImageAttachment: Codable, Hashable, Sendable {
 public enum MessagePart: Codable, Hashable, Sendable {
     case text(String)
     case image(ImageAttachment)
+    case file(FileAttachment)
     /// `signature` is an opaque provider token that must be sent back unchanged with the text.
     case reasoning(text: String, signature: String?)
     case toolCall(ToolCall)
@@ -38,12 +39,16 @@ public struct ChatMessage: Codable, Hashable, Identifiable, Sendable {
         self.model = model
     }
 
-    public static func user(_ text: String, images: [ImageAttachment] = []) -> ChatMessage {
-        ChatMessage(role: .user, parts: images.map(MessagePart.image) + [.text(text)])
+    public static func user(_ text: String, images: [ImageAttachment] = [], files: [FileAttachment] = []) -> ChatMessage {
+        ChatMessage(role: .user, parts: images.map(MessagePart.image) + files.map(MessagePart.file) + [.text(text)])
     }
 
     public var text: String {
         parts.compactMap { if case .text(let text) = $0 { text } else { nil } }.joined()
+    }
+
+    public var files: [FileAttachment] {
+        parts.compactMap { if case .file(let file) = $0 { file } else { nil } }
     }
 
     public var toolCalls: [ToolCall] {

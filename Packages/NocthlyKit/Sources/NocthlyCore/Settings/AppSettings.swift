@@ -12,6 +12,8 @@ public struct AppSettings: Codable, Hashable, Sendable {
         @Defaulted<FalseDefault> public var closesOnOutsideClick: Bool
         /// The panel takes the keyboard whenever it opens. For those who move around the interface with it.
         @Defaulted<FalseDefault> public var opensWithKeyboard: Bool
+        /// Two fingers down over the notch open the panel.
+        @Defaulted<TrueDefault> public var opensWithPull: Bool
         @Defaulted<FalseDefault> public var didOnboard: Bool
         /// What the assistant calls the user, and what it listens for in meetings.
         @Defaulted<EmptyDefault<String>> public var userName: String
@@ -48,9 +50,40 @@ public struct AppSettings: Codable, Hashable, Sendable {
         public init() {}
     }
 
+    /// How the assistant talks to the person. Their name is in `General` and their own instructions in `AI`.
+    public struct Assistant: Codable, Hashable, Sendable {
+        public enum Tone: String, Codable, CaseIterable, Sendable { case natural, direct, formal, friendly }
+        public enum Length: String, Codable, CaseIterable, Sendable { case balanced, short, detailed }
+        public enum Memory: String, Codable, CaseIterable, Sendable { case asks, automatic, off }
+        /// What they do, in their words.
+        @Defaulted<EmptyDefault<String>> public var role: String
+        @Defaulted<FirstCaseDefault<Tone>> public var tone: Tone
+        @Defaulted<FirstCaseDefault<Length>> public var length: Length
+        /// A BCP 47 code. `nil` answers in the language of the question.
+        @Defaulted<NilDefault<String>> public var language: String?
+        /// Whatever this says, what comes from outside, such as a meeting or a page, is never kept without asking.
+        @Defaulted<FirstCaseDefault<Memory>> public var memory: Memory
+        public init() {}
+    }
+
+    public struct Calendars: Codable, Hashable, Sendable {
+        /// `CalendarAccount.Item.id` of those the person does not want to see.
+        @Defaulted<EmptyDefault<[String]>> public var hidden: [String]
+        public init() {}
+    }
+
     public struct Meetings: Codable, Hashable, Sendable {
         @Defaulted<TrueDefault> public var detectsMeetings: Bool
+        /// Says it again when a call that was already seen drops and comes back.
+        @Defaulted<FalseDefault> public var repeatsNotices: Bool
+        /// Bundle identifiers of apps whose calls are not announced.
+        @Defaulted<EmptyDefault<[String]>> public var mutedApps: [String]
+        /// Minutes before an event of the calendar when the closed notch says that it is coming. See `EventNotices.leads`.
+        @Defaulted<TenMinutesDefault> public var minutesBefore: [Int]
+        /// What the person speaks to the fields and in files, and in the first meeting. See `spokenLanguage`.
         @Defaulted<NilDefault<String>> public var locale: String?
+        /// The one of the last meeting, where it is chosen. See `meetingLanguage`.
+        @Defaulted<NilDefault<String>> public var lastLocale: String?
         @Defaulted<FirstCaseDefault<TranscriptionEngineID>> public var engine: TranscriptionEngineID
         @Defaulted<TrueDefault> public var answersWhenCalled: Bool
         @Defaulted<TrueDefault> public var liveInsights: Bool
@@ -111,6 +144,8 @@ public struct AppSettings: Codable, Hashable, Sendable {
         /// Nothing is kept until then, `.distantFuture` being until the person says so. It is here for a pause to last when
         /// the app opens again. Set it through `ClipboardService`.
         @Defaulted<NilDefault<Date>> public var pausedUntil: Date?
+        /// Asks the site of a copied link for its title and its picture, when the link is on screen.
+        @Defaulted<TrueDefault> public var previewsLinks: Bool
         public init() {}
     }
 
@@ -135,6 +170,8 @@ public struct AppSettings: Codable, Hashable, Sendable {
     @Defaulted<InitDefault<Appearance>> public var appearance: Appearance
     @Defaulted<InitDefault<Privacy>> public var privacy: Privacy
     @Defaulted<InitDefault<AI>> public var ai: AI
+    @Defaulted<InitDefault<Assistant>> public var assistant: Assistant
+    @Defaulted<InitDefault<Calendars>> public var calendars: Calendars
     @Defaulted<InitDefault<Meetings>> public var meetings: Meetings
     @Defaulted<InitDefault<Storage>> public var storage: Storage
     @Defaulted<InitDefault<Notes>> public var notes: Notes

@@ -19,6 +19,8 @@ nonisolated struct Suggestion: Hashable, Identifiable, Sendable {
         var meetings: [Meeting] = []
         var notes: [Note] = []
         var connections: [ConnectionState] = []
+        /// The services there are, to tell the accounts of one from two services.
+        var catalog: [CatalogEntry] = []
     }
 
     static func make(from facts: Facts, now: Date, locale: Locale = AppLanguage.current.locale) -> [Suggestion] {
@@ -32,13 +34,13 @@ nonisolated struct Suggestion: Hashable, Identifiable, Sendable {
         made.append(nextEvent(in: facts, now: now, locale: locale))
         made.append(lastMeeting(in: facts, now: now))
         made.append(openNote(in: facts.notes))
-        made += facts.connections.filter { if case .connected = $0.status { true } else { false } }.map(service)
+        made += services(in: facts)
         return Array(made.compactMap(\.self).prefix(limit))
     }
 
     private static func nextEvent(in facts: Facts, now: Date, locale: Locale) -> Suggestion? {
         let event = facts.events
-            .filter { !$0.isAllDay && $0.start > now && $0.start < now.addingTimeInterval(12 * 3600) && $0.id != facts.live?.record.meeting.calendarEventID }
+            .filter { !$0.isAllDay && $0.start > now && $0.start < now.addingTimeInterval(12 * 3600) && $0.id != facts.live?.record.meeting.event?.id }
             // A dentist appointment needs no preparation.
             .filter { $0.joinURL != nil || !$0.attendees.isEmpty }
             .min { $0.start < $1.start }
@@ -75,19 +77,30 @@ nonisolated struct Suggestion: Hashable, Identifiable, Sendable {
         )
     }
 
-    private static func service(_ connection: ConnectionState) -> Suggestion {
-        let name = connection.config.name
-        let question = switch connection.config.catalogID {
+    /// One for each service: the question is about all of its accounts.
+    private static func services(in facts: Facts) -> [Suggestion] {
+        let connected = facts.connections.filter { if case .connected = $0.status { true } else { false } }.map(\.config)
+        let accounts = ServiceAccounts(connected, catalog: facts.catalog)
+        var asked: Set<String> = []
+        return connected.filter { config in
+            asked.insert(ServiceAccounts.service(of: config, in: facts.catalog)?.id ?? config.id.uuidString).inserted
+        }.map { service($0, name: accounts.service(of: $0)) }
+    }
+
+    private static func service(_ connection: ConnectionConfig, name: String) -> Suggestion {
+        let question = switch connection.catalogID {
         case "notion": L("O que mudou no Notion desde ontem?", "What changed in Notion since yesterday?")
         case "linear": L("Quais tarefas do Linear estão comigo?", "Which Linear issues are assigned to me?")
         case "slack": L("O que espera resposta minha no Slack?", "What is waiting for my reply in Slack?")
         case "github": L("Quais pull requests esperam minha revisão?", "Which pull requests are waiting for my review?")
-        case "gmail": L("Quais e-mails precisam de resposta hoje?", "Which emails need a reply today?")
+        case "gitlab": L("Quais merge requests esperam minha revisão?", "Which merge requests are waiting for my review?")
+        case "posthog": L("Como foi a semana no PostHog?", "How was the week in PostHog?")
+        case "gmail", "superhuman": L("Quais e-mails precisam de resposta hoje?", "Which emails need a reply today?")
         case "google-calendar": L("Como está minha semana?", "What does my week look like?")
         default: L("O que há de novo em \(name)?", "What is new in \(name)?")
         }
         return Suggestion(
-            id: "service-\(connection.id)", iconID: connection.config.catalogID, iconName: name, title: question, question: question
+            id: "service-\(connection.id)", iconID: connection.catalogID, iconName: name, title: question, question: question
         )
     }
 }
@@ -103,13 +116,14 @@ extension Suggestion.Facts {
             if project == nil || meeting?.record.meeting.projectID == project?.id { live = meeting }
             break
         }
-        if await services.permissions.status(of: .calendar) == .granted {
+        if await services.calendarAccess() == .granted {
             events = (try? await services.calendar.events(from: now, to: now.addingTimeInterval(12 * 3600))) ?? []
             if let project {
                 let places = await services.meetingControl.suggestedProjects(for: events)
                 events.removeAll { places?[$0.id] != project.id }
             }
         }
+        catalog = services.connections.catalog()
         connections = await states.filter { project?.connections?.contains($0.id) ?? true }
         self.meetings = (try? await meetings) ?? []
         self.notes = (try? await notes) ?? []

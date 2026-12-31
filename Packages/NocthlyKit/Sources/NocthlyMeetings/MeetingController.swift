@@ -16,6 +16,7 @@ public actor MeetingController: MeetingControlling {
     let capture: any CaptureService
     let screenTools: MeetingScreenTools
     let calendar: any CalendarService
+    let glossary: (any GlossaryRepository)?
     let settings: @Sendable () -> AppSettings
     let clock: any MeetingClock
 
@@ -35,6 +36,10 @@ public actor MeetingController: MeetingControlling {
     var detection: Task<Void, Never>?
     var detectionRun = 0
     var activeCall: DetectedMeeting?
+    /// What the calendar and the last hour tell of it. `callLook` is the search, and `activeDetails` what it found.
+    var callLook: Task<CallDetails, Never>?
+    var activeDetails: CallDetails?
+    var history = CallHistory()
     /// The call the user already decided about. It is not announced again.
     var answeredCall: DetectedMeeting?
     var answeredCallEndedAt: Date?
@@ -44,21 +49,26 @@ public actor MeetingController: MeetingControlling {
     /// Longest wait for what was still being recognised when the meeting ended.
     static let lastWordsLimit: Duration = .seconds(6)
     static let levelInterval: TimeInterval = 0.1
+    /// Longest wait for the names in the calendar before the transcriber starts without them.
+    static let namesLimit: Duration = .milliseconds(300)
     static let insightInterval: Duration = .seconds(60)
     static let insightMinimum = 400
     /// Between two looks at the screen, and at whether the computer slept.
     static let watchInterval: Duration = .seconds(5)
+    /// How long the message about a language that could not be used stays.
+    static let languageNotice: Duration = .seconds(10)
     /// A meeting goes on after a sleep shorter than this.
     static let longestNap: Duration = .seconds(60)
 
     /// - Parameters:
     ///   - settings: `SettingsStore.reader`.
+    ///   - glossary: what the recogniser should expect to hear, and what corrects what it wrote.
     ///   - answerer: runs a read-only agent turn. See `MeetingAnswerer`.
     public init(
         transcriber: any MeetingTranscribing, detector: any MeetingDetecting, meetings: any MeetingsRepository,
         notes: any NotesRepository, projects: any ProjectsRepository, text: any TextGenerating, capture: any CaptureService,
-        screenTools: MeetingScreenTools, calendar: any CalendarService, settings: @escaping @Sendable () -> AppSettings,
-        clock: any MeetingClock = SystemMeetingClock(), answerer: @escaping MeetingAnswerer
+        screenTools: MeetingScreenTools, calendar: any CalendarService, glossary: (any GlossaryRepository)? = nil,
+        settings: @escaping @Sendable () -> AppSettings, clock: any MeetingClock = SystemMeetingClock(), answerer: @escaping MeetingAnswerer
     ) {
         self.transcriber = transcriber
         self.detector = detector
@@ -69,6 +79,7 @@ public actor MeetingController: MeetingControlling {
         self.capture = capture
         self.screenTools = screenTools
         self.calendar = calendar
+        self.glossary = glossary
         self.settings = settings
         self.clock = clock
         self.answerer = answerer
@@ -115,9 +126,111 @@ public actor MeetingController: MeetingControlling {
         publish(session)
         answerAgain(in: session)
         move(session, to: id)
+        await readGlossary(of: session)
+    }
+
+    // MARK: Event
+
+    public func suggestedEvent(for meeting: DetectedMeeting?) async -> CalendarEvent? {
+        let now = clock.now()
+        return EventMatcher.event(for: meeting ?? activeCall, in: await events(around: now, within: .seconds(2)), at: now)
+    }
+
+    public func link(to event: CalendarEvent?) async {
+        guard let session = current else { return }
+        guard session.isRunning else {
+            // The summary is being written, and a copy from before it must not be saved over it.
+            try? await meetings.link(session.id, to: event)
+            return await readEdits(of: session)
+        }
+        // Also when it is what the app thinks now: an answer of the calendar on its way must not change it.
+        session.hasLookedForEvent = true
+        session.isEventChosen = true
+        // A name just given is not one of the app. Something else may be reading or saving at the same time.
+        for _ in 0..<3 {
+            await flushSaves(session)
+            await readEdits(of: session)
+            if !session.hasUnreadEdits { break }
+        }
+        guard session.isRunning, session.record.meeting.event?.id != event?.id else { return }
+        attach(event, to: session)
+    }
+
+    // MARK: Language
+
+    public func setLanguage(_ locale: String) async -> Bool {
+        guard let session = current, session.isRunning, session.engine?.asksLanguage ?? settings().meetings.engine.asksLanguage,
+              (session.nextLanguage?.locale ?? session.language) != locale
+        else { return true }
+        session.languageProblem = nil
+        guard session.phase == .listening else {
+            // Nothing is being heard, so there is nothing to wait for. The one that failed may have been why.
+            let before = session.language
+            speak(locale, in: session)
+            if case .failed = session.phase {
+                beginTranscription(session)
+                return true
+            }
+            // Without a run yet, this does nothing and the request takes the new one.
+            return await change(session, to: locale, from: before)
+        }
+        session.nextLanguage = .init(locale: locale)
+        publish(session)
+        return await change(session, to: locale)
+    }
+
+    /// - Parameter before: the language to go back to, when `locale` counted before it was ready.
+    private func change(_ session: MeetingSession, to locale: String, from before: String? = nil) async -> Bool {
+        let id = session.id
+        let isStillWanted = { session.isRunning && (before == nil ? session.nextLanguage?.locale : session.language) == locale }
+        do {
+            try await transcriber.setLanguage(locale) { [weak self] progress in
+                Task { await self?.report(progress, of: locale, in: id) }
+            }
+            guard isStillWanted() else { return false }
+            guard before == nil else { return true }
+            session.nextLanguage = nil
+            speak(locale, in: session)
+            return true
+        } catch {
+            // Another one was chosen meanwhile.
+            guard isStillWanted() else { return false }
+            session.nextLanguage = nil
+            if let before { speak(before, in: session) }
+            session.languageProblem = .transcription(error)
+            publish(session)
+            try? await clock.sleep(for: Self.languageNotice)
+            guard session.languageProblem != nil else { return false }
+            session.languageProblem = nil
+            publish(session)
+            return false
+        }
+    }
+
+    private func report(_ progress: Double?, of locale: String, in id: UUID) {
+        guard let session = current, session.id == id, session.nextLanguage?.locale == locale, session.nextLanguage?.progress != progress else { return }
+        session.nextLanguage?.progress = progress
+        publish(session)
+    }
+
+    /// From here on it is in this language, also for the summary.
+    private func speak(_ locale: String, in session: MeetingSession) {
+        session.language = locale
+        session.record.meeting.language = locale
+        save(session.record.meeting, of: session)
+        publish(session)
     }
 
     // MARK: Start
+
+    public func prepareToListen() async {
+        // Whatever is going on already has its engine.
+        guard current?.isRunning != true else { return }
+        let preferences = settings()
+        await transcriber.warmUp(
+            TranscriptionRequest(appBundleID: nil, locale: preferences.meetingLanguage, engine: preferences.meetings.engine)
+        )
+    }
 
     /// Starts assisting, or resumes the running meeting when its transcription had failed. Returns as soon as the
     /// meeting exists; what follows is reported by `live()`.
@@ -128,7 +241,9 @@ public actor MeetingController: MeetingControlling {
     @discardableResult
     public func start(_ meeting: DetectedMeeting?, event: CalendarEvent?, project: UUID?) async throws -> UUID {
         isQuitting = false
-        let call = meeting ?? activeCall
+        // Whoever starts it may only know the browser.
+        let known = event ?? (meeting?.bundleID == activeCall?.bundleID ? activeDetails?.event : nil)
+        let call = meeting?.named(by: known) ?? activeDetails?.call ?? activeCall
         if let session = current {
             switch session.phase {
             case .preparing, .listening:
@@ -151,13 +266,16 @@ public actor MeetingController: MeetingControlling {
         let preferences = settings()
         let info = Meeting(
             title: Self.title(event: event, call: call), appName: call?.appName ?? "", startedAt: clock.now(),
-            attendees: event?.attendees ?? [], calendarEventID: event?.id, projectID: project
+            attendees: event?.attendees ?? [], event: event.map(LinkedEvent.init),
+            language: preferences.meetings.engine.asksLanguage ? preferences.meetingLanguage : nil, projectID: project
         )
         let session = MeetingSession(
             record: MeetingRecord(meeting: info), people: MeetingPeople(settings: preferences, attendees: info.attendees),
             screen: ScreenWatcher(meetingID: info.id, capture: capture, meetings: meetings, tools: screenTools)
         )
         session.call = call
+        session.givenTitle = info.title
+        session.language = preferences.meetingLanguage
         session.snapshots = preferences.meetings.capturesSharedScreen ? .waiting : .off
         session.hasLookedForEvent = event != nil
         session.didSeeCall = call != nil && call?.bundleID == activeCall?.bundleID
@@ -188,8 +306,7 @@ public actor MeetingController: MeetingControlling {
             let title = SpeechText.tidy(title ?? "")
             if !title.isEmpty { return title }
         }
-        guard let app = call?.appName, !app.isEmpty else { return L("Reunião", "Meeting") }
-        return L("Reunião no \(app)", "\(app) meeting")
+        return Meeting.untitled(in: call?.appName ?? "")
     }
 
     // MARK: Stop

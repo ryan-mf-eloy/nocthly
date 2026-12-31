@@ -36,13 +36,16 @@ final class Desk {
     let memory = RefusalMemory()
     let model: ClipboardModel
 
-    init(_ clips: [Clip] = [], status: ClipboardStatus = .init(state: .watching), signTime: Duration = .milliseconds(40)) {
+    init(
+        _ clips: [Clip] = [], status: ClipboardStatus = .init(state: .watching), sites: any LinkPreviewing = DemoLinkPreviews(), signTime: Duration = .milliseconds(40)
+    ) {
         let store = DemoClips(clips.map { ($0, payload($0.text)) })
         self.clips = store
         clipboard = FakeClipboard(store, status)
         var services = AppServices.demo(isEmpty: true)
         services.clips = store
         services.clipboard = clipboard
+        services.linkPreviews = sites
         self.services = services
         notch.send(.open(.clipboard))
         model = ClipboardModel(

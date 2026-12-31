@@ -22,6 +22,11 @@ public struct ConnectionConfig: Codable, Hashable, Identifiable, Sendable {
     public var name: String
     /// Entry of the built-in catalog, e.g. "notion". `nil` for custom servers.
     public var catalogID: String?
+    /// Whose it is, as the service says: an address, a user name, a workspace. `nil` until it was found out.
+    public var account: String?
+    /// What tells the names of its tools from those of another account of the same service. Given once and never changed, so
+    /// that an old conversation cannot reach the wrong account. `nil` in one saved before there was such a thing.
+    public var toolKey: String?
     public var transport: ConnectionTransport
     public var auth: ConnectionAuth
     public var isEnabled: Bool
@@ -29,12 +34,14 @@ public struct ConnectionConfig: Codable, Hashable, Identifiable, Sendable {
     public var policies: [String: ToolPolicy]
 
     public init(
-        id: UUID = UUID(), name: String, catalogID: String? = nil, transport: ConnectionTransport,
-        auth: ConnectionAuth = .none, isEnabled: Bool = true, policies: [String: ToolPolicy] = [:]
+        id: UUID = UUID(), name: String, catalogID: String? = nil, account: String? = nil, toolKey: String? = nil,
+        transport: ConnectionTransport, auth: ConnectionAuth = .none, isEnabled: Bool = true, policies: [String: ToolPolicy] = [:]
     ) {
         self.id = id
         self.name = name
         self.catalogID = catalogID
+        self.account = account
+        self.toolKey = toolKey
         self.transport = transport
         self.auth = auth
         self.isEnabled = isEnabled
@@ -55,11 +62,24 @@ public struct ConnectionState: Hashable, Identifiable, Sendable {
     public var config: ConnectionConfig
     public var status: ConnectionStatus
     public var tools: [ToolDescriptor]
+    /// Someone signed in as if to another account, and it was this one. True until its next try to connect.
+    public var wasThereAlready: Bool
     public var id: UUID { config.id }
-    public init(config: ConnectionConfig, status: ConnectionStatus, tools: [ToolDescriptor] = []) {
+    public init(config: ConnectionConfig, status: ConnectionStatus, tools: [ToolDescriptor] = [], wasThereAlready: Bool = false) {
         self.config = config
         self.status = status
         self.tools = tools
+        self.wasThereAlready = wasThereAlready
+    }
+}
+
+extension ConnectionState {
+    /// The tools that work now: none while it is off or away, and never one that the person blocked.
+    public var usableTools: [ToolDescriptor] {
+        guard config.isEnabled, case .connected = status else { return [] }
+        return tools.filter { tool in
+            if case .connection(_, let name) = tool.origin { config.policies[name] != .block } else { false }
+        }
     }
 }
 
@@ -88,6 +108,12 @@ public protocol ConnectionsRepository: Sendable {
     func connections() async throws -> [ConnectionConfig]
     func save(_ connection: ConnectionConfig) async throws
     func delete(id: UUID) async throws
+    /// Every `toolKey` that was ever given, also to a connection that is gone: an old conversation may still name its tools.
+    func usedToolKeys() async throws -> Set<String>
+}
+
+extension ConnectionsRepository {
+    public func usedToolKeys() async throws -> Set<String> { Set(try await connections().compactMap(\.toolKey)) }
 }
 
 public struct AppResource: Hashable, Sendable {
@@ -114,6 +140,9 @@ public protocol ConnectionManaging: ToolProvider {
     /// Saves the connection and connects when enabled. `secret` goes to the keychain: `nil` keeps the saved
     /// one, an empty string deletes it.
     func save(_ config: ConnectionConfig, secret: String?) async throws
+    /// Saves another account, or another service of the same company, with the OAuth client that `other` already uses.
+    /// Its secret is copied in the keychain and never leaves it.
+    func save(_ config: ConnectionConfig, clientOf other: UUID) async throws
     func remove(id: UUID) async throws
     /// Decides about one tool, by the server's name for it. "Always allow" is kept here, in the connection it was
     /// given to, so that it ends with that connection.

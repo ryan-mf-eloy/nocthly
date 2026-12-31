@@ -99,7 +99,11 @@ nonisolated struct PasteReader {
         // The old transport needs the program, unless the service is known to have the new one.
         guard entry != nil || form.url?.lastPathComponent != "sse" else { return connection }
         direct.config.name = entry?.name ?? connection.config.name
-        if let entry { (direct.config.catalogID, direct.config.transport, direct.config.auth) = (entry.id, entry.transport, entry.auth) }
+        if let entry {
+            // A program is given a key. An app to sign in with has its own guide.
+            let way = entry.ways.first { $0.signIn == .token } ?? entry
+            (direct.config.catalogID, direct.config.transport, direct.config.auth) = (entry.id, entry.transport, way.auth)
+        }
         return direct
     }
 
@@ -116,7 +120,13 @@ nonisolated struct PasteReader {
             if ["github.com", "www.npmjs.com", "npmjs.com", "pypi.org"].contains(host), url.pathComponents.count > 2 {
                 return .unclear(L("Nessa página, copie o comando ou o JSON.", "On that page, copy the command or the JSON."))
             }
-            if url.path.isEmpty || url.path == "/", let entry = catalog.first(where: { host.split(separator: ".").contains(Substring($0.id)) }) {
+            let isRoot = url.path.isEmpty || url.path == "/"
+            // A GitLab of the company's own answers at the same path as gitlab.com.
+            if isRoot, host.split(separator: ".").contains("gitlab"), !["gitlab.com", "www.gitlab.com"].contains(host) {
+                form.address = url.absoluteString + (url.path.isEmpty ? "/" : "") + "api/v4/mcp"
+                return .address(form)
+            }
+            if isRoot, let entry = catalog.first(where: { host.split(separator: ".").contains(Substring($0.id)) }) {
                 return .service(entry)
             }
         }
@@ -272,7 +282,7 @@ nonisolated struct PasteReader {
 
     /// The whole name and each word of it, and what people call it in both languages.
     private func names(of entry: CatalogEntry) -> [String] {
-        let others = ["gmail": ["e-mail"], "google-calendar": ["agenda"]][entry.id] ?? []
+        let others = ["gmail": ["e-mail"], "google-calendar": ["agenda"], "vidiq": ["youtube"], "posthog": ["analytics"], "superhuman": ["mail"]][entry.id] ?? []
         let name = Self.folded(entry.name)
         return [name] + name.split(separator: " ").map(String.init).filter { $0 != "google" } + others
     }

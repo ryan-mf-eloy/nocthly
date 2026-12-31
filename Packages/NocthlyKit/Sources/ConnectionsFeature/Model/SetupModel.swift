@@ -19,7 +19,8 @@ final class SetupModel {
     private(set) var phase = Phase.filling
     /// The page of the guide. The last one is where the values go.
     private(set) var step: Int
-    let steps: [SetupStep]
+    var steps: [SetupStep] { form.entry.steps }
+    private let ways: [CatalogEntry]
     /// The one field. It empties itself as soon as it knows what was pasted.
     var paste = "" {
         didSet { if paste.count > oldValue.count + 5 { recognize() } }
@@ -27,22 +28,53 @@ final class SetupModel {
     /// Why what was pasted does not serve.
     private(set) var hint: String?
     private(set) var connectionID: UUID?
+    /// A connection whose app at the company serves this one too. There is nothing to paste then, unless the company
+    /// refuses the account in the browser, which nobody tells this app about.
+    private(set) var lender: ConnectionConfig?
+    /// Which of the pages to choose from the person wants.
+    var choice = 0
     @ObservationIgnored var onDone: ((UUID) -> Void)?
     private let connections: any ConnectionManaging
     /// Older attempts have nothing more to say.
     @ObservationIgnored private var attempt = 0
     /// Until the values are saved, the states tell of the time before them.
     @ObservationIgnored private var isFollowing = false
+    /// The connection is among the states, so one that is no longer there has left.
+    @ObservationIgnored private var wasSeen = false
+    private let firstStep: Int
 
-    /// - Parameter clientID: of an app the person already made at the same company, which serves here too.
-    init(form: SetupForm, clientID: String? = nil, connections: any ConnectionManaging) {
+    init(form: SetupForm, lender: ConnectionConfig? = nil, connections: any ConnectionManaging) {
         self.form = form
+        self.lender = lender
         self.connections = connections
-        steps = form.entry.steps
+        ways = [form.entry] + form.entry.ways
         connectionID = form.existing?.id
-        // Who comes back to change a key knows the way.
-        step = form.existing == nil && clientID == nil ? 0 : max(form.entry.steps.count - 1, 0)
-        if let clientID, form.existing == nil { self.form[.clientID] = clientID }
+        // Who comes back to change a key knows the way, but may come for one that can do more.
+        firstStep = form.existing == nil || form.entry.steps.contains { !$0.choices.isEmpty } ? 0 : max(form.entry.steps.count - 1, 0)
+        step = firstStep
+    }
+
+    /// With an app that serves here already, the browser is all there is.
+    func start() { if lender != nil { submit() } }
+
+    /// The guide after all, for an account that does not take the app of another one.
+    func makeApp() {
+        cancel()
+        lender = nil
+        step = 0
+    }
+
+    /// The ways of signing in besides this one. A connection that exists goes on with its own.
+    var otherWays: [CatalogEntry] { isNew && phase != .done ? ways.filter { $0.auth != form.entry.auth } : [] }
+
+    func use(_ way: CatalogEntry) {
+        cancel()
+        lender = nil
+        form.use(way)
+        (step, choice) = (0, 0)
+        paste = ""
+        hint = nil
+        phase = .filling
     }
 
     /// Nothing can be changed or sent now.
@@ -54,13 +86,14 @@ final class SetupModel {
     }
     var isNew: Bool { form.existing == nil }
     var isAtTheEnd: Bool { step >= steps.count - 1 }
+    var hasGuide: Bool { firstStep < steps.count - 1 }
 
     // MARK: The guide
 
     /// The page of the service is open, or the person has the values already.
     func advance(toEnd: Bool = false) { step = toEnd ? steps.count - 1 : min(step + 1, steps.count - 1) }
 
-    var canGoBack: Bool { step > 0 && isNew && !isBusy }
+    var canGoBack: Bool { step > firstStep && !isBusy && lender == nil }
 
     /// - Returns: whether there was a page before this one.
     func goBack() -> Bool {
@@ -90,7 +123,13 @@ final class SetupModel {
             paste = ""
             return
         }
-        let found = PastedValues.find(paste, for: form.entry.inputs)
+        var found = PastedValues.find(paste, for: form.entry.inputs)
+        // A token says by itself which of the ways it is for.
+        if found.isEmpty, let way = otherWays.first(where: { !PastedValues.find(paste, for: $0.inputs).isEmpty }) {
+            found = PastedValues.find(paste, for: way.inputs)
+            use(way)
+            advance(toEnd: true)
+        }
         guard !found.isEmpty else { return }
         for (kind, value) in found { form[kind] = value }
         paste = ""
@@ -119,16 +158,21 @@ final class SetupModel {
     // MARK: The attempt
 
     func submit() {
-        guard !isBusy, var connection = form.build() else { return }
+        guard !isBusy, var connection = lender.map(form.build(with:)) ?? form.build() else { return }
         // A second try changes the same connection instead of leaving another behind.
         if let connectionID { connection.config.id = connectionID }
         connectionID = connection.config.id
         phase = .connecting
         isFollowing = false
+        wasSeen = false
         attempt += 1
-        Task { [connection, attempt] in
+        Task { [connection, attempt, lender] in
             do {
-                try await connections.save(connection.config, secret: connection.secret)
+                if let lender {
+                    try await connections.save(connection.config, clientOf: lender.id)
+                } else {
+                    try await connections.save(connection.config, secret: connection.secret)
+                }
                 let state = await connections.currentStates().first { $0.id == connection.id }
                 guard attempt == self.attempt else { return }
                 isFollowing = true
@@ -145,6 +189,7 @@ final class SetupModel {
 
     func follow(_ state: ConnectionState?) {
         guard isFollowing, let state, state.id == connectionID else { return }
+        wasSeen = true
         switch state.status {
         case .connecting: phase = .connecting
         case .authorizing: phase = .waiting
@@ -157,6 +202,12 @@ final class SetupModel {
         }
     }
 
+    /// The connection of this attempt, once it left by itself.
+    func vanished(from states: [ConnectionState]) -> UUID? {
+        guard isNew, wasSeen, phase != .done, let connectionID, !states.contains(where: { $0.id == connectionID }) else { return nil }
+        return connectionID
+    }
+
     /// Stops the attempt. What was pasted stays, so trying again is one click.
     func cancel() {
         guard let connectionID else { return }
@@ -164,6 +215,7 @@ final class SetupModel {
         phase = .filling
         isFollowing = false
         if isNew { self.connectionID = nil }
+        wasSeen = false
         Task { [connections, isNew] in
             if isNew { try? await connections.remove(id: connectionID) } else { await connections.disconnect(id: connectionID) }
         }

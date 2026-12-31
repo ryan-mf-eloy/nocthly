@@ -49,15 +49,67 @@ struct MeetingLifeCycleTests {
             id: "e1", title: "Planejamento do trimestre", start: start.addingTimeInterval(-60), end: start.addingTimeInterval(1800),
             attendees: ["Marina Alves", "Raiane Lima"], joinURL: URL(string: "https://acme.zoom.us/j/1")
         )
-        let studio = Studio(calendar: FakeCalendar(items: [event]))
+        let studio = Studio(calendar: FakeCalendar(items: [event])) { $0.meetings.engine = .multilingual }
         let id = try await studio.begin(DetectedMeeting(bundleID: "us.zoom.xos", appName: "Zoom"))
         let meeting = try #require(await studio.live?.record.meeting)
         #expect(meeting.title == "Planejamento do trimestre")
         #expect(meeting.attendees == ["Marina Alves", "Raiane Lima"])
-        #expect(meeting.calendarEventID == "e1")
+        #expect(meeting.event?.id == "e1")
         #expect(studio.transcriber.requests.first?.vocabulary.contains("Raiane Lima") == true)
         await eventually("the title to be stored") { studio.meetings[id]?.meeting.title == "Planejamento do trimestre" }
         await studio.control.stop()
+    }
+
+    /// Apple's engine takes no names, and nobody waits for a slow calendar to be heard.
+    @Test(arguments: [TranscriptionEngineID.apple, .multilingual])
+    func aSlowCalendarDoesNotHoldTheFirstWordsBack(engine: TranscriptionEngineID) async throws {
+        let answer = AsyncStream.makeStream(of: Void.self)
+        let start = ManualClock().now()
+        var calendar = FakeCalendar(items: [
+            CalendarEvent(id: "e1", title: "Planejamento", start: start, end: start.addingTimeInterval(1800), joinURL: URL(string: "https://acme.zoom.us/j/1")),
+        ])
+        calendar.wait = { for await _ in answer.stream { break } }
+        let studio = Studio(calendar: calendar) { $0.meetings.engine = engine }
+        _ = try await studio.control.start(DetectedMeeting(bundleID: "us.zoom.xos", appName: "Zoom"), event: nil, project: nil)
+        if engine == .multilingual {
+            await studio.clock.waitForSleeper(in: 0.3)
+            await studio.clock.advance(by: 0.3)
+        }
+        await eventually("a transcription") { !studio.transcriber.requests.isEmpty }
+        studio.transcriber.send(.listening)
+        await studio.eventuallyLive("listening") { $0.status == .listening }
+        #expect(await studio.live?.record.meeting.title.contains("Zoom") == true)
+        answer.continuation.yield()
+        await studio.eventuallyLive("the title of the calendar") { $0.record.meeting.title == "Planejamento" }
+        await studio.control.stop()
+    }
+
+    @Test func gettingReadyUsesWhatTheMeetingWill() async throws {
+        let studio = Studio { $0.meetings.engine = .deepgram }
+        await studio.control.prepareToListen()
+        #expect(studio.transcriber.warmUps.map(\.engine) == [.deepgram] && studio.transcriber.warmUps.first?.locale == "pt-BR")
+        try await studio.begin()
+        await studio.control.prepareToListen()
+        #expect(studio.transcriber.warmUps.count == 1)
+        await studio.control.stop()
+    }
+
+    /// The others were told that the audio stays here.
+    @Test func goingOnAfterAFailureNeverSendsTheAudioSomewhereNew() async throws {
+        let cases: [(TranscriptionEngineID, TranscriptionEngineID, TranscriptionEngineID)] = [
+            (.apple, .deepgram, .apple), (.deepgram, .elevenLabs, .apple), (.deepgram, .deepgram, .deepgram), (.apple, .multilingual, .multilingual),
+        ]
+        for (first, chosen, expected) in cases {
+            let studio = Studio { $0.meetings.engine = first }
+            try await studio.begin()
+            studio.transcriber.fail(FakeFailure())
+            await studio.eventuallyLive("the failure") { if case .failed = $0.status { true } else { false } }
+            studio.settings.withLock { $0.meetings.engine = chosen }
+            _ = try await studio.control.start(nil, event: nil, project: nil)
+            await eventually("another transcription") { studio.transcriber.requests.count == 2 }
+            #expect(studio.transcriber.requests.map(\.engine) == [first, expected])
+            await studio.control.stop()
+        }
     }
 
     @Test func aForbiddenCalendarIsNoProblem() async throws {

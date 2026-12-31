@@ -20,6 +20,9 @@ targets:
   Nocthly:
     type: application
     platform: macOS
+    configFiles:
+      Debug: App/Registration.xcconfig
+      Release: App/Registration.xcconfig
     sources:
       - path: App/Sources
       - path: App/Resources
@@ -51,6 +54,8 @@ targets:
         product: NocthlyClipboard
       - package: NocthlyKit
         product: NocthlyMedia
+      - package: NocthlyKit
+        product: NocthlyFiles
       # Speaks MCP for the command-line apps. It has to live inside the bundle.
       - target: nocthly-bridge
         embed: true
@@ -75,12 +80,21 @@ targets:
         NSHumanReadableCopyright: MIT License
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
-        NSMicrophoneUsageDescription: O Nocthly ouve a sua voz nas reuniões que você pedir para acompanhar e nas gravações de tela com microfone.
+        NSMicrophoneUsageDescription: O Nocthly ouve a sua voz nas reuniões que você pedir para acompanhar, nas gravações de tela com microfone e quando você fala em vez de digitar.
         NSAudioCaptureUsageDescription: O Nocthly transcreve o áudio das reuniões que você pedir para acompanhar.
         NSCalendarsFullAccessUsageDescription: O Nocthly mostra seus próximos eventos e identifica a reunião em curso.
         NSRemindersFullAccessUsageDescription: O Nocthly cria lembretes a partir das tarefas que você escolher.
-        NSFileProviderDomainUsageDescription: O Nocthly guarda reuniões e capturas na pasta que você escolheu neste drive.
+        NSFileProviderDomainUsageDescription: O Nocthly guarda reuniões e capturas na pasta que você escolheu neste drive e lê os arquivos que você der a ele.
+        NSDesktopFolderUsageDescription: O Nocthly lê os arquivos e as pastas que você der ao assistente.
+        NSDocumentsFolderUsageDescription: O Nocthly lê os arquivos e as pastas que você der ao assistente.
+        NSDownloadsFolderUsageDescription: O Nocthly lê os arquivos e as pastas que você der ao assistente.
         NSAppleEventsUsageDescription: O Nocthly mostra o que toca nos seus players, como Música, TV e Spotify, e obedece aos botões do player.
+        # What this copy is called at Google, Microsoft and GitHub. See docs/AGENDAS.md and docs/GITHUB.md.
+        NocthlyGoogleClientID: $(GOOGLE_CLIENT_ID)
+        NocthlyGoogleClientSecret: $(GOOGLE_CLIENT_SECRET)
+        NocthlyMicrosoftClientID: $(MICROSOFT_CLIENT_ID)
+        NocthlyGitHubClientID: $(GH_CLIENT_ID)
+        NocthlyGitHubClientSecret: $(GH_CLIENT_SECRET)
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.nocthly.Nocthly

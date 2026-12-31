@@ -30,7 +30,19 @@ enum ChatMapper {
         let isOneConversation = channels.count <= 1 && rows.allSatisfy { $0.date != nil }
         let rows = isOneConversation
             ? Array(rows.sorted { ($0.date ?? .distantPast) < ($1.date ?? .distantPast) }.suffix(WidgetContext.rowLimit)) : rows
-        return context.thread(rows, title: place, place: context.place(place))
+        var made = context.thread(rows, title: place, place: context.place(place))
+        // One thread is answered once, below it. In a channel, each message has its own.
+        if let thing = Things.message(stamp: nil, context), let title = made?.title {
+            var about = WidgetModel.Row(id: thing.id, title: title)
+            context.mark(&about, as: thing)
+            made?.about = about
+            if case .thread(let rows)? = made?.content { made?.content = .thread(rows.map { row in
+                var row = row
+                (row.thing, row.actions) = (nil, nil)
+                return row
+            }) }
+        }
+        return made
     }
 
     // MARK: Data
@@ -50,7 +62,7 @@ enum ChatMapper {
             let count = value.intValue(of: "count", "totalCount") ?? value.items("users")?.count ?? 1
             return count > 0 ? Reaction(emoji(named: name), min(count, 9999)) : nil
         }
-        return .init(
+        var row = WidgetModel.Row(
             id: item.text("ts", "message_ts", "id") ?? "", title: author(of: item) ?? context.connection.name,
             subtitle: slackText(text, names: [:]), trailing: context.when(time), imageURL: WebAddress.media(image), url: GenericMapper.page(item),
             date: context.date(time), detail: .message(.init(
@@ -58,6 +70,8 @@ enum ChatMapper {
                 replies: item.intValue(of: "reply_count", "replyCount", "replies")
             ))
         )
+        if let stamp = item.find("thread_ts", "ts", "message_ts")?.stringValue { context.mark(&row, as: Things.message(stamp: stamp, context)) }
+        return row
     }
 
     private static func channelName(_ name: String) -> String { name.hasPrefix("#") || name.contains(" ") ? name : "#" + name }
@@ -80,7 +94,7 @@ enum ChatMapper {
             guard let author else { return }
             let said = body.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
             let time = fields["time"] ?? fields["date"] ?? fields["message_ts"]
-            rows.append(.init(
+            var row = WidgetModel.Row(
                 id: fields["message_ts"] ?? "", title: author, subtitle: said.isEmpty ? nil : slackText(said, names: names),
                 trailing: time.map { slackTime($0, stamp: fields["message_ts"], context) },
                 url: fields["permalink"].flatMap(slackLink),
@@ -88,7 +102,9 @@ enum ChatMapper {
                 detail: .message(.init(
                     channel: channel, reactions: reactions(fields["reactions"] ?? ""), replies: replies(fields["thread"] ?? fields["replies"])
                 ))
-            ))
+            )
+            if let stamp = fields["message_ts"] { context.mark(&row, as: Things.message(stamp: stamp, context)) }
+            rows.append(row)
         }
 
         for line in text.split(separator: "\n", omittingEmptySubsequences: false) where rows.count < WidgetContext.rowLimit * 4 {

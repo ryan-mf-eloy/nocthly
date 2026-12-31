@@ -43,6 +43,8 @@ final class ClipboardModel {
     private(set) var refusal: ClipRefusal?
     private(set) var isStarting = false
     private(set) var sign: Sign?
+    /// What the sites of the links say about them.
+    private(set) var previews: [UUID: LinkPreview] = [:]
 
     var query = "" { didSet { if query != oldValue { limit = Self.page } } }
     var kind: Clip.Kind? { didSet { if kind != oldValue { limit = Self.page } } }
@@ -66,7 +68,7 @@ final class ClipboardModel {
     private let memory: RefusalMemory
     private let signTime: Duration
 
-    @ObservationIgnored private var faces: [UUID: (clip: Clip, face: ClipFace)] = [:]
+    @ObservationIgnored private var faces: [UUID: (clip: Clip, mayHavePicture: Bool, face: ClipFace)] = [:]
     @ObservationIgnored private var shown: Request?
     @ObservationIgnored private var turn = 0
     @ObservationIgnored private var count = 0
@@ -100,8 +102,10 @@ final class ClipboardModel {
         do {
             let clips = try await services.clips.clips(matching: request.query, kind: request.kind, limit: request.limit)
             let kinds = try await services.clips.kinds()
+            // With the links, and not after them: a tile that is complete from the start does not change.
+            let previews = await services.linkPreviews?.saved(for: clips) ?? [:]
             guard turn == self.turn, !Task.isCancelled else { return }
-            show(clips, for: request, kinds: kinds)
+            show(clips, for: request, kinds: kinds, previews: previews)
         } catch {
             guard turn == self.turn, !Task.isCancelled else { return }
             // A failed refresh is no reason to take away what is already on screen.
@@ -136,11 +140,19 @@ final class ClipboardModel {
     /// Called near the end of what there is.
     func loadMore() { if count >= limit { limit += Self.page } }
 
-    private func show(_ clips: [Clip], for request: Request, kinds: Set<Clip.Kind>) {
-        var faces: [UUID: (clip: Clip, face: ClipFace)] = [:]
+    private func show(_ clips: [Clip], for request: Request, kinds: Set<Clip.Kind>, previews: [UUID: LinkPreview]) {
+        let ids = Set(clips.map(\.id))
+        // One may have come while the others were being looked for.
+        self.previews = visitsSites ? previews.merging(self.previews.filter { ids.contains($0.key) }) { saved, _ in saved } : [:]
+        var faces: [UUID: (clip: Clip, mayHavePicture: Bool, face: ClipFace)] = [:]
         for clip in clips {
+            let mayHavePicture = mayHavePicture(clip)
             // Only what changed is looked at again.
-            if let known = self.faces[clip.id], known.clip == clip { faces[clip.id] = known } else { faces[clip.id] = (clip, ClipFace(clip)) }
+            if let known = self.faces[clip.id], known.clip == clip, known.mayHavePicture == mayHavePicture {
+                faces[clip.id] = known
+            } else {
+                faces[clip.id] = (clip, mayHavePicture, ClipFace(clip, mayHavePicture: mayHavePicture))
+            }
         }
         self.faces = faces
         count = clips.count
@@ -159,6 +171,27 @@ final class ClipboardModel {
         shown = request
         phase = .loaded
     }
+
+    // MARK: Sites
+
+    var visitsSites: Bool { settings.settings.clipboard.previewsLinks }
+
+    /// Whether the site of a link has a picture, or was not asked yet. The room for it is kept from the start.
+    func mayHavePicture(_ clip: Clip) -> Bool {
+        guard clip.kind == .link, visitsSites, services.linkPreviews != nil else { return false }
+        return previews[clip.id].map { $0.imageURL != nil } ?? true
+    }
+
+    /// Asks the site of a link how it looks, once. Stops with the task.
+    /// - Parameter side: of the picture, which is ready by then: both come in together.
+    /// - Returns: what to `keep`.
+    func visit(_ clip: Clip, side: Int) async -> LinkPreview? {
+        guard let preview = await services.linkPreviews?.preview(of: clip), !Task.isCancelled else { return nil }
+        if let url = preview.imageURL { _ = await pictures.site(of: clip.id, side: side, url: url) }
+        return Task.isCancelled ? nil : preview
+    }
+
+    func keep(_ preview: LinkPreview, of clip: Clip) { if plan.contains(clip.id) { previews[clip.id] = preview } }
 
     // MARK: On, off and paused
 
@@ -248,6 +281,10 @@ final class ClipboardModel {
 
     /// Leaves the clip with the assistant and goes there. The question is left for the person to write.
     func ask(about clip: Clip) async {
+        // The files themselves, where the assistant can open them.
+        if clip.kind == .files, services.files != nil, services.attachments != nil {
+            return services.handoff.ask(AssistantDraft(files: clip.fileURLs), in: notch)
+        }
         let image = clip.kind == .image ? services.clips.imageURL(for: clip.id) : nil
         guard let context = await ClipQuestion.context(for: clip, imageURL: image) else {
             return fail(L("Esta imagem não abriu", "This image could not be opened"))

@@ -22,13 +22,86 @@ extension MeetingController {
             running.cancel()
             detection = nil
             detectionRun += 1
-            activeCall = nil
+            setActiveCall(nil)
         }
         announceCall()
     }
 
-    private func callChanged(_ call: DetectedMeeting?) {
+    private func setActiveCall(_ call: DetectedMeeting?) {
         activeCall = call
+        activeDetails = nil
+        history.leave(at: clock.now())
+        guard let call else { return }
+        let previous = callLook
+        callLook = Task {
+            // One at a time, or the history would be told of them in another order.
+            _ = await previous?.value
+            let details = await look(into: call)
+            guard activeCall == call else {
+                history.leave(at: clock.now())
+                return details
+            }
+            activeDetails = details
+            nameApp(by: details)
+            return details
+        }
+    }
+
+    public func details(of call: DetectedMeeting) async -> CallDetails {
+        guard call == activeCall, let callLook else { return CallDetails(call: call) }
+        let details = await callLook.value
+        return call == activeCall ? activeDetails ?? details : details
+    }
+
+    private func look(into call: DetectedMeeting) async -> CallDetails {
+        let now = clock.now()
+        let event = await event(of: call, at: now, within: .seconds(1))
+        if event == nil { lookAgain(into: call, at: now) }
+        return CallDetails(call: call.named(by: event), event: event, isReturning: history.arrive(call, event: event, at: now))
+    }
+
+    /// An account can take longer than a notice waits. What it says then still names the call, and keeps it from being taken
+    /// for another one when it drops and comes back.
+    private func lookAgain(into call: DetectedMeeting, at now: Date) {
+        Task {
+            guard let event = await event(of: call, at: now, within: .seconds(20)), activeCall == nil || activeCall == call else { return }
+            history.learn(event, of: call)
+            guard activeCall == call, let known = activeDetails, known.event == nil else { return }
+            let details = CallDetails(call: call.named(by: event), event: event, isReturning: known.isReturning)
+            activeDetails = details
+            nameApp(by: details)
+        }
+    }
+
+    private func event(of call: DetectedMeeting, at now: Date, within limit: Duration) async -> CalendarEvent? {
+        let events = await events(around: now, within: limit).filter { EventMatcher.isCertain($0, for: call) }
+        return EventMatcher.event(for: call, in: events, at: now)
+    }
+
+    /// A slow or forbidden calendar has nothing to tell.
+    func events(around now: Date, within limit: Duration) async -> [CalendarEvent] {
+        let events = try? await withDeadline(limit, clock: clock) { [calendar] in
+            try await calendar.events(
+                from: now.addingTimeInterval(-EventMatcher.late - 12 * 3600), to: now.addingTimeInterval(EventMatcher.early),
+                // Before the limit, or what the quick accounts said would be lost with the slow one.
+                patience: limit * 0.7
+            )
+        }
+        return events ?? []
+    }
+
+    /// The meeting may have begun before its call was noticed, or before anybody knew whose page it is.
+    private func nameApp(by details: CallDetails) {
+        guard let session = current, session.isRunning, session.call?.bundleID == details.call.bundleID,
+              session.record.meeting.appName != details.call.appName, !MeetingLink.isService(session.record.meeting.appName)
+        else { return }
+        session.record.meeting.appName = details.call.appName
+        save(session.record.meeting, of: session)
+        publish(session)
+    }
+
+    private func callChanged(_ call: DetectedMeeting?) {
+        setActiveCall(call)
         if let call {
             // Started by hand before the call was noticed: this is the call.
             if let session = current, session.isRunning, session.call == nil {

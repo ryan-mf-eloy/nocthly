@@ -5,12 +5,15 @@ import Observation
 public struct AssistantDraft: Hashable, Sendable {
     public var text: String
     public var context: AssistantContext
+    /// Files of this Mac to attach. The assistant copies them.
+    public var files: [URL]
     /// Sends at once instead of leaving the text in the field.
     public var sendsNow: Bool
 
-    public init(text: String = "", context: AssistantContext = AssistantContext(), sendsNow: Bool = false) {
+    public init(text: String = "", context: AssistantContext = AssistantContext(), files: [URL] = [], sendsNow: Bool = false) {
         self.text = text
         self.context = context
+        self.files = files
         self.sendsNow = sendsNow
     }
 }

@@ -25,6 +25,17 @@ struct ConversationStoreTests {
         #expect(try await store.conversation(id: UUID()) == nil)
     }
 
+    @Test func aConversationThatHadNotesNeverForgetsIt() async throws {
+        var conversation = Conversation(title: "Reunião", updatedAt: .day(1))
+        try await store.save(conversation)
+        #expect(try await store.conversation(id: conversation.id)?.hasNotes == false)
+        conversation.hasNotes = true
+        try await store.save(conversation)
+        conversation.hasNotes = false
+        try await store.save(conversation)
+        #expect(try await store.conversation(id: conversation.id)?.hasNotes == true)
+    }
+
     @Test func rewindForgetsTheEndOfAConversation() async throws {
         let conversation = Conversation(title: "Plano", updatedAt: .day(1), backendSessionID: "s1")
         let other = Conversation(updatedAt: .day(1), backendSessionID: "s2")
@@ -70,6 +81,28 @@ struct ConversationStoreTests {
         try await store.save(messages[0], in: conversation.id)
         #expect(try await store.messages(in: conversation.id) == messages)
         #expect(try await store.conversation(id: conversation.id)?.updatedAt == .day(5), "older messages do not change the order")
+    }
+
+    @Test func whatWasDoneOnTheWidgetsStaysWithItsConversation() async throws {
+        let conversation = Conversation(updatedAt: .day(1)), other = Conversation(updatedAt: .day(1))
+        try await store.save(conversation)
+        try await store.save(other)
+        func deed(_ kind: WidgetAction.Kind, day: Double) -> WidgetDeed {
+            WidgetDeed(
+                date: .day(day), action: WidgetAction(kind: kind, connectionID: UUID(), tool: "do_it", arguments: ["body": "olá"], thing: "acme/app#42"),
+                said: "olá", service: "GitHub", account: "ana", row: .init(id: "1", title: "Trava", detail: .issue(.init(state: .merged))),
+                event: CalendarEvent(id: "e", title: "Café", start: .day(2), end: .day(2), reply: .accepted)
+            )
+        }
+        let deeds = [deed(.comment, day: 3), deed(.merge, day: 2)]
+        for deed in deeds { try await store.save(deed, in: conversation.id) }
+        #expect(try await store.deeds(in: conversation.id) == deeds)
+        #expect(try await store.deeds(in: other.id).isEmpty)
+        #expect(try await store.conversation(id: conversation.id)?.updatedAt == .day(1), "only messages move a conversation")
+
+        try await store.delete(id: conversation.id)
+        #expect(try await store.deeds(in: conversation.id).isEmpty)
+        await #expect(throws: StoreError.conversationNotFound) { try await store.save(deeds[0], in: conversation.id) }
     }
 
     @Test func aNewMessageMovesTheConversationUp() async throws {

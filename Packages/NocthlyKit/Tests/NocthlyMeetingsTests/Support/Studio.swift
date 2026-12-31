@@ -28,7 +28,7 @@ final class Studio: Sendable {
 
     init(
         records: [MeetingRecord] = [], calendar: FakeCalendar = FakeCalendar(), text: FakeText = FakeText(Studio.goodModel),
-        meetings: FakeMeetings? = nil, lastWords: TranscriptEvent? = nil, configure: (inout AppSettings) -> Void = { _ in },
+        meetings: FakeMeetings? = nil, glossary: FakeGlossary? = nil, lastWords: TranscriptEvent? = nil, configure: (inout AppSettings) -> Void = { _ in },
         answerer: @escaping MeetingAnswerer = { _, _ in MeetingAnswer(text: "Ficou em 0,8%.", sources: ["Notion: Métricas"]) }
     ) {
         var settings = AppSettings()
@@ -51,7 +51,7 @@ final class Studio: Sendable {
         control = MeetingController(
             transcriber: heard, detector: detector, meetings: self.meetings, notes: notes, projects: FakeProjects(meetings: self.meetings),
             text: text, capture: capture,
-            screenTools: capture.tools, calendar: calendar, settings: { box.withLock { $0 } }, clock: clock,
+            screenTools: capture.tools, calendar: calendar, glossary: glossary, settings: { box.withLock { $0 } }, clock: clock,
             answerer: { request, partial in
                 answers.withLock { $0.append(request) }
                 return try await answerer(request, partial)
@@ -132,7 +132,7 @@ final class Studio: Sendable {
 
 extension MeetingController {
     var warning: MeetingProblem? {
-        current.flatMap { $0.storageProblem ?? $0.transcriberProblem ?? $0.modelProblem ?? $0.screenProblem }
+        current.flatMap { $0.storageProblem ?? $0.languageProblem ?? $0.transcriberProblem ?? $0.modelProblem ?? $0.screenProblem }
     }
     var failure: MeetingProblem? {
         switch current?.phase {

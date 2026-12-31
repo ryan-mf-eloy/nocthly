@@ -15,12 +15,15 @@ public struct DataExporter: DataExporting {
     private struct ConversationFile: Encodable {
         var conversation: Conversation
         var messages: [ChatMessage]
+        /// What the person did on the widgets of the answers.
+        var deeds: [WidgetDeed]?
     }
 
     /// Without its address and command, where people also put keys.
     private struct ConnectionFile: Encodable {
         var name: String
         var catalogID: String?
+        var account: String?
         var isEnabled: Bool
         var policies: [String: ToolPolicy]
     }
@@ -62,10 +65,11 @@ public struct DataExporter: DataExporting {
         try await writeNotes(to: root.appending(path: L("Notas", "Notes")))
         try await writeConversations(to: root.appending(path: L("Conversas", "Conversations")))
         try await writeClips(to: root.appending(path: L("Copiados", "Clipboard")))
+        try await writePersonal(to: root.appending(path: L("Assistente", "Assistant")))
         try await write(ProjectStore(database: database).projects(), named: L("Projetos", "Projects"), in: root)
         try await write(CaptureStore(database: database).captures(limit: .max), named: L("Capturas", "Captures"), in: root)
         let connections = try await ConnectionStore(database: database).connections().map {
-            ConnectionFile(name: $0.name, catalogID: $0.catalogID, isEnabled: $0.isEnabled, policies: $0.policies)
+            ConnectionFile(name: $0.name, catalogID: $0.catalogID, account: $0.account, isEnabled: $0.isEnabled, policies: $0.policies)
         }
         try await write(connections, named: L("Conexões", "Connections"), in: root)
     }
@@ -115,9 +119,18 @@ public struct DataExporter: DataExporting {
         for id in try await ids(of: "conversation") {
             guard let conversation = try await store.conversation(id: id) else { continue }
             let title = MirrorFileName.safe(conversation.title)
-            let data = try Self.json(ConversationFile(conversation: conversation, messages: try await store.messages(in: id)))
+            let messages = try await store.messages(in: id), deeds = try await store.deeds(in: id)
+            let data = try Self.json(ConversationFile(conversation: conversation, messages: messages, deeds: deeds.isEmpty ? nil : deeds))
             try await work(in: folder) {
                 _ = try SafeFile.create(data, named: title.isEmpty ? L("Conversa", "Conversation") : title, extension: "json", in: folder)
+            }
+            // By id, which is how the messages point to them.
+            for file in messages.flatMap(\.files) {
+                guard let copy = await AttachmentStore(database: database).url(for: file.id) else { continue }
+                let place = folder.appending(path: L("Arquivos", "Files")).appending(path: file.id.uuidString)
+                // The same one may be in a question that was asked twice.
+                guard !SafeFile.exists(place.appending(path: copy.lastPathComponent)) else { continue }
+                try await work(in: place) { try FileManager.default.copyItem(at: copy, to: place.appending(path: copy.lastPathComponent)) }
             }
         }
     }
@@ -143,6 +156,31 @@ public struct DataExporter: DataExporting {
             }
         }
         if !clips.isEmpty { try await write(clips, named: "clips", in: folder) }
+    }
+
+    /// One page to read, the same in JSON, and the texts the person wrote. The files and folders are theirs already.
+    private func writePersonal(to folder: URL) async throws {
+        let knowledge = KnowledgeStore(database: database, files: nil)
+        let general = settings().general, sources = try await knowledge.sources(in: nil)
+        let file = PersonalFile(
+            userName: general.userName, userAliases: general.userAliases, instructions: settings().ai.instructions, preferences: settings().assistant,
+            terms: try await GlossaryStore(database: database).terms(in: nil), memories: try await MemoryStore(database: database).memories(in: nil),
+            knowledge: sources.map { .init(title: $0.title, kind: $0.kind, path: $0.url?.path, projectID: $0.projectID) }
+        )
+        guard !file.isEmpty else { return }
+        let names = Dictionary(try await ProjectStore(database: database).projects().map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        let page = Data(file.page { $0.flatMap { names[$0] } }.utf8), data = try Self.json(file), name = L("Assistente", "Assistant")
+        try await work(in: folder) {
+            _ = try SafeFile.create(page, named: name, extension: "md", in: folder)
+            _ = try SafeFile.create(data, named: name, extension: "json", in: folder)
+        }
+        for source in sources where source.kind == .text {
+            guard let text = try await knowledge.text(of: source.id) else { continue }
+            let title = MirrorFileName.safe(source.title), folder = folder.appending(path: L("Conhecimento", "Knowledge"))
+            try await work(in: folder) {
+                _ = try SafeFile.create(Data(text.utf8), named: title.isEmpty ? L("Texto", "Text") : title, extension: "md", in: folder)
+            }
+        }
     }
 
     // MARK: Pieces

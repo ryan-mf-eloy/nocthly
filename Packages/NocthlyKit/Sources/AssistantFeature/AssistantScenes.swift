@@ -21,11 +21,26 @@ public enum AssistantScenes {
             // More than fits, with a blank line where it is cut.
             approval("assistant-approval-long", AssistantSamples.longApproval),
             approval("assistant-approval-note", AssistantSamples.noteApproval),
+            action("assistant-actions"),
+            // The service says that its tool destroys, so the click on the card is not enough.
+            action("assistant-actions-approval", waits: true),
+            approval("assistant-memory-asks", AssistantSamples.memoryApproval),
+            approval("assistant-memory-corrects", AssistantSamples.memoryCorrection),
+            running("assistant-memory-kept", AssistantSamples.kept),
             running("assistant-error-key", [], error: AgentError.missingKey(.anthropicAPI)),
             running("assistant-error-limit", AssistantSamples.writing, error: AgentError.rateLimited(retryAfter: 20)),
             running("assistant-cut", AssistantSamples.writing + [.finished(.maxTokens)]),
             composer("assistant-composer", AssistantSamples.fullDraft),
+            files("assistant-files", AssistantSamples.files),
+            files("assistant-files-coming", AssistantSamples.filesComing),
+            // The same file for a model that opens it and for one that does not.
+            files("assistant-files-text-only", [AssistantSamples.files[0]], for: ModelRef(backend: .claudeCLI, model: "")),
+            sentFiles("assistant-files-sent"),
+            scene("assistant-files-over", AppServices.demo(), route: DemoData.conversationID, showsDrop: true),
             editing("assistant-editing"),
+            // The field while somebody speaks, and without the microphone.
+            dictating("assistant-dictating"),
+            dictating("assistant-dictation-permission", allowsMicrophone: false),
             scene("assistant-picker", AppServices.demo(), route: DemoData.conversationID, opensPicker: true),
             scene("assistant-picker-maximum", AppServices.demo(), route: DemoData.conversationID, effort: .max, opensPicker: true),
             scene("assistant-picker-disconnected", AssistantSamples.withoutKey(), route: DemoData.conversationID, opensPicker: true),
@@ -50,7 +65,7 @@ public enum AssistantScenes {
 
     private static func scene(
         _ name: String, _ services: AppServices, route: UUID? = nil, effort: ReasoningEffort? = nil, isHistoryOpen: Bool = false,
-        opensPicker: Bool = false, showsSteps: Bool = false, hasKeyboard: Bool = false, query: String = "", projects: Projects = .none,
+        opensPicker: Bool = false, showsDrop: Bool = false, showsSteps: Bool = false, hasKeyboard: Bool = false, query: String = "", projects: Projects = .none, speaks: Bool = false,
         prepare: (AssistantSession) -> Void = { _ in }
     ) -> SnapshotScene {
         let notch = NotchModel()
@@ -69,13 +84,16 @@ public enum AssistantScenes {
         history.query = query
         return SnapshotScene(name, size: NotchLayout.size(for: .assistant(conversation: nil))) {
             AssistantRootView(
-                services: services, notch: notch, session: session, history: history, isHistoryOpen: isHistoryOpen, opensPicker: opensPicker
+                services: services, notch: notch, session: session, history: history, isHistoryOpen: isHistoryOpen, opensPicker: opensPicker,
+                showsDrop: showsDrop
             )
             .environment(\.showsAssistantSteps, showsSteps)
             .environment(\.nHasKeyboard, hasKeyboard)
             .environment(\.nShowsProjects, projects == .open)
             .nocthlyEnvironment()
             .task { if projects != .none { await desk.reload() } }
+            // Not before there is a field: the scenes are made long before they are drawn.
+            .onAppear { if speaks { session.dictation.start() } }
         }
     }
 
@@ -97,8 +115,50 @@ public enum AssistantScenes {
         }
     }
 
+    private static func action(_ name: String, waits: Bool = false) -> SnapshotScene {
+        var services = AppServices.demo()
+        services.assistant = SampleAssistant(updates: AssistantSamples.pullRequest)
+        services.connections = DemoConnections([AssistantSamples.github])
+        services.widgetActions = SampleActing(approvals: services.approvals)
+        return scene(name, services) { session in
+            let thread = session.fresh, action = AssistantSamples.rerun
+            session.accept(AssistantDraft(text: AssistantSamples.pullRequestQuestion, sendsNow: true))
+            guard waits else { return }
+            let place = WidgetDesk.Place(card: "pull", connectionID: action.connectionID, thing: action.thing)
+            thread.widgets?.open(action, at: place, title: "", serviceID: "github")
+            thread.widgets?.confirm(place)
+        }
+    }
+
     private static func composer(_ name: String, _ draft: AssistantDraft) -> SnapshotScene {
         scene(name, AppServices.demo()) { $0.accept(draft) }
+    }
+
+    private static func files(_ name: String, _ files: [DraftFile], for model: ModelRef = DemoModels.standard) -> SnapshotScene {
+        scene(name, AppServices.demo(), route: DemoData.conversationID) { session in
+            session.models.selection = model
+            session.thread(for: DemoData.conversationID).draft.files = files
+        }
+    }
+
+    /// Asked with files of every kind, one of which is being read.
+    private static func sentFiles(_ name: String) -> SnapshotScene {
+        var services = AppServices.demo()
+        let files = AssistantSamples.files.map(\.file), picture = AssistantSamples.pictureFile
+        services.assistant = SampleAssistant(updates: [.reading(files[1])])
+        services.attachments = AssistantSamples.attachments(with: picture)
+        return scene(name, services) {
+            $0.accept(AssistantDraft(
+                text: L("O contrato bate com a planilha?", "Does the contract match the sheet?"),
+                context: AssistantContext(files: Array(files.prefix(3)) + [picture]), sendsNow: true
+            ))
+        }
+    }
+
+    private static func dictating(_ name: String, allowsMicrophone: Bool = true) -> SnapshotScene {
+        var services = AppServices.demo()
+        if !allowsMicrophone { services.permissions = SamplePermissions() }
+        return scene(name, services, route: DemoData.conversationID, speaks: true)
     }
 
     private static func editing(_ name: String) -> SnapshotScene {
@@ -169,6 +229,68 @@ private enum AssistantSamples {
         ]
     }
 
+    // MARK: A card with actions
+
+    static var pullRequestQuestion: String { L("Como está o pull request do gráfico?", "How is the chart pull request doing?") }
+
+    private static let githubID = UUID()
+
+    private static func githubTool(_ name: String, _ title: String, _ access: ToolAccess) -> ToolDescriptor {
+        ToolDescriptor(
+            name: "github_\(name)", title: title, description: "", inputSchema: ["type": "object"], access: access,
+            origin: .connection(id: githubID, toolName: name)
+        )
+    }
+
+    private static var rerunTool: ToolDescriptor { githubTool("actions_run_trigger", L("Rodar o CI", "Run CI"), .destructive) }
+
+    static var github: ConnectionState {
+        ConnectionState(
+            config: ConnectionConfig(
+                id: githubID, name: "GitHub", catalogID: "github", account: "marina-alves",
+                transport: .http(url: URL(string: "https://api.githubcopilot.com/mcp/")!), auth: .oauth
+            ),
+            status: .connected(toolCount: 5),
+            tools: [rerunTool] + ["pull_request_review_write", "add_issue_comment", "merge_pull_request", "update_pull_request"].map { githubTool($0, $0, .write) }
+        )
+    }
+
+    private static func pullAction(_ kind: WidgetAction.Kind, _ tool: String, _ arguments: JSONValue = [:], input: WidgetAction.Input? = nil) -> WidgetAction {
+        WidgetAction(kind: kind, connectionID: githubID, tool: tool, arguments: arguments, input: input, thing: "aurora/app#87", name: "aurora/app#87")
+    }
+
+    static var rerun: WidgetAction { pullAction(.rerun, "actions_run_trigger", ["method": "rerun_failed_jobs", "owner": "aurora", "repo": "app", "run_id": 98_712]) }
+
+    static var pullRequest: [AssistantUpdate] {
+        let call = ToolCall(id: "pull", name: "github_pull_request_read", arguments: ["owner": "aurora", "repo": "app", "pullNumber": 87])
+        let text = WidgetAction.Input.text(argument: "body", isRequired: true)
+        let row = WidgetModel.Row(
+            id: "87", title: L("Gráfico de uso na tela inicial", "Usage chart on the home screen"), url: URL(string: "https://example.com/87"),
+            detail: .issue(.init(key: "#87", state: .open, assignees: ["Theo Brandt"], isPullRequest: true, checks: .failed, review: .waiting)),
+            thing: "aurora/app#87", actions: [
+                pullAction(.approve, "pull_request_review_write", input: .text(argument: "body", isRequired: false)), pullAction(.merge, "merge_pull_request"),
+                pullAction(.comment, "add_issue_comment", input: text), pullAction(.requestChanges, "pull_request_review_write", input: text),
+                pullAction(.close, "update_pull_request"), rerun,
+            ]
+        )
+        return [
+            .toolStarted(call, githubTool("pull_request_read", L("Ler pull request", "Read pull request"), .read)),
+            .toolFinished(.text("#87", callID: call.id), WidgetModel(
+                title: "#87", serviceName: "GitHub", serviceID: "github", connectionID: githubID, account: "marina-alves", content: .document(markdown: ""),
+                openURL: row.url, place: "aurora/app", about: row
+            )),
+            .message(ChatMessage(role: .assistant, parts: [.text(L(
+                "Está pronto para revisão, mas um teste de tela falhou. Parece instável: os outros **41 passaram**.",
+                "It is ready for review, but one screen test failed. It looks flaky: the other **41 passed**."
+            ))], createdAt: DemoData.now, model: DemoModels.standard)),
+            .finished(.endTurn),
+        ]
+    }
+
+    static var rerunApproval: ApprovalRequest {
+        ApprovalRequest(tool: rerunTool, call: ToolCall(id: "rerun", name: rerunTool.name, arguments: rerun.arguments), destination: "GitHub")
+    }
+
     static var destructiveApproval: ApprovalRequest {
         ApprovalRequest(
             tool: ToolDescriptor(
@@ -224,6 +346,34 @@ private enum AssistantSamples {
         )
     }
 
+    private static func memory(_ arguments: JSONValue) -> ApprovalRequest {
+        ApprovalRequest(
+            tool: ToolDescriptor(name: "memory_save", title: L("Lembrar", "Remember"), description: "", inputSchema: ["type": "object"], access: .write),
+            call: ToolCall(id: "memory", name: "memory_save", arguments: arguments), destination: L("Memória", "Memory")
+        )
+    }
+
+    static var memoryApproval: ApprovalRequest { memory(["text": .string(DemoData.memories[0].text)]) }
+
+    static var memoryCorrection: ApprovalRequest {
+        memory([
+            "text": .string(L("Prefere reuniões à tarde e deixa as sextas livres", "Prefers meetings in the afternoon and keeps Fridays free")),
+            "replaces": .string(DemoData.memories[0].text), "everywhere": true,
+        ])
+    }
+
+    /// The line that says it, with the way to take it back.
+    static var kept: [AssistantUpdate] {
+        let call = memoryApproval.call, change = MemoryChange(after: DemoData.memories[0])
+        return [
+            .toolStarted(call, memoryApproval.tool), .toolFinished(ToolResult(callID: call.id, content: [.text("Kept")], structured: change.structured), nil),
+            .message(ChatMessage(role: .assistant, parts: [.text(L(
+                "Combinado. Vou sugerir manhãs e deixar as sextas de fora.", "Got it. I will suggest mornings and leave Fridays out."
+            ))], createdAt: DemoData.now, model: DemoModels.standard)),
+            .finished(.endTurn),
+        ]
+    }
+
     static var fullDraft: AssistantDraft {
         AssistantDraft(
             text: L(
@@ -235,6 +385,44 @@ private enum AssistantSamples {
                 images: [ImageAttachment(data: picture, mimeType: "image/png"), ImageAttachment(data: picture, mimeType: "image/png")]
             )
         )
+    }
+
+    static var files: [DraftFile] {
+        [
+            DraftFile(file: FileAttachment(
+                name: L("Contrato Northwind.pdf", "Northwind contract.pdf"), kind: .document, mimeType: "application/pdf", byteCount: 1_240_000, pageCount: 12
+            )),
+            DraftFile(file: FileAttachment(
+                name: L("Orçamento 2027.xlsx", "Budget 2027.xlsx"), kind: .sheet, mimeType: "application/x", byteCount: 88_000, pageCount: 3
+            ), length: 9_000),
+            DraftFile(file: FileAttachment(
+                name: L("Ligação com o cliente.m4a", "Client call.m4a"), kind: .audio, mimeType: "audio/m4a", byteCount: 9_400_000, duration: 1_325
+            ), length: 21_000),
+            DraftFile(file: FileAttachment(
+                name: L("Apresentação.pptx", "Deck.pptx"), kind: .slides, mimeType: "application/x", byteCount: 4_100_000, pageCount: 18
+            ), length: 6_000),
+        ]
+    }
+
+    /// On its way, being read, too long to go whole, and two that did not serve.
+    static var filesComing: [DraftFile] {
+        func file(_ name: String, _ kind: FileAttachment.Kind, pages: Int? = nil) -> FileAttachment {
+            FileAttachment(name: name, kind: kind, mimeType: "application/x", byteCount: 2_000_000, pageCount: pages)
+        }
+        return [
+            DraftFile(file: file(L("Demonstração.mov", "Demo.mov"), .video), state: .adding),
+            DraftFile(file: file(L("Proposta.docx", "Proposal.docx"), .document), state: .reading),
+            DraftFile(file: file(L("Manual.docx", "Handbook.docx"), .document, pages: 640), length: 900_000),
+            DraftFile(file: file(L("Salários.xlsx", "Salaries.xlsx"), .sheet), state: .refused(FileReadingError.locked.localizedDescription)),
+        ]
+    }
+
+    static let pictureFile = FileAttachment(name: "IMG_0412.png", kind: .image, mimeType: "image/png", byteCount: 1_900_000)
+
+    static func attachments(with file: FileAttachment) -> DemoAttachments {
+        let url = FileManager.default.temporaryDirectory.appending(path: "nocthly-demo-\(file.id.uuidString).png")
+        try? picture.write(to: url)
+        return DemoAttachments([file.id: url])
     }
 
     /// An AI and nothing else.
@@ -291,6 +479,12 @@ private enum AssistantSamples {
     }
 }
 
+private struct SamplePermissions: PermissionsService {
+    func status(of kind: PermissionKind) -> PermissionStatus { .notDetermined }
+    func request(_ kind: PermissionKind) -> PermissionStatus { .denied }
+    func openSettings(for kind: PermissionKind) {}
+}
+
 /// Sends the updates it was given and then waits, so a moment of a turn can be drawn.
 private struct SampleAssistant: AssistantService {
     let updates: [AssistantUpdate]
@@ -302,5 +496,15 @@ private struct SampleAssistant: AssistantService {
             if let error { continuation.finish(throwing: error) }
             if case .finished = updates.last { continuation.finish() }
         }
+    }
+}
+
+/// Asks for the approval and leaves it there.
+private struct SampleActing: WidgetActing {
+    let approvals: any ApprovalRequesting
+
+    func perform(_ action: WidgetAction, input: String?, in conversationID: UUID?) async throws -> WidgetDeed {
+        _ = await approvals.decide(AssistantSamples.rerunApproval)
+        throw WidgetActionError.notApproved
     }
 }

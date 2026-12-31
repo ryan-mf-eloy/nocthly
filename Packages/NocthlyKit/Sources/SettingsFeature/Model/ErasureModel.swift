@@ -10,6 +10,7 @@ nonisolated enum ErasureText {
         case .meetings: L("Reuniões", "Meetings")
         case .notes: L("Notas", "Notes")
         case .clips: L("Copiados", "Clipboard")
+        case .personal: L("O que o assistente sabe", "What the assistant knows")
         case .everything: L("Tudo", "Everything")
         }
     }
@@ -22,14 +23,16 @@ nonisolated enum ErasureText {
         case .meetings: meetings(number)
         case .notes: notes(number)
         case .clips: clips(number)
-        case .everything: plural(number, L("item", "item"), L("itens", "items"))
+        case .personal, .everything: plural(number, L("item", "item"), L("itens", "items"))
         }
     }
 
     static func question(_ scope: DataScope, _ count: StoredDataCount) -> String {
-        scope == .everything
-            ? L("Apagar tudo?", "Erase everything?")
-            : L("Apagar \(amount(scope, count))?", "Erase \(amount(scope, count))?")
+        switch scope {
+        case .everything: L("Apagar tudo?", "Erase everything?")
+        case .personal: L("Apagar o que o assistente sabe?", "Erase what the assistant knows?")
+        case .conversations, .meetings, .notes, .clips: L("Apagar \(amount(scope, count))?", "Erase \(amount(scope, count))?")
+        }
     }
 
     /// - Parameter isMirrored: the notes are also kept as files in a folder of the person.
@@ -37,8 +40,8 @@ nonisolated enum ErasureText {
         var sentences: [String] = []
         switch scope {
         case .conversations:
-            sentences.append(L("As mensagens e as imagens anexadas somem do Nocthly. Um programa como o claude pode ter a própria cópia.",
-                               "Their messages and attached images go away from Nocthly. A program such as claude may have its own copy."))
+            sentences.append(L("As mensagens e os arquivos anexados somem do Nocthly. Um programa como o claude pode ter a própria cópia.",
+                               "Their messages and attached files go away from Nocthly. A program such as claude may have its own copy."))
         case .meetings:
             sentences.append(L("Transcrições, resumos e imagens somem do app. As notas criadas a partir delas e os arquivos na sua pasta ficam.",
                                "Transcripts, summaries and images go away from the app. Notes made from them and the files in your folder stay."))
@@ -47,6 +50,9 @@ nonisolated enum ErasureText {
         case .clips:
             sentences.append(L("O histórico some deste Mac, com os itens fixados. O que está copiado agora continua pronto para colar.",
                                "The history goes away from this Mac, pinned items included. What is copied now is still there to paste."))
+        case .personal:
+            sentences.append(L("Somem do Nocthly: \(list(count.personal)). Seus arquivos e suas preferências ficam.",
+                               "This goes away from Nocthly: \(list(count.personal)). Your files and your preferences stay."))
         case .everything:
             sentences.append(L("Somem do Nocthly: \(list(count)).", "This goes away from Nocthly: \(list(count))."))
         }
@@ -54,8 +60,8 @@ nonisolated enum ErasureText {
             sentences.append(L("As cópias em Markdown também são apagadas.", "The Markdown copies are erased too."))
         }
         if scope == .everything {
-            sentences.append(L("Ficam os ajustes, as chaves de IA, os arquivos de reuniões e capturas na sua pasta e as cópias de programas como o claude.",
-                               "Your settings, AI keys, the meeting and capture files in your folder and the copies of programs such as claude stay."))
+            sentences.append(L("Ficam os ajustes, as chaves de IA e de transcrição, os arquivos de reuniões e capturas na sua pasta e as cópias de programas como o claude.",
+                               "Your settings, your AI and transcription keys, the meeting and capture files in your folder and the copies of programs such as claude stay."))
         }
         sentences.append(L("Não dá para desfazer.", "This cannot be undone."))
         return sentences.joined(separator: " ")
@@ -71,6 +77,7 @@ nonisolated enum ErasureText {
         case .meetings: L("Reuniões apagadas", "Meetings erased")
         case .notes: L("Notas apagadas", "Notes erased")
         case .clips: L("Copiados apagados", "Clipboard erased")
+        case .personal: L("Conhecimento, jargões e memória apagados", "Knowledge, glossary and memory erased")
         case .everything: L("Tudo apagado", "Everything erased")
         }
     }
@@ -84,6 +91,9 @@ nonisolated enum ErasureText {
             (count.connections, plural(count.connections, L("conexão", "connection"), L("conexões", "connections"))),
             (count.clips, clips(count.clips)),
             (count.projects, plural(count.projects, L("projeto", "project"), L("projetos", "projects"))),
+            (count.knowledge, plural(count.knowledge, L("fonte de conhecimento", "knowledge source"), L("fontes de conhecimento", "knowledge sources"))),
+            (count.terms, plural(count.terms, L("jargão", "glossary term"), L("jargões", "glossary terms"))),
+            (count.memories, plural(count.memories, L("memória", "memory"), L("memórias", "memories"))),
         ]
         return parts.filter { $0.0 > 0 }.map(\.1).formatted(.list(type: .and).locale(AppLanguage.current.locale))
     }
@@ -107,6 +117,11 @@ nonisolated enum ErasureText {
     private static func plural(_ number: Int, _ one: String, _ many: String) -> String {
         "\(number.formatted(.number.locale(AppLanguage.current.locale))) \(number == 1 ? one : many)"
     }
+}
+
+private nonisolated extension StoredDataCount {
+    /// Only what goes with `DataScope.personal`.
+    var personal: StoredDataCount { StoredDataCount(terms: terms, memories: memories, knowledge: knowledge) }
 }
 
 @Observable

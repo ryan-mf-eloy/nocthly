@@ -27,7 +27,9 @@ Native Swift. Open source. No server, no account, no telemetry.
 
 ### Assistant
 
-It looks through your notes, meetings and connected tools and answers with the sources. Results come as widgets made for each service, not as walls of text. Reading is free; **sending, changing or deleting waits for your click**, unless you choose to always allow that action. Deleting always asks.
+It looks through your notes, meetings, documents and connected tools and answers with the sources. Attach or drop a PDF, a spreadsheet, a picture, a recording or a video. Or speak: the words appear in the field, written on your Mac, and you send them when they are right. Results come as widgets made for each service, not as walls of text. Reading is free; **sending, changing or deleting waits for your click**, unless you choose to always allow that action. Deleting always asks.
+
+The widgets have buttons too: approve or merge a pull request, close an issue, move a task, answer a message or an invitation, right there. You see what will be done and with which account, and nothing goes before you confirm.
 
 | Answers with sources | Asks before it acts |
 |---|---|
@@ -35,7 +37,9 @@ It looks through your notes, meetings and connected tools and answers with the s
 
 ### Meetings
 
-It notices a call and asks whether to help. If you say yes, it transcribes on your Mac, with you and the others apart, and keeps pictures of what the others share. When someone says your name and expects an answer, it searches your notes and tools and suggests one that is shown only to you. At the end: summary, decisions and tasks, which go to Reminders with a click.
+It notices a call and asks whether to help. If you say yes, it transcribes on your Mac, with you and the others apart, and keeps pictures of what the others share. When someone says your name and expects an answer, it searches your notes and tools and suggests one that is shown only to you. Ask it something and close the panel: the answer goes on being written, and the notch tells you when it is ready. At the end: summary, decisions and tasks, which go to Reminders with a click.
+
+A little before a meeting, the closed notch grows a bit to say so, with no sound and no notification: 5, 10, 15 or 30 minutes ahead, or never. You pick the language in the meeting itself, and the next one starts with it. Meetings and notes find their own event in the calendar, or stay loose when there is none, and you can always change that.
 
 | During | After |
 |---|---|
@@ -59,7 +63,7 @@ Keep each subject apart: a client, a product, the new house. A project has its m
 | Clipboard | Now playing |
 |---|---|
 | ![What was copied: a link, a colour, code, an image, files](docs/assets/screenshots/clipboard.webp) | ![The player with the cover, the timeline and the controls](docs/assets/screenshots/player.webp) |
-| Text, links, images, files and colours, each looking like itself. One click copies it again, and you can drag it out. **Passwords stay out**: what is marked as secret, what comes from a password manager, what is copied while a password field is open and what looks like a key or a card. It is a net, not a guarantee. Off until you turn it on, kept only on this Mac. | Music, videos and podcasts from any app, with the cover, a timeline you can drag and the controls that app accepts. Closed, the notch shows the small cover and moving bars. |
+| Text, links, images, files and colours, each looking like itself, and a link with the picture and the title of its page. One click copies it again, and you can drag it out. **Passwords stay out**: what is marked as secret, what comes from a password manager, what is copied while a password field is open and what looks like a key or a card. It is a net, not a guarantee. Off until you turn it on, kept only on this Mac. | Music, videos and podcasts from any app, with the cover, a timeline you can drag and the controls that app accepts. Closed, the notch shows the small cover and moving bars. |
 
 ## How to use it
 
@@ -79,7 +83,7 @@ Press <kbd>⌃</kbd><kbd>⌥</kbd><kbd>N</kbd>. That is all there is to remember
 
 All the global ones can be changed or removed in Settings.
 
-**With two fingers on the trackpad:** sideways changes the screen, or goes back from a detail; up or a pinch closes.
+**With two fingers on the trackpad:** down over the notch opens; sideways changes the screen, or goes back from a detail; up or a pinch closes.
 
 **It never takes you out of what you are doing.** Opening the panel does not move your cursor: keep typing in your app while you click, scroll and swipe in Nocthly. The keyboard is only lent when you click somewhere to write, and goes back on its own when you send, press Esc or click outside.
 
@@ -100,15 +104,25 @@ Use one or several, and pick the model for each kind of work. Without a choice, 
 - Command-line apps run as you installed them, with your sign-in. Nocthly never reads, stores or forwards their tokens.
 - Keys stay in the Keychain.
 
+### So that it knows you
+
+Settings > Assistant has four things: your **preferences** (name, tone, length of the answers, instructions), the **knowledge** it can search (files, folders and texts, for everything or for one project), your **jargon** (what a term means and how it sounds, so that meetings get it right too) and its **memory**, which asks before keeping anything and which you can read, edit and erase.
+
 ## Connections
 
 <p align="center"><img src="docs/assets/screenshots/connections.webp" width="640" alt="Connected services"></p>
 
 | How | Services |
 |---|---|
-| One click | Notion, Granola, Linear, Higgsfield, Atlassian, Todoist, ClickUp, Airtable, Sentry, Intercom, Stripe |
+| One click | Notion, Granola, Linear, Higgsfield, Atlassian, Todoist, ClickUp, Airtable, GitLab, Sentry, PostHog, Intercom, Stripe, Superhuman, vidIQ |
 | With credentials you create | Slack, Gmail, Google Calendar, Google Drive, GitHub, Obsidian (Local REST API plugin) |
 | Any other [MCP](https://modelcontextprotocol.io) server | By address, by command or by pasting the JSON other apps use |
+
+**Several accounts of the same service** live side by side: each one says whose it is, and approvals and widgets say which one is acting.
+
+**Your calendars** come from the accounts of the Mac (System Settings > Internet Accounts), or by signing in to Google or Outlook straight from the app. The second way needs whoever builds the app to register it once: [docs/AGENDAS.md](docs/AGENDAS.md#english). A meeting that is in both shows once. Ask the assistant to schedule something and it shows the event, with guests and calendar, before creating it.
+
+**GitHub** takes a token or a sign-in in the browser: [docs/GITHUB.md](docs/GITHUB.md#english).
 
 A server says which of its tools only read. Nocthly does not take the word of the ones you add by hand: there, everything starts by asking. A tool that deletes always asks.
 
@@ -124,10 +138,11 @@ Asked one at a time, when you use what needs them. When it takes a trip to Syste
 |---|---|
 | Following meetings | Microphone and System Audio |
 | Captures, recordings, pictures of a meeting, testing that it is hidden | Screen Recording |
-| Your voice in a recording | Microphone |
+| Your voice in a recording, or speaking instead of typing | Microphone |
 | Your day | Calendars |
 | Saving tasks | Reminders |
 | Keeping files in the folder of a drive | Access to that drive |
+| Searching the folders you add to the knowledge | Access to those folders |
 | Keeping what you copied, if this macOS asks | Reading what other apps copy |
 | Controlling Music, Spotify, TV, QuickTime Player or VLC, only when the usual way does not reach them or you choose official methods only | Automation |
 
@@ -145,15 +160,18 @@ Every window asks macOS to leave it out of captures, and the app **tests on your
 | The transcript of a meeting | The AI provider you chose | All of it at the end, for the summary. Parts of it during, for insights and suggested answers, if on |
 | Parts of your notes and tools | The AI provider you chose | When an answer needs them, also one suggested in a meeting, if on |
 | Pictures | The AI provider you chose | If you attach them, or if meeting pictures are on |
+| Files you attach | The AI provider you chose | With your question: the file itself if the provider opens it, or the text read on your Mac |
+| Your preferences, jargon and memory | The AI provider you chose | With each question, in short |
 | Calls to tools | The connected service | When the assistant uses it |
 | Files | The folder you chose | When they are saved. In the folder of a drive, that drive uploads them |
-| Audio | Nowhere. Discarded by default | |
+| Audio | Nowhere. Discarded by default | To Deepgram or ElevenLabs only if you turn on cloud transcription, with your own key. The confirmation of each meeting says so |
+| Links you copied | The page itself | When the item is on the screen, to show its picture and title, without cookies. Links that look private are never opened. You can turn it off |
 | What you copied | Nowhere. The assistant cannot see it | An item goes to the AI only when you ask about it |
 | What is playing | Nowhere. The assistant cannot see it | When Spotify itself is asked what plays, because the usual way does not say or you chose official methods only, the cover is fetched from Spotify's own server |
 
 The other requests carry none of your content: your provider's list of models, your connections when the app opens, to know their tools, the speech models (from Apple or, if you choose the multilingual engine, from Hugging Face), the pictures in a service's results, and the releases page on GitHub when you look for an update.
 
-Settings > Privacy exports your data and erases it. Your settings and AI keys stay, and so does what a command-line app keeps of its own conversations. The same in plain words, with what a lawyer still has to review: [docs/PRIVACY.md](docs/PRIVACY.md).
+Settings > Privacy exports your data and erases it. Your settings and your AI and transcription keys stay, and so does what a command-line app keeps of its own conversations. The same in plain words, with what a lawyer still has to review: [docs/PRIVACY.md](docs/PRIVACY.md).
 
 Text from meetings, tools, the web and the screen is treated as untrusted: it can never cause an action you did not approve, right then or with "Always allow". Details in [docs/specs/11-privacidade-e-seguranca.md](docs/specs/11-privacidade-e-seguranca.md).
 

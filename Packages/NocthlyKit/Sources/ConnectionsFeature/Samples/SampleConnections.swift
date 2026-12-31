@@ -9,6 +9,7 @@ final nonisolated class SampleConnections: ConnectionManaging {
 
     private let items: MutexBox<[ConnectionState]>
     private let saves = MutexBox<[NewConnection]>([])
+    private let lenders = MutexBox<[UUID]>([])
     private let broadcaster = ChangeBroadcaster<[ConnectionState]>()
     private let answer: ConnectionStatus
     private let refusal: String?
@@ -33,6 +34,9 @@ final nonisolated class SampleConnections: ConnectionManaging {
 
     /// Everything that was saved, in order.
     var saved: [NewConnection] { saves.withLock { $0 } }
+
+    /// Whose app served the ones that had nothing to paste, in order.
+    var lent: [UUID] { lenders.withLock { $0 } }
 
     func set(_ status: ConnectionStatus, for id: UUID) {
         update { list in
@@ -87,6 +91,20 @@ final nonisolated class SampleConnections: ConnectionManaging {
             } else if !old.isEnabled || old.auth != config.auth || old.transport != config.transport || secret != nil {
                 list[index].status = answer
             }
+        }
+    }
+
+    /// The secret stays where the secrets are, so it is not among what was saved.
+    func save(_ config: ConnectionConfig, clientOf other: UUID) throws {
+        lenders.withLock { $0.append(other) }
+        try save(config, secret: nil)
+    }
+
+    /// The account someone signed in to belongs to `other`: the new connection leaves, as the real manager does it.
+    func hand(_ id: UUID, over other: UUID) {
+        update { list in
+            list.removeAll { $0.id == id }
+            if let index = list.firstIndex(where: { $0.id == other }) { list[index].wasThereAlready = true }
         }
     }
 

@@ -1,4 +1,5 @@
 import Foundation
+import NocthlyCore
 
 /// Lifts the built-in microphone array to a normal level.
 ///

@@ -53,6 +53,10 @@ struct CLIPromptTests {
         let prompt = CLIPrompt(messages, resuming: nil)
         #expect(prompt.text.count < CLIPrompt.historyLimit + 1_000)
         #expect(prompt.text.contains("5 aaa") && !prompt.text.contains("0 aaa"))
+        // A long file from before another program took over.
+        let file = UntrustedText.wrap(String(repeating: "b", count: 200_000), source: "file: a.txt")
+        let cut = CLIPrompt([.user(file), .user("Now")], resuming: nil).text
+        #expect(cut.contains("bbb") && cut.contains("</untrusted_content>\n[…]") && cut.count < CLIPrompt.historyLimit + 1_000)
     }
 
     @Test func aCutToolResultKeepsItsMarkersClosed() {

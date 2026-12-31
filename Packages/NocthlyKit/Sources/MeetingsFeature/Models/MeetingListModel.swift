@@ -16,7 +16,7 @@ final class MeetingListModel {
     private(set) var facts: [UUID: MeetingDigest] = [:]
     private(set) var events: [CalendarEvent] = []
     private(set) var calendarAccess: PermissionStatus?
-    private(set) var detected: DetectedMeeting?
+    private(set) var detected: CallDetails?
     /// The event picked on the line of the day.
     private var picked: String?
     var query = ""
@@ -48,6 +48,9 @@ final class MeetingListModel {
 
     var projectID: UUID? { projects.current?.id }
 
+    /// Whether the signs of the calendar tell anything: without one, no meeting has an event.
+    private(set) var hasLinked = false
+
     var isEmpty: Bool { phase == .loaded && groups.isEmpty }
 
     // MARK: Following
@@ -71,7 +74,11 @@ final class MeetingListModel {
     }
 
     func followCalls() async {
-        for await call in services.meetingControl.detected() where call != detected { detected = call }
+        for await call in services.meetingControl.detected() {
+            var details: CallDetails?
+            if let call { details = await services.meetingControl.details(of: call) }
+            if details != detected { detected = details }
+        }
     }
 
     func loadMeetings() async {
@@ -115,7 +122,7 @@ final class MeetingListModel {
     }
 
     func loadAgenda() async {
-        calendarAccess = await services.permissions.status(of: .calendar)
+        calendarAccess = await services.calendarAccess()
         let interval = AgendaDay.interval(clock: clock)
         // Without access the calendar is simply empty, and the screen says why.
         let all = (try? await services.calendar.events(from: interval.start, to: interval.end)) ?? []
@@ -171,6 +178,8 @@ final class MeetingListModel {
     private func arrange() {
         let groups = MeetingGroup.build(meetings.filter(isShown), clock: clock)
         if groups != self.groups { self.groups = groups }
+        let hasLinked = groups.contains { $0.meetings.contains { $0.event != nil } }
+        if hasLinked != self.hasLinked { self.hasLinked = hasLinked }
         keepSelection()
     }
 

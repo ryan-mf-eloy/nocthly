@@ -23,8 +23,13 @@ struct PeekView: View {
             .onTapGesture { if peek.route != nil { onOpen() } }
             if !peek.actions.isEmpty {
                 HStack(spacing: NTheme.Space.s) {
-                    ForEach(peek.actions) { action in
+                    ForEach(peek.actions.filter { $0.symbol == nil }) { action in
                         NButton(action.title, kind: action.isPrimary ? .primary : .secondary, size: .small) { onAction(action) }
+                    }
+                    // Out of the way of the answers to the question.
+                    Spacer(minLength: 0)
+                    ForEach(peek.actions.filter { $0.symbol != nil }) { action in
+                        NIconButton(action.symbol ?? "", label: action.title) { onAction(action) }
                     }
                 }
                 .padding(.leading, 20 + NTheme.Space.m)
@@ -45,6 +50,8 @@ struct PeekView: View {
     @ViewBuilder private var mark: some View {
         if let service = peek.service {
             ServiceIcon(id: service, name: service, size: 20).accessibilityHidden(true)
+        } else if let app = peek.app {
+            NAppIcon(app, name: peek.title, size: 22).accessibilityHidden(true)
         } else {
             Image(systemName: peek.symbol)
                 .font(NTheme.Fonts.symbol(16))

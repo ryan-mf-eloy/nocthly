@@ -184,6 +184,8 @@ struct ClipboardSettingsTests {
             #expect(SettingsSearch.results(for: "bitwarden") == [.clipboardApps])
             #expect(SettingsSearch.results(for: "pausar").first == .clipboardPause)
             #expect(SettingsSearch.results(for: "apagar o hist").first == .clipboardErasure)
+            #expect(SettingsSearch.results(for: "prévia").first == .clipboardPreviews)
+            #expect(SettingsSearch.results(for: "open graph") == [.clipboardPreviews])
         }
     }
 }

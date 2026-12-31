@@ -1,4 +1,5 @@
 import Foundation
+import GRDB
 import NocthlyCore
 import Testing
 @testable import NocthlyStore
@@ -47,9 +48,50 @@ struct ConnectionStoreTests {
         #expect(try await store.connections() == all)
 
         all[0].name = "Notion (trabalho)"
+        all[0].account = "Estúdio"
+        all[0].toolKey = "a1"
         try await store.save(all[0])
         #expect(try await store.connections() == all)
         try await store.delete(id: all[1].id)
         #expect(try await store.connections().map(\.name) == ["Notion (trabalho)", "Própria", "Token"])
+    }
+
+    /// The next account must not get the names of one that is gone.
+    @Test func aToolKeyStaysUsedAfterItsConnection() async throws {
+        let database = try NocthlyDatabase.inMemory(), store = ConnectionStore(database: database)
+        var connection = ConnectionConfig(
+            name: "Gmail", account: "ana@acme.test", toolKey: "gmail", transport: .stdio(command: "x", arguments: [], environment: [:])
+        )
+        try await store.save(connection)
+        connection.toolKey = "gmail-2"
+        try await store.save(connection)
+        #expect(try await store.connections() == [connection])
+        try await store.delete(id: connection.id)
+        #expect(try await store.connections().isEmpty)
+        #expect(try await store.usedToolKeys() == ["gmail", "gmail-2"])
+        try await DataEraser(database: database).erase(.everything)
+        #expect(try await store.usedToolKeys().isEmpty)
+    }
+}
+
+struct CalendarAccountStoreTests {
+    @Test func keepsTheAccountsInTheOrderTheyCame() async throws {
+        let database = try NocthlyDatabase.inMemory(), store = CalendarAccountStore(database: database)
+        var all = [
+            SavedCalendarAccount(route: .outlook, name: "luiza@example.com"), SavedCalendarAccount(route: .outlook, name: "marina@example.com"),
+        ]
+        for account in all { try await store.save(account) }
+        #expect(try await store.accounts() == all)
+        all[0].name = "luiza.prado@example.com"
+        try await store.save(all[0])
+        #expect(try await store.accounts() == all)
+
+        // Written by a version that knows another service.
+        try await database.write([]) {
+            try $0.execute(sql: "INSERT INTO calendar_account (id, route, name, createdAt) VALUES (?, 'other', 'x', 0)", arguments: [UUID()])
+        }
+        #expect(try await store.accounts() == all)
+        try await store.delete(id: all[0].id)
+        #expect(try await store.accounts() == [all[1]])
     }
 }

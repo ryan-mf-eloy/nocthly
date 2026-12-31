@@ -14,12 +14,34 @@ enum ToolRules {
         return slug.isEmpty ? "mcp" : slug
     }
 
-    /// `<service>_<tool>`. When `isTaken`, or when cutting it would lose the end, a hash of the connection and
-    /// the tool keeps it unique and the same on every launch. `isShared`: another connection has this service.
-    static func name(
-        service: String, tool: String, connectionID: UUID, isShared: Bool = false, isTaken: (String) -> Bool
-    ) -> String {
-        let full = service + "_" + allowed(tool)
+    /// Ends the key of a connection from before each account had a prefix of its own. Its tools share the prefix of an
+    /// older connection, and always have the hash.
+    private static let sharedMark: Character = "*"
+
+    /// The `toolKey` of a new connection: the name of the service, with a number when it was ever given to another one.
+    static func newKey(for config: ConnectionConfig, isTaken: (String) -> Bool) -> String {
+        let service = service(of: config)
+        guard isTaken(service) else { return service }
+        var number = 2
+        while isTaken("\(service)-\(number)") { number += 1 }
+        return "\(service)-\(number)"
+    }
+
+    /// The keys that keep the names of connections saved without one, which came from their order.
+    static func keys(ofSaved configs: [ConnectionConfig]) -> [UUID: String] {
+        var taken = Set(configs.compactMap(\.toolKey))
+        return configs.reduce(into: [:]) { keys, config in
+            guard config.toolKey == nil else { return }
+            let service = service(of: config)
+            keys[config.id] = taken.insert(service).inserted ? service : service + String(sharedMark)
+        }
+    }
+
+    /// `<key>_<tool>`. When `isTaken`, or when cutting it would lose the end, a hash of the connection and the tool keeps
+    /// it unique and the same on every launch.
+    static func name(key: String, tool: String, connectionID: UUID, isTaken: (String) -> Bool) -> String {
+        let isShared = key.last == sharedMark
+        let full = key.prefix { $0 != sharedMark } + "_" + allowed(tool)
         if !isShared, full.count <= nameLimit, !isTaken(full) { return full }
         var attempt = 0
         while true {
@@ -98,7 +120,7 @@ struct ServerTool: Hashable, Sendable {
         description = tool.description ?? ""
         let schema = JSONValue(tool.inputSchema)
         // Providers reject a schema that is not an object.
-        inputSchema = schema.objectValue == nil ? ["type": "object", "properties": [:]] : schema
+        inputSchema = schema.objectValue == nil ? ["type": "object", "properties": [:]] : SchemaReader.standalone(schema)
         annotated = ToolRules.annotated(tool.annotations)
         appResourceURI = tool.ui?.resourceURI
         isVisibleToModel = tool.isVisibleToModel

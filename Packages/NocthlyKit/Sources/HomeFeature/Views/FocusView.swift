@@ -148,9 +148,22 @@ private struct EventFocus: View {
         FocusObject(title: event.title, action: { model.open(.meetings(meeting: nil)) }) {
             HeroNumber(digits: hour.digits, half: hour.half) { Text(time.wait(for: event)).contentTransition(.numericText()) }
         } detail: {
-            if !event.attendees.isEmpty { NAvatarStack(event.attendees, limit: 3) }
+            if let failure = NReply.failure(of: event, in: model.services) {
+                Text(failure).nText(.caption, NTheme.warning).lineLimit(2).multilineTextAlignment(.leading)
+            } else if !event.attendees.isEmpty {
+                NAvatarStack(event.attendees, limit: 3)
+            }
         } control: {
-            if let link = event.joinURL, LinkPolicy.allows(link) { join(link) }
+            let link = event.joinURL.flatMap { LinkPolicy.allows($0) ? $0 : nil }
+            HStack(alignment: .top, spacing: NTheme.Space.s) {
+                NEventTrail(event, in: model.services, notch: model.notch, calendar: time.calendar)
+                if link != nil || event.isInvitation {
+                    VStack(alignment: .trailing, spacing: NTheme.Space.m) {
+                        if let link { join(link) }
+                        NReply(event, in: model.services)
+                    }
+                }
+            }
         }
         .accessibilityElement(children: .contain)
     }
@@ -259,7 +272,10 @@ private struct ApprovalFocus: View {
             // The mark goes with the name of its service.
             HStack(spacing: NTheme.Space.xs) {
                 if !request.destination.isEmpty {
-                    Text(request.destination).foregroundStyle(NTheme.textSecondary).lineLimit(1)
+                    Text(request.destination).foregroundStyle(NTheme.textSecondary).lineLimit(1).layoutPriority(1)
+                    if let account = request.account {
+                        Text(account).foregroundStyle(NTheme.textTertiary).lineLimit(1).truncationMode(.middle)
+                    }
                     Text("·").foregroundStyle(NTheme.textTertiary).accessibilityHidden(true)
                 }
                 Text(L("Esperando você", "Waiting for you")).foregroundStyle(NTheme.warning).fixedSize()

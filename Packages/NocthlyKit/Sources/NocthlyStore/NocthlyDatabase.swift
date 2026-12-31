@@ -4,7 +4,7 @@ import NocthlyCore
 
 /// The app's SQLite file, plus the folders for files that belong to its records.
 public final class NocthlyDatabase: Sendable {
-    enum Area: CaseIterable, Sendable { case notes, conversations, meetings, captures, projects, clips }
+    enum Area: CaseIterable, Sendable { case notes, conversations, meetings, captures, projects, clips, glossary, memories, knowledge }
 
     public static let fileName = "nocthly.sqlite"
     private static let damagedPrefix = "damaged-"
@@ -111,6 +111,9 @@ public final class NocthlyDatabase: Sendable {
         return value
     }
 
+    /// For what is not in the tables, such as the files of a conversation.
+    func announce(_ area: Area) { broadcasters[area]?.send(()) }
+
     /// The index only marks what is gone, and keeps its words for as long as it likes. Made again it does not have them.
     ///
     /// SQLite has an option for this, "secure-delete", which is not to be trusted yet: with it the integrity check of 3.51
@@ -139,6 +142,7 @@ public final class NocthlyDatabase: Sendable {
 
     var meetingsFolder: URL { folder.appending(path: "Meetings") }
     var clipsFolder: URL { folder.appending(path: "Clips") }
+    var filesFolder: URL { folder.appending(path: "Files") }
 
     static func makePrivateFolder(_ url: URL) throws {
         let permissions: [FileAttributeKey: Any] = [.posixPermissions: 0o700]
@@ -160,13 +164,14 @@ public final class NocthlyDatabase: Sendable {
     }
 
     /// Removes the files that no record refers to. Meant to run once per launch.
-    /// - Parameter age: younger attachments and meetings are kept, because what refers to them may not be saved yet, or may be restored by undo.
-    /// - Returns: how many were removed. None of those two while a damaged database is kept: its records may still need them.
+    /// - Parameter age: younger attachments, files and meetings are kept, because what refers to them may not be saved yet, or may be restored by undo.
+    /// - Returns: how many were removed. None of those three while a damaged database is kept: its records may still need them.
     @discardableResult
     public func removeOrphanedFiles(olderThan age: TimeInterval = 86_400) async throws -> Int {
         try await NoteAttachments(database: self).removeOrphans(olderThan: age)
             + MeetingStore(database: self).removeOrphanedFolders(olderThan: age)
             + ClipStore(database: self).removeLeftovers()
+            + AttachmentStore(database: self).removeOrphans(olderThan: age)
     }
 }
 

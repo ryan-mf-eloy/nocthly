@@ -48,6 +48,11 @@ struct SceneSecrets: SecretStore {
     func setSecret(_ value: String?, for key: String) throws { throw Locked() }
 }
 
+/// Takes no key.
+struct SceneTranscriptionKeys: TranscriptionKeyTesting {
+    func test(_ key: String, for engine: TranscriptionEngineID) async throws { throw CloudSpeechProblem.refusedKey }
+}
+
 /// Never finishes checking, refuses the key, or takes any.
 struct SceneBackend: AgentBackend {
     enum Behaviour: Sendable { case checking, refusesKey, works }

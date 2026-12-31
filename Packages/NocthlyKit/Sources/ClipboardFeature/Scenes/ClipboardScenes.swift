@@ -21,7 +21,9 @@ public enum ClipboardScenes {
             scene("clipboard-keyboard", isWriting: true) { model in (0..<5).forEach { _ in model.move(.right) } },
             scene("clipboard-search", height: 316, isWriting: true) { $0.query = L("marina", "marina") },
             scene("clipboard-no-results", height: 250, isWriting: true) { $0.query = L("passaporte", "passport") },
-            scene("clipboard-links", height: 316) { $0.kind = .link },
+            scene("clipboard-links") { $0.kind = .link },
+            scene("clipboard-sites", ClipSamples.links) { _ in },
+            scene("clipboard-hover-site", ClipSamples.links) { $0.hoveredID = ClipSamples.bread },
             scene("clipboard-few", ClipSamples.some([ClipSamples.link, ClipSamples.color, ClipSamples.picture, ClipSamples.mailText]), height: 280) { _ in },
             scene("clipboard-undo") { model in
                 guard let clip = model.plan[ClipSamples.color]?.clip else { return }
@@ -36,10 +38,19 @@ public enum ClipboardScenes {
         [
             ("clipboard-large-text", ClipSamples.article, panel.height), ("clipboard-large-image", ClipSamples.picture, panel.height),
             ("clipboard-large-code", ClipSamples.code, 280), ("clipboard-large-color", ClipSamples.color, 280),
-            ("clipboard-large-link", ClipSamples.link, 280), ("clipboard-large-files", ClipSamples.files, 296),
+            ("clipboard-large-link", ClipSamples.link, 306), ("clipboard-large-files", ClipSamples.files, 296),
         ].map { name, id, height in
             scene(name, height: height) { model in if let clip = model.plan[id]?.clip { model.look(at: clip) } }
-        }
+        } + [
+            ("clipboard-large-site", ClipSamples.bread), ("clipboard-large-site-tall", ClipSamples.museum), ("clipboard-large-site-logo", ClipSamples.climb),
+            ("clipboard-large-site-icon", ClipSamples.sun), ("clipboard-large-site-text", ClipSamples.story),
+        ].map { name, id in
+            scene(name, ClipSamples.links, height: 306) { model in if let clip = model.plan[id]?.clip { model.look(at: clip) } }
+        } + [
+            scene("clipboard-large-site-loading", ClipSamples.links, sites: DemoLinkPreviews(isSlow: true), height: 306) { model in
+                if let clip = model.plan[ClipSamples.bread]?.clip { model.look(at: clip) }
+            },
+        ]
     }
 
     // MARK: When things are not as usual
@@ -71,11 +82,13 @@ public enum ClipboardScenes {
 
     private static func scene(
         _ name: String, _ samples: [ClipSamples.Sample]? = nil, clips: (any ClipsRepository)? = nil, status: ClipboardStatus = .init(state: .watching),
-        height: CGFloat = panel.height, isWriting: Bool = false, prepare: @escaping @MainActor (ClipboardModel) async -> Void
+        sites: DemoLinkPreviews = DemoLinkPreviews(ClipSamples.sites), height: CGFloat = panel.height, isWriting: Bool = false,
+        prepare: @escaping @MainActor (ClipboardModel) async -> Void
     ) -> SnapshotScene {
         var services = AppServices.demo()
         services.clips = clips ?? DemoClips(samples ?? ClipSamples.all)
         services.clipboard = DemoClipboard(status)
+        services.linkPreviews = sites
         let notch = NotchModel()
         if isWriting { notch.write(in: .clipboard) } else { notch.send(.open(.clipboard)) }
         let model = ClipboardModel(

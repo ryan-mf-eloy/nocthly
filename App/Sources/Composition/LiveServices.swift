@@ -5,6 +5,7 @@ import NocthlyAudio
 import NocthlyCapture
 import NocthlyClipboard
 import NocthlyCore
+import NocthlyFiles
 import NocthlyMCP
 import NocthlyMedia
 import NocthlyMeetings
@@ -59,9 +60,11 @@ final class LiveServices {
         let meetingStore = MeetingStore(database: database)
         let secrets = KeychainSecretStore(), approvals = ApprovalQueue()
         let attachments = NoteAttachments(database: database)
+        let files = FileReader(speech: FileTranscriber(settings: settings.reader)), conversationFiles = AttachmentStore(database: database)
+        let glossary = GlossaryStore(database: database), memories = MemoryStore(database: database)
+        let knowledge = KnowledgeStore(database: database, files: files)
         let systemAudio = SystemAudioPermission(), permissions = SystemPermissions(systemAudio: systemAudio)
         let permissionCenter = PermissionCenter(permissions)
-        let calendar = AppleCalendar { await permissionCenter.ask(.reminders) }
 
         // What is also kept as files in the person's own folder. `useFolders` says where the mirror writes.
         let reader = settings.reader
@@ -78,6 +81,24 @@ final class LiveServices {
             }
         ))
 
+        let connections = ConnectionManager(
+            repository: ConnectionStore(database: database), secrets: secrets, approvals: approvals,
+            reservedToolNames: NativeTools.names, clientVersion: version,
+            registration: ServiceRegistration(info: Bundle.main.infoDictionary ?? [:]), confirmCertificate: confirmCertificate,
+            openURL: { url in await system.open(url) }
+        )
+
+        // The accounts of the Mac and the ones that were signed in to here, as one calendar.
+        let appleCalendar = AppleCalendar { await permissionCenter.ask(.reminders) }
+        let ownCalendars = OwnCalendars(
+            registration: CalendarRegistration(info: Bundle.main.infoDictionary ?? [:]), connections: connections,
+            repository: CalendarAccountStore(database: database), secrets: secrets, openURL: { url in await system.open(url) }
+        )
+        let calendar = CalendarHub(
+            mac: appleCalendar, own: [ownCalendars], hidden: { Set(reader().calendars.hidden) },
+            remind: { title, notes, due in try await appleCalendar.addReminder(title: title, notes: notes, due: due) }
+        )
+
         // Tools. The meeting controller comes later, and the tools only ask for it when they run.
         let controller = MutexBox<MeetingController?>(nil)
         let native = NativeTools(
@@ -87,12 +108,7 @@ final class LiveServices {
                 return await NativeTools.currentMeeting(of: controller)
             },
             eventProjects: { events in await controller.withLock { $0 }?.suggestedProjects(for: events) },
-            displayID: currentDisplay
-        )
-        let connections = ConnectionManager(
-            repository: ConnectionStore(database: database), secrets: secrets, approvals: approvals,
-            reservedToolNames: NativeTools.names, clientVersion: version, confirmCertificate: confirmCertificate,
-            openURL: { url in await system.open(url) }
+            displayID: currentDisplay, knowledge: knowledge, memories: memories
         )
         let hub = ToolHub(native: native, connections: connections, approvals: approvals, store: settings)
 
@@ -132,19 +148,24 @@ final class LiveServices {
             guard let tool else { return nil }
             return connections.widget(for: call, tool: tool, result: result)
         }
+        let personal = PersonalSources(glossary: glossary, memories: memories, knowledge: knowledge)
         let assistant = AgentRuntime(
-            conversations: conversations, projects: projects, router: router, tools: hub, bridge: bridge, settings: settings.reader, widget: widget
+            conversations: conversations, projects: projects, router: router, tools: hub, bridge: bridge, files: files, attachments: conversationFiles,
+            personal: personal, settings: settings.reader, widget: widget,
+            deeds: { conversation in (try? await conversations.deeds(in: conversation)) ?? [] }
         )
 
         // Answers for the meeting are turns like any other, but they are not part of the history.
         let aside = ConversationStore(database: try NocthlyDatabase.inMemory())
         let meetingAssistant = AgentRuntime(
-            conversations: aside, projects: projects, router: router, tools: hub, bridge: bridge, settings: settings.reader, widget: widget
+            conversations: aside, projects: projects, router: router, tools: hub, bridge: bridge, personal: personal,
+            settings: settings.reader, widget: widget
         )
+        let transcriber = MeetingTranscriber(systemAudio: systemAudio, secrets: secrets)
         let meetings = MeetingController(
-            transcriber: MeetingTranscriber(systemAudio: systemAudio), detector: MeetingDetector(), meetings: meetingStore, notes: notes,
+            transcriber: transcriber, detector: MeetingDetector(), meetings: meetingStore, notes: notes,
             projects: projects, text: text, capture: capture, screenTools: .system(watching: capture) { await permissions.status(of: .screenRecording) == .granted },
-            calendar: calendar, settings: settings.reader
+            calendar: calendar, glossary: glossary, settings: settings.reader
         ) { request, onPartial in
             try await MeetingAnswering.answer(request, with: meetingAssistant, in: aside, onPartial: onPartial)
         }
@@ -163,14 +184,28 @@ final class LiveServices {
             capture: capture, calendar: calendar, permissions: permissions, secrets: secrets, approvals: approvals,
             system: system, noteImages: attachments, storage: storage,
             eraser: DataEraser(
-                database: database, mirror: mirror, exporter: exporter, connections: connections, forgetRecordings: { try capture.forgetRecordings() }
+                database: database, mirror: mirror, exporter: exporter, connections: connections, calendars: ownCalendars,
+                forgetRecordings: { try capture.forgetRecordings() }
             ),
             updates: GitHubUpdates(repository: "ryan-mf-eloy/nocthly", currentVersion: version),
             handoff: AssistantHandoff()
         )
+        services.linkPreviews = LinkPreviewer(previews: clips, settings: settings)
         services.permissionCenter = permissionCenter
+        services.files = files
+        services.attachments = conversationFiles
+        services.widgetActions = WidgetActions(
+            tools: hub, connections: connections, conversations: conversations, projects: projects, deeds: conversations,
+            complete: { try connections.completed($0, with: $1) }, read: { try connections.outcome(of: $0, $1) }
+        )
+        services.calendarDesk = CalendarDesk(calendar, own: ownCalendars, permissions: permissions)
+        services.glossary = glossary
+        services.memories = memories
+        services.knowledge = knowledge
         services.exporter = DataExporter(database: database, settings: reader)
         services.storageMover = StorageMover(database: database, exporter: exporter, mirror: mirror, settings: reader)
+        services.dictation = VoiceDictation(language: { reader().spokenLanguage }, calls: { meetings.detected() })
+        services.transcriptionKeys = transcriber
         self.services = services
         self.settings = settings
         self.widget = widget

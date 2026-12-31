@@ -1,0 +1,4 @@
+{"calendars":[
+ {"id":"luiza@example.com","summary":"luiza@example.com","timeZone":"America/Sao_Paulo"},
+ {"id":"c_1a2b@group.calendar.google.com","summary":"Time de produto","description":"Datas do time","timeZone":"America/Sao_Paulo"}
+],"nextPageToken":"p2"}

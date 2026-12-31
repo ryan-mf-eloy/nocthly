@@ -6,6 +6,9 @@ public enum BackendID: String, Codable, CaseIterable, Sendable {
     case claudeCLI, codexCLI, antigravityCLI
     case appleOnDevice
 
+    /// Who answers when the person did not choose: the subscriptions they already pay for, then the keys, then the on-device model.
+    public static let automaticOrder: [BackendID] = [.claudeCLI, .codexCLI, .antigravityCLI, .anthropicAPI, .openAIAPI, .geminiAPI, .appleOnDevice]
+
     public var usesSubscription: Bool {
         switch self {
         case .claudeCLI, .codexCLI, .antigravityCLI: true
@@ -132,6 +135,9 @@ public struct AgentRequest: Sendable {
     public var sessionID: String?
     /// False when nothing will continue this request, so a command-line app should not save it to its own history.
     public var keepsSession: Bool
+    /// The bytes of the files that go whole, by id. Only services whose models open them get any. `.file` parts that are not
+    /// here are only a mention.
+    public var originals: [UUID: Data] = [:]
 
     public init(
         model: String, system: String, messages: [ChatMessage], tools: [ToolDescriptor] = [],
@@ -212,6 +218,8 @@ public protocol TextGenerating: Sendable {
 
 /// What the assistant screen shows while a turn runs.
 public enum AssistantUpdate: Hashable, Sendable {
+    /// A file is being read for a model that does not open it. `nil` when that is over.
+    case reading(FileAttachment?)
     /// The message being written; replaces the previous version with the same id.
     case message(ChatMessage)
     case toolStarted(ToolCall, ToolDescriptor?)
@@ -224,12 +232,17 @@ public struct AssistantContext: Hashable, Sendable {
     /// Extra facts for this turn, e.g. the running meeting. Marked as untrusted data in the prompt.
     public var notes: [String]
     public var images: [ImageAttachment]
+    /// Already in `AttachmentsRepository`.
+    public var files: [FileAttachment]
     public var purpose: ModelPurpose
     /// The project of a conversation that this turn starts. One that exists keeps its own.
     public var projectID: UUID?
-    public init(notes: [String] = [], images: [ImageAttachment] = [], purpose: ModelPurpose = .assistant, projectID: UUID? = nil) {
+    public init(
+        notes: [String] = [], images: [ImageAttachment] = [], files: [FileAttachment] = [], purpose: ModelPurpose = .assistant, projectID: UUID? = nil
+    ) {
         self.notes = notes
         self.images = images
+        self.files = files
         self.purpose = purpose
         self.projectID = projectID
     }

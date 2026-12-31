@@ -4,21 +4,31 @@ import SwiftUI
 /// What a service answered, drawn the way that kind of thing is best seen. It lies on the panel like the text around
 /// it: the service's mark beside its name, then the content.
 public struct WidgetView: View {
-    private let widget: WidgetModel
+    private let original: WidgetModel
+    private let id: String
+    private let date: Date?
     private let onOpen: (URL) -> Void
+    @Environment(\.widgetDesk) private var desk
     @Environment(\.widgetAppView) private var appView
     @Environment(\.nFixedNow) private var fixedNow
 
-    /// - Parameter onOpen: a click on an item, a link or the name of the service. Only web and mail addresses arrive
-    ///   here.
-    public init(widget: WidgetModel, onOpen: @escaping (URL) -> Void) {
-        self.widget = widget
+    /// - Parameters:
+    ///   - id: tells it from the others on the screen, which may show the same thing.
+    ///   - date: when the service answered. What was done before shows on it already.
+    ///   - onOpen: a click on an item, a link or the name of the service. Only web and mail addresses arrive here.
+    public init(widget: WidgetModel, id: String = "", date: Date? = nil, onOpen: @escaping (URL) -> Void) {
+        original = widget
+        self.id = id
+        self.date = date
         self.onOpen = onOpen
     }
 
+    /// With what was done from here since the service answered.
+    private var widget: WidgetModel { desk.map { original.after($0.deeds, since: date) } ?? original }
+
     public var body: some View {
         VStack(alignment: .leading, spacing: spacing) {
-            NServiceHead(id: widget.serviceID, name: widget.serviceName, place: place, action: headAction)
+            NServiceHead(id: widget.serviceID, name: widget.serviceName, account: widget.account, place: place, action: headAction)
             content
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -26,6 +36,10 @@ public struct WidgetView: View {
             open(url)
             return .handled
         })
+        .environment(\.nWidgetSource, WidgetSource(
+            card: id, connectionID: original.connectionID, serviceID: original.serviceID, name: ServiceName.localized(original.serviceName, id: original.serviceID), account: original.account,
+            date: date
+        ))
         .tint(NTheme.accentText)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(widget.serviceName): \(widget.title)")
@@ -35,19 +49,25 @@ public struct WidgetView: View {
 
     /// Rows bring their own space above them.
     private var spacing: CGFloat {
-        if widget.about != nil || widget.figure != nil { return NTheme.Space.m }
+        if showsAbout || widget.figure != nil { return NTheme.Space.m }
         return if case .list = widget.content { NTheme.Space.xs } else { NTheme.Space.m }
     }
 
     private var place: String? {
         if let place = widget.place { return place }
         // The thing itself is named below.
-        if widget.about != nil || (widget.figure != nil && widget.figure?.label == widget.title) { return nil }
+        if showsAbout || (widget.figure != nil && widget.figure?.label == widget.title) { return nil }
         guard case .events(let events) = widget.content else { return widget.title == widget.serviceName ? nil : widget.title }
         let days = days(of: all(events))
         guard let first = days.first else { return widget.title }
         if days.count == 1 { return format.heading(ofDay: first.date) }
         return first.date >= format.calendar.startOfDay(for: format.now) ? L("próximos dias", "coming days") : nil
+    }
+
+    /// In a chat it is only what an answer goes to.
+    private var showsAbout: Bool {
+        if case .thread(let rows) = widget.content, !rows.allSatisfy({ $0.mail != nil }) { return false }
+        return widget.about != nil
     }
 
     private func all(_ events: [CalendarEvent]) -> [NEvent] { events.map(NEvent.init) + (widget.freeTimes ?? []).map(NEvent.free) }
@@ -97,7 +117,7 @@ public struct WidgetView: View {
                         MeetingRow(row: row, meeting: meeting, format: format, timeWidth: timeWidth)
                     }
                 } else if let page = row.page {
-                    LinkRow(url: row.url, label: PageRow.spoken(row, page, format), onOpen: open) {
+                    ActionRow(row: row, label: PageRow.spoken(row, page, format), onOpen: open) {
                         PageRow(row: row, page: page, serviceID: id, format: format)
                     }
                 } else {
@@ -110,9 +130,10 @@ public struct WidgetView: View {
     @ViewBuilder
     private func thread(_ rows: [WidgetModel.Row]) -> some View {
         if rows.allSatisfy({ $0.mail != nil }) {
-            MailPage(subject: widget.about?.title ?? widget.title, rows: rows, onOpen: open)
+            MailPage(subject: widget.about?.title ?? widget.title, rows: rows, about: widget.about, onOpen: open)
         } else {
             MessageList(rows: rows, serviceID: widget.serviceID, onOpen: open)
+            if let about = widget.about { ActionPanel(row: about, onOpen: open) }
         }
     }
 
@@ -125,6 +146,7 @@ public struct WidgetView: View {
         } else {
             NDayLines(all, onOpen: open)
         }
+        InvitationList(events: events, onOpen: open)
     }
 
     // MARK: One thing
@@ -136,11 +158,10 @@ public struct WidgetView: View {
             case .issue(let issue): IssuePage(row: about, issue: issue, serviceID: widget.serviceID, markdown: markdown, onOpen: open)
             case .meeting(let meeting): MeetingPage(row: about, meeting: meeting, markdown: markdown, onOpen: open)
             case .mail(var mail):
-                MailPage(subject: about.title, rows: [Self.row(about, saying: markdown, in: &mail)], onOpen: open)
+                MailPage(subject: about.title, rows: [Self.row(about, saying: markdown, in: &mail)], about: about, onOpen: open)
             case .page, .message, nil:
                 PageReader(
-                    title: about.title, page: about.page, support: support(of: about), serviceID: widget.serviceID, markdown: markdown,
-                    onOpen: open
+                    row: about, support: support(of: about), serviceID: widget.serviceID, markdown: markdown, onOpen: open
                 )
             }
         } else if markdown.allSatisfy(\.isWhitespace) {
@@ -169,6 +190,7 @@ public struct WidgetView: View {
                 if let about = widget.about {
                     Text(about.title).nText(.heading, NTheme.textPrimary).fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
+                    ActionPanel(row: about, onOpen: open)
                 }
                 FieldsContent(fields: fields)
             }

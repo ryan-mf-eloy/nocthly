@@ -19,6 +19,19 @@ public struct MeetingStore: MeetingsRepository {
         }
     }
 
+    /// An id is the one of the series, an "@" and what tells the occurrence. "A" is what comes after "@".
+    public func meetings(inSeries series: String, limit: Int) async throws -> [Meeting] {
+        try await database.read { db in
+            try Row.fetchAll(
+                db, sql: """
+                    SELECT * FROM meeting
+                    WHERE calendarEventID = ?1 OR (calendarEventID >= ?1 || '@' AND calendarEventID < ?1 || 'A')
+                    ORDER BY startedAt DESC, pk DESC LIMIT ?2
+                    """, arguments: [series, max(limit, 0)]
+            ).map(Meeting.init(row:)).filter { $0.event?.series == series }
+        }
+    }
+
     public func digests(of ids: [UUID]) async throws -> [UUID: MeetingDigest] {
         guard !ids.isEmpty else { return [:] }
         return try await database.read { db in
@@ -78,16 +91,28 @@ public struct MeetingStore: MeetingsRepository {
     public func save(_ meeting: Meeting) async throws {
         try await database.write([.meetings]) { db in
             try db.execute(sql: """
-                INSERT INTO meeting (id, title, appName, startedAt, endedAt, attendees, calendarEventID, summary, projectID)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, \(ProjectStore.existing))
+                INSERT INTO meeting (id, title, appName, startedAt, endedAt, attendees, calendarEventID, event, language, summary, projectID)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \(ProjectStore.existing))
                 ON CONFLICT (id) DO UPDATE SET
                     title = excluded.title, appName = excluded.appName, startedAt = excluded.startedAt,
                     endedAt = excluded.endedAt, attendees = excluded.attendees,
-                    calendarEventID = excluded.calendarEventID, summary = excluded.summary
+                    language = excluded.language, summary = excluded.summary
                 """, arguments: [
                     meeting.id, meeting.title, meeting.appName, meeting.startedAt.stored, meeting.endedAt?.stored,
-                    try JSONColumn.encode(meeting.attendees), meeting.calendarEventID, meeting.summary, meeting.projectID,
+                    try JSONColumn.encode(meeting.attendees), meeting.event?.id, try meeting.event.map(JSONColumn.encode), meeting.language,
+                    meeting.summary, meeting.projectID,
                 ])
+        }
+    }
+
+    public func link(_ id: UUID, to event: CalendarEvent?) async throws {
+        try await database.write([.meetings]) { db in
+            guard var meeting = try Row.fetchOne(db, sql: "SELECT * FROM meeting WHERE id = ?", arguments: [id]).map(Meeting.init(row:)) else { return }
+            meeting.link(to: event)
+            try db.execute(
+                sql: "UPDATE meeting SET title = ?, attendees = ?, calendarEventID = ?, event = ? WHERE id = ?",
+                arguments: [meeting.title, try JSONColumn.encode(meeting.attendees), meeting.event?.id, try meeting.event.map(JSONColumn.encode), id]
+            )
         }
     }
 
@@ -141,10 +166,17 @@ public struct MeetingStore: MeetingsRepository {
     public func delete(id: UUID) async throws {
         try FileManager.default.removeItemIfPresent(at: path(for: id))
         try await database.write([.meetings, .notes]) { db in
-            try db.execute(sql: "DELETE FROM meeting WHERE id = ?", arguments: [id])
-            try db.execute(sql: "UPDATE note SET meetingID = NULL WHERE meetingID = ?", arguments: [id])
+            try Self.remove(id, from: db)
         }
         await database.forgetWords(in: "segment_search")
+    }
+
+    /// Its note stays, and keeps the event that it was with through it.
+    private static func remove(_ id: UUID, from db: Database) throws {
+        try db.execute(sql: """
+            UPDATE note SET meetingID = NULL, event = coalesce(event, (SELECT event FROM meeting WHERE id = ?1)) WHERE meetingID = ?1
+            """, arguments: [id])
+        try db.execute(sql: "DELETE FROM meeting WHERE id = ?", arguments: [id])
     }
 
     /// Deletes the finished meetings that ended before `date`, as if the person had deleted each one.
@@ -156,10 +188,7 @@ public struct MeetingStore: MeetingsRepository {
         guard !old.isEmpty else { return 0 }
         for id in old { try FileManager.default.removeItemIfPresent(at: path(for: id)) }
         try await database.write([.meetings, .notes]) { db in
-            for id in old {
-                try db.execute(sql: "DELETE FROM meeting WHERE id = ?", arguments: [id])
-                try db.execute(sql: "UPDATE note SET meetingID = NULL WHERE meetingID = ?", arguments: [id])
-            }
+            for id in old { try Self.remove(id, from: db) }
         }
         await database.forgetWords(in: "segment_search")
         return old.count
@@ -235,10 +264,14 @@ public struct MeetingStore: MeetingsRepository {
 
 private extension Meeting {
     init(row: Row) throws {
+        let start = Date(stored: row["startedAt"]), end = (row["endedAt"] as Double?).map(Date.init(stored:))
+        // Before version 6 only the id was kept.
+        let event = try (row["event"] as String?).map { try JSONColumn.decode(LinkedEvent.self, from: $0) }
+            ?? (row["calendarEventID"] as String?).map { LinkedEvent(id: $0, start: start, end: end ?? start) }
         self.init(
-            id: row["id"], title: row["title"], appName: row["appName"], startedAt: Date(stored: row["startedAt"]),
-            endedAt: (row["endedAt"] as Double?).map(Date.init(stored:)), attendees: try JSONColumn.decode(from: row["attendees"]),
-            calendarEventID: row["calendarEventID"], summary: row["summary"], projectID: row["projectID"]
+            id: row["id"], title: row["title"], appName: row["appName"], startedAt: start, endedAt: end,
+            attendees: try JSONColumn.decode(from: row["attendees"]), event: event, language: row["language"], summary: row["summary"],
+            projectID: row["projectID"]
         )
     }
 }

@@ -9,10 +9,16 @@ import FoundationNetworking
 
 actor MemoryConnections: ConnectionsRepository {
     private(set) var saved: [ConnectionConfig]
-    init(_ saved: [ConnectionConfig] = []) { self.saved = saved }
+    private var used: Set<String>
+    init(_ saved: [ConnectionConfig] = [], used: Set<String> = []) {
+        self.saved = saved
+        self.used = used.union(saved.compactMap(\.toolKey))
+    }
 
     func connections() -> [ConnectionConfig] { saved }
+    func usedToolKeys() -> Set<String> { used }
     func save(_ connection: ConnectionConfig) {
+        if let key = connection.toolKey { used.insert(key) }
         if let index = saved.firstIndex(where: { $0.id == connection.id }) {
             saved[index] = connection
         } else {
@@ -91,14 +97,15 @@ struct Harness {
 
     init(
         _ configs: [ConnectionConfig] = [], opener: LinkOpener, approval: ApprovalDecision = .allowOnce,
-        reserved: Set<String> = [], attempts: Int = 5, accepts: Bool = true,
-        secrets: InMemorySecretStore = InMemorySecretStore(), openURL: @escaping @Sendable (URL) async -> Void = { _ in }
+        reserved: Set<String> = [], attempts: Int = 5, accepts: Bool = true, repository: MemoryConnections? = nil,
+        secrets: InMemorySecretStore = InMemorySecretStore(), registration: ServiceRegistration = .init(), openURL: @escaping @Sendable (URL) async -> Void = { _ in }
     ) {
-        repository = MemoryConnections(configs)
+        let repository = repository ?? MemoryConnections(configs)
+        self.repository = repository
         self.secrets = secrets
         approvals = Approvals(approval)
         manager = ConnectionManager(
-            repository: repository, secrets: secrets, approvals: approvals, reservedToolNames: reserved,
+            repository: repository, secrets: secrets, approvals: approvals, reservedToolNames: reserved, registration: registration,
             confirmCertificate: { _ in accepts }, openURL: openURL, opener: opener,
             retry: .init(attempts: attempts, delay: { _ in .milliseconds(1) })
         )
@@ -135,8 +142,10 @@ extension ConnectionConfig {
         ConnectionConfig(name: name, transport: .http(url: URL(string: "https://mcp.acme.test/mcp")!), policies: policies)
     }
 
+    /// With a token where the service takes one, which needs nothing else.
     static func service(_ id: String) -> ConnectionConfig {
-        let entry = ConnectionCatalog.entry(id: id)!
+        var entry = ConnectionCatalog.entry(id: id)!
+        entry = entry.ways.first { $0.signIn == .token } ?? entry
         return ConnectionConfig(name: entry.name, catalogID: id, transport: entry.transport, auth: entry.auth)
     }
 }

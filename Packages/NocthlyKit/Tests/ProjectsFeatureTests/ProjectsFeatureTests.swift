@@ -202,6 +202,18 @@ struct ProjectPageTests {
         #expect(model.phase == .missing)
     }
 
+    @Test func deletingSaysThatWhatTheAssistantKnowsGoesToo() async {
+        var services = services
+        (services.glossary, services.memories, services.knowledge) = (DemoGlossary([GlossaryTerm(term: "OKR")]), DemoMemories([]), DemoKnowledge([]))
+        let some = ProjectModel(ProjectSamples.auroraID, services: services, notch: notch)
+        await some.load()
+        #expect(some.farewell == some.glance.farewell, "what counts everywhere stays")
+        services.memories = DemoMemories([Memory(text: "Prefere e-mail", projectID: ProjectSamples.auroraID)])
+        let known = ProjectModel(ProjectSamples.auroraID, services: services, notch: notch)
+        await known.load()
+        #expect(known.farewell.hasPrefix(known.glance.farewell) && known.farewell != known.glance.farewell)
+    }
+
     @Test func askingOpensAConversationThatBelongsToIt() async {
         let model = await page()
         model.ask()

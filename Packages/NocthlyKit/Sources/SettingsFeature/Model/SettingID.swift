@@ -9,21 +9,23 @@ nonisolated enum SettingsFold: Hashable, Sendable {
 /// Every setting that can be looked for: where it is, what it is called and what people may call it instead.
 nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
     // Geral
-    case mainShortcut, otherShortcuts, language, openAtLogin, screen, opensWithKeyboard, outsideClick
+    case mainShortcut, otherShortcuts, opensWithPull, language, dictationLanguage, openAtLogin, screen, opensWithKeyboard, outsideClick
     // Aparência
     case background, translucency, motion
     // Inteligência
-    case claude, chatGPT, gemini, onThisMac, assistantModel, meetingModel, otherModels, instructions
+    case claude, chatGPT, gemini, onThisMac, assistantModel, meetingModel, otherModels
+    // Assistente
+    case name, role, tone, answerLength, answerLanguage, instructions, knowledge, glossary, memory
     // Onde guardar
     case place, meetingImages, captureFiles, noteFiles
     // Reuniões
-    case name, meetingLanguage, calledByName, automaticImages, audio, noticesMeetings, insights, meetingNote, meetingDays, transcription
+    case transcription, beforeMeetings, calledByName, automaticImages, audio, noticesMeetings, insights, meetingNote, meetingDays
     // Capturas
     case imageFormat, opensEditor, copies, screenshotPointer, quality, systemSound, microphone, frameRate, recordingPointer, captureFolder
     // Notas
     case textSize, notesFolder
     // Copiados
-    case clipboardHistory, clipboardPause, clipboardDays, clipboardSecrets, clipboardApps, clipboardErasure
+    case clipboardHistory, clipboardPause, clipboardDays, clipboardPreviews, clipboardSecrets, clipboardApps, clipboardErasure
     // Tocando agora
     case player, playerWhenClosed, playerTracks, playerOfficial, playerSource
     // Privacidade
@@ -31,15 +33,16 @@ nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
 
     var section: SettingsSection {
         switch self {
-        case .mainShortcut, .otherShortcuts, .language, .openAtLogin, .screen, .opensWithKeyboard, .outsideClick: .general
+        case .mainShortcut, .otherShortcuts, .opensWithPull, .language, .dictationLanguage, .openAtLogin, .screen, .opensWithKeyboard, .outsideClick: .general
         case .background, .translucency, .motion: .appearance
-        case .claude, .chatGPT, .gemini, .onThisMac, .assistantModel, .meetingModel, .otherModels, .instructions: .ai
+        case .claude, .chatGPT, .gemini, .onThisMac, .assistantModel, .meetingModel, .otherModels: .ai
+        case .name, .role, .tone, .answerLength, .answerLanguage, .instructions, .knowledge, .glossary, .memory: .assistant
         case .place, .meetingImages, .captureFiles, .noteFiles: .storage
-        case .name, .meetingLanguage, .calledByName, .automaticImages, .audio, .noticesMeetings, .insights, .meetingNote, .meetingDays, .transcription: .meetings
+        case .beforeMeetings, .calledByName, .automaticImages, .audio, .noticesMeetings, .insights, .meetingNote, .meetingDays, .transcription: .meetings
         case .imageFormat, .opensEditor, .copies, .screenshotPointer, .quality, .systemSound, .microphone, .frameRate, .recordingPointer,
              .captureFolder: .capture
         case .textSize, .notesFolder: .notes
-        case .clipboardHistory, .clipboardPause, .clipboardDays, .clipboardSecrets, .clipboardApps, .clipboardErasure: .clipboard
+        case .clipboardHistory, .clipboardPause, .clipboardDays, .clipboardPreviews, .clipboardSecrets, .clipboardApps, .clipboardErasure: .clipboard
         case .player, .playerWhenClosed, .playerTracks, .playerOfficial, .playerSource: .player
         case .hiding, .closesInCalls, .dataFlow, .permissions, .allowedTools, .export, .erasure, .updates, .licences, .introduction: .privacy
         }
@@ -51,9 +54,20 @@ nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
         case .otherShortcuts: .shortcuts
         case .otherModels: .answers
         case .instructions: .instructions
-        case .noticesMeetings, .insights, .meetingNote, .meetingDays, .transcription: .meetings
+        case .noticesMeetings, .insights, .meetingNote, .meetingDays: .meetings
         case .frameRate, .recordingPointer, .screenshotPointer: .recordings
         case .erasure: .erasure
+        default: nil
+        }
+    }
+
+    /// The part of the assistant's section it is in.
+    var part: PersonalModel.Part? {
+        switch self {
+        case .name, .role, .tone, .answerLength, .answerLanguage, .instructions: .preferences
+        case .knowledge: .knowledge
+        case .glossary: .glossary
+        case .memory: .memory
         default: nil
         }
     }
@@ -81,7 +95,9 @@ nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
         switch self {
         case .mainShortcut: Words("Abrir ou fechar", "Open or close", "atalho principal tecla teclado chamar hotkey shortcut keyboard key main")
         case .otherShortcuts: Words("Outros atalhos", "Other shortcuts", "tecla teclado perguntar nota rápida capturar gravar esconder pânico copiados colar música tocando hotkey keyboard ask quick note capture record hide panic clipboard paste music playing")
+        case .opensWithPull: Words("Abrir puxando o notch", "Open by pulling the notch", "dois dedos gesto trackpad arrastar deslizar rolar roda mouse baixo two fingers gesture drag swipe scroll wheel down")
         case .language: Words("Idioma", "Language", "língua português inglês tradução portuguese english translation locale")
+        case .dictationLanguage: Words("Idioma do ditado", "Dictation language", "língua falar voz microfone arquivo áudio transcrição falado speak spoken voice microphone file audio transcription")
         case .openAtLogin: Words("Abrir ao iniciar sessão", "Open at login", "login ligar iniciar automático startup launch boot start")
         case .screen: Words("Tela", "Screen", "monitor display ponteiro externo pointer external")
         case .opensWithKeyboard: Words("Abrir pronto para digitar", "Open ready to type", "teclado foco escrever cursor keyboard focus write")
@@ -96,21 +112,28 @@ nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
         case .assistantModel: Words("Assistente", "Assistant", "modelo esforço raciocínio pensar ia inteligência model effort reasoning think ai intelligence")
         case .meetingModel: Words("Reuniões", "Meetings", "modelo esforço resposta resumo ia model effort answer summary ai")
         case .otherModels: Words("Outras tarefas", "Other tasks", "modelo resumo título rápidas model summary titles quick")
-        case .instructions: Words("Instruções", "Instructions", "personalizar tom prompt sistema custom tone system")
+        case .name: Words("Como chamam você", "What people call you", "nome apelido name nickname alias")
+        case .role: Words("O que você faz", "What you do", "trabalho cargo profissão área sobre mim job role work about me profession")
+        case .tone: Words("Tom", "Tone", "estilo jeito voz personalidade direto formal amigável style voice personality friendly")
+        case .answerLength: Words("Tamanho das respostas", "Length of the answers", "curta breve longa detalhada short brief long detailed size")
+        case .answerLanguage: Words("Idioma das respostas", "Language of the answers", "língua responder português inglês answer english portuguese")
+        case .instructions: Words("Instruções", "Instructions", "personalizar tom prompt sistema preferências custom tone system preferences")
+        case .knowledge: Words("Conhecimento", "Knowledge", "arquivos pastas documentos pdf consultar base contexto files folders documents context look up")
+        case .glossary: Words("Jargões", "Glossary", "termos siglas palavras vocabulário dicionário glossário pronúncia terms acronyms words vocabulary dictionary jargon")
+        case .memory: Words("Memória", "Memory", "lembrar lembranças esquecer aprender remember memories forget learn")
         case .place: Words("Onde guardar", "Where to save", "pasta nuvem drive dropbox google icloud onedrive box obsidian folder cloud storage location")
         case .meetingImages: Words("Arquivos das reuniões", "Meeting files", "imagens fotos slides telas transcrição images photos screenshots transcript")
         case .captureFiles: Words("Capturas e gravações", "Captures and recordings", "arquivos pasta files folder")
         case .noteFiles: Words("Notas em Markdown", "Notes as Markdown", "md arquivos exportar obsidian files export")
-        case .name: Words("Como chamam você", "What people call you", "nome apelido name nickname alias")
-        case .meetingLanguage: Words("Idioma falado", "Spoken language", "língua transcrição reunião transcription meeting")
+        case .beforeMeetings: Words("Avisar antes da reunião", "Tell me before a meeting", "notificação notificações lembrete lembrar minutos agenda calendário evento notification reminder remind minutes calendar event")
         case .calledByName: Words("Avisar quando chamarem você", "Tell me when my name comes up", "nome alerta resposta name alert answer")
         case .automaticImages: Words("Imagens automáticas", "Automatic images", "fotos captura tela compartilhada slides photos screenshots shared screen")
         case .audio: Words("Guardar o áudio", "Keep the audio", "som gravação voz sound recording voice")
-        case .noticesMeetings: Words("Perceber reuniões", "Notice meetings", "detectar chamada automático detect call zoom meet teams")
+        case .noticesMeetings: Words("Avisar das reuniões", "Meeting notices", "perceber detectar chamada automático repetir silenciar sempre nunca notice detect call repeat mute always never zoom meet teams")
         case .insights: Words("Ideias ao vivo", "Live insights", "sugestões suggestions")
         case .meetingNote: Words("Criar nota com o resumo", "Create a note with the summary", "ata resumo minutes recap")
         case .meetingDays: Words("Apagar reuniões depois de", "Erase meetings after", "dias prazo guardar por tempo limite retenção days keep for limit retention")
-        case .transcription: Words("Transcrição", "Transcription", "motor multilíngue vozes nemotron engine multilingual voices speech")
+        case .transcription: Words("Transcrição", "Transcription", "motor multilíngue vozes nemotron deepgram elevenlabs nuvem chave rápida engine multilingual voices speech cloud key fast")
         case .imageFormat: Words("Formato", "Format", "png jpeg heic imagem image")
         case .opensEditor: Words("Abrir o editor", "Open the editor", "editar anotar edit annotate markup")
         case .copies: Words("Copiar na hora", "Copy right away", "área de transferência clipboard")
@@ -126,6 +149,7 @@ nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
         case .clipboardHistory: Words("Guardar o que eu copio", "Keep what I copy", "histórico área de transferência colar ligar desligar clipboard history paste turn on off")
         case .clipboardPause: Words("Pausar", "Pause", "parar copiados suspender hora stop hour hold")
         case .clipboardDays: Words("Apagar depois de", "Erase after", "dias prazo guardar por tempo limite itens days keep for limit items")
+        case .clipboardPreviews: Words("Prévia dos links", "Link previews", "site página imagem título internet rede open graph website page picture title network")
         case .clipboardSecrets: Words("O que parece segredo", "What looks like a secret", "senha chave token cartão password key card")
         case .clipboardApps: Words("Apps que ficam de fora", "Apps left out", "excluir ignorar senhas 1password bitwarden aplicativos exclude ignore passwords applications")
         case .clipboardErasure: Words("Apagar o histórico", "Erase the history", "limpar excluir copiados clear delete remove")

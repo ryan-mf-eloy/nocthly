@@ -6,6 +6,8 @@ nonisolated struct ToolService: Hashable, Sendable {
     var name: String
     /// A catalogue id, or one of Nocthly's own screens.
     var iconID: String?
+    /// Which of the accounts of the service, when there is more than one.
+    var account: String?
 }
 
 /// Something the assistant did or is doing, and how it went.
@@ -28,14 +30,19 @@ nonisolated struct ToolActivity: Hashable, Identifiable, Sendable {
     var state = State.running
     var result: ToolResult?
     var widget: WidgetModel?
+    private(set) var finishedAt: Date?
 
     var isActive: Bool { state == .running || state == .waiting }
+
+    /// What it did to what the assistant remembers.
+    var memoryChange: MemoryChange? { result.flatMap(MemoryChange.init) }
 
     /// The one argument that tells this call from another: a search, a title, an address.
     var detail: String? { ToolText.mainValue(of: arguments) }
 
-    mutating func finish(with result: ToolResult, widget: WidgetModel?) {
+    mutating func finish(with result: ToolResult, widget: WidgetModel?, at date: Date?) {
         self.result = result
+        finishedAt = date
         self.widget = widget
         state = Self.state(of: result)
     }
@@ -59,9 +66,12 @@ nonisolated struct ToolCatalog: Sendable {
     private var tools: [String: ToolDescriptor] = [:]
     private var services: [UUID: ToolService] = [:]
 
-    init(states: [ConnectionState] = []) {
+    init(states: [ConnectionState] = [], entries: [CatalogEntry] = []) {
+        let accounts = ServiceAccounts(states.map(\.config), catalog: entries)
         for state in states {
-            services[state.id] = ToolService(name: state.config.name, iconID: state.config.catalogID)
+            services[state.id] = ToolService(
+                name: ServiceName.localized(accounts.service(of: state.config), id: state.config.catalogID), iconID: state.config.catalogID, account: accounts.label(of: state.id)
+            )
             for tool in state.tools { tools[tool.name] = tool }
         }
     }
@@ -87,6 +97,7 @@ nonisolated struct ToolCatalog: Sendable {
     func service(of request: ApprovalRequest) -> ToolService {
         var service = service(of: request.tool, name: request.tool.name)
         if !request.destination.isEmpty { service.name = request.destination }
+        service.account = request.account
         return service
     }
 
@@ -98,6 +109,8 @@ nonisolated struct ToolCatalog: Sendable {
         case "calendar": ToolService(name: L("Calendário", "Calendar"), iconID: "calendar")
         case "reminder": ToolService(name: L("Lembretes", "Reminders"), iconID: "reminders")
         case "screen": ToolService(name: L("Tela", "Screen"), iconID: "captures")
+        case "knowledge": ToolService(name: L("Conhecimento", "Knowledge"), iconID: "knowledge")
+        case "memory": ToolService(name: L("Memória", "Memory"), iconID: "memory")
         // From a service that is no longer connected.
         default: ToolService(name: ToolText.humanized(String(name.prefix { $0 != "_" })))
         }

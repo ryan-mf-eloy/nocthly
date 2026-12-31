@@ -176,6 +176,10 @@ final class PastMeetingModel {
         }
     }
 
+    func link(to event: CalendarEvent?) async {
+        do { try await services.meetings.link(meetingID, to: event) } catch { report(error) }
+    }
+
     func beginEditing() {
         original = record?.meeting.summary ?? ""
         draft = original

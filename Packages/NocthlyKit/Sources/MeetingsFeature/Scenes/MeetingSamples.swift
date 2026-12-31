@@ -80,6 +80,15 @@ nonisolated enum MeetingSamples {
         ]
     }
 
+    /// The next one waits for an answer, and so does the last one.
+    static var invitations: [CalendarEvent] {
+        var events = events
+        events[0].reply = .pending
+        events[2].reply = .accepted
+        events[3].reply = .pending
+        return events
+    }
+
     // MARK: Past meetings
 
     static let pastID = DemoData.pastMeeting.id
@@ -140,13 +149,25 @@ nonisolated enum MeetingSamples {
             return MeetingRecord(meeting: meeting, insights: insights)
         }
         return [
-            record(meeting(30, L("Papo semanal com Marina", "Weekly chat with Marina"), "FaceTime", daysAgo: 0, hoursAgo: 1.6, minutes: 28, ["Marina Alves"]), tasks: 3),
+            record(meeting(30, L("Papo semanal com Marina", "Weekly chat with Marina"), "FaceTime", daysAgo: 0, hoursAgo: 1.6, minutes: 28, ["Marina Alves"], calendar: "#A79BFF"), tasks: 3),
             past,
-            record(meeting(32, L("Entrevista com cliente", "Customer interview"), "Zoom", daysAgo: 2, minutes: 46, ["Lia Prado", "Theo Brandt"], in: DemoData.clientProjectID), decisions: 1),
+            record(meeting(32, L("Entrevista com cliente", "Customer interview"), "Zoom", daysAgo: 2, minutes: 46, ["Lia Prado", "Theo Brandt"], in: DemoData.clientProjectID, calendar: "#4C8DF6"), decisions: 1),
             withoutSummary,
-            record(meeting(34, L("Demonstração para vendas", "Demo for sales"), "Microsoft Teams", daysAgo: 8, minutes: 61, ["Priya Nair", "Jonas Weber", "Sam Ito", "Lia Prado"], in: DemoData.clientProjectID), tasks: 1),
+            record(meeting(34, L("Demonstração para vendas", "Demo for sales"), "Microsoft Teams", daysAgo: 8, minutes: 61, ["Priya Nair", "Jonas Weber", "Sam Ito", "Lia Prado"], in: DemoData.clientProjectID, calendar: "#6FCF97"), tasks: 1),
             record(meeting(35, L("Suporte do beta", "Beta support"), "Slack", daysAgo: 11, minutes: 17, ["Theo Brandt"], in: DemoData.launchProjectID)),
         ]
+    }
+
+    /// The next one, already in its third week.
+    static var series: (events: [CalendarEvent], records: [MeetingRecord]) {
+        var next = events
+        next[0].id = "weekly@3"
+        let earlier = [(41, 7.0, "weekly@2"), (42, 14.0, "weekly@1")].map { number, days, event in
+            var meeting = meeting(number, next[0].title, "Google Meet", daysAgo: days, minutes: 41, next[0].attendees, calendar: next[0].colorHex)
+            meeting.event?.id = event
+            return MeetingRecord(meeting: meeting)
+        }
+        return (next, earlier + history)
     }
 
     /// Where the calls and events belong, as the meetings before them would tell.
@@ -158,16 +179,28 @@ nonisolated enum MeetingSamples {
         DetectedMeeting(bundleID: "us.zoom.xos", appName: "Zoom", title: L("Alinhamento de design", "Design sync"))
     }
 
+    /// In an app without a mark in the catalog.
+    static var appCall: DetectedMeeting {
+        DetectedMeeting(bundleID: "com.apple.FaceTime", appName: "FaceTime", title: L("Papo semanal", "Weekly chat"))
+    }
+
     private static func line(_ number: Int, _ source: AudioSource, _ speaker: String?, _ text: String, _ start: TimeInterval) -> TranscriptSegment {
         TranscriptSegment(id: id(number), source: source, speaker: speaker, text: text, start: start, end: start + 6)
     }
 
     private static func meeting(
         _ number: Int, _ title: String, _ app: String, daysAgo: Double, hoursAgo: Double = 0, minutes: Double, _ people: [String],
-        in project: UUID? = nil
+        in project: UUID? = nil, calendar: String? = nil
     ) -> Meeting {
         let start = DemoData.now.addingTimeInterval(-daysAgo * 86_400 - hoursAgo * 3600)
-        return Meeting(id: id(number), title: title, appName: app, startedAt: start, endedAt: start.addingTimeInterval(minutes * 60), attendees: people, projectID: project)
+        // The clocks of people never start with the event.
+        let event = calendar.map { color in
+            LinkedEvent(id: "p\(number)", title: title, start: start.addingTimeInterval(-180), end: start.addingTimeInterval(1800), calendarName: "", colorHex: color)
+        }
+        return Meeting(
+            id: id(number), title: title, appName: app, startedAt: start, endedAt: start.addingTimeInterval(minutes * 60), attendees: people,
+            event: event, language: "pt-BR", projectID: project
+        )
     }
 }
 
@@ -177,12 +210,15 @@ nonisolated struct SampleMeetingControl: MeetingControlling {
     var call: DetectedMeeting?
     var answer = ""
     var finishesAnswer = true
+    /// What the app thinks the call is.
+    var event: CalendarEvent?
     /// By the id of an event or the program of a call.
     var places: [String: UUID] = [:]
 
     func live() -> AsyncStream<LiveMeeting?> { AsyncStream { $0.yield(current) } }
     func mentions() -> AsyncStream<MeetingMention> { AsyncStream { _ in } }
     func detected() -> AsyncStream<DetectedMeeting?> { AsyncStream { $0.yield(call) } }
+    func suggestedEvent(for meeting: DetectedMeeting?) -> CalendarEvent? { event }
     func suggestedProject(for meeting: DetectedMeeting?, event: CalendarEvent?) -> UUID? {
         [event?.id, meeting?.bundleID].compactMap(\.self).compactMap { places[$0] }.first
     }

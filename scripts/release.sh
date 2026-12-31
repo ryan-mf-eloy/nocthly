@@ -39,10 +39,15 @@ if [ -n "${NOTARY_KEY_P8:-}" ] && ! $is_developer_id; then
   echo "Apple only notarizes what is signed with a Developer ID Application certificate"; exit 1
 fi
 
+# What this copy is called at Google, Microsoft and GitHub, as docs/AGENDAS.md and docs/GITHUB.md say. What is missing here comes from the project.
+for name in GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET MICROSOFT_CLIENT_ID GH_CLIENT_ID GH_CLIENT_SECRET; do
+  [ -z "${!name:-}" ] || echo "$name = ${!name}"
+done > "$work/registration.xcconfig"
+
 # Without the secrets: the build runs code of the packages, and none of it needs them.
 env -u SIGNING_CERT_P12 -u SIGNING_CERT_PASSWORD -u NOTARY_KEY_P8 -u NOTARY_KEY_ID -u NOTARY_ISSUER \
   xcodebuild -project Nocthly.xcodeproj -scheme Nocthly -configuration Release \
-  -derivedDataPath build/Release -destination 'generic/platform=macOS' \
+  -derivedDataPath build/Release -destination 'generic/platform=macOS' -xcconfig "$work/registration.xcconfig" \
   -disableAutomaticPackageResolution -skipMacroValidation -skipPackagePluginValidation \
   ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
   MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="${GITHUB_RUN_NUMBER:-1}" build > artifacts/logs/release.log 2>&1 \

@@ -8,7 +8,7 @@ final class AskModel {
     struct Exchange: Hashable, Identifiable {
         enum State: Hashable {
             case writing, done
-            /// Stopped by the person, or because the panel closed.
+            /// Stopped by the person, who took the meeting away or quit the app.
             case stopped
             case failed(String)
         }
@@ -27,6 +27,9 @@ final class AskModel {
     private(set) var closed: UUID?
     @ObservationIgnored private let control: any MeetingControlling
     @ObservationIgnored private var running: Task<Void, Never>?
+    /// An answer begins to be written, and ends, whatever the screen shows.
+    @ObservationIgnored var onStart: () -> Void = {}
+    @ObservationIgnored var onEnd: (Exchange) -> Void = { _ in }
 
     /// Fast models send many words per second; the screen needs no more than this.
     private static let refreshInterval: Duration = .milliseconds(40)
@@ -75,6 +78,16 @@ final class AskModel {
         running?.cancel()
         running = nil
         if let id = exchanges.last?.id { update(id) { $0.state = .stopped } }
+        if let last = exchanges.last { onEnd(last) }
+    }
+
+    /// Brings an answer in front of everything that came after it.
+    func reveal(_ id: UUID) {
+        guard !isWriting, let index = exchanges.firstIndex(where: { $0.id == id }) else { return }
+        var exchange = exchanges.remove(at: index)
+        exchange.askedAt = Date()
+        exchanges.append(exchange)
+        closed = nil
     }
 
     func close() {
@@ -83,6 +96,7 @@ final class AskModel {
     }
 
     private func run(_ exchange: Exchange) {
+        onStart()
         let answers = control.ask(exchange.question, about: meetingID)
         running = Task { [weak self] in
             var latest = ""
@@ -110,11 +124,12 @@ final class AskModel {
     }
 
     private func end(_ id: UUID, answer: String, state: Exchange.State) {
+        guard exchanges.contains(where: { $0.id == id && $0.state == .writing }) else { return }
         update(id) {
-            guard $0.state == .writing else { return }
             $0.answer = answer
             $0.state = state
         }
+        if let ended = exchanges.first(where: { $0.id == id }) { onEnd(ended) }
     }
 
     private func update(_ id: UUID, _ change: (inout Exchange) -> Void) {

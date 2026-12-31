@@ -138,6 +138,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func measure(_ shell: Shell) {
         guard let screen = NSScreen.screens.first else { return }
+        probe.pullWatch = { shell.pullWatch }
         Task {
             let report = options.measuresOnlyRest ? await probe.rest(notch: shell.notch) : await probe.run(notch: shell.notch, on: screen)
             let encoder = JSONEncoder()

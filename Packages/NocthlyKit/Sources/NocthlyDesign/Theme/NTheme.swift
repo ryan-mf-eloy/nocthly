@@ -7,6 +7,7 @@ public nonisolated enum NTheme {
         public static let panel = NColorValue(white: 0)
         public static let textPrimary = NColorValue(white: 1)
         public static let textSecondary = NColorValue(white: 1, opacity: 0.6)
+        public static let placeholder = NColorValue(white: 1, opacity: 0.5)
         public static let textTertiary = NColorValue(white: 1, opacity: 0.38)
         public static let surface = NColorValue(white: 1, opacity: 0.08)
         public static let surfaceActive = NColorValue(white: 1, opacity: 0.14)
@@ -21,6 +22,7 @@ public nonisolated enum NTheme {
     /// The faint ones with "Increase contrast" on.
     public enum IncreasedContrast {
         public static let textSecondary = NColorValue(white: 1, opacity: 0.85)
+        public static let placeholder = NColorValue(white: 1, opacity: 0.7)
         public static let textTertiary = NColorValue(white: 1, opacity: 0.66)
         public static let surface = NColorValue(white: 1, opacity: 0.16)
         public static let surfaceActive = NColorValue(white: 1, opacity: 0.26)
@@ -31,7 +33,9 @@ public nonisolated enum NTheme {
     public static let panel = Palette.panel.color
     public static let textPrimary = Palette.textPrimary.color
     public static let textSecondary = Color(nsColor: Palette.textSecondary.platformColor(increased: IncreasedContrast.textSecondary))
-    /// Too faint for text that has to be read: placeholders, timestamps, decoration.
+    /// An example in an empty field. In some of them it is all that says what goes there.
+    public static let placeholder = Color(nsColor: Palette.placeholder.platformColor(increased: IncreasedContrast.placeholder))
+    /// Too faint for text that has to be read: timestamps, decoration.
     public static let textTertiary = Color(nsColor: Palette.textTertiary.platformColor(increased: IncreasedContrast.textTertiary))
     /// Text on a white primary button.
     public static let textOnLight = Palette.panel.color

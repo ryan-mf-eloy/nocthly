@@ -80,11 +80,22 @@ enum CalendarMapper {
             joinURL: join, location: (location?.displayText ?? rooms.first).map { context.clipped($0, 120) }, url: GenericMapper.page(item)
         )
         if let color { event.colorHex = color }
+        // An invitation: the person is on the list, and somebody else made it.
+        let own = guests.first { $0.find("self")?.boolValue == true }
+        if let own, item.find("organizer")?.find("self")?.boolValue != true, let thing = Things.event(item, context) {
+            event.reply = own.text("responseStatus").flatMap { answers[$0] } ?? .pending
+            let actions = context.actions(on: thing)
+            event.actions = actions.isEmpty ? nil : actions
+        }
         return event
     }
 
+    private static let answers: [String: EventReply] = [
+        "needsAction": .pending, "accepted": .accepted, "declined": .declined, "tentative": .tentative,
+    ]
+
     /// The colours that Google gives numbers to.
-    private static let googleColors = [
+    static let googleColors = [
         "1": "#7986CB", "2": "#33B679", "3": "#8E24AA", "4": "#E67C73", "5": "#F6BF26", "6": "#F4511E", "7": "#039BE5",
         "8": "#8A8A8A", "9": "#3F51B5", "10": "#0B8043", "11": "#D50000",
     ]

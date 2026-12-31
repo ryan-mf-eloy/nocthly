@@ -8,6 +8,7 @@ import NocthlyDesign
 import NocthlyNotch
 import NocthlyShortcuts
 import NotesFeature
+import SettingsFeature
 import SwiftUI
 
 /// The app as the person knows it: the notch with its screens, the shortcuts, the notices and the activities.
@@ -78,6 +79,9 @@ public final class Shell {
         set { controller.simulatedHousing = newValue }
     }
 
+    /// How two fingers over the closed notch are noticed now. For the measurements.
+    public var pullWatch: [String] { controller.pullWatch }
+
     public func start() {
         services.projectDesk.start(remembering: settings)
         controller.start()
@@ -137,11 +141,13 @@ public final class Shell {
         return false
     }
 
-    /// Writes what is still only in memory: a recording in course, the last words of a note and what was just deleted.
+    /// Writes what is still only in memory: a recording in course, the last words of a note or of a text in the settings, and what was
+    /// just deleted.
     public func finishWork() async {
         async let recording: Void = captures.prepareToQuit()
         async let deletions: Void = MeetingsDesk.shared.finishWork()
         await NotesActions.finishSaving()
+        await SettingsActions.finishSaving()
         await recording
         await deletions
     }

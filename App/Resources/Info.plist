@@ -37,13 +37,29 @@
 	<string>O Nocthly transcreve o áudio das reuniões que você pedir para acompanhar.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>O Nocthly mostra seus próximos eventos e identifica a reunião em curso.</string>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>O Nocthly lê os arquivos e as pastas que você der ao assistente.</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>O Nocthly lê os arquivos e as pastas que você der ao assistente.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>O Nocthly lê os arquivos e as pastas que você der ao assistente.</string>
 	<key>NSFileProviderDomainUsageDescription</key>
-	<string>O Nocthly guarda reuniões e capturas na pasta que você escolheu neste drive.</string>
+	<string>O Nocthly guarda reuniões e capturas na pasta que você escolheu neste drive e lê os arquivos que você der a ele.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>MIT License</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>O Nocthly ouve a sua voz nas reuniões que você pedir para acompanhar e nas gravações de tela com microfone.</string>
+	<string>O Nocthly ouve a sua voz nas reuniões que você pedir para acompanhar, nas gravações de tela com microfone e quando você fala em vez de digitar.</string>
 	<key>NSRemindersFullAccessUsageDescription</key>
 	<string>O Nocthly cria lembretes a partir das tarefas que você escolher.</string>
+	<key>NocthlyGitHubClientID</key>
+	<string>$(GH_CLIENT_ID)</string>
+	<key>NocthlyGitHubClientSecret</key>
+	<string>$(GH_CLIENT_SECRET)</string>
+	<key>NocthlyGoogleClientID</key>
+	<string>$(GOOGLE_CLIENT_ID)</string>
+	<key>NocthlyGoogleClientSecret</key>
+	<string>$(GOOGLE_CLIENT_SECRET)</string>
+	<key>NocthlyMicrosoftClientID</key>
+	<string>$(MICROSOFT_CLIENT_ID)</string>
 </dict>
 </plist>

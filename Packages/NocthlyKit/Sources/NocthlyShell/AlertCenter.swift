@@ -13,8 +13,13 @@ final class AlertCenter {
     private let assistant: AssistantSession
     private let captures: CaptureFlow
     private let certificates: CertificateDesk
+    /// Another one in tests, where many run at once.
+    var desk = MeetingsDesk.shared
     private var tasks: [Task<Void, Never>] = []
+    private var events: EventWatch?
     private var call: DetectedMeeting?
+    /// What the notice of the call offers to assist.
+    private var request: MeetingStartRequest?
     private var certificateNotice: UUID?
     private let quitNotice = UUID()
     /// The person's answers to `askToQuit`.
@@ -39,7 +44,11 @@ final class AlertCenter {
 
     func start() {
         guard tasks.isEmpty else { return }
+        services.calendarDesk?.onArrival = { [weak self] in self?.arrived($0) }
         notch.onPeekAction = { [weak self] peek, action in self?.perform(action, on: peek) }
+        let events = EventWatch(services: services, notch: notch, settings: settings)
+        self.events = events
+        desk.onAnswer = { [notch, services] answer in Task { await MeetingPeeks.announce(answer, services: services, in: notch) } }
         tasks = [
             Task { [weak self, stream = services.meetingControl.detected()] in
                 for await call in stream { await self?.callChanged(to: call) }
@@ -51,13 +60,17 @@ final class AlertCenter {
             follow({ [notch, certificates] in notch.state.isExpanded ? nil : certificates.question }) { [weak self] in
                 self?.announce($0)
             },
-        ]
+        ] + events.start()
     }
 
     func stop() {
         for task in tasks { task.cancel() }
         tasks = []
+        events?.stop()
+        events = nil
         notch.onPeekAction = nil
+        desk.onAnswer = { _ in }
+        services.calendarDesk?.onArrival = { _ in }
     }
 
     /// Asks before quitting. Annotations that were not saved would be lost; everything else is saved on the way out.
@@ -85,6 +98,14 @@ final class AlertCenter {
         )))
     }
 
+    /// The page of the calendars celebrates by itself. Anywhere else, whoever added the account hears it here.
+    private func arrived(_ account: CalendarAccount) {
+        guard notch.state.phase != .expanded(.connections) else { return }
+        notch.send(.show(Peek(
+            symbol: "calendar", service: account.serviceID, title: L("Agenda conectada", "Calendar connected"), message: account.name, route: .connections
+        )))
+    }
+
     private func announce(_ question: CertificateQuestion?) {
         if let certificateNotice { notch.send(.dismissPeek(id: certificateNotice)) }
         certificateNotice = nil
@@ -104,7 +125,7 @@ final class AlertCenter {
         self.call = call
         // The screen may be shared in a moment. The first run stays: it is the person's only way in.
         if isNew, settings.settings.privacy.collapsesWhenCallStarts, notch.state.route != .onboarding { notch.send(.close) }
-        await MeetingPeeks.announce(settings.settings.meetings.detectsMeetings ? call : nil, services: services, in: notch)
+        request = await MeetingPeeks.announce(call, settings: settings.settings.meetings, services: services, in: notch)
     }
 
     private func perform(_ action: Peek.Action, on peek: Peek) {
@@ -115,6 +136,6 @@ final class AlertCenter {
         default: break
         }
         _ = assistant.perform(action, of: peek) || captures.perform(action, on: peek)
-            || MeetingPeeks.perform(action, on: peek, call: call, services: services, notch: notch)
+            || MeetingPeeks.perform(action, on: peek, request: request, settings: settings, services: services, notch: notch)
     }
 }

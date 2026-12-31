@@ -21,7 +21,7 @@ public struct Clip: Codable, Hashable, Identifiable, Sendable {
     /// What is shown and searched: the text, the address, the paths of the files, one per line, or "#RRGGBB". Empty for
     /// an image.
     public var text: String
-    /// Of a link, when the app that copied it said one.
+    /// Of a link, when the app that copied it said one, or else its site.
     public var title: String?
     public var source: Source?
     public var copiedAt: Date

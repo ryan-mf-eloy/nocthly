@@ -32,6 +32,7 @@ nonisolated struct Turn: Hashable, Identifiable, Sendable {
     let id: UUID
     let question: String
     let images: [AttachedImage]
+    let files: [FileAttachment]
     private(set) var blocks: [Block] = []
     /// The model that wrote the last part.
     private(set) var model: ModelRef?
@@ -44,6 +45,7 @@ nonisolated struct Turn: Hashable, Identifiable, Sendable {
         id = first.id
         question = first.role == .user ? first.text : ""
         images = Self.images(in: first)
+        files = first.role == .user ? first.files : []
         for message in messages where message.role == .assistant {
             if let model = message.model { self.model = model }
             var continuesText = false
@@ -58,7 +60,7 @@ nonisolated struct Turn: Hashable, Identifiable, Sendable {
                 case .toolCall(let call):
                     if let tool = tools[call.id] { add(tool) }
                     continuesText = false
-                case .image, .toolResult:
+                case .image, .file, .toolResult:
                     break
                 }
             }

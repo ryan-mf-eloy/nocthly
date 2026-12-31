@@ -66,6 +66,19 @@ import Testing
         #expect(try await run("max_tokens").stop == .maxTokens)
     }
 
+    @Test func sendsWholeFilesByWhatTheyAre() {
+        let files = [
+            FileAttachment(name: "a.pdf", kind: .document, mimeType: "application/pdf"), FileAttachment(name: "a.mp3", kind: .audio, mimeType: "audio/mpeg"),
+            FileAttachment(name: "a.mov", kind: .video, mimeType: "video/mov"),
+        ]
+        var request = AgentRequest(model: "", system: "", messages: [.user("Resuma", files: files)])
+        request.originals = Dictionary(uniqueKeysWithValues: files.map { ($0.id, Data([1, 2, 3])) })
+        #expect(GeminiInteractions.body(for: request)["input"] == [["type": "user_input", "content": [
+            ["type": "document", "data": "AQID", "mime_type": "application/pdf"], ["type": "audio", "data": "AQID", "mime_type": "audio/mpeg"],
+            ["type": "video", "data": "AQID", "mime_type": "video/mov"], ["type": "text", "text": "Resuma"],
+        ]]])
+    }
+
     @Test func sendsTheKeyInAHeaderOnly() async throws {
         let transport = ScriptedTransport(.stream(try APIFixture.data("gemini/text.sse")))
         _ = try await collectEvents(GeminiBackend(secrets: testSecrets, transport: transport).stream(plain))

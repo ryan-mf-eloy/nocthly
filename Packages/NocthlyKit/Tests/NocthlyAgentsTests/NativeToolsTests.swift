@@ -47,10 +47,25 @@ private final class Calendar: CalendarService {
     let list: [CalendarEvent]
     let ranges = MutexBox<[ClosedRange<Date>]>([])
     let reminders = MutexBox<[String]>([])
-    init(_ list: [CalendarEvent] = []) { self.list = list }
+    let known: [CalendarAccount]
+    init(_ list: [CalendarEvent] = [], accounts: [CalendarAccount] = []) {
+        self.list = list
+        known = accounts
+    }
+    func accounts() -> [CalendarAccount] { known }
     func events(from start: Date, to end: Date) async throws -> [CalendarEvent] {
         ranges.withLock { $0.append(start...end) }
         return list
+    }
+    let drafts = MutexBox<[(CalendarDraft, String?)]>([])
+    let failure = MutexBox<CalendarFailure?>(nil)
+    func create(_ draft: CalendarDraft, in place: String?) async throws -> CalendarEvent {
+        if let failure = failure.withLock({ $0 }) { throw failure }
+        drafts.withLock { $0.append((draft, place)) }
+        return CalendarEvent(
+            id: "new", title: draft.title, start: draft.start, end: draft.end, isAllDay: draft.isAllDay, calendarName: "Work",
+            joinURL: draft.wantsCall ? URL(string: "https://meet.google.com/abc") : nil
+        )
     }
     func changes() -> AsyncStream<Void> { AsyncStream { _ in } }
     func addReminder(title: String, notes: String?, due: Date?) async throws {
@@ -109,9 +124,9 @@ private final class Capture: CaptureService {
         let list = await tools().tools()
         #expect(list.map(\.name) == [
             "notes_search", "notes_read", "notes_create", "notes_update", "meetings_search", "meeting_current", "calendar_events",
-            "reminder_create", "screen_capture",
+            "event_create", "reminder_create", "screen_capture",
         ])
-        #expect(list.filter { $0.access == .write }.map(\.name) == ["notes_create", "notes_update", "reminder_create"])
+        #expect(list.filter { $0.access == .write }.map(\.name) == ["notes_create", "notes_update", "event_create", "reminder_create"])
         for tool in list {
             #expect(tool.name.wholeMatch(of: /[a-zA-Z0-9_-]{1,64}/) != nil)
             #expect(tool.inputSchema["type"] == "object")
@@ -202,6 +217,15 @@ private final class Capture: CaptureService {
         #expect(try await run("meeting_current", in: tools).text.contains("Salários"))
     }
 
+    @Test func aMeetingAndItsEventLeadToEachOther() async throws {
+        let event = CalendarEvent(id: "e", title: "Weekly", start: Self.noon, end: Self.noon.addingTimeInterval(1800))
+        let record = MeetingRecord(meeting: Meeting(title: "Semanal", appName: "Zoom", startedAt: Self.noon, event: LinkedEvent(event)))
+        let tools = tools(meetings: [record], calendar: Calendar([event]))
+        #expect(try await run("calendar_events", in: tools).text.contains("Weekly; transcript: meeting [\(record.meeting.id)]"))
+        #expect(try await run("meetings_search", ["id": .string(record.meeting.id.uuidString)], in: tools).text
+            .contains("Calendar event: Weekly, Wed 2026-12-30 12:00 to Wed 2026-12-30 12:30"))
+    }
+
     @Test func readsTheCalendarInThePersonsTimeZone() async throws {
         let midnight = Self.noon.addingTimeInterval(-12 * 3600)
         let event = CalendarEvent(id: "e", title: "Dentista", start: Self.noon, end: Self.noon.addingTimeInterval(1800), calendarName: "Pessoal", attendees: ["Léo"])
@@ -216,6 +240,12 @@ private final class Capture: CaptureService {
             midnight.addingTimeInterval(14 * 3600)...midnight.addingTimeInterval(15 * 3600),
         ])
         #expect(try await run("calendar_events", ["start": "amanhã"]).isError)
+        // What is missing is not free time, and nobody's address is told.
+        let account = CalendarAccount(id: "a", route: .outlook, name: "luiza@example.com", problem: "x")
+        for list in [[], [event]] {
+            let text = try await run("calendar_events", in: tools(calendar: Calendar(list, accounts: [account]))).text
+            #expect(text.contains("could not be read now") && !text.contains("luiza"))
+        }
         #expect(try await run("calendar_events", ["start": "2026-12-30", "end": "2026-12-01"]).isError)
     }
 
@@ -246,6 +276,37 @@ private final class Capture: CaptureService {
         #expect(calendar.reminders.withLock { $0 } == ["Ligar|-|1798642800", "Pagar|boleto|-"])
         #expect(try await run("reminder_create", ["title": "x", "due": "logo"]).isError)
         #expect(try await run("reminder_create", ["title": " "]).isError)
+    }
+
+    @Test func createsEvents() async throws {
+        let made = try await run("event_create", [
+            "title": "Review", "start": "2026-12-30T12:00", "end": "2026-12-30T12:45", "attendees": ["ana@acme.test"], "video_call": true, "calendar": "Work",
+        ])
+        #expect(made.text == "Created \"Review\", Wed 2026-12-30 12:00 to Wed 2026-12-30 12:45 [Work]; invited ana@acme.test; https://meet.google.com/abc.")
+        #expect(try made.structured?["events"]?.decode([CalendarEvent].self).map(\.id) == ["new"])
+        _ = try await run("event_create", ["title": "Lunch", "start": "2026-12-30T12:00"])
+        #expect(try await run("event_create", ["title": "Trip", "start": "2026-12-30", "end": "2026-12-31"]).text.contains("all day"))
+        for written: JSONValue in ["bo@acme.test, cy@acme.test", [["email": "bo@acme.test"], ["email": "cy@acme.test"]]] {
+            _ = try await run("event_create", ["title": "x", "start": "2026-12-30T10:00", "attendees": written])
+            #expect(calendar.drafts.withLock { $0.popLast()?.0.guests } == ["bo@acme.test", "cy@acme.test"])
+        }
+        let drafts = calendar.drafts.withLock { $0 }
+        #expect(drafts.map(\.1) == ["Work", nil, nil] && drafts[0].0.guests == ["ana@acme.test"] && drafts[0].0.wantsCall)
+        #expect(drafts.map { $0.0.end.timeIntervalSince($0.0.start) / 60 } == [45, 60, 2880] && drafts.map(\.0.isAllDay) == [false, false, true])
+    }
+
+    @Test func anEventThatMakesNoSenseIsNotCreated() async throws {
+        for wrong: JSONValue in [
+            ["title": " ", "start": "2026-12-30"], ["title": "x"], ["title": "x", "start": "soon"], ["title": "x", "start": "2026-12-30", "end": "2026-12-30T10:00"],
+            ["title": "x", "start": "2026-12-30T10:00", "end": "2026-12-30T10:00"], ["title": "x", "start": "2026-12-30T10:00", "attendees": ["Ana"]], ["title": "x", "start": "2026-12-30T10:00", "attendees": 3],
+            ["title": "x", "start": "2026-12-30T10:00", "attendees": [["name": "Ana"]]],
+        ] {
+            #expect(try await run("event_create", wrong).isError)
+        }
+        #expect(calendar.drafts.withLock { $0.isEmpty })
+        // It may be there already, and twice is worse than never.
+        calendar.failure.withLock { $0 = .unconfirmed }
+        #expect(try await run("event_create", ["title": "x", "start": "2026-12-30T10:00"]).text.contains("before trying again"))
     }
 
     @Test func capturesTheScreenOrAWindow() async throws {

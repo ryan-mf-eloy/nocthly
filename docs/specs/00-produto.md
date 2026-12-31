@@ -6,7 +6,7 @@ O Nocthly é um copiloto de IA para macOS que vive no notch. Fechado, é indisti
 
 1. **Disfarce primeiro.** Parado, nada denuncia o app: sem ícone no Dock, na barra de menus ou notificações do sistema.
 2. **Rápido.** O atalho responde em menos de 100 ms. Parado, o app não gasta CPU.
-3. **Privado.** Sem servidor do Nocthly e sem telemetria. A transcrição roda no Mac. Só vai para um provedor de IA o que a tarefa exige.
+3. **Privado.** Sem servidor do Nocthly e sem telemetria. A transcrição roda no Mac, salvo se a pessoa escolher um serviço com a própria chave. Só vai para um provedor de IA o que a tarefa exige.
 4. **Honesto.** O app diz o que não consegue garantir (ocultação) e pede confirmação antes de agir em nome da pessoa.
 5. **Seu modelo, suas ferramentas.** Claude, GPT, Gemini ou o modelo local da Apple; por chave de API ou pela assinatura, através do CLI oficial.
 
@@ -15,14 +15,14 @@ O Nocthly é um copiloto de IA para macOS que vive no notch. Fechado, é indisti
 | ID | Requisito | Spec |
 |---|---|---|
 | R01 | Vive no notch, disfarçado; pílula equivalente em telas sem notch | 02 |
-| R02 | Abre só por atalho personalizável | 02, 10 |
+| R02 | Abre só quando a pessoa pede: por atalho personalizável ou puxando o notch | 02, 10 |
 | R03 | Fluido e animado; leve quando parado | 03, 12 |
 | R04 | Fundo preto sólido ou gradiente semitransparente, configurável | 03 |
 | R05 | Logo: fundo preto, rosto centralizado | 03 |
 | R06 | Oculto em compartilhamento de tela, com verificação honesta | 04 |
 | R07 | Assistente com Claude, GPT e Gemini por API e por assinatura/CLI | 05 |
 | R08 | Ferramentas com aprovação para ações que alteram algo | 05 |
-| R09 | Integrações MCP: Notion, Granola, Linear, Higgsfield, Atlassian, Todoist, ClickUp, Airtable, Sentry, Intercom, Stripe, Slack, Google, GitHub, Obsidian e customizadas | 06 |
+| R09 | Integrações MCP: Notion, Granola, Linear, Higgsfield, Atlassian, Todoist, ClickUp, Airtable, GitLab, Sentry, PostHog, Intercom, Stripe, Superhuman, vidIQ, Slack, Google, GitHub, Obsidian e customizadas | 06 |
 | R10 | Widgets da conexão em uso, integrados ao painel | 06 |
 | R11 | Reuniões: detecta, escuta, transcreve | 07 |
 | R12 | Reuniões: percebe quando a pessoa é chamada e sugere resposta com dados das conexões | 07 |
@@ -41,6 +41,17 @@ O Nocthly é um copiloto de IA para macOS que vive no notch. Fechado, é indisti
 | R25 | Histórico do que é copiado, em qualquer formato, sem guardar senhas | 13 |
 | R26 | Projetos que separam reuniões, notas, conversas e o contexto do assistente | 14 |
 | R27 | O que está tocando, com player, prévia e atalho | 15 |
+| R28 | Dois dedos para baixo sobre o notch, na barra de menus, abrem o painel | 02 |
+| R29 | Arquivos e mídias anexados à conversa com o assistente | 05 |
+| R30 | Falar em vez de digitar; o texto aparece no campo e a pessoa envia | 05 |
+| R31 | Agendas do Google e do Outlook, pelo Mac ou por login direto, com resposta a convites | 06, 07 |
+| R32 | Mais de uma conta por conexão, sem uma tomar o lugar da outra | 06 |
+| R33 | Ações nos cartões das conexões, com confirmação: revisar um pull request, mudar o status de uma tarefa | 06 |
+| R34 | O que o assistente sabe da pessoa: preferências, conhecimento, jargões e memória | 05, 10 |
+| R35 | Um aviso discreto no notch, minutos antes de cada reunião da agenda | 07, 10 |
+| R36 | GitLab, Superhuman, PostHog e vidIQ; GitHub por login ou por token | 06 |
+| R37 | Criar eventos na agenda pedida; quando um serviço recusa, o motivo dele chega a quem pediu | 05, 06 |
+| R38 | O idioma se escolhe na reunião e fica o último; reunião e nota ligadas ao evento da agenda, sozinhas ou pela pessoa | 07, 08 |
 
 ## Início
 

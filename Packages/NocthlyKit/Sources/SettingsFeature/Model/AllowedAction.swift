@@ -15,6 +15,7 @@ nonisolated struct AllowedAction: Identifiable, Equatable, Sendable {
         let (title, serviceID): (String, String?) = switch name {
         case "notes_create": (L("Criar nota", "Create note"), "notes")
         case "notes_update": (L("Editar nota", "Edit note"), "notes")
+        case "event_create": (L("Criar evento", "Create event"), "calendar")
         case "reminder_create": (L("Criar lembrete", "Create reminder"), "calendar")
         case "screen_capture": (L("Ver a tela", "See the screen"), "captures")
         default: (Self.words(of: name), nil)
@@ -22,10 +23,11 @@ nonisolated struct AllowedAction: Identifiable, Equatable, Sendable {
         self.init(id: name, title: title, source: "Nocthly", serviceID: serviceID)
     }
 
-    init(_ tool: AllowedTool) {
+    /// - Parameter source: the service, and which account of it when there are more.
+    init(_ tool: AllowedTool, source: String) {
         self.init(
             id: tool.id, title: tool.title == tool.toolName ? Self.words(of: tool.toolName) : tool.title,
-            source: tool.connection.name, serviceID: tool.connection.catalogID, ofConnection: tool
+            source: source, serviceID: tool.connection.catalogID, ofConnection: tool
         )
     }
 

@@ -13,7 +13,7 @@ nonisolated enum RowSign: Equatable {
     /// It was stopped, or never got to start.
     case idle
     case offline
-    case problem(String)
+    case problem(Trouble)
 }
 
 /// How a connection is described to the person.
@@ -29,13 +29,60 @@ nonisolated enum ConnectionWords {
             switch Trouble(message) {
             case .signIn: .signIn
             case .offline: .offline
-            case .key: .problem(L("chave recusada", "key refused"))
-            case .asksForKey: .problem(L("pede uma chave", "asks for a key"))
-            case .needsClient: .problem(L("pede um app", "asks for an app"))
-            case .other(let words): .problem(words)
+            case let trouble: .problem(trouble)
             }
         }
     }
+
+    static func trouble(_ state: ConnectionState) -> Trouble? {
+        if case .failed(let message) = state.status { Trouble(message) } else { nil }
+    }
+
+    /// It failed, and only the person can make it go on. No internet comes back by itself.
+    static func needsPerson(_ state: ConnectionState) -> Bool { trouble(state).map { $0 != .offline } ?? false }
+
+    /// What is wrong, in three words.
+    static func problem(_ trouble: Trouble) -> String {
+        switch trouble {
+        case .signIn: L("precisa de login", "needs a sign-in")
+        case .offline: L("sem internet", "offline")
+        case .key: L("chave recusada", "key refused")
+        case .asksForKey: L("pede uma chave", "asks for a key")
+        case .needsClient: L("pede um app", "asks for an app")
+        case .other(let words): words
+        }
+    }
+
+    /// What to do about it.
+    static func fix(_ trouble: Trouble, auth: ConnectionAuth) -> String {
+        switch trouble {
+        case .signIn: L("Entrar de novo", "Sign in again")
+        case .key: change(auth)
+        case .asksForKey: L("Usar uma chave", "Use a key")
+        case .needsClient: L("Informar o app", "Enter the app")
+        case .offline, .other: L("Tentar de novo", "Try again")
+        }
+    }
+
+    static func accounts(_ count: Int) -> String {
+        count == 1 ? L("1 conta", "1 account") : L("\(count) contas", "\(count) accounts")
+    }
+
+    /// Why an account may not take the app made with another one, while its page is open in the browser.
+    static func otherApp(_ service: String) -> String {
+        switch service {
+        case "slack": L("Outro workspace pede outro app.", "Another workspace needs its own app.")
+        case "github": L("Uma organização pode pedir o próprio app.", "An organization may want its own app.")
+        default: L("Se a conta for recusada, crie um app com ela.", "If the account is refused, make an app with it.")
+        }
+    }
+
+    /// The button that leads to another way of signing in.
+    static func use(_ way: CatalogEntry) -> String {
+        way.signIn == .token ? L("Usar um token", "Use a token") : signIn(to: way)
+    }
+
+    static func signIn(to entry: CatalogEntry) -> String { L("Entrar com o \(entry.name)", "Sign in with \(entry.name)") }
 
     /// The whole state, for VoiceOver.
     static func status(_ state: ConnectionState) -> String {
@@ -52,7 +99,7 @@ nonisolated enum ConnectionWords {
     static func name(_ pasted: Pasted) -> String {
         switch pasted {
         case .nothing, .unclear: ""
-        case .service(let entry): entry.name
+        case .service(let entry): entry.title
         case .address(let form): revealed(form.finalName)
         case .servers(let found):
             found.connections.count == 1
@@ -197,6 +244,22 @@ nonisolated enum ConnectionWords {
             L("Quais pull requests esperam minha revisão?", "Which pull requests are waiting for my review?"),
             L("Resuma as issues abertas esta semana", "Summarize the issues opened this week"),
         ]
+        case "gitlab": [
+            L("Quais merge requests esperam minha revisão?", "Which merge requests are waiting for my review?"),
+            L("Quais issues do GitLab estão abertas comigo?", "Which GitLab issues are open and mine?"),
+        ]
+        case "superhuman": [
+            L("Quais e-mails precisam de resposta?", "Which emails need an answer?"),
+            L("O que tenho na agenda amanhã?", "What is on my calendar tomorrow?"),
+        ]
+        case "posthog": [
+            L("Quantos usuários ativos tive por dia esta semana?", "How many daily active users did I have this week?"),
+            L("Quais erros atingem mais gente no PostHog?", "Which PostHog errors affect the most people?"),
+        ]
+        case "vidiq": [
+            L("Quais canais eu tenho no vidIQ?", "Which channels do I have in vidIQ?"),
+            L("Quantos créditos me restam no vidIQ?", "How many vidIQ credits do I have left?"),
+        ]
         case "obsidian": [
             L("O que anotei no Obsidian esta semana?", "What did I write in Obsidian this week?"),
             L("Ache minhas notas sobre preços", "Find my notes about pricing"),
@@ -213,4 +276,9 @@ extension ConnectionAuth {
         case .none, .header: false
         }
     }
+}
+
+extension ConnectionStatus {
+    nonisolated var isConnected: Bool { if case .connected = self { true } else { false } }
+    nonisolated var isUnderWay: Bool { self == .connecting || self == .authorizing }
 }

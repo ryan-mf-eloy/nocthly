@@ -25,9 +25,11 @@ private struct TranscriptRowView: View, nonisolated Equatable {
     let shots: ShotsModel
     /// Just arrived at from a citation, or the current search match.
     let isMarked: Bool
+    /// What is being said right after it, and may still change.
+    var ending: String?
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.row == rhs.row && lhs.query == rhs.query && lhs.people == rhs.people && lhs.isMarked == rhs.isMarked
+        lhs.row == rhs.row && lhs.ending == rhs.ending && lhs.query == rhs.query && lhs.people == rhs.people && lhs.isMarked == rhs.isMarked
     }
 
     var body: some View {
@@ -36,7 +38,7 @@ private struct TranscriptRowView: View, nonisolated Equatable {
             let speaker = TranscriptSpeaker(segment)
             SpeechLine(speaker: row.startsTurn ? speaker : nil, time: row.time, people: people, isMarked: isMarked) { words(of: segment, by: speaker) }
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(speaker.title), \(MeetingText.stamp(segment.start)). \(segment.text)")
+                .accessibilityLabel("\(speaker.title), \(MeetingText.stamp(segment.start)). \(segment.text) \(ending ?? "")")
         case .shot(let shot):
             ShotThumbnail(shot: shot, shots: shots)
                 .padding(.leading, SpeechGrid.text)
@@ -48,7 +50,9 @@ private struct TranscriptRowView: View, nonisolated Equatable {
     private func words(of segment: TranscriptSegment, by speaker: TranscriptSpeaker) -> some View {
         if query.isEmpty {
             // Whoever says their own name is not calling anybody.
-            CalledText(text: segment.text, ranges: speaker == .me ? [] : CalledName.ranges(of: people.names, in: segment.text))
+            CalledText(
+                text: segment.text, ranges: speaker == .me ? [] : CalledName.ranges(of: people.names, in: segment.text), ending: ending
+            )
         } else {
             Text(HighlightedText.make(segment.text, query: query))
         }
@@ -59,6 +63,7 @@ private nonisolated enum SpeechGrid {
     static let avatar: CGFloat = 22
     static let gap: CGFloat = 10
     static let text = avatar + gap
+    static let draft = CalledText.draft
 }
 
 /// What somebody said. The one who starts to talk has a face, a name and the minute.
@@ -86,7 +91,7 @@ private struct SpeechLine<Words: View>: View {
                     }
                 }
                 words()
-                    .nText(.body, NTheme.textPrimary.opacity(isDraft ? 0.45 : 0.85))
+                    .nText(.body, NTheme.textPrimary.opacity(isDraft ? SpeechGrid.draft : 0.85))
                     .lineSpacing(3)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -107,6 +112,7 @@ private struct SpeechLine<Words: View>: View {
 struct TranscriptList: View {
     let rows: [TranscriptRow]
     var drafts: [LiveMeetingModel.Draft] = []
+    var endings: [UUID: String] = [:]
     /// Changes when something is added at the end. `nil` for a finished transcript, which starts at the top.
     var tail: Int?
     var query = ""
@@ -127,7 +133,9 @@ struct TranscriptList: View {
             NScroll {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(rows) { row in
-                        TranscriptRowView(row: row, query: query, people: people, shots: shots, isMarked: row.id == marked)
+                        TranscriptRowView(
+                            row: row, query: query, people: people, shots: shots, isMarked: row.id == marked, ending: endings[row.id]
+                        )
                             .equatable()
                             .id(row.id)
                     }

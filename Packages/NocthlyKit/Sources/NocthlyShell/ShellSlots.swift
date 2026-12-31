@@ -33,6 +33,11 @@ extension ShellContext {
     @ViewBuilder func notice(_ peek: Peek) -> some View {
         if peek.isTrack {
             TrackNotice(services: services, peek: peek) { open(peek) }
+        } else if peek.event != nil {
+            EventNotice(peek: peek, isPointedAt: notch.state.heldNotice == peek.id, onOpen: { open(peek) }) { url in
+                services.system.open(url)
+                notch.send(.dismissPeek(id: peek.id))
+            }
         } else if peek.picture == nil {
             PeekView(
                 peek: peek,
@@ -51,6 +56,7 @@ extension ShellContext {
     }
 
     private func open(_ peek: Peek) {
+        MeetingPeeks.willOpen(peek)
         notch.send(.dismissPeek(id: peek.id))
         if let route = peek.route { notch.send(.open(route)) }
     }
@@ -77,7 +83,7 @@ private struct CompactLeading: View {
         switch activity {
         case .meeting: MeetingCompactLeading(services: context.services)
         case .recording(let startedAt): RecordingCompactLeading(startedAt: startedAt)
-        case .agentWorking: NocthlyFace(mood: .thinking).frame(width: 20, height: 20).accessibilityHidden(true)
+        case .agentWorking, .answering: NocthlyFace(mood: .thinking).frame(width: 20, height: 20).accessibilityHidden(true)
         case .permission(let kind):
             Image(systemName: kind.symbol).font(NTheme.Fonts.symbol(13, weight: .medium)).foregroundStyle(NTheme.textPrimary)
                 .accessibilityLabel(kind.name)
@@ -98,6 +104,7 @@ private struct CompactTrailing: View {
         case .recording:
             RecordingCompactTrailing(isFinishing: context.captures.isFinishingRecording) { context.captures.stopRecording() }
         case .agentWorking: NSpinner().accessibilityLabel(L("O assistente está trabalhando", "The assistant is working"))
+        case .answering: NSpinner().accessibilityLabel(L("Respondendo sobre a reunião", "Answering about the meeting"))
         case .permission: NSpinner().accessibilityLabel(L("Esperando a sua resposta", "Waiting for your answer"))
         case .playing: PlayerCompactTrailing(services: context.services) { context.notch.send(.open(.player)) }
         case .greeting:

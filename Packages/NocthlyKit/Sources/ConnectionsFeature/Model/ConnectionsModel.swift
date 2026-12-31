@@ -8,6 +8,8 @@ import Observation
 final class ConnectionsModel {
     enum Page: Hashable {
         case list
+        /// The accounts of the agenda.
+        case calendars
         case detail(UUID)
         /// The guide of a service that needs something from the person, or a change of what was given.
         case setup(service: String, connection: UUID?)
@@ -19,7 +21,7 @@ final class ConnectionsModel {
         var depth: Int {
             switch self {
             case .list: 0
-            case .detail, .setup(_, nil): 1
+            case .calendars, .detail, .setup(_, nil): 1
             case .setup, .server: 2
             case .review: 3
             }
@@ -36,6 +38,21 @@ final class ConnectionsModel {
     private(set) var states: [ConnectionState]?
     private(set) var page = Page.list
     var toast: NToastItem?
+
+    /// The tab the person went to. `nil` until then.
+    var chosenTab: Tab?
+    var search = "" {
+        didSet { if search != oldValue { cursor = nil } }
+    }
+    /// The search has the keyboard, so what is typed or pasted is for it.
+    var isFinding = false
+    /// What the arrow keys are on.
+    var cursor: ListItem?
+    /// The services whose accounts are in sight.
+    var opened: Set<String> = []
+    /// Waiting for the person. One that is being tried again stays among them until it works, or it would leave from under
+    /// the pointer.
+    private(set) var needing: Set<UUID> = []
 
     /// What the current page is filling in. They live here so that going to the review and back loses nothing.
     var setup: SetupModel?
@@ -65,6 +82,8 @@ final class ConnectionsModel {
     enum Question { case signOut, remove }
     private(set) var question = Question.remove
     var isAsking = false
+    /// The account of the agenda that the question is about.
+    var leavingAccount: CalendarAccount?
 
     /// Connections made now that never worked yet. Giving up on one leaves nothing behind.
     private(set) var fresh: Set<UUID> = []
@@ -77,6 +96,8 @@ final class ConnectionsModel {
     @ObservationIgnored private var arriving: [ConnectionState] = []
     /// Hidden before the manager forgets them.
     @ObservationIgnored private var leaving: Set<UUID> = []
+    /// The connections that turned out to have the account of a new one, already said.
+    @ObservationIgnored private var told: Set<UUID> = []
     @ObservationIgnored private var saving: Task<Void, Never>?
     @ObservationIgnored private var latest: [ConnectionState] = []
     @ObservationIgnored private var reviewOrigin = Page.list
@@ -87,6 +108,8 @@ final class ConnectionsModel {
         self.settings = settings
         self.clipboard = clipboard
         catalog = services.connections.catalog()
+        // An account is on its way, and the person comes to see how it goes.
+        if let desk = services.calendarDesk, desk.phase != .idle { page = .calendars }
     }
 
     // MARK: Following
@@ -103,20 +126,65 @@ final class ConnectionsModel {
     }
 
     private func refresh() {
+        let before = states ?? []
         states = (latest + arriving).filter { !leaving.contains($0.id) }.map { state in
             guard let pending = unsaved[state.id] else { return state }
             var state = state
             state.config = pending.config
             return state
         }
-        for state in states ?? [] where fresh.contains(state.id) {
-            if case .connected = state.status { welcome(state.id) }
+        for state in states ?? [] {
+            if ConnectionWords.needsPerson(state) {
+                needing.insert(state.id)
+            } else if !state.config.isEnabled || state.status.isConnected {
+                needing.remove(state.id)
+            }
+            if fresh.contains(state.id), state.status.isConnected { welcome(state.id) }
         }
+        findTwins(before)
         switch page {
         case .detail(let id) where state(id) == nil, .server(let id) where state(id) == nil: go(to: .list)
         default: break
         }
         setup?.follow(state(setup?.connectionID))
+    }
+
+    /// Someone signed in to an account that was connected already. The manager gives the sign-in to the connection that has
+    /// it, and the new one is gone.
+    private func findTwins(_ before: [ConnectionState]) {
+        guard let states else { return }
+        let twins = states.filter(\.wasThereAlready)
+        told.formIntersection(twins.map(\.id))
+        guard !twins.isEmpty else { return }
+        let gone = fresh.union(setup?.vanished(from: states).map { [$0] } ?? []).filter { id in
+            !leaving.contains(id) && !states.contains { $0.id == id }
+        }
+        guard !gone.isEmpty else { return }
+        fresh.subtract(gone)
+        // One of before keeps its mark until it connects again.
+        let services = Set(before.filter { gone.contains($0.id) }.map(\.config.catalogID))
+        let likely = twins.filter { services.contains($0.config.catalogID) }, candidates = likely.isEmpty ? twins : likely
+        guard let twin = candidates.first(where: { !told.contains($0.id) }) ?? candidates.first else { return }
+        told.insert(twin.id)
+        if let id = setup?.connectionID, gone.contains(id) {
+            setup?.onDone = nil
+            go(to: .list)
+        }
+        tellOfTwin(twin)
+    }
+
+    func tellOfTwin(_ twin: ConnectionState) {
+        guard let entry = service(of: twin.config) else { return }
+        tab = .connected
+        welcome(twin.id)
+        let name = twin.config.account ?? twin.config.name
+        toast = NToastItem(
+            entry.signIn == .oneClick
+                ? L("\(name) já estava conectada. Para usar outra, troque de conta no navegador.",
+                    "\(name) was already connected. To use another one, switch accounts in the browser.")
+                : L("\(name) já estava conectada.", "\(name) was already connected."),
+            actionTitle: L("Usar outra", "Use another"), duration: 10
+        ) { [weak self] in self?.open(entry) }
     }
 
     /// A tick for a moment, and from then on it is one more connection.
@@ -138,17 +206,21 @@ final class ConnectionsModel {
         entry(config.catalogID).flatMap { $0.transport == config.transport ? $0 : nil }
     }
 
-    /// Services that are not connected yet, in the order of the catalogue.
-    var offered: [CatalogEntry] {
-        let used = Set((states ?? []).compactMap(\.config.catalogID))
-        return catalog.filter { !used.contains($0.id) }
+    /// What to call each account of the services that have more than one.
+    var names: ServiceAccounts { ServiceAccounts((states ?? []).map(\.config), catalog: catalog) }
+
+    /// A connection on its own page: the service, unless its name says more.
+    func title(_ config: ConnectionConfig) -> String {
+        guard let service = service(of: config), ServiceAccounts.isAutomatic(config.name, service: service.name),
+            config.account != nil || accounts(of: service).count < 2
+        else { return config.name }
+        return service.name
     }
 
-    /// What the logo of a connection is, wherever it is drawn. The first one of a service took it from the catalogue.
-    func logoID(_ state: ConnectionState) -> String {
-        guard let service = state.config.catalogID, states?.first(where: { $0.config.catalogID == service })?.id == state.id
-        else { return state.id.uuidString }
-        return service
+    /// The same where nothing else says which of the accounts it is.
+    func fullName(_ config: ConnectionConfig) -> String {
+        let names = names
+        return names.label(of: config.id) == nil ? title(config) : names.fullName(of: config)
     }
 
     // MARK: Navigation
@@ -159,9 +231,10 @@ final class ConnectionsModel {
     var back: String? {
         switch page {
         case .list: nil
-        case .detail: L("Conexões", "Connections")
-        case .setup(_, nil): setup?.canGoBack == true ? L("Voltar", "Back") : L("Conexões", "Connections")
-        case .setup(_, let id?), .server(let id): state(id)?.config.name ?? L("Voltar", "Back")
+        case .calendars, .detail: L("Conexões", "Connections")
+        case .setup where setup?.canGoBack == true: L("Voltar", "Back")
+        case .setup(_, nil): L("Conexões", "Connections")
+        case .setup(_, let id?), .server(let id): state(id).map { title($0.config) } ?? L("Voltar", "Back")
         case .review: reviewOrigin == .list ? L("Conexões", "Connections") : L("Voltar", "Back")
         }
     }
@@ -173,7 +246,8 @@ final class ConnectionsModel {
         case .detail where renaming != nil:
             renaming = nil
         case .list:
-            return false
+            guard renaming != nil else { return false }
+            renaming = nil
         case .review:
             go(to: reviewOrigin)
         case .setup where setup?.goBack() == true:
@@ -182,7 +256,7 @@ final class ConnectionsModel {
             leaveSetup()
         case .setup(_, let id?), .server(let id):
             go(to: .detail(id))
-        case .detail:
+        case .calendars, .detail:
             go(to: .list)
         }
         return true
@@ -204,9 +278,10 @@ final class ConnectionsModel {
     func pageLeft() {
         failure = nil
         renaming = nil
+        if page != .list { search = "" }
         switch page {
         case .list: forgetForms()
-        case .detail:
+        case .calendars, .detail:
             forgetForms()
             clearPaste()
         case .setup, .server, .review: break
@@ -272,7 +347,7 @@ final class ConnectionsModel {
     func submitPaste() {
         if let match = pastedMatch {
             clearPaste()
-            go(to: .detail(match.id))
+            show(match)
             return notch.returnKeyboard()
         }
         switch pasted {
@@ -297,23 +372,45 @@ final class ConnectionsModel {
         notch.returnKeyboard()
     }
 
+    /// Its page, or the accounts of its service when there are others to choose from.
+    private func show(_ state: ConnectionState) {
+        guard let service = service(of: state.config), accounts(of: service).count > 1 else { return go(to: .detail(state.id)) }
+        tab = .connected
+        opened.insert(service.id)
+        go(to: .list)
+    }
+
+    /// The other thing to do with a pasted service that is connected already.
+    func addPastedAccount() {
+        guard case .service(let entry) = pasted else { return }
+        clearPaste()
+        open(entry)
+        notch.returnKeyboard()
+    }
+
     // MARK: Adding
 
     /// One click is one click: the service goes to the list at once and connects there. The others open their guide.
     func open(_ entry: CatalogEntry) {
+        let accounts = accounts(of: entry)
+        if let first = accounts.first, !takesAnother(entry) { return go(to: .detail(first.id)) }
+        if !accounts.isEmpty { opened.insert(entry.id) }
         forgetForms()
         let form = SetupForm(entry: entry, takenNames: Set((states ?? []).map(\.config.name)))
-        if entry.signIn == .oneClick, let connection = form.build() {
+        if entry.signIn == .oneClick, entry.ways.isEmpty, let connection = form.build() {
             go(to: .list)
             add(connection)
         } else {
             begin(form)
             go(to: .setup(service: entry.id, connection: nil))
+            setup?.start()
         }
     }
 
     private func begin(_ form: SetupForm) {
-        let setup = SetupModel(form: form, clientID: siblingClient(form.entry), connections: services.connections)
+        let setup = SetupModel(
+            form: form, lender: form.existing == nil ? lender(to: form.entry) : nil, connections: services.connections
+        )
         setup.onDone = { [weak self] id in
             Task { [weak self] in
                 // Long enough to see the tick.
@@ -324,20 +421,21 @@ final class ConnectionsModel {
         self.setup = setup
     }
 
-    /// One app at Google serves Gmail, Calendar and Drive.
-    private func siblingClient(_ entry: CatalogEntry) -> String? {
-        guard entry.signIn == .ownClient else { return nil }
-        return (states ?? []).lazy.compactMap { [self] state -> String? in
-            guard case .oauthClient(let id, _) = state.config.auth, let other = service(of: state.config), other.id != entry.id,
-                other.steps.first?.page?.url == entry.steps.first?.page?.url
-            else { return nil }
-            return id
-        }.first
+    /// One app at Google serves Gmail, Calendar and Drive, and every account of them. One at GitHub serves every account.
+    private func lender(to entry: CatalogEntry) -> ConnectionConfig? {
+        let able = (states ?? []).filter { state in
+            guard case .oauthClient = state.config.auth, service(of: state.config)?.sharesClient(with: entry) == true else { return false }
+            // An app the company refused would be refused again.
+            if case .failed(let message) = state.status { return Trouble(message) != .key }
+            return true
+        }
+        return (able.first { $0.config.catalogID == entry.id } ?? able.first)?.config
     }
 
     /// Shows a connection at once and saves it.
     private func add(_ connection: NewConnection) {
         fresh.insert(connection.id)
+        tab = .connected
         arriving.append(ConnectionState(config: connection.config, status: .connecting))
         refresh()
         let previous = saving
@@ -408,7 +506,9 @@ final class ConnectionsModel {
         }
         apply(await services.connections.currentStates())
         clearPaste()
-        if case .server(let id) = page == .review ? reviewOrigin : page { go(to: .detail(id)) } else { go(to: .list) }
+        if case .server(let id) = page == .review ? reviewOrigin : page { return go(to: .detail(id)) }
+        tab = .connected
+        go(to: .list)
     }
 
     // MARK: Changing
@@ -417,7 +517,7 @@ final class ConnectionsModel {
     ///   gets the fields of any other server.
     func edit(_ state: ConnectionState, signIn: CustomServerForm.SignIn? = nil) {
         forgetForms()
-        if let entry = service(of: state.config), !entry.inputs.isEmpty {
+        if let entry = service(of: state.config)?.way(of: state.config.auth), !entry.inputs.isEmpty {
             begin(SetupForm(entry: entry, existing: state.config))
             go(to: .setup(service: entry.id, connection: state.id))
         } else {
@@ -428,7 +528,7 @@ final class ConnectionsModel {
     }
 
     /// One-click services have nothing to fill in.
-    func canEdit(_ config: ConnectionConfig) -> Bool { service(of: config).map { !$0.inputs.isEmpty } ?? true }
+    func canEdit(_ config: ConnectionConfig) -> Bool { service(of: config).map { !$0.way(of: config.auth).inputs.isEmpty } ?? true }
 
     func submitServer() {
         guard let connection = server.build() else { return }
@@ -490,6 +590,16 @@ final class ConnectionsModel {
         set { change(id) { $0.isEnabled = newValue } }
     }
 
+    /// The one thing to do about a connection that does not work.
+    func fix(_ state: ConnectionState) {
+        switch ConnectionWords.trouble(state) {
+        case .key: edit(state)
+        case .asksForKey: edit(state, signIn: .key)
+        case .needsClient: edit(state, signIn: .browser)
+        case .signIn, .offline, .other, nil: reconnect(state.id)
+        }
+    }
+
     func reconnect(_ id: UUID) {
         Task { [connections = services.connections] in await connections.connect(id: id) }
     }
@@ -532,7 +642,7 @@ final class ConnectionsModel {
     }
 
     func remove(_ id: UUID) {
-        guard let name = state(id)?.config.name else { return }
+        guard let name = (state(id)?.config).map(fullName) else { return }
         withdraw(id, saying: L("\(name) removida", "\(name) removed"))
     }
 
@@ -597,7 +707,7 @@ final class ConnectionsModel {
     // MARK: Trying
 
     func examples(for state: ConnectionState) -> [String] {
-        ConnectionWords.examples(service(of: state.config)?.id, name: state.config.name)
+        ConnectionWords.examples(service(of: state.config)?.id, name: title(state.config))
     }
 
     func tryOut(_ question: String) {

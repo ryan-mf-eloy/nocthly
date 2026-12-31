@@ -121,6 +121,7 @@ final class MeetingsModel {
         }
         opensRunningMeeting = false
         forgetConsent()
+        if isOnScreen { desk.saw(meetingID, in: notch) }
         if let live, live.meetingID == meetingID {
             past = nil
             screen = .live(live)
@@ -147,11 +148,8 @@ final class MeetingsModel {
         onLeave?()
     }
 
-    /// The panel closed: nobody can undo or read any more.
-    func leave() {
-        settleToast()
-        desk.stopAnswers()
-    }
+    /// The panel closed: nobody can undo any more. Answers go on, and a notice tells when they are ready.
+    func leave() { settleToast() }
 
     // MARK: Going around
 
@@ -205,6 +203,15 @@ final class MeetingsModel {
         let answered = "Answer already given to \"\(exchange.question)\": \(exchange.answer)"
         let context = AssistantContext(notes: [subject, answered], projectID: meeting.projectID)
         services.handoff.ask(AssistantDraft(text: exchange.question, context: context), in: notch)
+    }
+
+    // MARK: Language
+
+    /// The meeting going on changes to it, and the next one begins with it.
+    func speak(_ locale: String) {
+        guard let live, live.isRunning else { return settings.settings.meetings.lastLocale = locale }
+        // One that cannot be used would keep the next meeting from beginning.
+        Task { if await services.meetingControl.setLanguage(locale) { settings.settings.meetings.lastLocale = locale } }
     }
 
     // MARK: Starting
@@ -267,6 +274,8 @@ final class MeetingsModel {
     func delete(_ meeting: Meeting) {
         let id = meeting.id
         hidden.insert(id)
+        desk.stopAnswer(about: id)
+        desk.saw(id, in: notch)
         show(.undoable(L("Reunião apagada", "Meeting deleted"), symbol: "trash", undo: { [weak self] in self?.hidden.remove(id) }) { [self] in
             commitDeletion(of: id)
         })

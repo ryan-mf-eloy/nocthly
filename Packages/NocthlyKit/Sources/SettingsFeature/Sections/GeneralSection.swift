@@ -12,10 +12,25 @@ struct GeneralSection: View {
             SettingsLines {
                 shortcut
                 others
+                NToggle(
+                    SettingID.opensWithPull.title,
+                    detail: L("Dois dedos para baixo sobre ele", "Two fingers down over it"),
+                    isOn: $settings.settings.general.opensWithPull
+                )
+                .settingsLine()
+                .setting(.opensWithPull)
                 SettingsRow(SettingID.language.title) {
                     NPicker(languages, selection: $settings.settings.general.language, label: SettingID.language.title)
                 }
                 .setting(.language)
+                // A meeting has its own, chosen where it is.
+                SettingsRow(SettingID.dictationLanguage.title) {
+                    NPicker(
+                        Self.spoken(current: settings.settings.meetings.locale), selection: $settings.settings.meetings.locale,
+                        label: SettingID.dictationLanguage.title
+                    )
+                }
+                .setting(.dictationLanguage)
                 login
                 SettingsRow(SettingID.screen.title) {
                     NSegmented(
@@ -44,14 +59,19 @@ struct GeneralSection: View {
         ]
     }
 
+    static func spoken(current: String?) -> [NOption<String?>] {
+        [NOption(nil, L("Do sistema", "System"))] + SpokenLanguages.identifiers(with: current).map { NOption($0, SpokenLanguages.name(of: $0)) }
+    }
+
     // MARK: Shortcuts
 
     private var shortcut: some View {
-        let isMissing = model.hotkeys[.toggle] == nil
+        let isMissing = model.hotkeys[.toggle] == nil, pulls = model.settings.settings.general.opensWithPull
         return SettingsRow(
             SettingID.mainShortcut.title,
             detail: isMissing
-                ? L("Sem ele, só o Finder ou o Spotlight abrem.", "Without it, only Finder or Spotlight opens it.")
+                ? pulls ? L("Sem ele, puxe o notch ou use o Spotlight.", "Without it, pull the notch or use Spotlight.")
+                : L("Sem ele, só o Finder ou o Spotlight abrem.", "Without it, only Finder or Spotlight opens it.")
                 : L("Clique nas teclas para trocar", "Click the keys to change them"),
             isWarning: isMissing
         ) {
