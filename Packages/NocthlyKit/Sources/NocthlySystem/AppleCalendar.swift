@@ -1,29 +1,62 @@
-import CoreGraphics
+import AppKit
 import EventKit
 import Foundation
 import NocthlyCore
 
-/// Calendar and Reminders through EventKit.
-public actor AppleCalendar: CalendarService {
+/// The calendars of the accounts of this Mac, and Reminders, through EventKit.
+public actor AppleCalendar: CalendarSource, CalendarSources {
+    public nonisolated let id = "mac"
+    /// EventKit answers from the disk of this Mac.
+    public nonisolated let freshness = Duration.zero
+
     /// Made when first allowed: one made before the person gives access can keep answering with nothing.
     private lazy var store = EKEventStore()
     private lazy var reminders = EKEventStore()
+    private lazy var calendarApp = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.iCal")
+    private var lastLook: ContinuousClock.Instant?
     private let askForReminders: @Sendable () async -> Bool
 
     /// - Parameter askForReminders: asks through `PermissionCenter`, which takes the panel out of the way of macOS's question.
     public init(askForReminders: @escaping @Sendable () async -> Bool) { self.askForReminders = askForReminders }
 
-    public func events(from start: Date, to end: Date) throws -> [CalendarEvent] {
-        guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else { return [] }
-        let predicate = store.predicateForEvents(withStart: start, end: end, calendars: nil)
-        return store.events(matching: predicate)
-            .filter { event in
-                event.status != .canceled
-                    && event.attendees?.first(where: \.isCurrentUser)?.participantStatus != .declined
-            }
-            .map(Self.convert)
-            .sorted { ($0.start, $0.title) < ($1.start, $1.title) }
+    private static var isAllowed: Bool { EKEventStore.authorizationStatus(for: .event) == .fullAccess }
+
+    public func sources() -> [any CalendarSource] { Self.isAllowed ? [self] : [] }
+
+    /// Asks the servers of the accounts for what is new, when macOS finds it is time. An account that was just added comes too.
+    public func refresh() {
+        guard Self.isAllowed else { return }
+        lastLook = .now
+        store.refreshSourcesIfNecessary()
     }
+
+    public func accounts() -> [CalendarAccount] {
+        guard Self.isAllowed else { return [] }
+        return MacCalendars.accounts(store.sources.map { source in
+            MacCalendars.Source(
+                id: source.sourceIdentifier, title: source.title, kind: Self.kind(of: source.sourceType),
+                calendars: source.calendars(for: .event).map {
+                    CalendarAccount.Item(id: $0.calendarIdentifier, name: $0.title, colorHex: Self.hex($0.cgColor))
+                }
+            )
+        })
+    }
+
+    public func events(from start: Date, to end: Date, hidden: Set<String>) throws -> [CalendarEvent] {
+        guard Self.isAllowed else { return [] }
+        // Not each time: what comes changes the store, and then everybody asks again.
+        if lastLook.map({ .now - $0 > .seconds(300) }) ?? true { refresh() }
+        let shown = store.calendars(for: .event).filter { !hidden.contains($0.calendarIdentifier) }
+        // An empty list would be all of them.
+        guard !shown.isEmpty else { return [] }
+        return store.events(matching: store.predicateForEvents(withStart: start, end: end, calendars: shown))
+            .filter { $0.status != .canceled && Self.answer(to: $0) != .declined }
+            .map { convert($0) }
+    }
+
+    /// EventKit reads the answer of the person and cannot change it: "EventKit cannot add participants to an event nor change
+    /// participant information", https://developer.apple.com/documentation/eventkit/ekparticipant
+    public func reply(_ reply: EventReply, to event: CalendarEvent) throws { throw CocoaError(.featureUnsupported) }
 
     public nonisolated func changes() -> AsyncStream<Void> {
         AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
@@ -53,8 +86,24 @@ public actor AppleCalendar: CalendarService {
         try reminders.save(reminder, commit: true)
     }
 
-    private static func convert(_ event: EKEvent) -> CalendarEvent {
-        CalendarEvent(
+    private static func answer(to event: EKEvent) -> EKParticipantStatus? {
+        event.attendees?.first(where: \.isCurrentUser)?.participantStatus
+    }
+
+    private static func kind(of type: EKSourceType) -> MacCalendars.Source.Kind {
+        switch type {
+        case .exchange: .exchange
+        case .calDAV, .mobileMe: .calDAV
+        case .subscribed: .subscribed
+        case .birthdays: .birthdays
+        case .local: .local
+        @unknown default: .calDAV
+        }
+    }
+
+    private func convert(_ event: EKEvent) -> CalendarEvent {
+        let isWaiting = Self.answer(to: event) == .pending
+        return CalendarEvent(
             // Recurring events share an identifier, so the start date tells occurrences apart.
             id: "\(event.eventIdentifier ?? event.calendarItemIdentifier)@\(Int(event.startDate.timeIntervalSince1970))",
             title: event.title ?? "",
@@ -62,9 +111,16 @@ public actor AppleCalendar: CalendarService {
             end: event.endDate,
             isAllDay: event.isAllDay,
             calendarName: event.calendar?.title ?? "",
-            colorHex: hex(event.calendar?.cgColor),
+            colorHex: Self.hex(event.calendar?.cgColor),
             attendees: (event.attendees ?? []).filter { !$0.isCurrentUser }.compactMap(\.name),
-            joinURL: MeetingLink.find(in: [event.url?.absoluteString, event.location, event.notes])
+            joinURL: MeetingLink.find(in: [event.url?.absoluteString, event.location, event.notes]),
+            location: event.location,
+            // Apple documents no address for one event, so this opens the app it is answered in.
+            url: isWaiting ? calendarApp : nil,
+            uid: event.calendarItemExternalIdentifier,
+            accountID: (event.calendar?.source).map { MacCalendars.accountID(of: $0.sourceIdentifier, kind: Self.kind(of: $0.sourceType)) },
+            calendarID: event.calendar?.calendarIdentifier,
+            awaitsReply: isWaiting ? true : nil
         )
     }
 

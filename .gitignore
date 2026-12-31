@@ -10,5 +10,6 @@ artifacts/
 *.cer
 *.mobileprovision
 .env*
+App/Registration.local.xcconfig
 .claude/worktrees/
 dist/
