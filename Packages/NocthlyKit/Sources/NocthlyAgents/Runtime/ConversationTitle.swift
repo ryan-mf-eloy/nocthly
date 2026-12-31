@@ -22,7 +22,7 @@ enum ConversationTitle {
         let generator = TextGenerator(router: dependencies.router, retry: dependencies.retry)
         let written = try? await generator.write(
             system: system, prompt: UntrustedText.wrap(prompt, source: "conversation"), images: [], with: light, purpose: .quick
-        ) { _ in }
+        )
         guard let title = written.map(cleaned), !title.isEmpty else { return }
         let first = provisional(from: question)
         // Someone may have renamed it in the meantime.

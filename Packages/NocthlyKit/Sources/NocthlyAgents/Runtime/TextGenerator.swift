@@ -13,7 +13,7 @@ public struct TextGenerator: TextGenerating {
 
     public func generate(system: String, prompt: String, images: [ImageAttachment], purpose: ModelPurpose) async throws -> String {
         let choice = try await router.choose(for: purpose, needsImages: !images.isEmpty, length: system.count + prompt.count)
-        return try await write(system: system, prompt: prompt, images: images, with: choice, purpose: purpose) { _ in }
+        return try await write(system: system, prompt: prompt, images: images, with: choice, purpose: purpose)
     }
 
     public func streamText(
@@ -35,15 +35,16 @@ public struct TextGenerator: TextGenerating {
         }
     }
 
-    /// Returns the whole text. An answer cut by the length limit is returned as far as it got.
+    /// Returns the whole text. An answer cut by the length limit is returned as far as it got. Without `progress`
+    /// nobody saw the text, so an answer that broke off halfway is tried again too.
     func write(
         system: String, prompt: String, images: [ImageAttachment], with choice: ModelRouter.Choice, purpose: ModelPurpose,
-        progress: (String) -> Void
+        progress: ((String) -> Void)? = nil
     ) async throws -> String {
         // The limit includes the model's reasoning, so it is much larger than the text expected.
         let request = AgentRequest(
             model: choice.model.model, system: system, messages: [.user(prompt, images: images.map(ImageFitting.fit))],
-            maxOutputTokens: purpose == .quick ? 4096 : 16_000
+            maxOutputTokens: purpose == .quick ? 4096 : 16_000, keepsSession: false
         )
         return try await retry.run { didShow in
             var text = ""
@@ -52,6 +53,7 @@ public struct TextGenerator: TextGenerating {
                 switch event {
                 case .textDelta(let delta):
                     text += delta
+                    guard let progress else { break }
                     didShow()
                     progress(text)
                 case .completed(let reason):

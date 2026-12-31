@@ -49,6 +49,12 @@ public struct ModelRouter: Sendable {
         for id in Self.order where !(needsImages && id == .appleOnDevice) {
             if let backend = await ready(id) { return choice(backend, light: purpose == .quick) }
         }
+        if needsImages, await ready(.appleOnDevice) != nil {
+            throw AgentError.unavailable(L(
+                "A IA no dispositivo não vê imagens. Tire a imagem, adicione uma chave ou entre em um agente nos Ajustes.",
+                "The on-device AI cannot see images. Remove the image, add a key or sign in to an agent in Settings."
+            ))
+        }
         throw AgentError.unavailable(L(
             "Nenhuma IA está pronta. Adicione uma chave ou entre em um agente nos Ajustes.",
             "No AI is ready. Add a key or sign in to an agent in Settings."

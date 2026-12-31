@@ -269,6 +269,50 @@ import Testing
         #expect(await hub.tools().count == 3)
     }
 
+    @Test func aChatCanWriteWhileAMeetingAnswerCannot() async throws {
+        let tools = ScriptedTools([testTool("read"), testTool("write", .write)])
+        let settings = SettingsBox { $0.ai.alwaysAllowedTools = ["write"] }
+        let hub = ToolHub(tools, settings: settings)
+        let write: @Sendable () async -> Bool? = {
+            try? await hub.call(ToolCall(id: "w", name: "write", arguments: [:])).isError
+        }
+        let (started, start) = AsyncStream.makeStream(of: Void.self)
+        let (chatEnded, endChat) = AsyncStream.makeStream(of: Void.self)
+        let (meetingEnded, endMeeting) = AsyncStream.makeStream(of: Void.self)
+        let late = MutexBox<Task<Bool?, Never>?>(nil)
+        let backend = ScriptedBackend(
+            .claudeCLI, runsToolLoop: true,
+            [
+                .run {
+                    start.finish()
+                    for await _ in chatEnded {}
+                    #expect(await write() == true)
+                    // A program that lives a little longer than its turn.
+                    late.withLock { $0 = Task { for await _ in meetingEnded {}; return await write() } }
+                },
+                .text("um"), .done(),
+            ],
+            [.run { #expect(await write() == false) }, .text("dois"), .done()]
+        )
+        let runtime = AgentRuntime(
+            conversations: conversations, router: ModelRouter(backends: [backend], settings: settings.reader), tools: hub,
+            settings: settings.reader, widget: { _, _, _ in nil }
+        )
+        let meeting = Task {
+            for try await _ in runtime.send("?", in: UUID(), context: AssistantContext(purpose: .meetingAnswer)) {}
+        }
+        for await _ in started {}
+        _ = try await send(to: runtime)
+        #expect(tools.calls.map(\.name) == ["write"])
+        endChat.finish()
+        try await meeting.value
+        endMeeting.finish()
+        #expect(await late.withLock { $0 }?.value == true)
+        #expect(tools.calls.count == 1)
+        // Nothing continues a meeting's answer, so the agent does not save it either.
+        #expect(backend.requests.map(\.keepsSession) == [false, true])
+    }
+
     @Test func aSessionIsNotReusedAfterAnotherProviderAnswered() async throws {
         try await conversations.save(Conversation(id: id, title: "T", backendSessionID: "old"))
         try await conversations.save(ChatMessage(role: .assistant, parts: [.text("x")], model: ModelRef(backend: .openAIAPI, model: "m")), in: id)

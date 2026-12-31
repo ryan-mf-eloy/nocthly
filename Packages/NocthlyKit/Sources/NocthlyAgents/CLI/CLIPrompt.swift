@@ -62,7 +62,7 @@ struct CLIPrompt: Hashable, Sendable {
             case .reasoning: nil
             case .toolCall(let call): "[used the tool \(call.name)]"
             case .toolResult(let result):
-                "[tool result] " + String(result.text.prefix(toolResultLimit))
+                "[tool result] " + UntrustedText.prefix(result.text, toolResultLimit)
             }
         }
         guard !parts.isEmpty else { return nil }

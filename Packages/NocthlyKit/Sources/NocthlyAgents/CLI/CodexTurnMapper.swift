@@ -122,9 +122,9 @@ struct CodexTurnMapper {
         let kind = info?.stringValue ?? info?.objectValue?.keys.first
         let status = info?.objectValue?.values.first?["httpStatusCode"]?.intValue
         if kind == "unauthorized" || status == 401 { return .unauthorized(.codexCLI) }
-        if kind == "usageLimitExceeded" || kind == "rateLimitExceeded" || status == 429 {
-            return .rateLimited(retryAfter: nil)
-        }
+        // The plan's own limit lasts for hours, and the message says when it ends.
+        if kind == "usageLimitExceeded" { return .unavailable(message) }
+        if kind == "rateLimitExceeded" || status == 429 { return .rateLimited(retryAfter: nil) }
         if kind == "serverOverloaded" || kind == "policyCapacityUnavailable" || kind == "internalServerError" {
             return .overloaded
         }

@@ -169,6 +169,25 @@ struct CLIBridgeTests {
         #expect(try Client(socketURL.path).receive().isEmpty)
     }
 
+    @Test func aConnectionBelongsToTheTurnThatAskedForItsToken() async throws {
+        let seen = MutexBox<[UUID?]>([])
+        let listener = try listener { connection in
+            Task {
+                seen.withLock { $0.append(ToolHub.servedTurn) }
+                connection.close()
+            }
+        }
+        defer { finish(listener) }
+        let turn = UUID()
+        let tokens = [ToolHub.$servedTurn.withValue(turn) { listener.issueToken(session: "a") }, listener.issueToken(session: "b")]
+        for token in tokens {
+            let client = try Client(socketURL.path)
+            client.send("\(token)\n")
+            #expect(client.receive().isEmpty)
+        }
+        #expect(seen.withLock { $0 } == [turn, nil])
+    }
+
     @Test func otherUsersAreTurnedAway() throws {
         let listener = try listener(user: geteuid() + 1) { _ in Issue.record("nobody should get in") }
         defer { finish(listener) }

@@ -47,7 +47,14 @@ import Testing
         #expect(try await both.choose(for: .quick, length: 50_000).model.backend == .anthropicAPI)
         #expect(try await router([ScriptedBackend(.appleOnDevice)]).choose(for: .quick, length: 50_000).model.backend == .appleOnDevice)
         #expect(try await router([ScriptedBackend(.openAIAPI)]).choose(for: .quick).model.model == "gpt-6-luna")
-        await #expect(throws: AgentError.self) { try await router([ScriptedBackend(.appleOnDevice)]).choose(for: .assistant, needsImages: true) }
+        for (backends, isAboutImages) in [([ScriptedBackend(.appleOnDevice)], true), ([], false)] {
+            do {
+                _ = try await router(backends).choose(for: .assistant, needsImages: true)
+                Issue.record("Expected an error")
+            } catch AgentError.unavailable(let message) {
+                #expect(message.contains(L("imagem", "image")) == isAboutImages)
+            }
+        }
     }
 
     @Test func titlesStayWithTheProviderThatAnswered() async throws {
@@ -99,7 +106,7 @@ import Testing
 
     @Test func givesUpWhenRetryingCannotHelp() async throws {
         let cases: [([ScriptedBackend.Step], AgentError)] = [
-            ([.fail(.unauthorized(.anthropicAPI))], .unauthorized(.anthropicAPI)), ([.text("Me"), .fail(.overloaded)], .overloaded),
+            ([.fail(.unauthorized(.anthropicAPI))], .unauthorized(.anthropicAPI)),
             ([.fail(.rateLimited(retryAfter: 300))], .rateLimited(retryAfter: 300)),
         ]
         for (steps, expected) in cases {
@@ -110,6 +117,17 @@ import Testing
         let always = ScriptedBackend(.anthropicAPI, [.fail(.overloaded)], [.fail(.overloaded)], [.fail(.overloaded)], [.fail(.overloaded)])
         await #expect(throws: AgentError.overloaded) { try await generator(always).generate(system: "", prompt: "p", images: [], purpose: .summary) }
         #expect(always.requests.count == 4)
+    }
+
+    @Test func anAnswerThatBreaksOffStartsAgainUnlessItWasShown() async throws {
+        let hidden = ScriptedBackend(.anthropicAPI, [.text("Me"), .fail(.overloaded)], [.text("Tudo"), .done()])
+        #expect(try await generator(hidden).generate(system: "", prompt: "p", images: [], purpose: .summary) == "Tudo")
+        let shown = ScriptedBackend(.anthropicAPI, [.text("Me"), .fail(.overloaded)], [.text("Tudo"), .done()])
+        await #expect(throws: AgentError.overloaded) {
+            for try await _ in generator(shown).streamText(system: "", prompt: "p", images: [], purpose: .summary) {}
+        }
+        #expect(shown.requests.count == 1)
+        #expect(shown.requests.first?.keepsSession == false)
     }
 
     @Test func refusalAndEmptyAnswersAreErrors() async {

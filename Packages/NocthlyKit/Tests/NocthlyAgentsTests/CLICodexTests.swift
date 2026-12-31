@@ -47,6 +47,8 @@ struct CLICodexTests {
         #expect(config["features.shell_tool"] == false)
         #expect(config["features.unified_exec"] == false)
         #expect(config["web_search"] == "disabled")
+        // A program of the user's would get every answer and could show it outside the notch.
+        #expect(config["notify"] == [])
         // The user's own servers stay out: their actions would skip Nocthly's approvals.
         #expect(config["mcp_servers"]?["files"] == ["enabled": false])
         let server = config["mcp_servers"]?["nocthly"]
@@ -55,6 +57,16 @@ struct CLICodexTests {
         #expect(server?["default_tools_approval_mode"] == "approve")
         #expect(server?["tool_timeout_sec"]?.intValue ?? 0 > 600)
         #expect(!start.jsonString.contains("SECRET"))
+        #expect(start["params"]?["ephemeral"] == nil)
+    }
+
+    @Test func whatNobodyContinuesIsNotSaved() async throws {
+        let fake = try fake("codex-turn.txt")
+        var request = FakeCLI.request()
+        request.keepsSession = false
+        _ = try await collect(backend(fake).stream(request))
+        let start = try #require(try fake.recorded("input", "codex").first { $0["method"] == "thread/start" })
+        #expect(start["params"]?["ephemeral"] == true)
     }
 
     @Test func refusesCommandsFilesAndSignInRequests() async throws {
@@ -95,7 +107,8 @@ struct CLICodexTests {
 
     @Test func aFailedTurnIsExplained() async throws {
         let limited = try fake("codex-failed.txt")
-        await #expect(throws: AgentError.rateLimited(retryAfter: nil)) {
+        // It lasts for hours: trying again in a moment, by the app or the person, would only fail again.
+        await #expect(throws: AgentError.unavailable("You have hit your usage limit.")) {
             try await collect(backend(limited).stream(FakeCLI.request()))
         }
         let crashed = try fake("codex-crash.txt")

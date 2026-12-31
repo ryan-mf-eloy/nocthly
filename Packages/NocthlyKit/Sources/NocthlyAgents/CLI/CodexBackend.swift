@@ -171,7 +171,9 @@ public struct CodexBackend: AgentBackend {
         let settings = Self.threadSettings(
             request, command: command, folder: runtime.workspace, otherServers: otherServers
         )
-        let (thread, isResumed) = try await openThread(request.sessionID, settings, peer)
+        let (thread, isResumed) = try await openThread(
+            request.sessionID, keepsSession: request.keepsSession, settings, peer
+        )
         emit(.session(id: thread))
 
         let prompt = CLIPrompt(request.messages, resuming: isResumed ? id : nil)
@@ -203,7 +205,7 @@ public struct CodexBackend: AgentBackend {
 
     /// Continues the saved thread, or starts one when there is none or Codex no longer has it.
     private func openThread(
-        _ session: String?, _ settings: [String: JSONValue], _ peer: CLIRPCPeer
+        _ session: String?, keepsSession: Bool, _ settings: [String: JSONValue], _ peer: CLIRPCPeer
     ) async throws -> (thread: String, isResumed: Bool) {
         if let session {
             var parameters = settings
@@ -215,6 +217,8 @@ public struct CodexBackend: AgentBackend {
             }
             try Task.checkCancellation()
         }
+        var settings = settings
+        if !keepsSession { settings["ephemeral"] = true }
         let result = try await peer.call("thread/start", .object(settings), timeout: startTimeout)
         guard let id = result["thread"]?["id"]?.stringValue else {
             throw AgentError.invalidResponse(result.jsonString)
@@ -271,7 +275,8 @@ public struct CodexBackend: AgentBackend {
                 "default_tools_approval_mode": "approve", "startup_timeout_sec": 20, "tool_timeout_sec": 900,
             ]
         }
-        var config: [String: JSONValue] = ["web_search": "disabled", "project_doc_max_bytes": 0]
+        // `notify` is a program of the user's that would get every answer, and could show it as a notification.
+        var config: [String: JSONValue] = ["web_search": "disabled", "project_doc_max_bytes": 0, "notify": []]
         for feature in [
             "shell_tool", "unified_exec", "view_image", "apps", "plugins", "multi_agent", "hooks",
             "image_generation", "browser_use", "computer_use", "goals", "memories",

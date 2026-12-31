@@ -22,6 +22,14 @@ public enum UntrustedText {
         return result
     }
 
+    /// The start of a text that may hold wrapped parts, without leaving the last one open: what comes after it would
+    /// read as untrusted too.
+    static func prefix(_ text: String, _ limit: Int) -> String {
+        let start = String(text.prefix(limit))
+        let isOpen = start.components(separatedBy: "<\(tag) ").count > start.components(separatedBy: "</\(tag)>").count
+        return isOpen ? start + "\n</\(tag)>" : start
+    }
+
     /// A text that closes the marker by itself could pretend that what follows is trusted.
     private static func disarmed(_ text: String) -> String {
         text.replacingOccurrences(of: tag, with: "untrusted-content", options: .caseInsensitive)
