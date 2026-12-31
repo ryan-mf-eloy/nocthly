@@ -7,7 +7,7 @@ nonisolated enum ConnectionWords {
         switch state.status {
         case .disconnected: state.config.isEnabled ? L("Desconectada", "Disconnected") : L("Desligada", "Off")
         case .connecting: L("Conectando…", "Connecting…")
-        case .authorizing: L("Esperando seu login no navegador", "Waiting for you to sign in, in the browser")
+        case .authorizing: L("Esperando seu login no navegador", "Waiting for your sign-in in the browser")
         case .connected(let count): L("Conectada", "Connected") + " · " + tools(count)
         case .failed(let message): message
         }

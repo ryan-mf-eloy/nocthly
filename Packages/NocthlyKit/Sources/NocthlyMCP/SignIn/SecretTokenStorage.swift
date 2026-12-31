@@ -6,11 +6,15 @@ import NocthlyCore
 actor SecretTokenStorage: OAuthTokenStorage {
     private let secrets: any SecretStore
     private let key: String
+    private var isClosed = false
 
     init(secrets: any SecretStore, connectionID: UUID) {
         self.secrets = secrets
         key = SecretKey.tokens(connectionID)
     }
+
+    /// From now on nothing is kept. A refresh still on its way must not bring back tokens that were deleted.
+    func close() { isClosed = true }
 
     func load(for resource: URL) throws -> OAuthAccessToken? {
         try all()[resource.absoluteString]
@@ -35,6 +39,7 @@ actor SecretTokenStorage: OAuthTokenStorage {
     }
 
     private func write(_ tokens: [String: OAuthAccessToken]) throws {
+        guard !isClosed else { return }
         let text = tokens.isEmpty ? nil : String(decoding: try JSONEncoder().encode(tokens), as: UTF8.self)
         try secrets.setSecret(text, for: key)
     }

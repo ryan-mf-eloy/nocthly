@@ -266,6 +266,20 @@ final class SecuredService: Sendable {
         await harness.manager.stop()
     }
 
+    @Test func aServerWithoutRegistrationTakesAnAppOfThePerson() async throws {
+        let service = SecuredService(supportsRegistration: false)
+        var config = config(service)
+        let harness = Harness([config], opener: service.opener) { [service] in await service.browse($0) }
+        await harness.manager.connect(id: config.id)
+        let failure = await harness.manager.currentStates()[0].status.failure
+        #expect(failure?.contains(L("Edite a conexão", "Edit the connection")) == true, "\(failure ?? "")")
+
+        config.auth = .oauthClient(clientID: "mine", scopes: [])
+        try await harness.manager.save(config, secret: "shh")
+        #expect(await harness.wait { $0.status.isConnected } != nil)
+        await harness.manager.stop()
+    }
+
     @Test func asksForSignInWhenACallNeedsIt() async throws {
         let service = SecuredService()
         service.log.withLock { $0.isListOpen = true }

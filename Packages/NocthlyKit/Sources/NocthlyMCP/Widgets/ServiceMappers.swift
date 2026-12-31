@@ -311,6 +311,18 @@ enum ServiceMappers {
 
     // MARK: Google
 
+    /// A search that found nothing. What stands around the missing list, such as the time zone of the calendar, would
+    /// look like an answer.
+    static func foundNothing(_ payload: Payload, _ context: WidgetContext) -> Bool {
+        guard let json = payload.json, json.list == nil else { return false }
+        return switch (context.connection.catalogID, context.toolName) {
+        case ("google-calendar", "list_events"), ("google-calendar", "search_events"): json.items("events")?.isEmpty ?? true
+        case ("gmail", "search_threads"): json.items("threads")?.isEmpty ?? true
+        case ("gmail", "list_drafts"): json.items("drafts")?.isEmpty ?? true
+        default: false
+        }
+    }
+
     private static func calendar(_ payload: Payload, _ context: WidgetContext) -> WidgetModel? {
         guard let json = payload.json else { return nil }
         if let calendars = json.items("calendars") {

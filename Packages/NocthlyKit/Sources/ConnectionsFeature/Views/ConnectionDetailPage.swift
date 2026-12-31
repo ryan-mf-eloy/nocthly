@@ -13,7 +13,7 @@ struct ConnectionDetailPage: View {
     private static let searchFrom = 9
 
     var body: some View {
-        let groups = model.groups(state, matching: search)
+        let groups = ToolPolicies.groups(state.tools, matching: search)
         CursorScroll(cursor) {
             LazyVStack(alignment: .leading, spacing: 2) {
                 ConnectionSummary(model: model, state: state).padding(.horizontal, .rowInset)
@@ -87,7 +87,7 @@ struct ConnectionDetailPage: View {
 // MARK: - Summary
 
 private struct ConnectionSummary: View {
-    let model: ConnectionsModel
+    @Bindable var model: ConnectionsModel
     let state: ConnectionState
 
     var body: some View {
@@ -109,8 +109,7 @@ private struct ConnectionSummary: View {
                     }
                     Spacer(minLength: NTheme.Space.s)
                     NToggle(
-                        label: L("Usar \(state.config.name)", "Use \(state.config.name)"),
-                        isOn: Binding(get: { state.config.isEnabled }, set: { @MainActor [model, id = state.id] isOn in model.setEnabled(isOn, id) })
+                        label: L("Usar \(state.config.name)", "Use \(state.config.name)"), isOn: $model[isEnabled: state.id]
                     )
                 }
             }

@@ -105,6 +105,24 @@ private struct WebServerFields: View {
                 NOption(.open, L("Sem login", "No sign-in")),
             ], selection: $form.signIn, label: L("Como entrar", "How to sign in"))
         }
+        if form.signIn == .browser {
+            VStack(alignment: .leading, spacing: NTheme.Space.s) {
+                HStack(alignment: .top, spacing: NTheme.Space.m) {
+                    NTextField(
+                        L("Opcional", "Optional"), text: $form.clientID, label: L("ID do cliente", "Client ID"), error: problems[.client],
+                        onSubmit: onSubmit
+                    )
+                    NSecureField(
+                        form.keepsClientSecret ? L("Guardado", "Saved") : L("Opcional", "Optional"), text: $form.clientSecret,
+                        label: L("Segredo do cliente", "Client secret"), onSubmit: onSubmit
+                    )
+                }
+                Text(L("Só para serviços que pedem um app OAuth seu. Cadastre nele o endereço de retorno http://127.0.0.1/callback.",
+                       "Only for services that need your own OAuth app. Set its redirect address to http://127.0.0.1/callback."))
+                    .font(NTheme.Fonts.caption).foregroundStyle(NTheme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
         if form.signIn == .key {
             NSecureField(
                 form.keepsKey ? L("Guardada. Deixe vazio para manter.", "Saved. Leave empty to keep it.") : "",

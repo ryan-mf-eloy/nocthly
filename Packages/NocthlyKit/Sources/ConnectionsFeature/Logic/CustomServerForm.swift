@@ -5,7 +5,7 @@ import NocthlyCore
 nonisolated struct CustomServerForm: Equatable {
     enum Kind: Hashable, CaseIterable, Sendable { case web, command }
     enum SignIn: Hashable, CaseIterable, Sendable { case browser, key, open }
-    enum Field: Hashable, Sendable { case address, header, key, command, variable(UUID) }
+    enum Field: Hashable, Sendable { case address, client, header, key, command, variable(UUID) }
 
     struct Variable: Identifiable, Equatable {
         var id = UUID()
@@ -23,10 +23,13 @@ nonisolated struct CustomServerForm: Equatable {
     var header = "Authorization"
     var prefix = "Bearer "
     var key = ""
+    /// The person's own OAuth app, for servers that do not register one by themselves.
+    var clientID = ""
+    var clientSecret = ""
     var command = ""
     var variables: [Variable] = []
-    /// The person's own OAuth client of an imported server, which has no field here.
-    private var client: ConnectionAuth?
+    /// What to ask the person's own OAuth app for, which has no field here.
+    private var scopes: [String] = []
 
     init(existing: ConnectionConfig? = nil) {
         self.existing = existing
@@ -43,9 +46,10 @@ nonisolated struct CustomServerForm: Equatable {
         switch existing.auth {
         case .none: signIn = .open
         case .oauth: signIn = .browser
-        case .oauthClient:
+        case .oauthClient(let id, let scopes):
             signIn = .browser
-            client = existing.auth
+            clientID = id
+            self.scopes = scopes
         case .header(let name, let prefix):
             signIn = .key
             header = name
@@ -125,9 +129,12 @@ nonisolated struct CustomServerForm: Equatable {
         if url == nil {
             problems[.address] = L("Use um endereço como https://exemplo.com/mcp.", "Use an address like https://example.com/mcp.")
         }
+        if signIn == .browser, trimmed(clientID).isEmpty, !trimmed(clientSecret).isEmpty {
+            problems[.client] = L("O segredo precisa do ID.", "The secret needs its ID.")
+        }
         guard signIn == .key else { return problems }
         if !Self.isHeader(header) { problems[.header] = L("Nome inválido.", "Invalid name.") }
-        if key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !keepsKey {
+        if trimmed(key).isEmpty, !keepsKey {
             problems[.key] = L("Cole a chave do serviço.", "Paste the service's key.")
         }
         return problems
@@ -154,8 +161,11 @@ nonisolated struct CustomServerForm: Equatable {
     }
 
     /// The saved key goes on being used while the server is the same.
-    var keepsKey: Bool {
-        guard let existing, case .header = existing.auth, case .http(let old) = existing.transport, let url else { return false }
+    var keepsKey: Bool { if case .header = existing?.auth { isSameServer } else { false } }
+    var keepsClientSecret: Bool { if case .oauthClient = existing?.auth { isSameServer } else { false } }
+
+    private var isSameServer: Bool {
+        guard let existing, case .http(let old) = existing.transport, let url else { return false }
         return old.host?.lowercased() == url.host?.lowercased() && old.port == url.port
             && old.scheme?.lowercased() == url.scheme?.lowercased()
     }
@@ -163,6 +173,8 @@ nonisolated struct CustomServerForm: Equatable {
     private var filledVariables: [Variable] {
         variables.filter { !$0.name.trimmingCharacters(in: .whitespaces).isEmpty || !$0.value.isEmpty }
     }
+
+    private func trimmed(_ text: String) -> String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     private static func isHeader(_ name: String) -> Bool {
         !name.isEmpty && name.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "-_".contains($0)) }
@@ -178,8 +190,21 @@ nonisolated struct CustomServerForm: Equatable {
         config.transport = transport
         config.auth = auth
         config.isEnabled = true
-        let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
-        return NewConnection(config: config, secret: kind == .web && signIn == .key && !key.isEmpty ? key : nil)
+        return NewConnection(config: config, secret: secret)
+    }
+
+    /// `nil` keeps what is saved, and an empty one deletes it. A key must not be sent as the secret of an OAuth app.
+    private var secret: String? {
+        let (typed, isKept) = switch auth {
+        case .header: (trimmed(key), keepsKey)
+        case .oauthClient: (trimmed(clientSecret), keepsClientSecret)
+        case .none, .oauth: ("", false)
+        }
+        if !typed.isEmpty { return typed }
+        return switch existing?.auth {
+        case .header, .oauthClient: isKept ? nil : ""
+        case .none?, .oauth, nil: nil
+        }
     }
 
     private var transport: ConnectionTransport? {
@@ -197,7 +222,7 @@ nonisolated struct CustomServerForm: Equatable {
         guard kind == .web else { return .none }
         return switch signIn {
         case .open: .none
-        case .browser: client ?? .oauth
+        case .browser: trimmed(clientID).isEmpty ? .oauth : .oauthClient(clientID: trimmed(clientID), scopes: scopes)
         case .key: .header(name: header, prefix: prefix)
         }
     }

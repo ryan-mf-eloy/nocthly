@@ -42,7 +42,8 @@ nonisolated enum SampleCatalog {
     private static let google = [
         BilingualText("No Google Cloud, crie um projeto e ative a API e o servidor MCP.",
                       "In Google Cloud, create a project and enable the API and the MCP server."),
-        BilingualText("Crie um cliente OAuth do tipo App para computador.", "Create an OAuth client of type Desktop app."),
+        BilingualText("Na tela de consentimento, ponha seu e-mail como usuário de teste. Depois crie um cliente OAuth do tipo App para computador.",
+                      "On the consent screen, add your email as a test user. Then create an OAuth client of type Desktop app."),
         BilingualText("Copie o ID e o segredo do cliente. O mesmo cliente serve para Gmail, Agenda e Drive.",
                       "Copy the client ID and secret. The same client works for Gmail, Calendar and Drive."),
     ]

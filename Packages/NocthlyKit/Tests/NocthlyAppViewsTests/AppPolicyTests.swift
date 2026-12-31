@@ -84,6 +84,7 @@ struct AppPolicyTests {
     @Test func previewsHideNothing() {
         #expect(AppPolicy.preview("a\u{202E}b\u{200B}c\nd", limit: 20) == "abc\nd")
         #expect(AppPolicy.preview("abcdef", limit: 3) == "abc…")
+        #expect(AppPolicy.visible("a\tb\u{E0041}\u{E0101}\u{3164} ❤️\r\n") == "a b ❤️\n")
     }
 }
 

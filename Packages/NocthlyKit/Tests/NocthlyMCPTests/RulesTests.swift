@@ -46,7 +46,7 @@ import Testing
         (ToolAccess.read, ToolPolicy?.none, ToolAccess?.some(.read), ToolAccess?.some(.write)),
         (.write, nil, .write, .write), (.destructive, nil, .destructive, .destructive),
         (.read, .ask, .write, .write), (.write, .ask, .write, .write), (.destructive, .ask, .destructive, .destructive),
-        (.read, .allow, .read, .read), (.write, .allow, .read, .read), (.destructive, .allow, .destructive, .destructive),
+        (.read, .allow, .read, .read), (.write, .allow, .write, .write), (.destructive, .allow, .destructive, .destructive),
         (.read, .block, nil, nil), (.write, .block, nil, nil), (.destructive, .block, nil, nil),
     ])
     func policies(_ annotated: ToolAccess, _ policy: ToolPolicy?, _ trusted: ToolAccess?, _ untrusted: ToolAccess?) {

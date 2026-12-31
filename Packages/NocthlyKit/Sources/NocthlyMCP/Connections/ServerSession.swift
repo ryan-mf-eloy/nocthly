@@ -111,7 +111,8 @@ struct ConnectionFailure: Sendable {
             default: false
             }
         case let error as URLError:
-            ![.cancelled, .serverCertificateUntrusted, .badURL, .unsupportedURL].contains(error.code)
+            ![.cancelled, .serverCertificateUntrusted, .badURL, .unsupportedURL, .appTransportSecurityRequiresSecureConnection]
+                .contains(error.code)
         default:
             true
         }
@@ -162,7 +163,7 @@ struct ConnectionFailure: Sendable {
         case is RequestTimeoutError:
             return L("O servidor não respondeu a tempo.", "The server did not answer in time.")
         case let error as OAuthAuthorizationError:
-            return signInMessage(error)
+            return signInMessage(error, auth: auth)
         case let error as URLError:
             return networkMessage(error)
         case let error as MCPError:
@@ -178,13 +179,15 @@ struct ConnectionFailure: Sendable {
         }
     }
 
-    private func signInMessage(_ error: OAuthAuthorizationError) -> String {
+    private func signInMessage(_ error: OAuthAuthorizationError, auth: ConnectionAuth) -> String {
         switch error.code {
         case .metadataUnavailable:
             L("O serviço de login não respondeu.", "The sign-in service did not answer.")
         case .registrationInformationRequired, .registrationRequestFailed, .registrationResponseInvalid:
-            L("Este servidor não aceita registro automático. Adicione-o com o seu ID de cliente.",
-              "This server does not accept automatic registration. Add it with your own client ID.")
+            L("Este servidor não aceita registro automático. Edite a conexão e informe o ID de um app OAuth seu.",
+              "This server does not accept automatic registration. Edit the connection and enter the ID of your own OAuth app.")
+        case .tokenRequestFailed where auth == .oauth:
+            L("O login não foi aceito. Tente de novo.", "The sign-in was not accepted. Try again.")
         case .tokenRequestFailed:
             L("O login não foi aceito. Confira o ID e o segredo do cliente e tente de novo.",
               "The sign-in was not accepted. Check the client ID and secret and try again.")
@@ -202,6 +205,8 @@ struct ConnectionFailure: Sendable {
               "The server is not running. If it is an app on this Mac, open it and try again.")
         case .cannotFindHost, .dnsLookupFailed:
             L("O servidor não foi encontrado. Confira o endereço.", "The server was not found. Check the address.")
+        case .appTransportSecurityRequiresSecureConnection:
+            L("Fora da sua rede, o macOS só aceita endereços com https://.", "Outside your network, macOS only accepts https:// addresses.")
         case .timedOut: L("O servidor não respondeu a tempo.", "The server did not answer in time.")
         case .cancelled, .serverCertificateUntrusted, .serverCertificateHasUnknownRoot, .secureConnectionFailed,
             .serverCertificateHasBadDate, .serverCertificateNotYetValid:

@@ -68,11 +68,26 @@ import Testing
         config.policies = ["one": .allow, "two": .block]
         try await harness.manager.save(config, secret: nil)
         #expect(await harness.manager.tools().map(\.access) == [.read])
-        #expect(await harness.manager.currentStates()[0].tools.count == 2)
+        let shown = await harness.manager.currentStates()[0].tools
+        #expect(shown.map(\.declaredAccess) == [.read, .write])
         #expect(await harness.repository.saved == [config])
         #expect(await service.links == 1)
         let blocked = try await harness.manager.call(ToolCall(id: "1", name: "acme_two", arguments: [:]))
         #expect(blocked.isError)
+        await harness.manager.stop()
+    }
+
+    @Test func anAllowedToolStillSaysThatItWrites() async throws {
+        let service = FakeService([.fake("post"), .fake("look", readOnly: true)])
+        let config = ConnectionConfig.custom(policies: ["post": .allow, "look": .ask])
+        let harness = Harness([config], opener: .fake(service))
+        await harness.manager.connect(id: config.id)
+        // Answers during a meeting only get what reads: what others say there must not reach a tool that posts.
+        #expect(await harness.manager.tools().map(\.access) == [.write, .write])
+        #expect(await harness.manager.tools().map(\.declaredAccess) == [.write, .read])
+        // A view may call it without asking, as the person decided.
+        _ = try await harness.manager.callFromApp(tool: "post", arguments: [:], connectionID: config.id)
+        #expect(harness.approvals.asked.withLock { $0.isEmpty })
         await harness.manager.stop()
     }
 
@@ -167,6 +182,30 @@ import Testing
         #expect(await harness.repository.saved.isEmpty)
         #expect(await harness.manager.currentStates().isEmpty)
         #expect(harness.secrets.secret(for: SecretKey.environment(config.id)) == nil)
+    }
+
+    @Test func aLateRefreshDoesNotUndoASignOut() async throws {
+        let (token, resource) = (OAuthAccessToken(value: "t"), URL(string: "https://mcp.acme.test/mcp")!)
+        for isRemoved in [false, true] {
+            let service = FakeService([])
+            let given = MutexBox<[any OAuthTokenStorage]>([])
+            var config = ConnectionConfig.custom()
+            config.auth = .oauth
+            let harness = Harness([config], opener: LinkOpener { request in
+                given.withLock { $0.append(request.tokens) }
+                return try await service.link()
+            })
+            await harness.manager.connect(id: config.id)
+            let tokens = try #require(given.withLock { $0.first })
+            try await tokens.save(token, for: resource)
+            #expect(harness.secrets.secret(for: SecretKey.tokens(config.id)) != nil)
+
+            (config.auth, config.isEnabled) = (.none, false)
+            if isRemoved { try await harness.manager.remove(id: config.id) } else { try await harness.manager.save(config, secret: nil) }
+            // The answer to a refresh sent before.
+            try await tokens.save(token, for: resource)
+            #expect(harness.secrets.secret(for: SecretKey.tokens(config.id)) == nil)
+        }
     }
 
     @Test func confirmsLocalCertificates() async throws {

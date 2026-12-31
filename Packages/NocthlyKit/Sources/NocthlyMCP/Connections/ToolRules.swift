@@ -55,14 +55,15 @@ enum ToolRules {
         return annotations.readOnlyHint == true ? .read : .write
     }
 
-    /// What a tool may do without asking. `nil` when the person blocked it.
+    /// What a tool does, for whoever decides whether to ask. `nil` when the person blocked it.
     ///
-    /// The word of a server that is not in the catalog counts only when it makes the tool more dangerous.
+    /// The word of a server that is not in the catalog counts only when it makes the tool more dangerous. A tool the
+    /// person allowed still says that it changes things: it runs without asking, but not where only reading is safe.
     static func access(annotated: ToolAccess, policy: ToolPolicy?, isTrusted: Bool) -> ToolAccess? {
         switch (policy, annotated) {
         case (.block, _): nil
         case (_, .destructive): .destructive
-        case (.allow, _): .read
+        case (.allow, let annotated): annotated
         case (.ask, _): .write
         case (nil, .read): isTrusted ? .read : .write
         case (nil, .write): .write

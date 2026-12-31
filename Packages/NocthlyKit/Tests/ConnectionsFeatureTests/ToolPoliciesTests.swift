@@ -14,26 +14,22 @@ import Testing
 
     @Test func groupsByWhatAToolCanDo() {
         let state = SampleStates.notion
-        let groups = ToolPolicies.groups(state.tools, in: state.config)
+        let groups = ToolPolicies.groups(state.tools)
         #expect(groups.map(\.access) == [.read, .write, .destructive])
         #expect(groups.map(\.tools.count) == [3, 5, 1])
     }
 
     @Test func searchesNamesAndDescriptions() {
         let state = SampleStates.notion
-        #expect(ToolPolicies.groups(state.tools, in: state.config, matching: "delete pages").flatMap(\.tools).count == 1)
-        #expect(ToolPolicies.groups(state.tools, in: state.config, matching: "zzz").isEmpty)
+        #expect(ToolPolicies.groups(state.tools, matching: "delete pages").flatMap(\.tools).count == 1)
+        #expect(ToolPolicies.groups(state.tools, matching: "zzz").isEmpty)
     }
 
-    @Test func anAllowedToolIsNotShownAsHarmless() throws {
-        // By the time it gets here, an allowed tool says it only reads.
-        #expect(ToolPolicies.access(of: try tool("read_file"), in: config) == .write)
-    }
-
-    @Test func aToolStaysInItsGroupWhenItsPolicyChanges() throws {
-        let read = try tool("read_file")
-        let groups = ToolPolicies.groups([read], in: config, known: ["read_file": .read])
-        #expect(groups.map(\.access) == [.read])
+    @Test func aToolStaysWhereItsServerPutsItWhateverThePersonDecides() throws {
+        // Asking before a tool that only reads treats it as one that writes.
+        var asked = try tool("read_file")
+        (asked.access, asked.declaredAccess) = (.write, .read)
+        #expect(ToolPolicies.groups([asked]).map(\.access) == [.read])
     }
 
     @Test func whatDestroysCanNeverBeAllowed() throws {

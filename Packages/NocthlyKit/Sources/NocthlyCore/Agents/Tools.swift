@@ -24,12 +24,15 @@ public struct ToolDescriptor: Codable, Hashable, Identifiable, Sendable {
     public var origin: ToolOrigin
     /// `ui://` resource of an MCP App that renders this tool's result.
     public var appResourceURI: String?
+    /// What the server says the tool does, before trust and the person's choices turned it into `access`. Only to
+    /// show it. `nil` for Nocthly's own tools.
+    public var declaredAccess: ToolAccess?
 
     public var id: String { name }
 
     public init(
         name: String, title: String, description: String, inputSchema: JSONValue,
-        access: ToolAccess, origin: ToolOrigin = .native, appResourceURI: String? = nil
+        access: ToolAccess, origin: ToolOrigin = .native, appResourceURI: String? = nil, declaredAccess: ToolAccess? = nil
     ) {
         self.name = name
         self.title = title
@@ -38,6 +41,7 @@ public struct ToolDescriptor: Codable, Hashable, Identifiable, Sendable {
         self.access = access
         self.origin = origin
         self.appResourceURI = appResourceURI
+        self.declaredAccess = declaredAccess
     }
 }
 

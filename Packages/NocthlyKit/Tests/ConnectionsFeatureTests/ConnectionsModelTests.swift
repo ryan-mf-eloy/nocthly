@@ -217,7 +217,7 @@ import Testing
         let connections = SampleConnections([SampleStates.notion])
         let model = model(connections)
         let id = SampleStates.notion.id
-        model.setEnabled(false, id)
+        model[isEnabled: id] = false
         model.rename(id, to: "  Casa ")
         model.rename(id, to: " ")
         #expect(model.states?.first?.config.isEnabled == false)
@@ -232,7 +232,7 @@ import Testing
     @Test func aRefusedChangeGoesBackAndSaysWhy() async {
         let connections = SampleConnections([SampleStates.notion], refusal: "sem espaço")
         let model = model(connections)
-        model.setEnabled(false, SampleStates.notion.id)
+        model[isEnabled: SampleStates.notion.id] = false
         await model.finishSaving()
         #expect(model.states?.first?.config.isEnabled == true)
         #expect(model.toast != nil)
@@ -276,7 +276,7 @@ import Testing
     @Test func choosingForAGroupSavesOnce() async {
         let connections = SampleConnections([SampleStates.notion])
         let model = model(connections)
-        let writes = model.groups(SampleStates.notion, matching: "").first { $0.access == .write }?.tools ?? []
+        let writes = ToolPolicies.groups(SampleStates.notion.tools).first { $0.access == .write }?.tools ?? []
         model.choose(.block, for: writes, in: SampleStates.notion.id)
         await model.finishSaving()
         #expect(connections.saved.count == 1)

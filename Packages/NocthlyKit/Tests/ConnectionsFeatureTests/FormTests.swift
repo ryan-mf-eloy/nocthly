@@ -12,6 +12,11 @@ import Testing
         #expect(words.arguments == ["-y", "@scope/server files", "/Users/ana/Meus docs"])
     }
 
+    @Test func followsACommandOverSeveralLines() throws {
+        let words = try #require(ShellWords("docker run -i --rm \\\n  -e TOKEN \\\r\n  mcp/server\n"))
+        #expect(words.command == "docker" && words.arguments == ["run", "-i", "--rm", "-e", "TOKEN", "mcp/server"])
+    }
+
     @Test func leavesShellSyntaxAsPlainText() throws {
         let words = try #require(ShellWords("server --out $HOME | rm '' a=b"))
         #expect(words.arguments == ["--out", "$HOME", "|", "rm", "", "a=b"])
@@ -130,6 +135,31 @@ import Testing
 
         form.header = "X-Api-Key: a\r\nEvil"
         #expect(form.problems[.header] != nil)
+    }
+
+    @Test func anOwnOAuthAppIsOptional() throws {
+        var form = web("https://mcp.example.com/mcp") { $0.clientSecret = "s" }
+        #expect(form.problems[.client] != nil)
+        form.clientID = " app "
+        let made = try #require(form.build())
+        #expect(made.config.auth == .oauthClient(clientID: "app", scopes: []))
+        #expect(made.secret == "s")
+
+        var again = CustomServerForm(existing: made.config)
+        #expect(again.clientID == "app")
+        #expect(try #require(again.build()).secret == nil)
+        again.clientID = ""
+        let plain = try #require(again.build())
+        #expect(plain.config.auth == .oauth)
+        #expect(plain.secret == "")
+    }
+
+    @Test func aKeyIsNotTheSecretOfAnOAuthApp() throws {
+        let made = try #require(web("https://mcp.example.com/mcp") { ($0.signIn, $0.key) = (.key, "abc") }.build())
+        var form = CustomServerForm(existing: made.config)
+        #expect(try #require(form.build()).secret == nil)
+        (form.signIn, form.clientID) = (.browser, "app")
+        #expect(try #require(form.build()).secret == "")
     }
 
     @Test func aKeyGoesNowhereElse() {
