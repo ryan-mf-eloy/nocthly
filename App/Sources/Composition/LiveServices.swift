@@ -21,6 +21,8 @@ final class LiveServices {
 
     private let database: NocthlyDatabase
     private let mirror: NotesMirror
+    private let exporter: MeetingExporter
+    private let storage: SystemStorage
     private let connections: ConnectionManager
     private let meetings: MeetingController
     private let programs: CLIRuntime
@@ -29,6 +31,7 @@ final class LiveServices {
     private let network = NWPathMonitor()
     private var isOnline = true
     private var settingsTask: Task<Void, Never>?
+    private var foldersTask: Task<Void, Never>?
 
     /// `~/Library/Application Support/Nocthly`
     static var folder: URL { URL.applicationSupportDirectory.appending(path: "Nocthly", directoryHint: .isDirectory) }
@@ -50,9 +53,22 @@ final class LiveServices {
         let meetingStore = MeetingStore(database: database)
         let secrets = KeychainSecretStore(), calendar = AppleCalendar(), approvals = ApprovalQueue()
         let attachments = NoteAttachments(database: database)
-        let mirror = NotesMirror(database: database, folder: settings.settings.notes.mirrorFolder)
-        let capture = ScreenCaptureService()
-        let systemAudio = SystemAudioPermission()
+        let systemAudio = SystemAudioPermission(), permissions = SystemPermissions(systemAudio: systemAudio)
+
+        // What is also kept as files in the person's own folder. `useFolders` says where the mirror writes.
+        let reader = settings.reader
+        let storage = SystemStorage { reader().storage.folder }
+        let mirror = NotesMirror(database: database)
+        let exporter = MeetingExporter(database: database, settings: reader)
+        let capture = ScreenCaptureService(files: CaptureFiles(
+            root: { reader().storageFolder },
+            onFallback: {
+                notify.yield(Peek(
+                    symbol: "externaldrive.badge.exclamationmark", title: L("Salvo neste Mac", "Saved on this Mac"),
+                    message: L("A pasta escolhida não aceitou o arquivo agora.", "The folder you chose did not take the file now.")
+                ))
+            }
+        ))
 
         // Tools. The meeting controller comes later, and the tools only ask for it when they run.
         let controller = MutexBox<MeetingController?>(nil)
@@ -118,26 +134,31 @@ final class LiveServices {
         )
         let meetings = MeetingController(
             transcriber: MeetingTranscriber(systemAudio: systemAudio), detector: MeetingDetector(), meetings: meetingStore, notes: notes,
-            text: text, capture: capture, screenTools: .system, calendar: calendar, settings: settings.reader
+            text: text, capture: capture, screenTools: .system(watching: capture) { await permissions.status(of: .screenRecording) == .granted },
+            calendar: calendar, settings: settings.reader
         ) { request, onPartial in
             try await MeetingAnswering.answer(request, with: meetingAssistant, in: aside, onPartial: onPartial)
         }
         controller.withLock { $0 = meetings }
 
-        services = AppServices(
+        var services = AppServices(
             notes: notes, conversations: conversations, meetings: meetingStore, captures: CaptureStore(database: database),
             connections: connections, assistant: assistant, text: text, backends: backends, meetingControl: meetings,
-            capture: capture, calendar: calendar, permissions: SystemPermissions(systemAudio: systemAudio), secrets: secrets, approvals: approvals,
-            system: system, noteImages: attachments, storage: SystemStorage(),
-            eraser: DataEraser(database: database, mirror: mirror, connections: connections),
+            capture: capture, calendar: calendar, permissions: permissions, secrets: secrets, approvals: approvals,
+            system: system, noteImages: attachments, storage: storage,
+            eraser: DataEraser(database: database, mirror: mirror, exporter: exporter, connections: connections),
             updates: GitHubUpdates(repository: "ryan-mf-eloy/nocthly", currentVersion: version),
             handoff: AssistantHandoff()
         )
+        services.storageMover = StorageMover(database: database, exporter: exporter, mirror: mirror, settings: reader)
+        self.services = services
         self.settings = settings
         self.widget = widget
         self.notices = notices
         self.database = database
         self.mirror = mirror
+        self.exporter = exporter
+        self.storage = storage
         self.capture = capture
         self.connections = connections
         self.meetings = meetings
@@ -174,7 +195,12 @@ final class LiveServices {
         // It tries again before each answer that needs it, and only then is a failure worth telling.
         try? bridge.start()
         Task { [connections] in try? await connections.start() }
-        Task { [mirror] in await mirror.start() }
+        followFolders()
+        Task { [mirror, exporter, foldersTask] in
+            await foldersTask?.value
+            await mirror.start()
+            await exporter.start()
+        }
         Task { [meetings] in await meetings.recover() }
         Task(priority: .background) { [database] in
             try? await Task.sleep(for: .seconds(20))
@@ -185,14 +211,45 @@ final class LiveServices {
             Task { @MainActor in self?.networkChanged(isOnline: isOnline) }
         }
         network.start(queue: DispatchQueue(label: "app.nocthly.network"))
-        settingsTask = Task { [mirror, meetings, updates = settings.updates()] in
-            var last: (folder: URL?, noticesCalls: Bool)?
+        settingsTask = Task { [weak self, meetings, first = settings.settings, updates = settings.updates()] in
+            var last = first
             for await settings in updates {
-                if last?.folder != settings.notes.mirrorFolder || last == nil { await mirror.setFolder(settings.notes.mirrorFolder) }
-                if last?.noticesCalls != settings.noticesCalls { await meetings.updateDetection() }
-                last = (settings.notes.mirrorFolder, settings.noticesCalls)
+                if last.storage != settings.storage || last.notes.mirrorFolder != settings.notes.mirrorFolder { self?.followFolders() }
+                if last.noticesCalls != settings.noticesCalls { await meetings.updateDetection() }
+                last = settings
             }
         }
+    }
+
+    /// One at a time, so that the last choice is the one that stays.
+    private func followFolders() {
+        foldersTask = Task { [weak self, previous = foldersTask] in
+            await previous?.value
+            await self?.useFolders()
+        }
+    }
+
+    /// Finds out where the person's files go. A drive may take long or be gone, so nothing here holds the main thread.
+    private func useFolders() async {
+        if let chosen = settings.settings.storage.folder {
+            let real = await storage.settled(chosen)
+            // Coming back here is right: the settings changed.
+            if real != chosen, settings.settings.storage.folder == chosen { settings.settings.storage.folder = real }
+        }
+        let now = settings.settings
+        if now.notes.mirrorFolder == nil, now.storage.keepsNotes {
+            let general = now.storageFolder
+            let ready = try? await FolderAccess.run(in: general, within: FolderAccess.questionLimit) {
+                let folder = StorageArea.notes.folder(in: general)
+                try FolderAccess.prepare(folder)
+                return folder
+            }
+            // Not there now. The mirror says so, and tries again with each note.
+            await mirror.setFolder(ready ?? StorageArea.notes.folder(in: general) { _ in false })
+        } else {
+            await mirror.setFolder(now.notes.mirrorFolder)
+        }
+        await exporter.wake()
     }
 
     private func networkChanged(isOnline: Bool) {
@@ -201,7 +258,11 @@ final class LiveServices {
     }
 
     /// After sleep or when the network returns.
-    func reconnect() { Task { [connections] in await connections.retryFailed() } }
+    func reconnect() {
+        Task { [connections] in await connections.retryFailed() }
+        // So do drives.
+        followFolders()
+    }
 
     /// The mirror only watches recent files. Opening the notes is the moment to look at all of them.
     func syncNotes() { Task { [mirror] in _ = try? await mirror.sync() } }
@@ -210,11 +271,12 @@ final class LiveServices {
     func shutdown() async {
         settingsTask?.cancel()
         network.cancel()
-        await withTaskGroup(of: Void.self) { [meetings, programs, connections, mirror, capture] group in
+        await withTaskGroup(of: Void.self) { [meetings, programs, connections, mirror, exporter, capture] group in
             group.addTask { await meetings.shutdown() }
             group.addTask { await programs.terminateAll() }
             group.addTask { await connections.stop() }
             group.addTask { await mirror.stop() }
+            group.addTask { await exporter.stop() }
             group.addTask {
                 for await state in capture.recordingState() {
                     if case .recording = state { _ = try? await capture.stopRecording() }

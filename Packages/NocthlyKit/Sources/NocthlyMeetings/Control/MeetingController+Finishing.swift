@@ -214,7 +214,7 @@ extension MeetingController {
 
         let session = MeetingSession(
             record: record, people: MeetingPeople(settings: settings(), attendees: record.meeting.attendees),
-            screen: ScreenWatcher(meetingID: meeting.id, capture: capture, meetings: meetings, tools: screenTools, clock: clock)
+            screen: ScreenWatcher(meetingID: meeting.id, capture: capture, meetings: meetings, tools: screenTools)
         )
         session.phase = .finishing
         session.hasListened = true

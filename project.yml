@@ -68,6 +68,7 @@ targets:
         NSAudioCaptureUsageDescription: O Nocthly transcreve o áudio das reuniões que você pedir para acompanhar.
         NSCalendarsFullAccessUsageDescription: O Nocthly mostra seus próximos eventos e identifica a reunião em curso.
         NSRemindersFullAccessUsageDescription: O Nocthly cria lembretes a partir das tarefas que você escolher.
+        NSFileProviderDomainUsageDescription: O Nocthly guarda reuniões e capturas na pasta que você escolheu neste drive.
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.nocthly.Nocthly

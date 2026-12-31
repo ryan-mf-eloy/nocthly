@@ -2,6 +2,23 @@
   "sourceLanguage": "pt-BR",
   "version": "1.0",
   "strings": {
+    "NSFileProviderDomainUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Nocthly guarda reuniões e capturas na pasta que você escolheu neste drive."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nocthly keeps meetings and captures in the folder you chose in this drive."
+          }
+        }
+      }
+    },
     "NSMicrophoneUsageDescription": {
       "extractionState": "manual",
       "localizations": {

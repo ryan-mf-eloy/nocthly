@@ -47,9 +47,10 @@ final class StorageModel {
         await check()
     }
 
-    /// Runs again when the folder changes.
+    /// Runs again when the folder changes. The first time in a drive this takes as long as the question of macOS.
     func check() async {
         let folder = folder
+        if !places.isEmpty { places = await storage.locations() }
         let isAvailable = await storage.isAvailable(folder)
         guard !Task.isCancelled, folder == self.folder else { return }
         self.isAvailable = isAvailable

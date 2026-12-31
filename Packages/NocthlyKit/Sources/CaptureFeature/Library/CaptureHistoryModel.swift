@@ -369,7 +369,11 @@ final class CaptureHistoryModel {
 
     func openFolder(of settings: AppSettings) {
         let files = (services.capture as? any DetailedCaptureService)?.files ?? CaptureFiles()
-        do { services.system.open(try files.folder(for: settings.captureWithFolder)) } catch { fail(error) }
+        let capture = settings.captureWithFolder
+        // A drive that is stuck takes seconds to answer, so not here.
+        Task {
+            do { services.system.open(try await Task.detached { try files.folder(for: capture) }.value) } catch { fail(error) }
+        }
     }
 
     private func fail(_ error: any Error) {

@@ -3,27 +3,61 @@ import NocthlyCore
 
 /// Where captures are written and what the files are called.
 public struct CaptureFiles: Sendable {
-    /// `~/Pictures/Nocthly`
-    public static var standardFolder: URL { URL.picturesDirectory.appending(path: "Nocthly", directoryHint: .isDirectory) }
+    /// On this Mac, where writing always works.
+    public static var standardFolder: URL { StorageArea.captures.folder(in: AppSettings.standardStorageFolder) }
 
-    public var defaultFolder: URL
+    private let root: @Sendable () -> URL?
+    private let fallback: URL
+    private let onFallback: @Sendable () -> Void
 
+    /// Always the same folder.
     public init(defaultFolder: URL = CaptureFiles.standardFolder) {
-        self.defaultFolder = defaultFolder
+        self.init(root: { nil }, fallback: defaultFolder)
     }
 
-    /// The folder chosen in the settings, created on demand.
+    /// - Parameters:
+    ///   - root: the app's general folder, read for each capture. It can be in a drive that is not there right now.
+    ///   - fallback: where files go then, so that no capture is lost.
+    ///   - onFallback: called each time that happens, on any thread.
+    public init(
+        root: @escaping @Sendable () -> URL?, fallback: URL = CaptureFiles.standardFolder, onFallback: @escaping @Sendable () -> Void = {}
+    ) {
+        self.root = root
+        self.fallback = fallback
+        self.onFallback = onFallback
+    }
+
+    /// The folder to write to, created on demand. One chosen only for captures is used or refused; the general one
+    /// gives way to this Mac. A drive that does not answer costs a few seconds, so not on the main thread.
     public func folder(for settings: AppSettings.Capture) throws -> URL {
-        let folder = settings.folder ?? defaultFolder
+        if let own = settings.folder { return try Self.open(own) { own } }
+        guard let root = root() else { return try fallbackFolder() }
+        if let folder = try? Self.open(root, { StorageArea.captures.folder(in: root) }) { return folder }
+        return try fallbackFolder(tells: true)
+    }
+
+    private static func open(_ root: URL, _ find: @escaping @Sendable () -> URL) throws -> URL {
         do {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            return try FolderAccess.wait(in: root) {
+                let folder = find()
+                try FolderAccess.prepare(folder)
+                try FolderAccess.probe(folder)
+                return folder
+            }
         } catch {
-            throw CaptureError.folderUnavailable(path: folder.path(percentEncoded: false))
+            throw CaptureError.folderUnavailable(path: root.path(percentEncoded: false))
         }
-        guard FileManager.default.isWritableFile(atPath: folder.path(percentEncoded: false)) else {
-            throw CaptureError.folderUnavailable(path: folder.path(percentEncoded: false))
+    }
+
+    private func fallbackFolder(tells: Bool = false) throws -> URL {
+        do {
+            try FileManager.default.createDirectory(at: fallback, withIntermediateDirectories: true)
+            try FolderAccess.probe(fallback)
+        } catch {
+            throw CaptureError.folderUnavailable(path: fallback.path(percentEncoded: false))
         }
-        return folder
+        if tells { onFallback() }
+        return fallback
     }
 
     /// Writes a still in the format of the settings and describes it.
@@ -41,11 +75,22 @@ public struct CaptureFiles: Sendable {
             data = try image.data(as: format)
         }
         let name = Self.baseName(for: .screenshot, at: createdAt)
-        let url = try Self.write(data, named: name, extension: format.fileExtension, in: folder)
+        let url = try write(data, named: name, extension: format.fileExtension, in: folder, isGeneral: settings.folder == nil)
         return CaptureItem(
             kind: .screenshot, fileURL: url, createdAt: createdAt,
             pixelWidth: image.image.width, pixelHeight: image.image.height, recognizedText: recognizedText
         )
+    }
+
+    /// A drive can take the folder and still refuse the file, when it is full for example.
+    private func write(_ data: Data, named name: String, extension fileExtension: String, in folder: URL, isGeneral: Bool) throws -> URL {
+        do {
+            return try FolderAccess.wait(in: folder) { try Self.write(data, named: name, extension: fileExtension, in: folder) }
+        } catch where isGeneral && folder != fallback {
+            return try Self.write(data, named: name, extension: fileExtension, in: fallbackFolder(tells: true))
+        } catch let problem as FolderAccess.Problem {
+            throw CaptureError.saveFailed(problem.localizedDescription)
+        }
     }
 
     /// "Captura 2026-07-30 às 14.32.10". The date sorts, and nothing in the name needs escaping.

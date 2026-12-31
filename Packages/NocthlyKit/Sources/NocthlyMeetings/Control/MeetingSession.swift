@@ -58,7 +58,16 @@ final class MeetingSession {
     var unreadableAnswers = 0
 
     var mentions: MentionDetector?
+
+    // Screen
     let screen: ScreenWatcher
+    var snapshots = LiveMeeting.Snapshots.waiting
+    /// The person turned the images on or off for this meeting, and what the setting said then.
+    var snapshotsChoice: (isOn: Bool, setting: Bool)?
+    var hasKeptImages = false
+    var screenFailures = 0
+    var retriesScreenAt: Date?
+    var looking: Task<Void, Never>?
 
     // Running work
     var creation: Task<Void, any Error>?
@@ -112,7 +121,8 @@ final class MeetingSession {
         return LiveMeeting(
             record: record, status: status, volatile: isRunning ? assembler.volatile : [:],
             levels: isRunning ? levels : [:],
-            warning: (storageProblem ?? transcriberProblem ?? modelProblem ?? screenProblem)?.warning, unanswered: unanswered
+            warning: (storageProblem ?? transcriberProblem ?? modelProblem ?? screenProblem)?.warning, unanswered: unanswered,
+            snapshots: isRunning ? snapshots : .off
         )
     }
 
@@ -121,6 +131,7 @@ final class MeetingSession {
         if !keepingTranscription { transcription?.cancel() }
         for loop in loops { loop.cancel() }
         loops = []
+        looking?.cancel()
         mentionCheck?.cancel()
         mentionWait?.cancel()
         for answer in answers.values { answer.cancel() }

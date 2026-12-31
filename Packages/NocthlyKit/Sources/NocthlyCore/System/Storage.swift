@@ -14,6 +14,15 @@ public enum StorageArea: String, CaseIterable, Codable, Sendable {
         }
     }
 
+    /// Its subfolder of a general folder: the one that is there, or the one to make.
+    /// - Parameter exists: whether a folder is there already.
+    public func folder(
+        in root: URL, exists: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) }
+    ) -> URL {
+        let folders = folderNames.map { root.appending(path: $0, directoryHint: .isDirectory) }
+        return folders.first(where: exists) ?? root.appending(path: newFolderName, directoryHint: .isDirectory)
+    }
+
     var newFolderName: String {
         switch self {
         case .meetings: L("Reuniões", "Meetings")
@@ -58,9 +67,19 @@ public struct StorageLocation: Hashable, Identifiable, Sendable {
 
 public protocol StorageLocating: Sendable {
     /// This Mac first, then the drives that are here, then those that could be.
+    /// It only looks at names, so macOS asks the person nothing.
     func locations() async -> [StorageLocation]
-    /// Whether files can be written there now. A drive that is signed out keeps its folder and refuses new files.
+    /// Whether files can be written there now, by writing one and removing it. A drive that is signed out keeps its
+    /// folder and refuses new files. The first time in each drive, macOS asks the person and this waits for the answer:
+    /// only call it for the folder they chose.
     func isAvailable(_ folder: URL) async -> Bool
+}
+
+public protocol StorageMoving: Sendable {
+    /// Takes what the app wrote in one general folder to another. Each file is copied, compared and only then removed;
+    /// files of others stay. Call it once the settings have the new folder.
+    /// - Returns: how many files went. When some had to stay it throws, and the error says so to the person.
+    func move(from: URL, to: URL) async throws -> Int
 }
 
 extension AppSettings {
@@ -88,7 +107,6 @@ extension AppSettings {
             guard storage.keepsNotes else { return nil }
         case .meetings: guard storage.keepsMeetings else { return nil }
         }
-        let folders = area.folderNames.map { storageFolder.appending(path: $0, directoryHint: .isDirectory) }
-        return folders.first(where: exists) ?? storageFolder.appending(path: area.newFolderName, directoryHint: .isDirectory)
+        return area.folder(in: storageFolder, exists: exists)
     }
 }

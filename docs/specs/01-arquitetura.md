@@ -7,7 +7,7 @@ Swift 6 com concorrência estrita, SwiftUI para conteúdo e AppKit para janelas,
 ```
 Portáveis (compilam e testam no Linux)
   NocthlyCore       modelos, contratos, estado do notch, ajustes
-  NocthlyStore      SQLite (GRDB) + FTS5
+  NocthlyStore      SQLite (GRDB) + FTS5, espelho das notas, pastas das reuniões
   NocthlyAgents     provedores, laço do agente, ferramentas nativas
   NocthlyMCP        conexões, OAuth, catálogo, dados de widgets, host de MCP Apps
   NocthlyMeetings   coordenação da reunião, detecção de chamado, insights

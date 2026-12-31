@@ -6,163 +6,220 @@ import CoreGraphics
 #endif
 @testable import NocthlyMeetings
 
-private func window(_ id: UInt32, _ title: String, _ bundleID: String, width: Double = 1200, height: Double = 800) -> CapturableWindow {
-    CapturableWindow(id: id, title: title, appName: "", bundleID: bundleID, frame: CGRect(x: 0, y: 0, width: width, height: height))
-}
-
-struct PerceptualHashTests {
-    private func hash(_ image: Data) throws -> PerceptualHash { try #require(PerceptualHash(pixels: [UInt8](image))) }
-
-    @Test func noiseBarelyMovesIt() throws {
-        let slide = try hash(FakeScreen.slide(1))
-        #expect(slide.distance(to: slide) == 0)
-        let noisy = Data(FakeScreen.slide(1).enumerated().map { $0.offset % 5 == 0 ? $0.element &+ 1 : $0.element })
-        #expect(try hash(noisy).distance(to: slide) < 0.04)
-        #expect(try hash(FakeScreen.slide(2)).distance(to: slide) > 0.12)
-    }
-
-    @Test func flatPicturesDoNotFlicker() throws {
-        let flat = try hash(FakeScreen.image { _, _ in 128 })
-        let speckled = try hash(FakeScreen.image { column, row in UInt8(127 + (column * row) % 3) })
-        #expect(flat.distance(to: speckled) == 0)
-        #expect(PerceptualHash(pixels: [1, 2, 3]) == nil)
-    }
-}
-
-struct MeetingWindowPickerTests {
-    private func target(_ windows: [CapturableWindow], _ bundleID: String?, title: String? = nil, isAutomatic: Bool = true) -> CaptureTarget? {
-        MeetingWindowPicker.target(in: windows, bundleID: bundleID, title: title, isAutomatic: isAutomatic) { $0 == nil ? 1 : 2 }
-    }
-
-    @Test func prefersTheMeetingOverTheHomeWindow() {
-        let windows = [window(1, "Zoom Workplace", "us.zoom.xos", width: 1600), window(2, "Zoom Meeting", "us.zoom.xos"), window(3, "Notas", "app")]
-        #expect(target(windows, "us.zoom.xos") == .window(id: 2))
-    }
-
-    @Test func aBrowserIsOnlyCapturedWhileItShowsTheMeeting() {
-        let bank = [window(1, "Meu banco", "com.google.Chrome")]
-        #expect(target(bank, "com.google.Chrome", title: "Meet: Revisão de lançamento") == nil)
-        // The person asked for it.
-        #expect(target(bank, "com.google.Chrome", isAutomatic: false) == .window(id: 1))
-        let meet = bank + [window(2, "Meet – Revisão de lançamento", "com.google.Chrome", width: 900)]
-        #expect(target(meet, "com.google.Chrome", title: "Revisão de lançamento") == .window(id: 2))
-    }
-
-    @Test func sharingTheOwnScreenCapturesTheDisplay() {
-        let windows = [window(1, "Zoom Meeting", "us.zoom.xos"), window(2, "zoom share toolbar window", "us.zoom.xos", width: 400, height: 40)]
-        #expect(target(windows, "us.zoom.xos") == .display(id: 2))
-        let chrome = [window(1, "meet.google.com está compartilhando sua tela.", "com.google.Chrome", width: 500, height: 40)]
-        #expect(target(chrome, "com.google.Chrome") == .display(id: 2))
-    }
-
-    @Test func withoutAnAppItLooksForKnownOnes() {
-        #expect(target([window(1, "Planilha", "com.apple.Numbers"), window(2, "Weekly", "com.microsoft.teams2")], nil) == .window(id: 2))
-        #expect(target([window(1, "Planilha", "com.apple.Numbers")], nil) == nil)
-        #expect(target([window(1, "Planilha", "com.apple.Numbers")], nil, isAutomatic: false) == .display(id: 1))
-    }
-}
-
 struct ScreenWatcherTests {
     private let id = UUID()
-    private let clock = ManualClock()
-    private let capture = FakeCapture(windows: [window(7, "Zoom Meeting", "us.zoom.xos")])
+    private static let zoom = WindowSnapshot(id: 7, title: "Zoom Meeting", bundleID: "us.zoom.xos", frame: CGRect(x: 0, y: 0, width: 1200, height: 800))
+    private static let budget = "Orçamento de marketing: campanha de abril em 42 mil, parcerias com 3 comunidades"
+    private static let schedule = "Cronograma do trimestre: desenho em julho, teste fechado em agosto, lançamento dia 14"
+    private let capture = FakeCapture(windows: [zoom])
     private let meetings: FakeMeetings
     private let watcher: ScreenWatcher
+    private let subject = ScreenWatcher.Subject(bundleID: "us.zoom.xos")
 
     init() {
         meetings = FakeMeetings([MeetingRecord(meeting: Meeting(id: id, title: "Revisão", appName: "Zoom"))])
-        watcher = ScreenWatcher(meetingID: id, capture: capture, meetings: meetings, tools: FakeScreen.tools, clock: clock)
+        watcher = ScreenWatcher(meetingID: id, capture: capture, meetings: meetings, tools: capture.tools)
     }
 
-    private func look(at time: TimeInterval = 65) async throws -> MeetingShot? {
-        try await watcher.captureIfChanged(bundleID: "us.zoom.xos", title: nil) { time }
-    }
+    @discardableResult
+    private func look(at time: TimeInterval) async throws -> ScreenWatcher.Look { try await watcher.look(at: subject) { time } }
+    private var shots: [MeetingShot] { meetings[id]?.shots ?? [] }
 
-    @Test func savesOnlyWhatChanged() async throws {
-        capture.show(FakeScreen.slide(1), text: "Cronograma do trimestre")
-        let first = try #require(try await look())
-        #expect(first.fileName.hasPrefix("01-05-"))
-        #expect(first.recognizedText == "Cronograma do trimestre")
-        #expect(try Data(contentsOf: meetings.folder(for: id).appending(path: first.fileName)) == FakeScreen.slide(1))
-        #expect(try await look() == nil)
-        #expect(try await look() == nil)
-        #expect(capture.state.withLock { $0.recognitions } == 1)
+    @Test func keepsOneImagePerSlide() async throws {
+        capture.show(.share(1), text: Self.schedule)
+        let glimpse = try await look(at: 60)
+        #expect(glimpse.shot == nil && glimpse.snapshots == .waiting)
+        let look = try await look(at: 65)
+        let first = try #require(look.shot)
+        #expect(look.snapshots == .taking)
+        // It was already there at the first look, and only the shared part is kept.
+        #expect(first.time == 60)
+        #expect(first.fileName.hasPrefix("01-00-"))
+        #expect(first.recognizedText == Self.schedule)
+        let kept = try #require(FakePicture(Data(contentsOf: meetings.folder(for: id).appending(path: first.fileName))))
+        #expect(abs(kept.width - FakePicture.stage.width) <= 4 && abs(kept.height - FakePicture.stage.height) <= 4)
 
-        capture.show(FakeScreen.slide(2), text: "Orçamento de marketing")
-        #expect(try await look(at: 90)?.recognizedText == "Orçamento de marketing")
-        #expect(meetings[id]?.shots.count == 2)
-    }
-
-    @Test func movingFacesAreNotANewSlide() async throws {
-        // The camera takes a corner of the window; the slide stays.
-        func scene(_ face: Int) -> Data {
-            FakeScreen.image { column, row in
-                let isCamera = column < 14 && row < 16
-                let value: Int = isCamera ? (column * 37 + row * 59) * (face + 3) % 255 : (column * 7 + row * 13) * 36 % 200
-                return UInt8(value)
-            }
+        for moment in 1..<5 {
+            capture.show(.share(1, moment: moment), text: Self.schedule)
+            let same = try await self.look(at: 65 + Double(moment) * 5)
+            #expect(same.shot == nil && same.snapshots == .taking)
         }
-        capture.show(scene(1), text: "Cronograma do trimestre 10:41 AM")
-        _ = try await look()
-        capture.show(scene(2), text: "Cronograma do trimestre 10:42 AM")
-        #expect(try await look() == nil)
-        #expect(meetings[id]?.shots.count == 1)
+        #expect(capture.state.withLock { $0.recognitions } == 2)
+
+        capture.show(.share(2), text: Self.budget)
+        try await self.look(at: 90)
+        #expect(try await self.look(at: 95).shot?.time == 90)
+        // Back to the first slide: it is already kept.
+        capture.show(.share(1), text: Self.schedule)
+        try await self.look(at: 100)
+        #expect(try await self.look(at: 105).shot == nil)
+        #expect(shots.count == 2)
     }
 
-    @Test func anImageOnDemandIsAlwaysSaved() async throws {
-        capture.show(FakeScreen.slide(1), text: "")
-        _ = try await look()
-        let shot = try await watcher.captureNow(bundleID: "us.zoom.xos", title: nil) { 70 }
-        #expect(shot.recognizedText.isEmpty)
-        #expect(meetings[id]?.shots.count == 2)
+    @Test func aDeletedImageDoesNotComeBack() async throws {
+        capture.show(.share(1), text: Self.schedule)
+        try await look(at: 0)
+        let shot = try #require(try await look(at: 5).shot)
+        try await meetings.deleteShot(id: shot.id, from: id)
+        for time in [10.0, 15, 40] {
+            let look = try await look(at: time)
+            #expect(look.shot == nil && look.snapshots == .taking)
+        }
+        #expect(shots.isEmpty)
+    }
+
+    @Test func facesAreNeverKept() async throws {
+        for (time, picture) in [FakePicture.gallery(), .gallery(moment: 1), .speaker(), .speaker(moment: 1), .speaker(moment: 1), .speaker(moment: 1)].enumerated() {
+            capture.show(picture, text: "Marina Alves")
+            let look = try await look(at: Double(time) * 5)
+            #expect(look.shot == nil && look.snapshots == .waiting)
+        }
+        #expect(capture.state.withLock { $0.targets.isEmpty && $0.recognitions == 0 })
+    }
+
+    @Test func theOwnShareIsNotKept() async throws {
+        capture.show(.share(1), text: Self.schedule, around: "You are presenting to everyone")
+        try await look(at: 0)
+        for time in [5.0, 10] {
+            let look = try await look(at: time)
+            #expect(look.shot == nil && look.snapshots == .waiting)
+        }
+        #expect(shots.isEmpty && capture.state.withLock { $0.recognitions } == 2)
+
+        // Outside the window there is only the bar that says so. Nothing is captured at all.
+        capture.state.withLock { state in
+            state.windows.insert(WindowSnapshot(
+                id: 9, title: "zoom share toolbar window", bundleID: "us.zoom.xos", frame: CGRect(x: 300, y: 0, width: 400, height: 40), layer: 25
+            ), at: 0)
+            state.glances = 0
+        }
+        #expect(try await look(at: 15).snapshots == .waiting)
+        #expect(capture.state.withLock { $0.glances } == 0)
+    }
+
+    @Test func aHiddenWindowPauses() async throws {
+        capture.state.withLock { $0.windows = [] }
+        #expect(try await look(at: 0).snapshots == .waiting)
+        capture.show(.share(1), text: Self.schedule)
+        capture.state.withLock { $0.windows = [Self.zoom] }
+        try await look(at: 5)
+        try await look(at: 10)
+        capture.state.withLock { $0.windows[0].isOnScreen = false }
+        #expect(try await look(at: 15).snapshots == .paused)
+        capture.state.withLock { $0.windows = [] }
+        #expect(try await look(at: 20).snapshots == .paused)
+        capture.state.withLock { $0.windows = [Self.zoom] }
+        try await look(at: 25)
+        let back = try await look(at: 30)
+        #expect(back.snapshots == .taking && back.shot == nil)
+    }
+
+    @Test func aCoveredWindowPausesOnceItStopsDrawing() async throws {
+        let cover = WindowSnapshot(id: 1, title: "Notas", bundleID: "app", frame: CGRect(x: 0, y: 0, width: 1400, height: 900))
+        capture.state.withLock { $0.windows = [cover, Self.zoom] }
+        for moment in 0..<5 {
+            capture.show(.share(1, moment: moment), text: Self.schedule)
+            #expect(try await look(at: Double(moment) * 5).snapshots != .paused)
+        }
+        #expect(shots.count == 1)
+        for time in [25.0, 30, 35] { try await look(at: time) }
+        #expect(try await look(at: 40).snapshots == .paused)
+        capture.show(.share(1, moment: 9), text: Self.schedule)
+        #expect(try await look(at: 45).snapshots == .taking)
+    }
+
+    @Test func aVideoInsideTheSharedScreenGoesOnWithoutImages() async throws {
+        capture.show(.share(1), text: Self.schedule)
+        try await look(at: 0)
+        try await look(at: 5)
+        for moment in 0..<4 {
+            var picture = FakePicture.share(1)
+            picture.film(3, moment: moment, in: FakePicture.stage)
+            capture.show(picture, text: "")
+            let look = try await look(at: 10 + Double(moment) * 5)
+            #expect(look.shot == nil && look.snapshots == .taking)
+        }
+        capture.show(.gallery(), text: "")
+        #expect(try await look(at: 40).snapshots == .waiting)
+        #expect(shots.count == 1)
+    }
+
+    @Test func aSlideThatArrivesBlurredIsReadAgain() async throws {
+        capture.show(.share(1), text: "")
+        for time in stride(from: 0.0, through: 15, by: 5) { #expect(try await look(at: time).snapshots == .waiting) }
+        capture.show(.share(1), text: Self.schedule)
+        let look = try await look(at: 20)
+        #expect(look.shot?.time == 0 && look.snapshots == .taking)
+        #expect(try await self.look(at: 25).shot == nil)
+
+        // One that never says anything is not read forever.
+        capture.show(.share(2), text: "")
+        for index in 0..<30 { try await self.look(at: 30 + Double(index) * 5) }
+        #expect(capture.state.withLock { $0.recognitions } == 4 + 6)
+        #expect(shots.count == 1)
+    }
+
+    @Test func aFaceOverTheSlideIsNotANewSlide() async throws {
+        func scene(_ moment: Int) -> FakePicture {
+            var picture = FakePicture.share(1)
+            picture.film(1, moment: moment, in: PixelArea(x: 262, y: 162, width: 40, height: 32))
+            return picture
+        }
+        for moment in 0..<8 {
+            capture.show(scene(moment), text: Self.schedule + " 10:4\(moment) AM")
+            try await look(at: Double(moment) * 5)
+        }
+        #expect(shots.count == 1)
+    }
+
+    @Test func whatChangedMeanwhileWaits() async throws {
+        capture.show(.share(1), text: Self.schedule)
+        try await look(at: 0)
+        // The full image shows something that the look before it did not.
+        let tools = capture.tools
+        var late = tools
+        late.thumbnail = { _, _, _ in FakePicture.share(2).image }
+        let watcher = ScreenWatcher(meetingID: id, capture: capture, meetings: meetings, tools: late)
+        for time in [0.0, 5] { #expect(try await watcher.look(at: subject) { time }.shot == nil) }
+        #expect(shots.isEmpty)
+    }
+
+    @Test func anImageOnDemandIsAlwaysSavedAndNotRepeated() async throws {
+        capture.show(.share(1), text: Self.schedule)
+        try await look(at: 60)
+        let shot = try await watcher.captureNow(subject) { 62 }
+        #expect(shot.time == 62)
+        #expect(try Data(contentsOf: meetings.folder(for: id).appending(path: shot.fileName)) == FakePicture.share(1).data)
+        let look = try await look(at: 65)
+        #expect(look.shot == nil && look.snapshots == .taking)
+        capture.show(.gallery(), text: "")
+        _ = try await watcher.captureNow(subject) { 70 }
+        #expect(shots.count == 2)
     }
 
     @Test func failuresLeaveNoFilesBehind() async throws {
-        capture.show(FakeScreen.slide(1), text: "Texto")
+        capture.show(.share(1), text: Self.schedule)
+        try await look(at: 0)
         meetings.isFailing = true
-        await #expect(throws: FakeFailure.self) { try await look() }
+        await #expect(throws: FakeFailure.self) { try await look(at: 5) }
         #expect(try FileManager.default.contentsOfDirectory(atPath: meetings.folder(for: id).path).isEmpty)
         meetings.isFailing = false
-        #expect(try await look() != nil)
+        #expect(try await look(at: 30).shot != nil)
 
-        capture.show(Data(), text: "")
-        await #expect(throws: MeetingError.emptyScreenshot) { try await look() }
+        capture.state.withLock { $0.fails = true }
+        await #expect(throws: FakeFailure.self) { try await look(at: 35) }
         capture.state.withLock { $0.windows = [] }
-        #expect(try await look() == nil)
-        await #expect(throws: MeetingError.windowNotFound) { try await watcher.captureNow(bundleID: "us.zoom.xos", title: nil) { 0 } }
-    }
-}
-
-struct EventMatcherTests {
-    private let now = Date(timeIntervalSince1970: 1_800_000_000)
-    private let zoom = DetectedMeeting(bundleID: "us.zoom.xos", appName: "Zoom")
-
-    private func event(_ title: String, _ start: Double, _ end: Double, attendees: [String] = [], url: String? = nil, isAllDay: Bool = false) -> CalendarEvent {
-        CalendarEvent(
-            id: title, title: title, start: now.addingTimeInterval(start * 60), end: now.addingTimeInterval(end * 60),
-            isAllDay: isAllDay, attendees: attendees, joinURL: url.flatMap(URL.init(string:))
-        )
+        await #expect(throws: MeetingError.windowNotFound) { try await watcher.captureNow(subject) { 0 } }
     }
 
-    @Test func choosesTheMeetingWithTheRightLink() {
-        let events = [
-            event("Férias da Priya", -600, 600, attendees: ["Priya"], isAllDay: true), event("Foco", -30, 60),
-            event("Revisão", -2, 28, attendees: ["Marina"], url: "https://acme.zoom.us/j/1"),
-            event("Papo", -2, 28, attendees: ["Theo"], url: "https://meet.google.com/abc"),
-        ]
-        #expect(EventMatcher.event(for: zoom, in: events, at: now)?.title == "Revisão")
-        let meet = DetectedMeeting(bundleID: "com.google.Chrome", appName: "Google Meet")
-        #expect(EventMatcher.event(for: meet, in: events, at: now)?.title == "Papo")
-    }
-
-    @Test func aTitleBeatsALink() {
-        let events = [event("Revisão", -2, 28, url: "https://acme.zoom.us/j/1"), event("Planejamento do trimestre", 5, 35)]
-        let call = DetectedMeeting(bundleID: "us.zoom.xos", appName: "Zoom", title: "Planejamento do trimestre")
-        #expect(EventMatcher.event(for: call, in: events, at: now)?.title == "Planejamento do trimestre")
-    }
-
-    @Test func nothingFitsNothingIsChosen() {
-        let events = [event("Foco", -30, 60), event("Ontem", -1500, -1470, attendees: ["A"]), event("Mais tarde", 120, 150, attendees: ["A"])]
-        #expect(EventMatcher.event(for: zoom, in: events, at: now) == nil)
+    @Test func nothingIsKeptAfterACancellation() async throws {
+        capture.show(.share(1), text: Self.schedule)
+        try await look(at: 0)
+        let task = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await look(at: 5)
+        }
+        await #expect(throws: CancellationError.self) { try await task.value }
+        #expect(shots.isEmpty)
     }
 }

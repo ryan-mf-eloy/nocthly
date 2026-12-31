@@ -52,6 +52,28 @@ struct CaptureFilesTests {
         #expect(item.fileURL.path(percentEncoded: false).hasPrefix(folder.path(percentEncoded: false)))
     }
 
+    @Test func aDriveThatIsGoneDoesNotCostTheCapture() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder.appending(path: "Library/CloudStorage/Dropbox"), withIntermediateDirectories: true)
+        let drive = folder.appending(path: "Library/CloudStorage/Dropbox"), mac = folder.appending(path: "Pictures/Nocthly/Capturas")
+        let notices = MutexBox(0), root = MutexBox(drive.appending(path: "Nocthly"))
+        try FileManager.default.createDirectory(at: drive.appending(path: "Nocthly/Capturas"), withIntermediateDirectories: true)
+        let files = CaptureFiles(root: { root.withLock { $0 } }, fallback: mac) { notices.withLock { $0 += 1 } }
+        let image = CapturedImage(image: try Pixels.solid(width: 4, height: 4, .blue))
+        func saved() throws -> String { try files.save(image, settings: AppSettings.Capture()).fileURL.path(percentEncoded: false) }
+
+        #expect(try saved().contains("Dropbox/Nocthly/Capturas/"))
+        #expect(notices.withLock { $0 } == 0)
+        try FileManager.default.removeItem(at: drive)
+        #expect(try saved().contains("Pictures/Nocthly/Capturas/"))
+        #expect(notices.withLock { $0 } == 1)
+        #expect(!FileManager.default.fileExists(atPath: drive.path(percentEncoded: false)))
+        // The folder is read again each time.
+        root.withLock { $0 = mac.deletingLastPathComponent() }
+        #expect(try saved().contains("Pictures/Nocthly/Capturas/"))
+        #expect(notices.withLock { $0 } == 1)
+    }
+
     @Test func unusableFolderIsReported() throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

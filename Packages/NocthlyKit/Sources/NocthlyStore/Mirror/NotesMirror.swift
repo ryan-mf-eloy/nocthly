@@ -113,6 +113,16 @@ public actor NotesMirror {
         }
     }
 
+    /// Removes what this app wrote in a folder it no longer mirrors, once the current one has the same notes.
+    /// Files of others, and those edited there since, stay.
+    /// - Returns: how many notes left.
+    func leave(_ folder: URL) async throws -> Int {
+        let folder = folder.resolvingSymlinksInPath()
+        guard let current = self.folder, folder != current, FolderAccess.isFolder(folder) else { return 0 }
+        var pass = MirrorPass(database: database, folder: folder)
+        return try await pass.leave(for: current)
+    }
+
     private func runPass() async throws -> Report {
         guard let folder else {
             seenFiles = [:]

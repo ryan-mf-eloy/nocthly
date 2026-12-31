@@ -58,7 +58,11 @@ struct PanelView: View {
         case .notes: NotesRootView(services: services, notch: notch, settings: settings)
         case .captures: CaptureRootView(services: services, notch: notch, settings: settings)
         case .connections: ConnectionsRootView(services: services, notch: notch, settings: settings)
-        case .settings, .onboarding: SettingsRootView(services: services, notch: notch, settings: settings)
+        case .settings, .onboarding:
+            SettingsRootView(
+                services: services, notch: notch, settings: settings,
+                moveFiles: services.storageMover.map { mover in { @Sendable in try await mover.move(from: $0, to: $1) } }
+            )
         }
     }
 }

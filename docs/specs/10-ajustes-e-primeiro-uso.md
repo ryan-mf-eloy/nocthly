@@ -30,7 +30,28 @@ Uma pasta geral para o app inteiro, com uma subpasta por assunto: Reuniões, Cap
 - O banco de dados do Nocthly e uma cópia das imagens das reuniões ficam sempre neste Mac. Se o drive estiver fora do ar, nada se perde: o que falta vai quando ele voltar.
 - Trocar de pasta oferece uma vez, em uma linha, levar o que já existe. Nada é apagado do lugar antigo sem a pessoa pedir.
 - Capturas e Notas podem ter uma pasta só delas.
-- O contrato é `StorageLocating` e `AppSettings.folder(for:)`, em `NocthlyCore`.
+
+**Drives** (`CloudDrives`). Achados pelos nomes em `~/Library/CloudStorage`, pelo iCloud Drive e, sem eles, pelas pastas antigas (`~/Dropbox`). Cada conta é um lugar, com um nome curto. Olhar dentro de um drive faz o macOS perguntar à pessoa, então isso só acontece depois da escolha, com o motivo em `NSFileProviderDomainUsageDescription`. O Google só aceita arquivos em "Meu Drive", cujo nome segue o idioma do sistema: o app supõe o nome e o corrige depois da escolha. Disponível quer dizer que um arquivo minúsculo foi gravado e apagado ali, fora da thread principal e com limite de tempo: um drive travado não trava o app.
+
+**Reuniões** (`MeetingExporter`). Uma pasta `2026-07-30 Título` por reunião terminada:
+
+| Arquivo | Conteúdo |
+|---|---|
+| `00h12m05.png` | Cada imagem, com o minuto da reunião |
+| `Notas.md` | Título, pessoas, resumo e as imagens |
+| `Transcrição.md` | Quem disse o quê, com as imagens no lugar delas |
+
+- Acompanha o título, o resumo e as imagens. É um caminho só: o que a pessoa muda ali não volta para o app.
+- Só troca ou apaga o que o próprio app escreveu e ninguém mexeu. Um arquivo editado fica, e o novo ganha um número. A lista do que foi escrito fica junto do banco, não no drive.
+- Pasta renomeada continua sendo a da reunião. Pasta apagada só volta se a reunião mudar.
+- Cada reunião fica na pasta em que nasceu até a pessoa pedir para levar.
+- Drive fora do ar: espera, sem relógio. Tenta ao abrir o app, quando algo muda, quando a rede volta e quando a pasta reaparece.
+
+**Capturas e gravações.** Se a pasta geral recusar, vão para este Mac com um aviso. Uma captura cuja pasta própria sumiu vai para a geral.
+
+**Levar os arquivos** (`StorageMoving`). Copia, compara e só então apaga: reuniões e notas que o app escreveu, e capturas que estão no app. O resto fica. Se algo não puder ir, continua onde estava e a mensagem diz quantos.
+
+Os contratos são `StorageLocating`, `StorageMoving` e `AppSettings.folder(for:)`, em `NocthlyCore`.
 
 ## Primeiro uso
 

@@ -42,4 +42,4 @@ Na pasta geral do app (`AppSettings.folder(for: .captures)`), que pode estar em 
 
 ## Ajustes
 
-Pasta, formato da imagem (PNG, JPEG, HEIC), abrir editor, copiar ao capturar, cursor; qualidade, quadros por segundo, áudio e microfone.
+Pasta (a geral, ou uma só de capturas; ver spec 10), formato da imagem (PNG, JPEG, HEIC), abrir editor, copiar ao capturar, cursor; qualidade, quadros por segundo, áudio e microfone.

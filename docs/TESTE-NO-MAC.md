@@ -41,9 +41,15 @@ Faça uma chamada com outra pessoa, ou com você em outro aparelho, e **avise qu
 - [ ] As permissões de Microfone e de Áudio do Sistema aparecem uma vez, com o motivo.
 - [ ] Você e as outras pessoas aparecem separados na transcrição, em até uns 2 segundos.
 - [ ] Alguém diz o seu nome com uma pergunta: o aviso cai do notch com uma sugestão de resposta.
-- [ ] Quando outra pessoa compartilha a tela, as imagens aparecem sozinhas, uma por slide, sem o Nocthly. Quando **você** compartilha, nenhuma é tirada.
-- [ ] Com a janela da reunião escondida, o painel diz que as imagens estão em pausa.
-- [ ] Ajustes > Onde guardar mostra os drives instalados neste Mac. Escolha um: as imagens da reunião aparecem na pasta dele.
+- [ ] Quando outra pessoa compartilha a tela, as imagens aparecem sozinhas em até 15 s, uma por slide, só com a área compartilhada e sem o Nocthly. Quando **você** compartilha, nenhuma é tirada. Repita no Zoom, no Meet e no Teams, e anote qual falhou.
+- [ ] Só câmeras, por alguns minutos, com e sem o chat aberto: nenhuma imagem.
+- [ ] Com a janela da reunião escondida ou em outro Space, o painel diz que as imagens estão em pausa. De volta, seguem.
+- [ ] Sem a permissão de Gravação de Tela, a reunião segue sem aviso e sem o macOS perguntar nada. Dada a permissão, as imagens começam.
+- [ ] Apagar uma imagem durante a reunião: ela não volta enquanto o slide continua na tela.
+- [ ] Ajustes > Onde guardar mostra os drives instalados neste Mac, sem o macOS perguntar nada. Escolha um: agora ele pergunta, com o motivo. Permita: a pasta da reunião aparece no drive, com imagens, notas e transcrição.
+- [ ] Google Drive: a pasta foi criada dentro de "Meu Drive".
+- [ ] Encerre o app do drive ou saia da conta e tire uma captura: ela fica neste Mac, com aviso. Volte a entrar: as reuniões que faltavam aparecem.
+- [ ] Troque de pasta e aceite levar os arquivos: capturas e reuniões continuam abrindo no app, e o que era seu na pasta antiga ficou lá.
 - [ ] Encerrar gera resumo, decisões e tarefas. Uma tarefa vira lembrete no app Lembretes.
 - [ ] Trocar de fone no meio da chamada não para a transcrição.
 - [ ] Português e inglês misturados: teste o motor multilíngue (Ajustes > Reuniões; baixa cerca de 860 MB).

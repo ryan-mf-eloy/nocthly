@@ -6,14 +6,20 @@ import NocthlyCore
 public struct DataEraser: DataErasing {
     private let database: NocthlyDatabase
     private let mirror: NotesMirror?
+    private let exporter: MeetingExporter?
     private let connections: (any ConnectionManaging)?
 
     /// - Parameters:
     ///   - mirror: lets erased notes leave the mirror folder too.
+    ///   - exporter: forgets which meetings it wrote to the person's folder. The files there are theirs and stay.
     ///   - connections: disconnects and forgets the secrets of each connection when everything is erased.
-    public init(database: NocthlyDatabase, mirror: NotesMirror? = nil, connections: (any ConnectionManaging)? = nil) {
+    public init(
+        database: NocthlyDatabase, mirror: NotesMirror? = nil, exporter: MeetingExporter? = nil,
+        connections: (any ConnectionManaging)? = nil
+    ) {
         self.database = database
         self.mirror = mirror
+        self.exporter = exporter
         self.connections = connections
     }
 
@@ -67,6 +73,9 @@ public struct DataEraser: DataErasing {
             if isEverything {
                 do { try await mirror.forgetPreviousFolders() } catch { failure = error }
             }
+        }
+        if erasesMeetings, let exporter {
+            do { try await exporter.prune() } catch { failure = error }
         }
         await compact()
 

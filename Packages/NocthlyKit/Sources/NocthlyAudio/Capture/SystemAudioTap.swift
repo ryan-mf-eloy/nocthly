@@ -1,6 +1,7 @@
 import AudioToolbox
 import CoreAudio
 import Foundation
+import NocthlyCore
 
 /// Listens to what other apps play, through a process tap inside a private aggregate device.
 ///
