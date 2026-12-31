@@ -23,6 +23,7 @@ extension AnnotationEditorModel {
     }
 
     func fail(_ error: any Error) {
+        guard !isAway else { return notch.send(.show(CapturePeeks.notFinished(error))) }
         toast = NToastItem(CaptureText.message(for: error), symbol: "exclamationmark.triangle", duration: 6)
     }
 
@@ -37,7 +38,8 @@ extension AnnotationEditorModel {
             try await copier.copy(image, of: item.id)
             isDone = true
         }
-        if isDone { onDone() }
+        guard isDone else { return }
+        if isAway { notch.send(.show(CapturePeeks.edited(item))) } else { onDone() }
     }
 
     func copy() async {
@@ -76,13 +78,15 @@ extension AnnotationEditorModel {
     func saveCopy() async {
         await attempt(.saving) {
             let (image, document) = try await finished()
-            let copy = try await CaptureStore.save(image, settings: settings.settings.captureWithFolder, files: files).item
+            let saved = try await CaptureStore.save(image, settings: settings.settings.capture, files: files)
+            let copy = saved.item
             try await services.captures.save(copy)
             // The work is safe in the copy, so leaving keeps no draft.
             madeSafe(EditorContent(document))
             let system = services.system
             toast = NToastItem(
-                L("Cópia salva", "Copy saved"), symbol: "checkmark", actionTitle: L("Mostrar", "Show"), duration: 6
+                saved.isElsewhere ? CapturePeeks.savedElsewhere(copy).title : L("Cópia salva", "Copy saved"), symbol: "checkmark",
+                actionTitle: L("Mostrar", "Show"), duration: 6
             ) { system.revealInFinder(copy.fileURL) }
             readText(of: image, for: copy)
         }

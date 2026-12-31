@@ -160,7 +160,8 @@ private struct Swatch: View {
         Button(action: action) {
             Circle()
                 .fill(Color(cgColor: color.cgColor))
-                .overlay { Circle().strokeBorder(NTheme.textPrimary.opacity(0.28), lineWidth: NTheme.hairline) }
+                // Black needs an edge to be seen on the strip.
+                .overlay { Circle().strokeBorder(NTheme.textPrimary.opacity(color == .black ? 0.5 : 0.28), lineWidth: color == .black ? 1 : NTheme.hairline) }
                 .frame(width: 13, height: 13)
                 .scaleEffect(isHovered && !isSelected ? 1.18 : 1)
                 .overlay {

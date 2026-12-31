@@ -64,6 +64,8 @@ final class AnnotationEditorModel {
     let preview: CGImage?
 
     var work: Work?
+    /// The panel closed or shows something else. What was going on ends, and is told in a notice.
+    private(set) var isAway = false
     var text: FoundText?
     var toast: NToastItem?
     var recentNotes: [Note] = []
@@ -189,6 +191,19 @@ final class AnnotationEditorModel {
             CaptureDrafts.Draft(document: document, onDisk: onDisk, saved: saved, original: onDisk == EditorContent() ? nil : renderer),
             for: item.id
         )
+    }
+
+    /// On screen in the panel.
+    func appear() {
+        isAway = false
+        drafts.onScreen = self
+    }
+
+    /// The panel closes with any click outside.
+    func disappear() {
+        isAway = true
+        if drafts.onScreen === self { drafts.onScreen = nil }
+        keepDraft()
     }
 
     /// Leaves without asking: what was not saved waits in a draft, and the library marks the capture.

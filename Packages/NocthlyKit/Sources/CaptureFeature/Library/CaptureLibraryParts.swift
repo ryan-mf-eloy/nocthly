@@ -162,7 +162,14 @@ struct CapturePermission: View {
             VStack(spacing: NTheme.Space.l) {
                 Image(systemName: "record.circle").font(NTheme.Fonts.symbol(34, weight: .ultraLight))
                     .foregroundStyle(NTheme.textSecondary).accessibilityHidden(true)
-                Text(text).nText(.heading, NTheme.textPrimary)
+                VStack(spacing: NTheme.Space.xs) {
+                    Text(text).nText(.heading, NTheme.textPrimary)
+                    if let words = model.permission.words {
+                        Text(words).nText(.caption, NTheme.textSecondary).contentTransition(.opacity).transition(.opacity)
+                    }
+                }
+                .nAnimation(.control, value: model.permission)
+                .accessibilityElement(children: .combine)
                 NPermissionButton(phase: model.permission, subject: text, size: .regular) {
                     Task { await model.requestPermission() }
                 } onReopen: { model.reopen() }
@@ -174,7 +181,7 @@ struct CapturePermission: View {
         }
     }
 
-    private var text: String { L("Libere a Gravação de Tela para capturar", "Allow Screen Recording to capture") }
+    private var text: String { L("Permita a Gravação de Tela para capturar", "Allow Screen Recording to capture") }
 }
 
 /// Says that something is on its way, but only when it takes long enough to wonder.

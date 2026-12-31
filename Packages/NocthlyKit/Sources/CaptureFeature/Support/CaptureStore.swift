@@ -8,7 +8,7 @@ import NocthlyCore
 nonisolated enum CaptureStore {
     struct Saved: Sendable {
         var item: CaptureItem
-        /// The chosen folder could not be used and the standard one was.
+        /// The folder chosen for captures could not be used and the general one was.
         var isElsewhere = false
     }
 
@@ -19,9 +19,9 @@ nonisolated enum CaptureStore {
         do {
             return Saved(item: try files.save(image, settings: settings, recognizedText: recognizedText))
         } catch CaptureError.folderUnavailable where settings.folder != nil {
-            var standard = settings
-            standard.folder = nil
-            return Saved(item: try files.save(image, settings: standard, recognizedText: recognizedText), isElsewhere: true)
+            var general = settings
+            general.folder = nil
+            return Saved(item: try files.save(image, settings: general, recognizedText: recognizedText), isElsewhere: true)
         }
     }
 
@@ -63,15 +63,6 @@ nonisolated enum CaptureStore {
     }
 
     static func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) }
-}
-
-extension AppSettings {
-    /// What captures are made with. Without a folder of their own they go to the general one of the app.
-    nonisolated var captureWithFolder: Capture {
-        var capture = capture
-        capture.folder = folder(for: .captures)
-        return capture
-    }
 }
 
 nonisolated enum CaptureFileError: Error, Hashable, Sendable, LocalizedError {

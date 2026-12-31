@@ -28,6 +28,17 @@ public nonisolated enum CapturePurpose: String, CaseIterable, Hashable, Sendable
     case screenshot, recording
 }
 
+nonisolated extension CaptureTarget {
+    /// How it was pointed at.
+    var mode: CaptureMode {
+        switch self {
+        case .region: .area
+        case .window: .window
+        case .display: .screen
+        }
+    }
+}
+
 /// The ways to begin, in the header of the library.
 nonisolated enum CaptureStart: String, CaseIterable, Hashable, Sendable {
     case area, window, screen, record

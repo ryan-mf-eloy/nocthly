@@ -70,7 +70,8 @@ private struct CaptureDetail: View {
             case .searching: NScreen(notch, back: back) { LateSpinner(label: L("Abrindo a captura", "Opening the capture")) }
             case .image(let model):
                 AnnotationEditorView(model: model, placement: .panel, onOpenWindow: openWindow(model))
-                    .onDisappear { model.keepDraft() }
+                    .onAppear { model.appear() }
+                    .onDisappear { model.disappear() }
             case .video(let model): RecordingDetailView(model: model, notch: notch)
             case .missing:
                 NScreen(notch, back: back) {
@@ -84,8 +85,10 @@ private struct CaptureDetail: View {
         .task {
             guard case .searching = content else { return }
             var item = history.items.first { $0.id == id }
-            if item == nil {
-                item = (try? await services.captures.captures(limit: CaptureHistoryModel.limit))?.first { $0.id == id }
+            if item == nil, let items = try? await services.captures.captures(limit: CaptureHistoryModel.limit) {
+                item = items.first { $0.id == id }
+                // Erased in the settings: changes that nothing can show would keep the app from quitting.
+                if item == nil { history.drafts.remove(id) }
             }
             guard !Task.isCancelled else { return }
             if let item, let flow, flow.isEditing(id) {
@@ -118,6 +121,8 @@ private struct CaptureDetail: View {
     private func goBack() { notch.send(.open(.captures(capture: nil))) }
 
     private func finish(_ message: String, in history: CaptureHistoryModel) {
+        // Closed in this very moment. It must not open again by itself.
+        guard notch.state.isExpanded else { return }
         history.toast = NToastItem(message, symbol: "checkmark", duration: 2.5)
         goBack()
         notch.returnKeyboard()

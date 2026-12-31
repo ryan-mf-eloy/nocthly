@@ -395,6 +395,20 @@ import Testing
         #expect(await eventually { captures.captures(limit: 9).count == 3 })
     }
 
+    @Test func whatLeavesTheListLeavesNoDraftBehind() async throws {
+        let shot = item("a", day: 3)
+        let (model, captures) = await model([shot])
+        var draft = CaptureDrafts.Draft(document: AnnotationDocument(baseSize: CGSize(width: 10, height: 10)), onDisk: EditorContent())
+        draft.onDisk.crop = CGRect(x: 0, y: 0, width: 5, height: 5)
+        model.drafts.keep(draft, for: shot.id)
+        await model.remove(shot)
+        #expect(!model.drafts.contains(shot.id), "quitting would ask about a capture that cannot be opened")
+        let undo = try #require(model.toast?.action)
+        undo()
+        #expect(await eventually { captures.captures(limit: 9).count == 1 })
+        #expect(model.drafts[shot.id]?.onDisk == draft.onDisk)
+    }
+
     @Test func itFollowsTheRepository() async {
         let (model, captures) = await model([])
         let task = Task { await model.follow() }

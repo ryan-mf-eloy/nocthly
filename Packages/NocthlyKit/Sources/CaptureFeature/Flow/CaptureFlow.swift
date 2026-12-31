@@ -67,6 +67,8 @@ public final class CaptureFlow {
     @ObservationIgnored private var panel: PanelMemory?
     @ObservationIgnored private var recordingStart: Date?
     @ObservationIgnored private var lastTarget: CaptureTarget?
+    /// The folder chosen for captures did not take the recording, and the general one did.
+    @ObservationIgnored private var recordsElsewhere = false
     /// A recording that ends by itself can be reported twice: by the interruption and by the answer to a stop.
     @ObservationIgnored private var finishedRecordings: Set<UUID> = []
     /// The captures behind the latest notices.
@@ -138,9 +140,9 @@ public final class CaptureFlow {
 
     public var isRecording: Bool { recording != .idle }
 
-    /// Captures with changes that are not in their files: in an open window, or left in a draft.
+    /// Captures with changes that are not in their files: in an open window, in the panel, or left in a draft.
     public var unsavedEditors: Int {
-        dependencies.drafts.ids.subtracting(editors.keys).count + editors.values.count(where: \.isDirty)
+        dependencies.drafts.unsaved.subtracting(editors.keys).count + editors.values.count(where: \.isDirty)
     }
 
     // MARK: Starting
@@ -274,7 +276,8 @@ public final class CaptureFlow {
     }
 
     private func restorePanel() {
-        guard let panel else { return }
+        // Another capture began while this one was being kept. The panel waits for that one now.
+        guard session == nil, let panel else { return }
         self.panel = nil
         // The person may have opened it meanwhile, somewhere else.
         guard !notch.state.isExpanded else { return }
@@ -325,7 +328,7 @@ public final class CaptureFlow {
 
     /// Saves first: whatever fails next, the picture is safe.
     private func keep(_ image: CapturedImage) async {
-        let capture = settings.settings.captureWithFolder
+        let capture = settings.settings.capture
         let saved: CaptureStore.Saved
         do {
             saved = try await CaptureStore.save(image, settings: capture, files: files)
@@ -392,18 +395,28 @@ public final class CaptureFlow {
         self.picker = nil
         // The panel stays closed: it would only be in the way of what is being shown.
         panel = nil
-        await startRecording(target, settings: settings.settings.captureWithFolder)
+        await startRecording(target)
         finishSession()
     }
 
-    private func startRecording(_ target: CaptureTarget, settings capture: AppSettings.Capture) async {
+    private func startRecording(_ target: CaptureTarget) async {
         lastTarget = target
+        recordsElsewhere = false
+        var capture = settings.settings.capture
         do {
-            try await services.capture.startRecording(target, settings: capture)
+            do {
+                try await services.capture.startRecording(target, settings: capture)
+            } catch CaptureError.folderUnavailable where capture.folder != nil {
+                // The same as for a still: what is on screen now cannot be recorded later.
+                capture.folder = nil
+                try await services.capture.startRecording(target, settings: capture)
+                recordsElsewhere = true
+            }
         } catch CaptureError.microphonePermissionDenied {
+            refused = (.recording, target.mode)
             notch.send(.show(CapturePeeks.microphonePermission()))
         } catch CaptureError.screenPermissionDenied {
-            notch.send(.show(CapturePeeks.screenPermission()))
+            explainScreenPermission(.recording, target.mode)
         } catch {
             notch.send(.show(CapturePeeks.notRecorded(error)))
         }
@@ -413,9 +426,8 @@ public final class CaptureFlow {
         guard phase == .idle, !isRecording, let lastTarget else { return }
         settings.settings.capture.recordsMicrophone = false
         phase = .capturing
-        let capture = settings.settings.captureWithFolder
         work = Task { [weak self] in
-            await self?.startRecording(lastTarget, settings: capture)
+            await self?.startRecording(lastTarget)
             self?.finishSession()
         }
     }
@@ -438,8 +450,10 @@ public final class CaptureFlow {
     private func saveRecording() async {
         do {
             let item = try await services.capture.stopRecording()
+            guard await add(item) else { return }
+            if recordsElsewhere { return show(CapturePeeks.savedElsewhere(item), about: item) }
             // The history on screen shows the new video by itself.
-            guard await add(item), !isLibraryOpen else { return }
+            guard !isLibraryOpen else { return }
             show(CapturePeeks.recording(item), about: item)
         } catch CaptureError.notRecording {
             // It ended by itself a moment before, and the interruption tells about it.
@@ -503,7 +517,7 @@ public final class CaptureFlow {
 
     /// Shows the changes left behind in the panel, before the app quits and they are lost. The library marks them.
     public func reviewDrafts() {
-        let waiting = dependencies.drafts.ids.subtracting(editors.keys)
+        let waiting = dependencies.drafts.unsaved.subtracting(editors.keys)
         guard let first = waiting.first else { return }
         notch.send(.open(.captures(capture: waiting.count == 1 ? first : nil)))
     }
@@ -533,33 +547,47 @@ public final class CaptureFlow {
     @discardableResult
     public func perform(_ action: Peek.Action, on peek: Peek) -> Bool {
         guard let id = CapturePeeks.ActionID(rawValue: action.id) else { return false }
-        let item = subjects.last { $0.peek == peek.id }?.item
         switch id {
-        case .open:
-            guard let item else { break }
-            if item.kind == .screenshot { openEditor(for: item) } else { notch.send(.open(.captures(capture: item.id))) }
-        case .copy:
-            guard let item else { break }
-            Task { [notch, copier] in
-                do { try await copier.copy(item) } catch { notch.send(.show(CapturePeeks.notCopied(error))) }
+        case .open, .copy, .text, .ask, .reveal:
+            if let item = subjects.last(where: { $0.peek == peek.id })?.item {
+                perform(id, about: item)
+            } else if case .captures(let capture?) = peek.route {
+                // The screen of a video shows notices too, once the panel is closed.
+                Task { [weak self, services] in
+                    let captures = try? await services.captures.captures(limit: CaptureHistoryModel.limit)
+                    if let item = captures?.first(where: { $0.id == capture }) { self?.perform(id, about: item) }
+                }
             }
-        case .text:
-            if let item { Task { await copyText(of: item) } }
-        case .ask:
-            if let item { Task { await askAssistant(about: item) } }
-        case .reveal:
-            if let item { services.system.revealInFinder(item.fileURL) }
-        case .allowScreen:
-            let refused = refused
-            Task { [weak self, services] in
-                guard await services.permissionCenter.ask(.screenRecording), let refused else { return }
-                self?.begin(refused.purpose, refused.mode)
-            }
-        case .allowMicrophone:
-            Task { [services] in _ = await services.permissionCenter.ask(.microphone) }
+        case .allowScreen: allow(.screenRecording)
+        case .allowMicrophone: allow(.microphone)
         case .recordWithoutMicrophone: recordWithoutMicrophone()
         }
         return true
+    }
+
+    private func perform(_ action: CapturePeeks.ActionID, about item: CaptureItem) {
+        switch action {
+        case .open:
+            if item.kind == .screenshot { openEditor(for: item) } else { notch.send(.open(.captures(capture: item.id))) }
+        case .copy:
+            Task { [notch, copier] in
+                do { try await copier.copy(item) } catch { notch.send(.show(CapturePeeks.notCopied(error))) }
+            }
+        case .text: Task { await copyText(of: item) }
+        case .ask: Task { await askAssistant(about: item) }
+        case .reveal: services.system.revealInFinder(item.fileURL)
+        case .allowScreen, .allowMicrophone, .recordWithoutMicrophone: break
+        }
+    }
+
+    /// Asks for what was missing, and goes on with the capture. The selection opens again, so nothing is taken or
+    /// recorded behind the person's back after a visit to System Settings.
+    private func allow(_ permission: PermissionKind) {
+        let refused = refused
+        Task { [weak self, services] in
+            guard await services.permissionCenter.ask(permission), let self, let refused, phase == .idle else { return }
+            begin(refused.purpose, refused.mode)
+        }
     }
 
     private func copyText(of item: CaptureItem) async {

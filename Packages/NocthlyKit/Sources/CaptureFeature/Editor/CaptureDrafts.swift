@@ -39,6 +39,15 @@ final class CaptureDrafts {
 
     var ids: Set<UUID> { Set(drafts.map(\.id)) }
 
+    /// The editor in the panel. Its changes become a draft only when it leaves the screen.
+    weak var onScreen: AnnotationEditorModel?
+
+    /// Captures with changes that would be lost if the app ended now, outside the windows.
+    var unsaved: Set<UUID> {
+        guard let onScreen, onScreen.phase == .ready else { return ids }
+        return onScreen.isDirty ? ids.union([onScreen.item.id]) : ids.subtracting([onScreen.item.id])
+    }
+
     func contains(_ id: UUID) -> Bool { drafts.contains { $0.id == id } }
 
     /// Keeps the newest ones when there are too many.

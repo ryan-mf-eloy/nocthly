@@ -194,8 +194,8 @@ public enum CaptureScenes {
 
     private static func picker(_ samples: CaptureSamples) -> [SnapshotScene] {
         [
-            picker("capture-picker-first", samples, .area, .screenshot, pointer: CGPoint(x: 420, y: 250), isNew: true) { _ in },
-            picker("capture-picker", samples, .area, .screenshot, pointer: CGPoint(x: 420, y: 250)) { _ in },
+            picker("capture-picker-first", samples, .area, .screenshot, pointer: CGPoint(x: 398, y: 328), isNew: true) { _ in },
+            picker("capture-picker", samples, .area, .screenshot, pointer: CGPoint(x: 398, y: 328)) { _ in },
             picker("capture-picker-drawing", samples, .area, .screenshot, pointer: CGPoint(x: 350, y: 250)) { model in
                 model.pointer(.down, at: CGPoint(x: 350, y: 250), modifiers: .ignoresSnapping)
                 model.pointer(.dragged, at: CGPoint(x: 868, y: 404), modifiers: .ignoresSnapping)
