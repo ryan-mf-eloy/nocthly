@@ -3,12 +3,6 @@ import NocthlyCore
 
 /// Text and grouping rules of the widgets, without views.
 nonisolated struct WidgetFormat {
-    struct Day: Identifiable, Equatable {
-        var id: Date
-        var title: String
-        var events: [CalendarEvent]
-    }
-
     var locale: Locale
     var calendar: Calendar
     var now: Date
@@ -19,17 +13,6 @@ nonisolated struct WidgetFormat {
         self.now = now
     }
 
-    /// Events by day, in order; all-day events first.
-    func days(_ events: [CalendarEvent]) -> [Day] {
-        Dictionary(grouping: events) { calendar.startOfDay(for: $0.start) }
-            .map { day, events in
-                Day(id: day, title: title(ofDay: day), events: events.sorted {
-                    ($0.isAllDay ? 0 : 1, $0.start, $0.title) < ($1.isAllDay ? 0 : 1, $1.start, $1.title)
-                })
-            }
-            .sorted { $0.id < $1.id }
-    }
-
     func title(ofDay day: Date) -> String {
         switch calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: day).day {
         case 0: L("Hoje", "Today")
@@ -37,13 +20,6 @@ nonisolated struct WidgetFormat {
         case -1: L("Ontem", "Yesterday")
         default: day.formatted(style().weekday(.wide).day().month(.wide))
         }
-    }
-
-    func time(of event: CalendarEvent) -> String {
-        if event.isAllDay { return L("Dia inteiro", "All day") }
-        let start = event.start.formatted(style().hour().minute())
-        guard event.end > event.start else { return start }
-        return "\(start) – \(event.end.formatted(style().hour().minute()))"
     }
 
     /// A mark on the line of time: "14h", "2 PM".
@@ -108,6 +84,11 @@ nonisolated struct WidgetFormat {
         let style = style().day().month(.abbreviated)
         return day.formatted(calendar.isDate(day, equalTo: now, toGranularity: .year) ? style : style.year())
             .replacingOccurrences(of: ".", with: "").replacingOccurrences(of: " de ", with: " ")
+    }
+
+    /// A date without an hour is the start of that day, and the whole day still counts.
+    func isOverdue(_ due: Date) -> Bool {
+        due < now && !(due == calendar.startOfDay(for: due) && calendar.isDate(due, inSameDayAs: now))
     }
 
     /// The hour today, otherwise the day.

@@ -49,7 +49,7 @@ enum WidgetScenes {
         [
             widget("messages", WidgetSamples.messages, 300),
             widget("mail", WidgetSamples.mail, 290),
-            widget("mail-open", WidgetSamples.conversation, 390),
+            widget("mail-open", WidgetSamples.conversation, 414),
         ]
     }
 
@@ -58,7 +58,7 @@ enum WidgetScenes {
     private static var pages: [SnapshotScene] {
         [
             widget("pages", WidgetSamples.pages, 250),
-            widget("page", WidgetSamples.page, 380),
+            widget("page", WidgetSamples.page, 352),
             widget("files", WidgetSamples.files, 250),
             widget("meetings", WidgetSamples.meetings, 210),
             widget("meeting", WidgetSamples.meeting, 320),
@@ -92,7 +92,7 @@ enum WidgetScenes {
         [
             widget("table", WidgetSamples.table, 250),
             widget("fields", WidgetSamples.fields, 230),
-            widget("list", WidgetSamples.list, 320),
+            widget("list", WidgetSamples.list, 290),
             widget("empty", WidgetModel(title: L("Busca: túnel", "Search: tunnel"), serviceName: "GitHub", serviceID: "github", content: .list([])), 110),
         ]
     }
@@ -103,9 +103,9 @@ enum WidgetScenes {
         [
             preview("message", "slack", "Slack", "slack_send_message", WidgetSamples.sentMessage, 140),
             preview("mail", "gmail", "Gmail", "create_draft", WidgetSamples.sentMail, 300),
-            preview("event", "google-calendar", "Google Calendar", "create_event", WidgetSamples.sentEvent, 330),
-            preview("issue", "linear", "Linear", "save_issue", WidgetSamples.sentIssue, 220),
-            preview("page", "notion", "Notion", "notion-create-pages", WidgetSamples.sentPage, 280),
+            preview("event", "google-calendar", "Google Calendar", "create_event", WidgetSamples.sentEvent, 254),
+            preview("issue", "linear", "Linear", "save_issue", WidgetSamples.sentIssue, 166),
+            preview("page", "notion", "Notion", "notion-create-pages", WidgetSamples.sentPage, 252),
             preview("reminder", "apple", L("Lembretes", "Reminders"), "reminder_create", WidgetSamples.sentReminder, 150),
         ]
     }

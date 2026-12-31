@@ -167,11 +167,11 @@ private struct Understood: View {
     @ViewBuilder
     private var logo: some View {
         if case .servers(let found) = model.pasted, found.connections.count > 1 {
-            HStack(spacing: -4) {
+            HStack(spacing: 6) {
                 ForEach(found.connections.prefix(4)) { ConnectionLogo(model: model, config: $0.config, size: 20) }
             }
         } else {
-            ServiceIcon(id: service, name: ConnectionWords.name(model.pasted), size: 22).accessibilityHidden(true)
+            ServiceIcon(id: service, name: ConnectionWords.name(model.pasted), size: 20).accessibilityHidden(true)
                 .matchedGeometryEffect(id: model.pasteID.uuidString, in: logos)
         }
     }

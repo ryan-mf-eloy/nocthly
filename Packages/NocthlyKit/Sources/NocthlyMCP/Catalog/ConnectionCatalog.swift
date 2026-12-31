@@ -109,15 +109,12 @@ extension ConnectionCatalog {
         signIn: .ownClient, inputs: client(id: #"\d{6,}\.\d{6,}"#, secret: "[0-9a-f]{32}"),
         steps: [
             SetupStep(
-                BilingualText(
-                    "Escolha o workspace e clique em Create: o resto já vem preenchido.",
-                    "Choose the workspace and click Create: the rest is already filled in."
-                ),
+                BilingualText("Escolha o workspace e clique em Create.", "Choose the workspace and click Create."),
                 page: page("Slack", slackApp)
             ),
             SetupStep(BilingualText(
                 "Copie o Client ID e o Client Secret da página do app.",
-                "Copy the Client ID and the Client Secret from the app's page."
+                "Copy the Client ID and Client Secret from the app's page."
             )),
         ],
         helpURL: constant("https://docs.slack.dev/ai/slack-mcp-server/connect-to-harnesses"), symbol: "number"
@@ -169,7 +166,7 @@ extension ConnectionCatalog {
                 ),
                 SetupStep(BilingualText(
                     "Copie o Client ID e o Client Secret, ou baixe o JSON.",
-                    "Copy the Client ID and the Client Secret, or download the JSON."
+                    "Copy the Client ID and Client Secret, or download the JSON."
                 )),
             ],
             helpURL: constant("https://developers.google.com/workspace/guides/configure-mcp-servers"), symbol: symbol

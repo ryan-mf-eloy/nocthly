@@ -23,12 +23,13 @@ enum ChatMapper {
         return thread(rows, channel: context.call.arguments.text("channel_name", "channel"), context)
     }
 
-    /// In the order people wrote, however the service sorted them.
+    /// In the order people wrote, however the service sorted them. The newest stay when they do not all fit.
     private static func thread(_ rows: [WidgetModel.Row], channel: String?, _ context: WidgetContext) -> WidgetModel? {
         let channels = Set(rows.compactMap { if case .message(let message)? = $0.detail { message.channel } else { nil } })
         let place = channels.count == 1 ? channels.first : channels.isEmpty ? channel : nil
         let isOneConversation = channels.count <= 1 && rows.allSatisfy { $0.date != nil }
-        let rows = isOneConversation ? rows.sorted { ($0.date ?? .distantPast) < ($1.date ?? .distantPast) } : rows
+        let rows = isOneConversation
+            ? Array(rows.sorted { ($0.date ?? .distantPast) < ($1.date ?? .distantPast) }.suffix(WidgetContext.rowLimit)) : rows
         return context.thread(rows, title: place, place: context.place(place))
     }
 
@@ -90,7 +91,7 @@ enum ChatMapper {
             ))
         }
 
-        for line in text.split(separator: "\n", omittingEmptySubsequences: false) where rows.count < WidgetContext.rowLimit {
+        for line in text.split(separator: "\n", omittingEmptySubsequences: false) where rows.count < WidgetContext.rowLimit * 4 {
             let line = line.trimmingCharacters(in: .whitespaces)
             if line.hasPrefix("#") || line == "---" || line.hasPrefix("=== ") {
                 finish()

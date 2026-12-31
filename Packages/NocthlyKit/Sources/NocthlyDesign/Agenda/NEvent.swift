@@ -58,6 +58,9 @@ public nonisolated struct NEvent: Hashable, Identifiable, Sendable {
         )
     }
 
+    /// A trip from Monday to Wednesday is not at an hour of any of them.
+    var takesWholeDays: Bool { isAllDay || end.timeIntervalSince(start) >= 86_400 }
+
     /// Time that nobody has asked for yet.
     public static func free(_ interval: DateInterval) -> NEvent {
         NEvent(

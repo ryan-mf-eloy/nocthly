@@ -13,25 +13,19 @@ struct WidgetFormatTests {
         format = WidgetFormat(locale: Locale(identifier: "pt_BR"), calendar: calendar, now: now)
     }
 
-    private func event(_ id: String, _ hours: Double, length: Double = 1, isAllDay: Bool = false) -> CalendarEvent {
-        let start = now.addingTimeInterval(hours * 3600)
-        return CalendarEvent(id: id, title: id, start: start, end: start.addingTimeInterval(length * 3600), isAllDay: isAllDay)
-    }
-
-    @Test func groupsByDayInOrder() {
-        let days = format.days([event("c", 26), event("b", 3), event("all", 4, isAllDay: true), event("a", 1), event("z", 72)])
-        #expect(days.map { $0.events.map(\.id) } == [["all", "a", "b"], ["c"], ["z"]])
-        #expect(days[0].title == L("Hoje", "Today"))
-        #expect(days[1].title == L("Amanhã", "Tomorrow"))
-        #expect(!days[2].title.isEmpty && days[2].title != days[1].title)
-        #expect(format.days([]).isEmpty)
+    @Test func daysHaveNames() {
+        let titles = (-1...2).map { format.title(ofDay: format.calendar.startOfDay(for: now.addingTimeInterval(Double($0) * 86_400))) }
+        #expect(titles.prefix(3) == [L("Ontem", "Yesterday"), L("Hoje", "Today"), L("Amanhã", "Tomorrow")] && titles[3].contains("17"))
     }
 
     @Test func timesUseTheGivenLocaleAndZone() {
-        #expect(format.time(of: event("a", 0)).hasPrefix("10:42"))
-        #expect(format.time(of: event("a", 0)).hasSuffix("11:42"))
-        #expect(format.time(of: event("a", 0, length: 0)) == "10:42")
-        #expect(format.time(of: event("a", 0, isAllDay: true)) == L("Dia inteiro", "All day"))
+        #expect(format.hours(from: now, to: now.addingTimeInterval(3600)) == "10:42 às 11:42" && format.hours(from: now, to: now) == "10:42")
+    }
+
+    @Test func whatIsDueTodayIsNotLate() {
+        let today = format.calendar.startOfDay(for: now)
+        #expect(!format.isOverdue(today) && !format.isOverdue(now.addingTimeInterval(60)) && !format.isOverdue(today.addingTimeInterval(86_400)))
+        #expect(format.isOverdue(today.addingTimeInterval(-86_400)) && format.isOverdue(now.addingTimeInterval(-60)))
     }
 
     @Test func daysAreNamedShortly() {

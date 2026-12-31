@@ -89,6 +89,12 @@ extension WidgetModel {
         #expect(one.markdown == "Ask about **fees**" && one.about?.title == "Call the bank")
     }
 
+    /// Asana says when, and leaves it empty until then.
+    @Test func theDayItWasDoneIsAState() throws {
+        let tasks = try made(nil, #"[{"name":"Pay","completedAt":"2026-01-20T10:00:00Z","assignee":"Ana","dueDate":"2026-01-21"},{"name":"Call","completedAt":null,"assignee":"Ana","dueDate":"2026-01-23"}]"#)
+        #expect(tasks.issues.map(\.state) == [.done, .todo])
+    }
+
     @Test func stateNames() {
         let states: [String: WidgetModel.Issue.State?] = ["In Progress": .started, "in_review": .review, "Concluído": .done, "To Do": .todo, "Won't fix": .cancelled, "Esperando cliente": nil, "": nil]
         for (name, state) in states { #expect(WidgetModel.Issue.State(naming: name) == state, "\(name)") }
@@ -114,6 +120,17 @@ extension WidgetModel {
         let found = try made("slack", #"{"results":"\#(text)"}"#)
         #expect(found.rows.map(\.subtitle) == ["Looks fine", "@Theo thanks"])
         #expect(found.messages[0] == .init(channel: "#launch", reactions: [.init("👀", 2), .init("🎉", 1)], replies: 3))
+    }
+
+    @Test func aLongConversationKeepsItsEnd() throws {
+        let count = WidgetContext.rowLimit + 10
+        let said = (0..<count).map { #"{"user_name":"Ana","text":"\#($0)","ts":"\#(1_769_088_000 + $0).000100"}"# }
+        for items in [said, said.reversed()] {
+            let found = try made("slack", #"{"messages":[\#(items.joined(separator: ","))]}"#)
+            #expect(found.rows.first?.subtitle == "10" && found.rows.last?.subtitle == "\(count - 1)")
+        }
+        let mails = (0..<count).map { #"{"id":"\#($0)","subject":"Plan","sender":"ana@a.test","plaintextBody":"\#($0)"}"# }
+        #expect(try made("gmail", #"{"messages":[\#(mails.joined(separator: ","))]}"#).rows.last?.subtitle == "\(count - 1)")
     }
 
     @Test func messagesOfAnyChat() throws {
@@ -198,6 +215,11 @@ extension WidgetModel {
         #expect(note.about?.title == "Today" && note.markdown == "# Today\nRun")
         let text = try made("obsidian", "# Today\nRun", arguments: ["filepath": "Daily/Today.md"])
         #expect(text.about?.title == "Today" && text.markdown == "# Today\nRun")
+    }
+
+    @Test func codeIsNotATag() throws {
+        let page = try made("linear", #"{"identifier":"A-1","title":"Types","status":"Todo","description":"<b>Use</b> `Array<String>` <br/>and `<div>`, not <span>it</span>"}"#)
+        #expect(page.markdown == "Use `Array<String>` and `<div>`, not it")
     }
 
     @Test func meetingsAreCounted() {

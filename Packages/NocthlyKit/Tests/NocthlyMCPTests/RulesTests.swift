@@ -118,4 +118,19 @@ import Testing
         #expect(ConnectionFailure(ConnectionError.processFailed("x")).canRetry)
         #expect(!ConnectionFailure(MCPError.serverError(code: -32000, message: "no")).isBrokenLink)
     }
+
+    /// What is said decides what the person is offered to do.
+    @Test func aRefusedSignInIsToldFromOneThatCannotBeMade() {
+        func said(_ error: any Error, _ auth: ConnectionAuth) -> String { ConnectionFailure(error).message(auth: auth) }
+        let refused = HTTPStatusError(statusCode: 401)
+        #expect(said(refused, .oauth) == ConnectionError.signInRequired.errorDescription)
+        #expect(Set([said(refused, .none), said(refused, .oauth), said(refused, .header(name: "Authorization", prefix: "Bearer "))]).count == 3)
+
+        let down = said(OAuthAuthorizationError(code: .metadataUnavailable), .oauth)
+        for code in [OAuthAuthorizationError.Code.registrationRequestFailed, .tokenRequestFailed] {
+            for status in [429, 500, 503] { #expect(said(OAuthAuthorizationError(code: code, statusCode: status), .oauth) == down) }
+            #expect(said(OAuthAuthorizationError(code: code, statusCode: 400), .oauth) != down)
+        }
+        #expect(said(OAuthAuthorizationError(code: .registrationRequestFailed), .oauth) == down)
+    }
 }

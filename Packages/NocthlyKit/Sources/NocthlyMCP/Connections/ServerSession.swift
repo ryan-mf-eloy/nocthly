@@ -149,11 +149,13 @@ struct ConnectionFailure: Sendable {
         case let error as HTTPStatusError:
             switch error.statusCode {
             case 401:
-                if case .header = auth {
-                    return L("O servidor recusou a chave. Confira se ela está certa.",
-                             "The server refused the key. Check that it is right.")
+                return switch auth {
+                case .header:
+                    L("O servidor recusou a chave. Confira se ela está certa.", "The server refused the key. Check that it is right.")
+                case .none: L("O servidor pede login.", "The server asks for a sign-in.")
+                // It has one, which no longer counts.
+                case .oauth, .oauthClient: ConnectionError.signInRequired.errorDescription ?? ""
                 }
-                return L("O servidor pede login.", "The server asks for a sign-in.")
             case 403: return L("Sua conta não tem acesso a este servidor.", "Your account has no access to this server.")
             case 404: return L("Não há um servidor MCP neste endereço.", "There is no MCP server at this address.")
             case 429: return L("O servidor pediu para esperar. Tente daqui a pouco.", "The server asked to wait. Try again shortly.")
@@ -180,8 +182,11 @@ struct ConnectionFailure: Sendable {
     }
 
     private func signInMessage(_ error: OAuthAuthorizationError, auth: ConnectionAuth) -> String {
-        switch error.code {
-        case .metadataUnavailable:
+        // A service that is down says nothing about what it accepts.
+        let isDown = error.statusCode.map { $0 >= 500 || $0 == 429 } ?? (error.code == .registrationRequestFailed)
+        return switch error.code {
+        case .metadataUnavailable,
+            .registrationRequestFailed where isDown, .tokenRequestFailed where isDown:
             L("O serviço de login não respondeu.", "The sign-in service did not answer.")
         case .registrationInformationRequired, .registrationRequestFailed, .registrationResponseInvalid:
             L("Este servidor não aceita registro automático. Edite a conexão e informe o ID de um app OAuth seu.",

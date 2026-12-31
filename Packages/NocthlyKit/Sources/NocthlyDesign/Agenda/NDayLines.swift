@@ -30,7 +30,7 @@ public struct NDayLines: View {
                 VStack(alignment: .leading, spacing: NTheme.Space.xs) {
                     DayLine(day: day, events: events, isOpen: isOpen, order: index, format: format) { toggle(day, isOpen: isOpen) }
                     if isOpen {
-                        NEventLine(day.events.map { events[$0] }, now: fixedNow, onOpen: onOpen)
+                        NEventLine(day.events.map { inside(events[$0]) }, day: day.date, now: fixedNow, onOpen: onOpen)
                             .padding(.bottom, NTheme.Space.m)
                             .transition(.opacity)
                     }
@@ -38,6 +38,13 @@ public struct NDayLines: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// In the middle of a trip, its hours belong to other days.
+    private func inside(_ event: NEvent) -> NEvent {
+        var event = event
+        event.isAllDay = event.takesWholeDays
+        return event
     }
 
     private func toggle(_ day: DayLinesLayout.Day, isOpen: Bool) {
@@ -98,20 +105,45 @@ private struct DayLine: View {
     private var word: String {
         if let pointed {
             let event = events[pointed]
-            return event.isAllDay ? event.title : "\(format.clock(event.start)) \(event.title)"
+            return event.takesWholeDays ? event.title : "\(format.clock(event.start)) \(event.title)"
         }
-        switch day.events.count {
-        case 0: return L("livre", "free")
-        case 1: return events[day.events[0]].title
-        case let count: return L("\(count) eventos", "\(count) events")
-        }
+        return day.summary(of: events)
     }
 
     private var spoken: String {
         let names = day.events.prefix(6).map { index in
-            events[index].isAllDay ? events[index].title : "\(format.clock(events[index].start)) \(events[index].title)"
+            events[index].takesWholeDays ? events[index].title : "\(format.clock(events[index].start)) \(events[index].title)"
         }
         return ([format.title(ofDay: day.date)] + (names.isEmpty ? [L("livre", "free")] : names)).joined(separator: ", ")
+    }
+}
+
+extension DayLinesLayout.Day {
+    /// The whole day in one word. Free times are not events.
+    nonisolated func summary(of all: [NEvent]) -> String {
+        let busy = events.filter { all[$0].kind != .free }
+        switch (busy.count, events.count) {
+        case (1, _): return all[busy[0]].title
+        case (0, 0): return L("livre", "free")
+        case (0, 1): return L("1 horário livre", "1 free slot")
+        case (0, let count): return L("\(count) horários livres", "\(count) free slots")
+        case (let count, _): return L("\(count) eventos", "\(count) events")
+        }
+    }
+}
+
+private struct MiniNotch: View {
+    let color: Color
+    /// Dashed, as on the line of a day: nothing is there yet.
+    let isOpen: Bool
+
+    var body: some View {
+        let shape = NotchShape(topRadius: 3, bottomRadius: 5)
+        if isOpen {
+            shape.stroke(color.opacity(0.6), style: StrokeStyle(lineWidth: 1, dash: [2, 2]))
+        } else {
+            shape.fill(color)
+        }
     }
 }
 
@@ -136,11 +168,10 @@ private struct MiniLine: View {
                     let event = events[mark.index]
                     let color = EventPaint(hex: event.colorHex).tint.color.opacity(day.isPast ? 0.4 : pointed == mark.index ? 1 : 0.85)
                     let length = max((mark.end - mark.start) * width - 1, 9)
-                    if event.isAllDay {
+                    if event.takesWholeDays {
                         Capsule().fill(color).frame(width: width, height: 3).offset(y: -1)
                     } else {
-                        NotchShape(topRadius: 3, bottomRadius: 5)
-                            .fill(color)
+                        MiniNotch(color: color, isOpen: event.kind != .event)
                             .frame(width: length + 6, height: pointed == mark.index ? 15 : 12)
                             .scaleEffect(y: drop, anchor: .top)
                             .offset(x: min(mark.start * width, width - length) - 3)

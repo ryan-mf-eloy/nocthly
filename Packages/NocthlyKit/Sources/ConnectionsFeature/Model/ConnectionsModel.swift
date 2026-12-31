@@ -413,10 +413,11 @@ final class ConnectionsModel {
 
     // MARK: Changing
 
-    /// - Parameter signIn: what a server that is not in the catalogue turned out to need.
+    /// - Parameter signIn: what a server turned out to need. A one-click service has no guide that would ask for it, so it
+    ///   gets the fields of any other server.
     func edit(_ state: ConnectionState, signIn: CustomServerForm.SignIn? = nil) {
         forgetForms()
-        if let entry = service(of: state.config) {
+        if let entry = service(of: state.config), !entry.inputs.isEmpty {
             begin(SetupForm(entry: entry, existing: state.config))
             go(to: .setup(service: entry.id, connection: state.id))
         } else {

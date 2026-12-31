@@ -181,7 +181,12 @@ nonisolated struct PasteReader {
         var variables: [ShellWords.Variable] = []
         var program: [String] = []
         let withValue: Set<String> = ["-t", "--transport", "-s", "--scope", "--client-id", "--callback-port", "--bearer-token-env-var"]
-        while let word = words.popFirst() {
+        while var word = words.popFirst() {
+            // `--env=NAME=value` is `--env NAME=value`.
+            if let equals = word.firstIndex(of: "="), withValue.union(["--env", "--header", "--url"]).contains(String(word[..<equals])) {
+                words.insert(String(word[word.index(after: equals)...]), at: words.startIndex)
+                word = String(word[..<equals])
+            }
             switch word {
             case "--":
                 program = Array(words)
@@ -206,11 +211,9 @@ nonisolated struct PasteReader {
         }
         guard let name = names.first else { return nil }
         if verb == "add-json" { return names.count == 2 ? configuration("{\"\(name)\": \(names[1])}") : nil }
-        if let command = program.first {
-            var line = ShellWords(command)
-            line?.arguments = Array(program.dropFirst())
-            line?.variables = variables
-            return line.map { server(name, $0) }
+        if let command = program.first, !command.isEmpty {
+            // Already taken apart: a path with spaces is one word.
+            return server(name, ShellWords(command: command, arguments: Array(program.dropFirst()), variables: variables))
         }
         guard names.count == 2 else { return nil }
         return site(name, names[1], headers)
@@ -218,7 +221,9 @@ nonisolated struct PasteReader {
 
     private func site(_ name: String, _ text: String, _ headers: [String]) -> Pasted? {
         guard let found = address(text) else { return nil }
-        guard let header = headers.first, let colon = header.firstIndex(of: ":") else {
+        // There is room for one, and the key is the one that nothing works without.
+        let key = headers.first { $0.lowercased().hasPrefix("authorization:") } ?? headers.first
+        guard let header = key, let colon = header.firstIndex(of: ":") else {
             guard case .address(var form) = found else { return found }
             form.name = name
             return .address(form)

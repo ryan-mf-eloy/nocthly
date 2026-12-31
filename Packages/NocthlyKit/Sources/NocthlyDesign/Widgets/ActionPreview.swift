@@ -91,6 +91,7 @@ private struct DraftEvent: View {
 
     var body: some View {
         let format = WidgetFormat(now: fixedNow ?? Date())
+        let colors = PeopleColors(event.people)
         VStack(alignment: .leading, spacing: NTheme.Space.m) {
             NEventLine([proposal]) { _ in }
             VStack(alignment: .leading, spacing: 3) {
@@ -99,7 +100,7 @@ private struct DraftEvent: View {
             }
             if !event.people.isEmpty || event.place != nil || event.hasCall {
                 Wrap {
-                    ForEach(Array(event.people.enumerated()), id: \.offset) { _, person in DraftPerson(name: person) }
+                    ForEach(Array(event.people.enumerated()), id: \.offset) { _, person in DraftPerson(name: person, colors: colors) }
                     if let place = event.place { DraftFact(place) { FactSymbol("mappin") } }
                     if event.hasCall { DraftFact("Google Meet") { ServiceIcon(id: "google-meet", name: "Google Meet", size: 14) } }
                 }
@@ -130,6 +131,7 @@ private struct DraftIssue: View {
     var body: some View {
         let format = WidgetFormat(now: fixedNow ?? Date())
         let state = WidgetModel.Issue(state: guessedState, isPullRequest: issue.isPullRequest)
+        let colors = PeopleColors(issue.people)
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 StateMark(issue: state, serviceID: serviceID)
@@ -145,14 +147,14 @@ private struct DraftIssue: View {
                     if let priority = issue.priorityName { DraftFact(L("Prioridade \(priority)", "Priority \(priority)")) { FactSymbol("flag") } }
                     if let kind = issue.kind { DraftFact(kind) { FactSymbol("tag") } }
                     if let branches = issue.branches { DraftFact(branches) { FactSymbol("arrow.triangle.branch") } }
-                    ForEach(Array(issue.people.enumerated()), id: \.offset) { _, person in DraftPerson(name: person) }
+                    ForEach(Array(issue.people.enumerated()), id: \.offset) { _, person in DraftPerson(name: person, colors: colors) }
                     if let due = issue.due { DraftFact(due.text(format)) { FactSymbol("calendar") } }
                     ForEach(Array(issue.labels.enumerated()), id: \.offset) { _, label in
                         DraftFact(label) { Circle().fill(LabelDots.color(of: .init(label))).frame(width: 7, height: 7) }
                     }
                 }
             }
-            if let text = issue.text { MarkdownView(text) }
+            if let text = issue.text { DraftMarkdown(text: text) }
         }
     }
 
@@ -178,7 +180,7 @@ private struct DraftPage: View {
                     if let title = page.title { DraftTitle(title) }
                 }
             }
-            if let text = page.text { MarkdownView(text) }
+            if let text = page.text { DraftMarkdown(text: text) }
         }
     }
 }
@@ -227,6 +229,13 @@ private struct DraftText: View {
     }
 }
 
+/// `MarkdownView` brings its own way to open addresses, so it needs its own no.
+private struct DraftMarkdown: View {
+    let text: String
+
+    var body: some View { MarkdownView(text, onOpen: { _ in }) }
+}
+
 /// Like `Fact`, on as many lines as it takes.
 private struct DraftFact<Mark: View>: View {
     private let text: String
@@ -249,8 +258,9 @@ private struct DraftFact<Mark: View>: View {
 
 private struct DraftPerson: View {
     let name: String
+    let colors: PeopleColors
 
-    var body: some View { DraftFact(name) { NAvatar(name: name, side: 18) } }
+    var body: some View { DraftFact(name) { NAvatar(name: name, side: 18, colors: colors) } }
 }
 
 extension ActionDraft.Due {

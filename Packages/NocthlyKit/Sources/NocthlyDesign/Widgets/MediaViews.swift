@@ -187,13 +187,16 @@ private struct MediaTile: View {
         if rest > 0 {
             NTheme.panel.opacity(0.62).overlay { Text(verbatim: "+\(rest)").nText(.heading, NTheme.textPrimary) }
         } else if case .making(let progress) = item.state {
-            Text(progress.map { "\(Int(($0 * 100).rounded()))%" } ?? L("Criando", "Making"))
+            Text(progress.map { "\(Int(($0 * 100).rounded()))%" } ?? L("Criando", "Creating"))
                 .nText(.label, NTheme.textSecondary)
                 .monospacedDigit()
                 .contentTransition(.numericText())
                 .nAnimation(.control, value: progress)
         } else if item.state == .failed {
-            Image(systemName: "exclamationmark.circle").font(NTheme.Fonts.symbol(18, weight: .light)).foregroundStyle(NTheme.danger)
+            VStack(spacing: 5) {
+                Image(systemName: "exclamationmark.circle").font(NTheme.Fonts.symbol(17, weight: .light)).foregroundStyle(NTheme.danger)
+                Text(L("Falhou", "Failed")).nText(.caption, NTheme.textSecondary)
+            }
         } else if item.kind == .video {
             Image(systemName: "play.fill")
                 .font(NTheme.Fonts.symbol(15))
@@ -226,7 +229,7 @@ private struct MediaTile: View {
     private var spoken: String {
         if rest > 0 { return L("Mais \(rest)", "\(rest) more") }
         let state: String? = switch item.state {
-        case .making(let progress): progress.map { L("criando, \(Int(($0 * 100).rounded()))%", "making, \(Int(($0 * 100).rounded()))%") } ?? L("criando", "making")
+        case .making(let progress): progress.map { L("criando, \(Int(($0 * 100).rounded()))%", "creating, \(Int(($0 * 100).rounded()))%") } ?? L("criando", "creating")
         case .failed: L("falhou", "failed")
         case nil: item.duration.map(WidgetFormat.time(ofSeconds:))
         }

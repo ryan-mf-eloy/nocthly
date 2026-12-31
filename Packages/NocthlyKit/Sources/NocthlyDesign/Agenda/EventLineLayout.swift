@@ -62,13 +62,16 @@ nonisolated struct EventLineLayout: Equatable, Sendable {
     /// How much of the line is already behind.
     var elapsed: CGFloat = 0
 
-    /// - Parameter width: what is offered.
-    init(_ events: [NEvent], now: Date, width: CGFloat, calendar: Calendar) {
+    /// - Parameters:
+    ///   - day: any moment of the day to draw. Without it, the one on which the last event starts: a night shift from the
+    ///     evening before is on it too.
+    ///   - width: what is offered.
+    init(_ events: [NEvent], day: Date? = nil, now: Date, width: CGFloat, calendar: Calendar) {
         self.width = max(width, 1)
         allDay = events.indices.filter { events[$0].isAllDay }
         let timed = events.indices.filter { !events[$0].isAllDay }
-        guard let first = events.map(\.start).min() else { return }
-        let day = calendar.startOfDay(for: timed.map { events[$0].start }.min() ?? first)
+        guard let latest = (timed.map { events[$0].start }.max() ?? events.map(\.start).max()) else { return }
+        let day = calendar.startOfDay(for: day ?? latest)
         let isToday = calendar.isDate(now, inSameDayAs: day)
         // What goes on after midnight is shown until late in the night.
         let limit = day.addingTimeInterval(30 * 3600)
@@ -84,6 +87,12 @@ nonisolated struct EventLineLayout: Equatable, Sendable {
         }
         from = max(from.addingTimeInterval(-1800), day)
         to = to.addingTimeInterval(1800)
+        // The name of the last one fits too.
+        if let last = timed.max(by: { events[$0].start < events[$1].start }) {
+            let share = Double((Self.textWidth(of: events[last]) + 12) / self.width)
+            let begins = clipped(events[last].start)
+            if share < 0.5 { to = max(to, begins.addingTimeInterval(begins.timeIntervalSince(from) * share / (1 - share))) }
+        }
 
         var span = to.timeIntervalSince(from) / 3600
         let wanted = Double(self.width / Self.comfortable)
@@ -98,7 +107,7 @@ nonisolated struct EventLineLayout: Equatable, Sendable {
         scale = max(self.width / CGFloat(span), Self.tightest)
         self.width = max(self.width, CGFloat(span) * scale)
 
-        notches = Self.hang(events, timed, now: now, isToday: isToday, position: position(of:), clipped: clipped)
+        notches = Self.hang(events, timed, now: now, isToday: isToday, end: self.width - 10, position: position(of:), clipped: clipped)
         // The next event may be drawn wider than it lasts.
         self.width = max(self.width, (notches.map(\.maxX).max() ?? 0) + 10)
         hours = hourMarks(until: to, calendar: calendar)
@@ -127,11 +136,13 @@ nonisolated struct EventLineLayout: Equatable, Sendable {
     // MARK: Hanging
 
     private static func hang(
-        _ events: [NEvent], _ timed: [Int], now: Date, isToday: Bool,
+        _ events: [NEvent], _ timed: [Int], now: Date, isToday: Bool, end: CGFloat,
         position: (Date) -> CGFloat, clipped: (Date) -> Date
     ) -> [Notch] {
         let ordered = timed.sorted { (events[$0].start, $0) < (events[$1].start, $1) }
         let next = nextEvent(events, ordered, now: now)
+        // Without the room taken for a long name.
+        var plain: [CGFloat] = []
         var notches = ordered.enumerated().map { place, index -> Notch in
             let event = events[index]
             let x = position(clipped(event.start)) + 1
@@ -144,7 +155,13 @@ nonisolated struct EventLineLayout: Equatable, Sendable {
             }
             // A short one takes the free time after it, so that its name can be read.
             let width = role == .next ? max(lasting, min(nextWidth, max(room, tightNextWidth))) : max(lasting, min(76, room), 26)
-            return Notch(index: index, x: x, width: width, top: 0, height: height(of: event, role), role: role, lane: 0)
+            plain.append(width)
+            // What is over stays behind the present, and no name makes the line longer.
+            let free = role == .next ? 0 : min(room, end - x, role == .past ? position(now) - 16 - x : .infinity)
+            return Notch(
+                index: index, x: x, width: max(width, min(textWidth(of: event), free)),
+                top: 0, height: height(of: event, role), role: role, lane: 0
+            )
         }
         func overlap(_ first: Int, _ second: Int) -> Bool {
             notches[first].x < notches[second].maxX - 1 && notches[second].x < notches[first].maxX - 1
@@ -152,7 +169,7 @@ nonisolated struct EventLineLayout: Equatable, Sendable {
 
         // A long one with shorter ones inside, such as a block of focus, is a shallow shelf from which they hang.
         let shelves = Set(notches.indices.filter { shelf in
-            notches.indices.contains { $0 != shelf && overlap(shelf, $0) && notches[shelf].width >= notches[$0].width * 2 }
+            notches.indices.contains { $0 != shelf && overlap(shelf, $0) && plain[shelf] >= plain[$0] * 2 }
         })
         for shelf in shelves where notches[shelf].role != .next { notches[shelf].height = shelfHeight }
 
@@ -178,6 +195,13 @@ nonisolated struct EventLineLayout: Equatable, Sendable {
         guard let current else { return upcoming }
         let isLong = events[current].end.timeIntervalSince(events[current].start) >= 3 * 3600
         return isLong || events[upcoming].start.timeIntervalSince(now) <= 600 ? upcoming : current
+    }
+
+    /// About what the words of a notch that does not come next take, up to the width of the one that does.
+    private static func textWidth(of event: NEvent) -> CGFloat {
+        let name = CGFloat(event.title.count) * 6.8 + 24
+        // A proposal shows both hours.
+        return min(event.kind == .proposed ? max(name, 108) : name, nextWidth)
     }
 
     private static let shelfHeight: CGFloat = 32
@@ -238,14 +262,15 @@ nonisolated struct DayLinesLayout: Equatable, Sendable {
     var days: [Day] = []
 
     init(_ events: [NEvent], now: Date, calendar: Calendar) {
-        let groups = Dictionary(grouping: events.indices) { calendar.startOfDay(for: events[$0].start) }
+        let today = calendar.startOfDay(for: now)
+        let groups = Self.groups(of: events, today: today, calendar)
         guard let first = groups.keys.min(), let last = groups.keys.max() else { return }
 
         // The working day, and whatever goes beyond it.
         func hour(_ date: Date, from day: Date) -> Double { min(max(date.timeIntervalSince(day) / 3600, 0), 24) }
         var (opens, closes) = (9.0, 19.0)
         for (day, indices) in groups {
-            for index in indices where !events[index].isAllDay {
+            for index in indices where !events[index].takesWholeDays {
                 opens = min(opens, hour(events[index].start, from: day).rounded(.down))
                 closes = max(closes, hour(events[index].end, from: day).rounded(.up))
             }
@@ -254,21 +279,46 @@ nonisolated struct DayLinesLayout: Equatable, Sendable {
             min(max((date.timeIntervalSince(day) / 3600 - opens) / (closes - opens), 0), 1)
         }
 
-        let today = calendar.startOfDay(for: now)
         days = dates(from: first, to: last, busy: Set(groups.keys), calendar).map { day in
             let indices = (groups[day] ?? []).sorted {
-                (events[$0].isAllDay ? 0 : 1, events[$0].start, $0) < (events[$1].isAllDay ? 0 : 1, events[$1].start, $1)
+                (events[$0].takesWholeDays ? 0 : 1, events[$0].start, $0) < (events[$1].takesWholeDays ? 0 : 1, events[$1].start, $1)
             }
             return Day(
                 date: day, events: indices,
                 marks: indices.map { index in
                     let event = events[index]
-                    if event.isAllDay { return Mark(index: index, start: 0, end: 1) }
+                    if event.takesWholeDays { return Mark(index: index, start: 0, end: 1) }
                     let start = place(event.start, in: day)
                     return Mark(index: index, start: start, end: max(place(event.end, in: day), start))
                 },
                 now: day == today ? place(now, in: day) : nil, isToday: day == today, isPast: day < today
             )
+        }
+    }
+
+    /// Events by day. What takes whole days is on every one of them. When that would be a long list of days with nothing
+    /// else, it is only on those that are there anyway and on today.
+    private static func groups(of events: [NEvent], today: Date, _ calendar: Calendar) -> [Date: [Int]] {
+        var groups = Dictionary(grouping: events.indices) { calendar.startOfDay(for: events[$0].start) }
+        let stretches = events.indices.filter { events[$0].takesWholeDays }.map { index in
+            let first = calendar.startOfDay(for: events[index].start)
+            // The end is the first midnight after it.
+            return (index: index, first: first, last: max(calendar.startOfDay(for: events[index].end.addingTimeInterval(-1)), first))
+        }
+        guard let first = groups.keys.min(), let last = groups.keys.max(), let end = stretches.map(\.last).max() else { return groups }
+
+        let distance = calendar.dateComponents([.day], from: first, to: max(last, end)).day ?? 0
+        let isShort = distance < 10
+        let days = isShort
+            ? Set((0...max(distance, 0)).compactMap { calendar.date(byAdding: .day, value: $0, to: first) })
+            : Set(groups.keys).union(stretches.contains { $0.first <= today && today <= $0.last } ? [today] : [])
+        for stretch in stretches {
+            for day in days where stretch.first < day && day <= stretch.last { groups[day, default: []].append(stretch.index) }
+        }
+        guard !isShort else { return groups }
+        // The day in March on which a leave began says nothing about this week.
+        return groups.filter { day, indices in
+            day == today || indices.contains { index in !groups.contains { $0.key > day && $0.value.contains(index) } }
         }
     }
 
