@@ -127,6 +127,17 @@ struct FolderAccessTests {
         #expect(throws: FolderAccess.Problem.self) { try FolderAccess.prepare(root.appending(path: "home/file/Nocthly")) }
     }
 
+    /// Every thread of the pool waiting at once: the work they wait for still has to run.
+    @Test func manyWaitingAtOnceAreAllAnswered() async throws {
+        let answers = await withTaskGroup(of: Int?.self) { group in
+            for number in 0..<32 {
+                group.addTask { try? FolderAccess.wait(in: URL(filePath: "/tmp/nocthly-\(number)")) { number } }
+            }
+            return await group.reduce(into: Set<Int>()) { if let number = $1 { $0.insert(number) } }
+        }
+        #expect(answers.count == 32)
+    }
+
     @Test func aStuckDriveIsNotWaitedFor() async throws {
         let gate = DispatchSemaphore(value: 0), attempts = MutexBox(0)
         await #expect(throws: FolderAccess.Problem.self) {

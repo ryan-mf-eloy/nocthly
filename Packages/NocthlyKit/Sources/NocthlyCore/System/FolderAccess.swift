@@ -15,7 +15,7 @@ public enum FolderAccess {
 
     // MARK: Time limit
 
-    private static let queue = DispatchQueue(label: "app.nocthly.folders", qos: .utility, attributes: .concurrent)
+    private static let clock = DispatchQueue(label: "app.nocthly.folders", qos: .utility)
     /// Folders with work that never came back. Each keeps a thread, so nobody else waits there until it does.
     private static let stuck = MutexBox<Set<String>>([])
 
@@ -38,7 +38,8 @@ public enum FolderAccess {
             result.withLock { $0 = value }
             done.signal()
         }
-        done.wait()
+        // With a limit of its own: the clock of `start` needs a thread of the system's pool, and there may be none to spare.
+        _ = done.wait(timeout: .now() + .milliseconds(Int(limit / .milliseconds(1)) + 250))
         guard let result = result.withLock({ $0 }) else { throw Problem.notResponding(path: folder.path) }
         return try result.get()
     }
@@ -52,7 +53,9 @@ public enum FolderAccess {
         guard !stuck.withLock({ $0.contains(path) }) else { return finish(.failure(Problem.notResponding(path: path))) }
         // Whoever comes first answers. The other one only keeps the list right, in the same step.
         let isOver = MutexBox(false)
-        queue.async {
+        // A thread of its own. The queues of the system share a few, and when all of them are waiting for this work, as in
+        // `wait`, it would never begin.
+        Thread.detachNewThread {
             let result = Result { try work() }
             let isLate = isOver.withLock { over in
                 if over { stuck.withLock { _ = $0.remove(path) } }
@@ -61,7 +64,7 @@ public enum FolderAccess {
             }
             if !isLate { finish(result) }
         }
-        queue.asyncAfter(deadline: .now() + .milliseconds(Int(limit / .milliseconds(1)))) {
+        clock.asyncAfter(deadline: .now() + .milliseconds(Int(limit / .milliseconds(1)))) {
             let isDone = isOver.withLock { over in
                 if !over { stuck.withLock { _ = $0.insert(path) } }
                 defer { over = true }
