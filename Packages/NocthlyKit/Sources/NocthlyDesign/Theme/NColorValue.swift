@@ -35,10 +35,13 @@ public nonisolated struct NColorValue: Hashable, Sendable {
     /// high contrast appearance then, so what is on screen changes by itself.
     public func platformColor(increased: NColorValue) -> NSColor {
         NSColor(name: nil) { @Sendable appearance in
-            let match = appearance.bestMatch(from: [.darkAqua, .accessibilityHighContrastDarkAqua])
-            let color = match == .accessibilityHighContrastDarkAqua ? increased : self
+            let color = shown(as: appearance.bestMatch(from: [.darkAqua, .accessibilityHighContrastDarkAqua]), increased: increased)
             return NSColor(srgbRed: color.red, green: color.green, blue: color.blue, alpha: color.opacity)
         }
+    }
+
+    func shown(as match: NSAppearance.Name?, increased: NColorValue) -> NColorValue {
+        match == .accessibilityHighContrastDarkAqua ? increased : self
     }
 
     public var color: Color { Color(.sRGB, red: red, green: green, blue: blue, opacity: opacity) }

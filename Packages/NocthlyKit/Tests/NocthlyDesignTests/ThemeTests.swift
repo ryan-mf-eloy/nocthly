@@ -34,12 +34,17 @@ struct ColorValueTests {
 
     #if os(macOS)
     @Test func followsTheContrastOfTheAppearance() throws {
-        let color = NColorValue(white: 1, opacity: 0.25).platformColor(increased: NColorValue(white: 1, opacity: 0.75))
-        for (name, opacity) in [(NSAppearance.Name.darkAqua, 0.25), (.accessibilityHighContrastDarkAqua, 0.75)] {
-            var found: CGFloat?
-            try #require(NSAppearance(named: name)).performAsCurrentDrawingAppearance { found = color.usingColorSpace(.sRGB)?.alphaComponent }
-            #expect(abs((found ?? 0) - opacity) < 0.01)
-        }
+        // macOS makes the appearance with more contrast only while the person asks for it, so here only its name is known.
+        let usual = NColorValue(white: 1, opacity: 0.25), increased = NColorValue(white: 1, opacity: 0.75)
+        #expect(usual.shown(as: .accessibilityHighContrastDarkAqua, increased: increased) == increased)
+        #expect(usual.shown(as: .darkAqua, increased: increased) == usual)
+        #expect(usual.shown(as: nil, increased: increased) == usual)
+
+        let color = usual.platformColor(increased: increased)
+        let isIncreased = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+        var found: CGFloat?
+        try #require(NSAppearance(named: .darkAqua)).performAsCurrentDrawingAppearance { found = color.usingColorSpace(.sRGB)?.alphaComponent }
+        #expect(abs((found ?? 0) - (isIncreased ? 0.75 : 0.25)) < 0.01)
     }
     #endif
 
