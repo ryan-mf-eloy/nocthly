@@ -107,7 +107,7 @@ extension Suggestion.Facts {
             events = (try? await services.calendar.events(from: now, to: now.addingTimeInterval(12 * 3600))) ?? []
             if let project {
                 let places = await services.meetingControl.suggestedProjects(for: events)
-                events.removeAll { places[$0.id] != project.id }
+                events.removeAll { places?[$0.id] != project.id }
             }
         }
         connections = await states.filter { project?.connections?.contains($0.id) ?? true }

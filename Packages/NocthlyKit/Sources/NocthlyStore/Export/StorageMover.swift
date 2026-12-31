@@ -129,8 +129,8 @@ public struct StorageMoveError: LocalizedError, Hashable, Sendable {
     public var reason: String?
 
     public var errorDescription: String? {
-        let result = L("\(moved) arquivos foram para a pasta nova e \(stayed) ficaram na antiga.",
-                       "\(moved) files went to the new folder and \(stayed) stayed in the old one.")
+        let result = L("\(moved == 1 ? "1 arquivo foi" : "\(moved) arquivos foram") para a pasta nova e \(stayed) \(stayed == 1 ? "ficou" : "ficaram") na antiga.",
+                       "\(moved == 1 ? "1 file" : "\(moved) files") went to the new folder and \(stayed) stayed in the old one.")
         return reason.map { "\(result) \($0)" } ?? result
     }
 }

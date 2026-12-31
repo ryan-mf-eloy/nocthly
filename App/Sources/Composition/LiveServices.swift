@@ -26,6 +26,7 @@ final class LiveServices {
     private let exporter: MeetingExporter
     private let storage: SystemStorage
     private let connections: ConnectionManager
+    private let assistant: AgentRuntime
     private let meetings: MeetingController
     private let clipboard: ClipboardWatcher
     private let media: NowPlayingService
@@ -85,7 +86,7 @@ final class LiveServices {
                 guard let controller = controller.withLock({ $0 }) else { return nil }
                 return await NativeTools.currentMeeting(of: controller)
             },
-            eventProjects: { events in await controller.withLock { $0 }?.suggestedProjects(for: events) ?? [:] },
+            eventProjects: { events in await controller.withLock { $0 }?.suggestedProjects(for: events) },
             displayID: currentDisplay
         )
         let connections = ConnectionManager(
@@ -175,6 +176,7 @@ final class LiveServices {
         self.storage = storage
         self.capture = capture
         self.connections = connections
+        self.assistant = assistant
         self.meetings = meetings
         self.clipboard = clipboard
         self.media = media
@@ -290,7 +292,8 @@ final class LiveServices {
         settingsTask?.cancel()
         network.cancel()
         clipboard.stop()
-        await withTaskGroup(of: Void.self) { [meetings, media, programs, connections, mirror, exporter, capture] group in
+        await withTaskGroup(of: Void.self) { [assistant, meetings, media, programs, connections, mirror, exporter, capture] group in
+            group.addTask { await assistant.shutdown() }
             group.addTask { await meetings.shutdown() }
             group.addTask { await media.stop() }
             group.addTask { await programs.terminateAll() }

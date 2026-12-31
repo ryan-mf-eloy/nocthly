@@ -87,7 +87,7 @@ private final class Capture: CaptureService {
     private let calendar = Calendar()
     private let capture = Capture()
 
-    private func tools(meetings: [MeetingRecord] = [], live: LiveMeeting? = nil, calendar: Calendar? = nil, places: [String: UUID] = [:]) -> NativeTools {
+    private func tools(meetings: [MeetingRecord] = [], live: LiveMeeting? = nil, calendar: Calendar? = nil, places: [String: UUID]? = [:]) -> NativeTools {
         NativeTools(
             notes: notes, meetings: Meetings(records: meetings), calendar: calendar ?? self.calendar, capture: capture,
             liveMeeting: { live }, eventProjects: { _ in places }, displayID: { 42 }, now: { Self.noon }, timeZone: zone
@@ -234,6 +234,10 @@ private final class Capture: CaptureService {
         #expect(result.text.contains("- Wed 2026-12-30 13:00 to Wed 2026-12-30 13:30: busy, with something outside this project\n"))
         #expect(try result.structured?["events"]?.decode([CalendarEvent].self) == [events[0], events[2]])
         #expect(try await run("calendar_events", in: tools).text.contains("Fusão secreta"))
+        // Nobody can tell whose they are.
+        let unread = try await run("calendar_events", in: self.tools(calendar: Calendar(events), places: nil), project: own)
+        #expect(!unread.text.contains(/Revisão|Fusão|Dentista/))
+        #expect(try unread.structured?["events"]?.decode([CalendarEvent].self) == [])
     }
 
     @Test func createsReminders() async throws {

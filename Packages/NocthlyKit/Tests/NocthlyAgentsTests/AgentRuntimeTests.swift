@@ -442,6 +442,20 @@ import Testing
         #expect(try await roles() == [.user, .assistant, .user, .assistant])
     }
 
+    @Test func quittingWaitsForWhatWasWritten() async throws {
+        let runtime = runtime(ScriptedBackend(.anthropicAPI, [.text("Parte"), .wait]), tools: ScriptedTools([]))
+        let (seen, saw) = AsyncStream.makeStream(of: Void.self)
+        let turn = Task {
+            for try await update in runtime.send("Oi", in: id, context: AssistantContext()) {
+                if case .message(let message) = update, message.role == .assistant, !message.text.isEmpty { saw.yield() }
+            }
+        }
+        for await _ in seen { break }
+        await runtime.shutdown()
+        #expect(try await saved().map(\.text) == ["Oi", "Parte"])
+        _ = await turn.result
+    }
+
     @Test func cancellingDuringAnApprovalDeniesIt() async throws {
         let queue = ApprovalQueue()
         let tools = ScriptedTools([testTool("write", .write)])

@@ -100,6 +100,8 @@ private struct RecorderKeys: View {
         if caps.isEmpty {
             Text(model.isRecording ? L("Aperte as teclas", "Press the keys") : L("Sem atalho", "No shortcut"))
                 .nText(side == nil ? .caption : .body, model.isRecording ? NTheme.textPrimary : NTheme.textSecondary)
+                // Words need more room than caps before the round ends.
+                .padding(.horizontal, side == nil && model.isRecording ? NTheme.Space.xs : 0)
                 .transition(.opacity)
         } else if let side {
             NKeycaps(caps.joined(), pressed: model.isRecording ? Set(caps) : [], side: side).transition(.opacity)

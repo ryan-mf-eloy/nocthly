@@ -95,8 +95,9 @@ public actor MeetingController: MeetingControlling {
         return Self.project(event: event, call: meeting ?? activeCall, by: ProjectGuess(past: past))
     }
 
-    public func suggestedProjects(for events: [CalendarEvent]) async -> [CalendarEvent.ID: UUID] {
-        guard !events.isEmpty, let past = try? await meetings.meetings(limit: Self.remembered) else { return [:] }
+    public func suggestedProjects(for events: [CalendarEvent]) async -> [CalendarEvent.ID: UUID]? {
+        guard !events.isEmpty else { return [:] }
+        guard let past = try? await meetings.meetings(limit: Self.remembered) else { return nil }
         let guess = ProjectGuess(past: past)
         return Dictionary(events.compactMap { event in Self.project(event: event, call: nil, by: guess).map { (event.id, $0) } }) { first, _ in first }
     }

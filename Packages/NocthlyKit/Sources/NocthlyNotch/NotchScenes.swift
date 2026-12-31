@@ -10,9 +10,9 @@ public enum NotchScenes {
         let notice = Peek(
             symbol: "video.fill",
             title: L("Reunião detectada", "Meeting detected"),
-            message: L("Quer que eu acompanhe e anote?", "Should I follow along and take notes?"),
+            message: L("Quer que eu acompanhe e anote?", "Should I assist and take notes?"),
             actions: [
-                Peek.Action(id: "start", title: L("Acompanhar", "Follow"), isPrimary: true),
+                Peek.Action(id: "start", title: L("Acompanhar", "Assist"), isPrimary: true),
                 Peek.Action(id: "skip", title: L("Agora não", "Not now")),
             ],
             duration: nil

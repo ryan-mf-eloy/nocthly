@@ -69,6 +69,13 @@ public final class AgentRuntime: AssistantService {
         continuation.onTermination = { _ in task.cancel() }
         return stream
     }
+
+    /// Stops the answers being written and waits until what there is of them is kept. For when the app quits.
+    public func shutdown() async {
+        let tasks = running.withLock { $0.values.map(\.task) }
+        for task in tasks { task.cancel() }
+        for task in tasks { await task.value }
+    }
 }
 
 /// Changes to a conversation, one at a time, so a title written in the background never undoes another change.

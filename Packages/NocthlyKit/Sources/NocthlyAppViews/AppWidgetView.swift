@@ -66,12 +66,12 @@ struct AppQuestionWords: Equatable {
         switch question {
         case .link(let url):
             title = L("Abrir fora do Nocthly?", "Open outside Nocthly?")
-            message = L("O app de \(serviceName) quer abrir:", "The \(serviceName) app wants to open:")
+            message = L("\(serviceName) quer abrir:", "The \(serviceName) app wants to open:")
                 + "\n" + AppPolicy.preview(url.absoluteString, limit: 200)
             confirm = L("Abrir", "Open")
         case .message(let text):
             title = L("Mandar ao assistente?", "Send to the assistant?")
-            message = L("O app de \(serviceName) sugere:", "The \(serviceName) app suggests:")
+            message = L("\(serviceName) sugere:", "The \(serviceName) app suggests:")
                 + "\n" + AppPolicy.preview(text, limit: AppPolicy.readableLength)
             confirm = AppPolicy.isReadable(text) ? L("Mandar", "Send") : L("Revisar", "Review")
         case nil: break

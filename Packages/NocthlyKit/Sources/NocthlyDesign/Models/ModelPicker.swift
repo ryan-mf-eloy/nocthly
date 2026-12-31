@@ -130,18 +130,18 @@ public struct NModelPicker: View {
     private func list(of backend: BackendID) -> some View {
         if let models = loaded[backend] {
             let previous = models.filter(\.isPrevious), isOpen = showsPrevious ?? previous.contains { $0.ref == selection }
-            NScroll(fade: 12) {
-                VStack(spacing: 0) {
-                    ForEach(models.filter { !$0.isPrevious }) { row($0) }
-                    if !previous.isEmpty {
-                        PreviousButton(isOpen: isOpen) { showsPrevious = !isOpen }
-                        if isOpen { ForEach(previous) { row($0) } }
+            CutInARow(row: NTheme.Space.row, content: listHeight, limit: Self.tallestList) {
+                NScroll(fade: 12) {
+                    VStack(spacing: 0) {
+                        ForEach(models.filter { !$0.isPrevious }) { row($0) }
+                        if !previous.isEmpty {
+                            PreviousButton(isOpen: isOpen) { showsPrevious = !isOpen }
+                            if isOpen { ForEach(previous) { row($0) } }
+                        }
                     }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 }
                 }
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 }
             }
-            // The list is what gives way when there is little room.
-            .frame(minHeight: NTheme.Space.row, maxHeight: min(max(listHeight, NTheme.Space.row), Self.tallestList))
             .id(backend)
             .transition(.opacity)
         } else {
@@ -350,6 +350,29 @@ private struct AutomaticLevel: View {
         }
         .frame(height: NTheme.minimumTarget)
         .nAnimation(.control, value: isOn)
+    }
+}
+
+/// As tall as its content when there is room. Otherwise it ends in the middle of a row, so that nobody takes the last
+/// one in sight for the last one there is.
+nonisolated struct CutInARow: Layout {
+    let row: CGFloat
+    let content: CGFloat
+    let limit: CGFloat
+
+    func height(in room: CGFloat?) -> CGFloat {
+        let full = max(content, row), room = min(room ?? .infinity, limit)
+        guard full > room else { return full }
+        return max(((room / row - 0.5).rounded(.down) + 0.5) * row, row)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+        let height = height(in: proposal.height)
+        return CGSize(width: subviews.first?.sizeThatFits(ProposedViewSize(width: proposal.width, height: height)).width ?? 0, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(bounds.size))
     }
 }
 

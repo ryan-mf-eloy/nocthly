@@ -78,8 +78,9 @@ public protocol MeetingControlling: Sendable {
     func isInCall() async -> Bool
     /// The project such a meeting belongs to, from the ones before it. `nil` when nothing says.
     func suggestedProject(for meeting: DetectedMeeting?, event: CalendarEvent?) async -> UUID?
-    /// The same for a whole list. What nobody can place is left out.
-    func suggestedProjects(for events: [CalendarEvent]) async -> [CalendarEvent.ID: UUID]
+    /// The same for a whole list. What nobody can place is left out, and `nil` when the meetings before them cannot be
+    /// read: then any of the events may be of another project.
+    func suggestedProjects(for events: [CalendarEvent]) async -> [CalendarEvent.ID: UUID]?
     /// Starts assisting. The UI must have the user's consent confirmation before calling this.
     @discardableResult
     func start(_ meeting: DetectedMeeting?, event: CalendarEvent?, project: UUID?) async throws -> UUID
@@ -98,7 +99,7 @@ public protocol MeetingControlling: Sendable {
 
 extension MeetingControlling {
     public func suggestedProject(for meeting: DetectedMeeting?, event: CalendarEvent?) async -> UUID? { nil }
-    public func suggestedProjects(for events: [CalendarEvent]) async -> [CalendarEvent.ID: UUID] {
+    public func suggestedProjects(for events: [CalendarEvent]) async -> [CalendarEvent.ID: UUID]? {
         var projects: [CalendarEvent.ID: UUID] = [:]
         for event in events { projects[event.id] = await suggestedProject(for: nil, event: event) }
         return projects
@@ -110,7 +111,7 @@ extension MeetingControlling {
     /// - Parameter project: `nil` leaves everything.
     public func events(_ events: [CalendarEvent], in project: UUID?) async -> [CalendarEvent] {
         guard let project else { return events }
-        let suggested = await suggestedProjects(for: events)
+        guard let suggested = await suggestedProjects(for: events) else { return [] }
         return events.filter { suggested[$0.id].map { $0 == project } ?? true }
     }
 

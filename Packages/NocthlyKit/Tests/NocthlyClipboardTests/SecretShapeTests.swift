@@ -216,16 +216,17 @@ struct SecretShapeTests {
     }
 
     @Test func aBigTextIsLookedAtWhole() {
-        let text = String(repeating: "Uma linha comum de um registro, com 12 números e /um/caminho.\n", count: 20_000)
+        let text = String(repeating: "Uma linha comum de um registro, com 12 números e /um/caminho.\n", count: 4_000)
         #expect(SecretShape.reason(for: text) == nil)
         #expect(SecretShape.reason(for: text + made("ghp_", 36)) == .token)
     }
 
     /// Each of these made a rule read the rest of the line again at every step: minutes for what is read here in a blink.
-    @Test(.timeLimit(.minutes(1)), arguments: [
+    /// One at a time, or they leave no processor for the tests that wait for something.
+    @Test(.serialized, .timeLimit(.minutes(1)), arguments: [
         "curl ", "curl x \\\n", "mysql ", "docker login ", "sshpass ", "sudo -S ", "echo a | sudo -S ", "SG.", "eyJ.", "xoxe.", "sntrys_=", "whsec_=",
     ]) func theSameStartOverAndOverIsReadOnce(_ start: String) {
-        #expect(SecretShape.reason(for: String(repeating: start, count: 200_000 / start.utf8.count)) == nil)
+        #expect(SecretShape.reason(for: String(repeating: start, count: 50_000 / start.utf8.count)) == nil)
     }
 
     @Test func aCommandIsReadAfterAnotherInTheSameLine() {

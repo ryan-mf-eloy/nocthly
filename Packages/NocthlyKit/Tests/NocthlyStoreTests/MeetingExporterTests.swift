@@ -440,5 +440,6 @@ struct StorageMoverTests {
     @Test func theErrorSaysWhatStayed() {
         let error = StorageMoveError(moved: 3, stayed: 2, reason: "O disco está cheio.")
         #expect(error.localizedDescription.contains("3") && error.localizedDescription.contains("2") && error.localizedDescription.contains("cheio"))
+        #expect(!StorageMoveError(moved: 1, stayed: 1).localizedDescription.contains(/arquivos|files|ficaram/))
     }
 }

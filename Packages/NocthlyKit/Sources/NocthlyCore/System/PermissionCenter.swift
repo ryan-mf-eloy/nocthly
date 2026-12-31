@@ -64,8 +64,10 @@ public final class PermissionCenter {
 
     /// Keeps them up to date with System Settings. For `.task` of a screen that shows them: it ends with the task.
     public func watch(_ kinds: [PermissionKind] = PermissionKind.allCases) async {
+        // Before the first look, or a switch flipped during it is missed.
+        let changes = service.changes()
         await refresh(kinds)
-        for await _ in service.changes() {
+        for await _ in changes {
             guard !Task.isCancelled else { return }
             await refresh(kinds)
         }

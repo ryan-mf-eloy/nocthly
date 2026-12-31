@@ -15,6 +15,16 @@ import Testing
         #expect(makers[0].has(.anthropicAPI) && !makers[0].has(.openAIAPI) && !makers[0].has(nil))
     }
 
+    @Test func aListWithoutRoomEndsInTheMiddleOfARow() {
+        let list = CutInARow(row: 36, content: 180, limit: 170)
+        #expect(list.height(in: nil) == 162)
+        #expect(list.height(in: 80) == 54)
+        #expect(list.height(in: list.height(in: 80)) == 54)
+        #expect(list.height(in: 0) == 36)
+        #expect(CutInARow(row: 36, content: 108, limit: 170).height(in: 120) == 108)
+        #expect(CutInARow(row: 36, content: 0, limit: 170).height(in: 120) == 36)
+    }
+
     @Test func companiesThatAnswerNowComeFirst() {
         let makers = ModelMaker.makers(of: [provider(.claudeCLI, false), provider(.geminiAPI), provider(.codexCLI, false), provider(.appleOnDevice)])
         #expect(makers.map(\.id) == [.google, .apple, .anthropic, .openAI])

@@ -54,6 +54,14 @@ import Testing
         #expect(mac.panes.isEmpty, "a no is not answered with System Settings")
     }
 
+    @Test func aSwitchFlippedDuringTheFirstLookIsNoticed() async throws {
+        let mac = FakeMac(statuses: [.microphone: .denied, .calendar: .granted]), center = center(mac)
+        mac.onLook = { mac.turnOn(.microphone) }
+        let watching = Task { await center.watch([.microphone, .calendar]) }
+        try await until { center.phase(of: .microphone).isGranted }
+        watching.cancel()
+    }
+
     @Test func whatWasGrantedIsNotAskedAgain() async {
         let mac = FakeMac(statuses: [.microphone: .granted], answers: [.systemAudio: .granted]), center = center(mac)
         #expect(await center.ask(.microphone, .systemAudio))
@@ -212,6 +220,7 @@ private final class FakeMac: PermissionsService {
         var isInSettings = false, wasPutAway = false
         var onOpen: (@Sendable () -> Void)?
         var onRequest: (@Sendable () async -> Void)?
+        var onLook: (@Sendable () -> Void)?
     }
 
     private let state: MutexBox<State>
@@ -243,6 +252,12 @@ private final class FakeMac: PermissionsService {
         set { state.withLock { $0.onRequest = newValue } }
     }
 
+    /// Once, before the answer about the calendar.
+    var onLook: (@Sendable () -> Void)? {
+        get { state.withLock(\.onLook) }
+        set { state.withLock { $0.onLook = newValue } }
+    }
+
     func turnOn(_ kind: PermissionKind) { set(.granted, for: kind) }
     func turnOff(_ kind: PermissionKind) { set(.denied, for: kind) }
     func leaveSettings() { state.withLock { $0.isInSettings = false } }
@@ -259,7 +274,13 @@ private final class FakeMac: PermissionsService {
         changed.send(())
     }
 
-    func status(of kind: PermissionKind) async -> PermissionStatus { state.withLock { $0.statuses[kind] ?? .notDetermined } }
+    func status(of kind: PermissionKind) async -> PermissionStatus {
+        if kind == .calendar, let look = onLook {
+            onLook = nil
+            look()
+        }
+        return state.withLock { $0.statuses[kind] ?? .notDetermined }
+    }
 
     func request(_ kind: PermissionKind) async -> PermissionStatus {
         await onRequest?()

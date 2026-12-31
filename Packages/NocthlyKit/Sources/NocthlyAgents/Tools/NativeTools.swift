@@ -20,19 +20,19 @@ public struct NativeTools: NativeToolProvider {
     private let calendar: any CalendarService
     private let capture: any CaptureService
     private let liveMeeting: @Sendable () async -> LiveMeeting?
-    private let eventProjects: @Sendable ([CalendarEvent]) async -> [CalendarEvent.ID: UUID]
+    private let eventProjects: @Sendable ([CalendarEvent]) async -> [CalendarEvent.ID: UUID]?
     private let displayID: @Sendable () async -> UInt32?
     private let now: @Sendable () -> Date
     private let dates: ToolDates
 
     /// - Parameters:
     ///   - liveMeeting: the meeting being assisted right now. See `currentMeeting(of:)`.
-    ///   - eventProjects: the projects that events belong to, as far as anybody can tell.
+    ///   - eventProjects: the projects that events belong to, as far as anybody can tell. `nil` when they cannot be read.
     ///   - displayID: the display to capture when no window is asked for. `nil` uses the main one.
     public init(
         notes: any NotesRepository, meetings: any MeetingsRepository, calendar: any CalendarService,
         capture: any CaptureService, liveMeeting: @escaping @Sendable () async -> LiveMeeting?,
-        eventProjects: @escaping @Sendable ([CalendarEvent]) async -> [CalendarEvent.ID: UUID] = { _ in [:] },
+        eventProjects: @escaping @Sendable ([CalendarEvent]) async -> [CalendarEvent.ID: UUID]? = { _ in [:] },
         displayID: @escaping @Sendable () async -> UInt32? = { nil },
         now: @escaping @Sendable () -> Date = { Date() }, timeZone: TimeZone = .current
     ) {
@@ -300,7 +300,10 @@ public struct NativeTools: NativeToolProvider {
             return ToolResult(callID: call.id, content: [.text("No events from \(range).")], structured: ["events": []])
         }
         let places = project == nil ? [:] : await eventProjects(events)
-        let isElsewhere = { (event: CalendarEvent) in places[event.id].map { $0 != project } ?? false }
+        let isElsewhere = { (event: CalendarEvent) in
+            guard let places else { return true }
+            return places[event.id].map { $0 != project } ?? false
+        }
         let lines = events.map { event in
             var line = event.isAllDay ? "- \(dates.text(event.start, withTime: false)), all day: " : "- \(dates.text(event.start)) to \(dates.text(event.end)): "
             guard !isElsewhere(event) else { return line + "busy, with something outside this project" }
