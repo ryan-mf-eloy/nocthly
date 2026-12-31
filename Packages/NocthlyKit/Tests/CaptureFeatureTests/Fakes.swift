@@ -30,6 +30,20 @@ enum TestImage {
         return image
     }
 
+    /// Encoded files of the same picture may differ.
+    static func pixels(_ data: Data) throws -> [UInt8] {
+        let image = try CapturedImage(data: data).image
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB), let context = CGContext(
+            data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { throw CaptureError.unreadableImage }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        guard let start = context.data else { throw CaptureError.unreadableImage }
+        return (0..<image.height).flatMap { row in
+            [UInt8](UnsafeRawBufferPointer(start: start + row * context.bytesPerRow, count: image.width * 4))
+        }
+    }
+
     static func captured(_ width: Int = 40, _ height: Int = 30, scale: CGFloat = 2) -> CapturedImage {
         CapturedImage(image: make(width, height), scale: scale)
     }
@@ -66,10 +80,13 @@ final class FakeCapture: DetailedCaptureService {
         var start: CaptureError?
         var stop: Result<CaptureItem, CaptureError> = .failure(.notRecording)
         var text = ""
+        /// macOS has not delivered the picture yet.
+        var holdsStills = false
         var stills: [CaptureTarget] = []
         var started: [CaptureTarget] = []
         var startSettings: AppSettings.Capture?
         var stops = 0
+        var isHurried = false
     }
 
     let files: CaptureFiles
@@ -82,7 +99,8 @@ final class FakeCapture: DetailedCaptureService {
     func windows() async throws -> [CapturableWindow] { try state.withLock(\.windows).get() }
 
     func still(_ target: CaptureTarget, showsCursor: Bool) async throws -> CapturedImage {
-        try state.withLock { state in
+        while state.withLock(\.holdsStills) { try await Task.sleep(for: .milliseconds(1)) }
+        return try state.withLock { state in
             state.stills.append(target)
             return state.still
         }.get()
@@ -111,6 +129,7 @@ final class FakeCapture: DetailedCaptureService {
 
     func recordingState() -> AsyncStream<RecordingState> { states.stream(startingWith: .idle) }
     func recordingInterruptions() -> AsyncStream<RecordingInterruption> { interruptions.stream() }
+    func hurry() { state.withLock { $0.isHurried = true } }
     func recognizeText(in imageData: Data) async throws -> String { state.withLock(\.text) }
 }
 
@@ -128,8 +147,10 @@ struct FakePermissions: PermissionsService {
 
 @MainActor
 final class FakeSystem: SystemActions {
-    var images: [Data] = []
-    var texts: [String] = []
+    var images: [Data] = [] { didSet { changes += 1 } }
+    var texts: [String] = [] { didSet { changes += 1 } }
+    /// What the clipboard counts.
+    var changes = 0
     var revealed: [URL] = []
     var opened: [URL] = []
 
@@ -167,6 +188,10 @@ final class FakeStage: CaptureStage {
         if !editors.contains(window.id) { editors.append(window.id) }
     }
     func closeEditor(_ id: UUID) { editors.removeAll { $0 == id } }
+}
+
+extension FakeSystem {
+    func makeClipboard() -> CaptureClipboard { CaptureClipboard { [weak self] in self?.changes ?? 0 } }
 }
 
 struct FailingCaptures: CapturesRepository {

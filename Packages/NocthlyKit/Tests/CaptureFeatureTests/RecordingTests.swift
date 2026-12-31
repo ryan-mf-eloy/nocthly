@@ -58,6 +58,7 @@ import Testing
         let notch = NotchModel()
         let item: CaptureItem
         let model: RecordingDetailModel
+        var peek: Peek? { notch.state.peeks.last }
 
         init(trim: (@Sendable (CaptureItem, ClosedRange<TimeInterval>, Bool) async throws -> CaptureItem)? = nil, poster: CaptureError? = nil) throws {
             item = try folder.recording(duration: 10)
@@ -159,5 +160,37 @@ import Testing
         #expect(bench.model.progress == nil)
         #expect(bench.model.toast == nil)
         #expect(bench.captures.captures(limit: 9).count == 1)
+    }
+
+    /// Any click outside closes the panel.
+    @Test(arguments: [false, true])
+    func aCutGoesOnAfterThePanelCloses(replacing: Bool) async throws {
+        let bench = try Bench { item, range, replaces in
+            try await Task.sleep(for: .milliseconds(60))
+            var cut = item
+            if !replaces { cut.id = UUID() }
+            cut.duration = range.upperBound - range.lowerBound
+            return cut
+        }
+        await bench.model.load()
+        bench.model.moveStart(to: 4)
+        bench.model.saveCut(replacing: replacing)
+        bench.model.close()
+        #expect(await eventually { bench.captures.captures(limit: 9).contains { $0.duration == 6 } })
+        #expect(bench.captures.captures(limit: 9).count == (replacing ? 1 : 2))
+        #expect(await eventually { bench.peek?.title == CapturePeeks.cut(bench.item).title })
+        #expect(bench.peek?.route == bench.captures.captures(limit: 9).first { $0.duration == 6 }.map { .captures(capture: $0.id) })
+    }
+
+    @Test func aCutThatFailsAfterThePanelClosesIsNotSilent() async throws {
+        let bench = try Bench { _, _, _ in
+            try await Task.sleep(for: .milliseconds(30))
+            throw CaptureError.saveFailed("x")
+        }
+        await bench.model.load()
+        bench.model.moveStart(to: 4)
+        bench.model.saveCut(replacing: true)
+        bench.model.close()
+        #expect(await eventually { bench.peek?.title == CapturePeeks.notCut(CaptureError.saveFailed("x")).title })
     }
 }

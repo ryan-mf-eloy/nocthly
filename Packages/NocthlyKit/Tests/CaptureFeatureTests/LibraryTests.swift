@@ -62,6 +62,37 @@ import Testing
         #expect(store.count == 0)
     }
 
+    @Test func whatScrolledAwayIsNotMade() async {
+        let made = MutexBox<[String]>([])
+        let isBusy = MutexBox(true)
+        let store = ThumbnailStore(limits: .init(parallel: 1), decode: { item, _ in
+            made.withLock { $0.append(item.fileURL.lastPathComponent) }
+            while isBusy.withLock({ $0 }) { try? await Task.sleep(for: .milliseconds(1)) }
+            return TestImage.make(4, 4)
+        }, stamp: { _ in .distantPast })
+        let first = Task { await store.image(for: item("first"), side: 100) }
+        #expect(await eventually { made.withLock { $0 } == ["first.png"] })
+        // A flick through the history: cells come and go before their turn.
+        let gone = MutexBox(0)
+        let passing = (0..<50).map { index in
+            Task {
+                _ = await store.image(for: item("\(index)"), side: 100)
+                gone.withLock { $0 += 1 }
+            }
+        }
+        let staying = Task { await store.image(for: item("7"), side: 100) }
+        try? await Task.sleep(for: .milliseconds(20))
+        passing.forEach { $0.cancel() }
+        #expect(await eventually { gone.withLock { $0 } == 49 }, "all but the one that is still wanted")
+        isBusy.withLock { $0 = false }
+        let last = Task { await store.image(for: item("last"), side: 100) }
+        #expect(await first.value != nil)
+        #expect(await staying.value != nil, "another cell still wanted this one")
+        #expect(await last.value != nil)
+        #expect(made.withLock { $0 } == ["first.png", "7.png", "last.png"])
+        #expect(await store.image(for: item("3"), side: 100) != nil, "it can come back")
+    }
+
     @Test func onlyAFewAreMadeAtATime() async {
         let state = MutexBox((now: 0, most: 0))
         let store = ThumbnailStore(limits: .init(parallel: 2), decode: { _, _ in
@@ -129,6 +160,32 @@ import Testing
         model.query = "   "
         #expect(!model.isSearching)
         #expect(model.days.flatMap(\.items) == [items[1]])
+    }
+
+    @Test func aSearchSeesNewTextAndDays() async {
+        let old = item("old.png", day: 1, text: "nada")
+        let (model, captures) = await model([old, item("new.png", day: 3)])
+        model.query = "fatura"
+        #expect(model.days.isEmpty)
+        // The words arrive after the capture.
+        var read = old
+        read.recognizedText = "FATURA 2041"
+        captures.save(read)
+        await model.load()
+        #expect(model.days.flatMap(\.items) == [read])
+        model.query = "fatura \(CaptureText.day(old.createdAt).split(separator: " ").last ?? "")"
+        #expect(model.days.flatMap(\.items) == [read], "the day can be searched together with the text")
+        model.query = "fatura new"
+        #expect(model.days.isEmpty)
+    }
+
+    @Test func thousandsOfCapturesAreAllThere() async {
+        let items = (0..<3000).map { item("\($0).png", day: $0 / 10, hour: $0 % 10, text: $0 == 0 ? "a mais antiga" : "") }
+        let (model, _) = await model(items)
+        #expect(model.items.count == 3000)
+        #expect(model.days.count == 300)
+        model.query = "mais antiga"
+        #expect(model.days.flatMap(\.items) == [items[0]])
     }
 
     @Test func theArrowsFollowTheRowsOnScreen() async {

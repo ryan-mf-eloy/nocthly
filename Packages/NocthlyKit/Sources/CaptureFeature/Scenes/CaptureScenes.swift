@@ -144,7 +144,8 @@ public enum CaptureScenes {
             recording("capture-video-saving", samples) { model in
                 model.moveStart(to: 7.4)
                 Task {
-                    try? await Task.sleep(for: .milliseconds(200))
+                    // Only an open video can be cut.
+                    await model.load()
                     model.saveCut(replacing: false)
                 }
             },

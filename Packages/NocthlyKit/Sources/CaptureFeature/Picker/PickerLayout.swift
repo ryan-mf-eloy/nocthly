@@ -34,18 +34,13 @@ nonisolated enum PickerLayout {
     }
 
     /// Centred under the area; above it when there is no room, and inside when there is none there either.
-    static func label(_ size: CGSize, for rect: CGRect, in bounds: CGSize) -> CGRect {
+    /// - Parameter bar: where the options are, if they are on this display. The label never goes under them.
+    static func label(_ size: CGSize, for rect: CGRect, in bounds: CGSize, avoiding bar: CGRect? = nil) -> CGRect {
         let x = min(max(gap, rect.midX - size.width / 2), max(gap, bounds.width - size.width - gap))
-        let below = rect.maxY + gap
-        let above = rect.minY - gap - size.height
-        let y: CGFloat = if below + size.height + gap <= bounds.height {
-            below
-        } else if above >= gap {
-            above
-        } else {
-            max(gap, min(rect.maxY, bounds.height) - gap - size.height)
-        }
-        return CGRect(origin: CGPoint(x: x, y: y), size: size)
+        let outside = [rect.maxY + gap, rect.minY - gap - size.height].filter { $0 >= gap && $0 + size.height + gap <= bounds.height }
+        let lowest = max(gap, min(rect.maxY, bounds.height) - gap - size.height)
+        let places = (outside + [lowest, max(rect.minY, 0) + gap]).map { CGRect(origin: CGPoint(x: x, y: $0), size: size) }
+        return places.first { bar?.intersects($0) != true } ?? CGRect(origin: CGPoint(x: x, y: lowest), size: size)
     }
 
     /// Down and to the right of the pointer, changing sides near the edges so that it is always whole.
@@ -61,10 +56,13 @@ nonisolated enum PickerLayout {
     /// The bar stays at the bottom unless the chosen area is there and the top is free.
     static func barEdge(avoiding rect: CGRect?, in bounds: CGSize) -> BarEdge {
         guard let rect else { return .bottom }
-        let left = (bounds.width - bar.width) / 2
-        let bottom = CGRect(x: left, y: bounds.height - barInset - bar.height, width: bar.width, height: bar.height)
-        let top = CGRect(x: left, y: barInset, width: bar.width, height: bar.height)
-        return bottom.insetBy(dx: -gap, dy: -gap).intersects(rect) && !top.insetBy(dx: -gap, dy: -gap).intersects(rect) ? .top : .bottom
+        func isFree(_ edge: BarEdge) -> Bool { !barRect(edge, in: bounds).insetBy(dx: -gap, dy: -gap).intersects(rect) }
+        return !isFree(.bottom) && isFree(.top) ? .top : .bottom
+    }
+
+    static func barRect(_ edge: BarEdge, in bounds: CGSize) -> CGRect {
+        let y = edge == .top ? barInset : bounds.height - barInset - bar.height
+        return CGRect(x: (bounds.width - bar.width) / 2, y: y, width: bar.width, height: bar.height)
     }
 
     /// The part of a still to enlarge and where it lands in a square of `side` points. The still may end before

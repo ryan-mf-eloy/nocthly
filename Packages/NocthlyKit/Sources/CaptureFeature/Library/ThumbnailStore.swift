@@ -29,16 +29,26 @@ final class ThumbnailStore {
         var cost: Int { image.width * image.height * 4 }
     }
 
+    /// A picture being made, or waiting for its turn.
+    private final class Job {
+        var task: Task<CGImage?, Never>?
+        /// Cells on screen that want it.
+        var audience = 0
+        /// Resumed with false when everyone left before the turn came.
+        var turn: CheckedContinuation<Bool, Never>?
+        var hasStarted = false
+    }
+
     static let shared = ThumbnailStore()
 
     private let limits: Limits
     private let decode: Decoder
     private let stamp: @Sendable (URL) async -> Date?
     private var entries: [Key: Entry] = [:]
-    private var running: [Key: Task<CGImage?, Never>] = [:]
+    private var jobs: [Key: Job] = [:]
     private var uses = 0
     private var free: Int
-    private var waiting: [CheckedContinuation<Void, Never>] = []
+    private var waiting: [Job] = []
 
     init(
         limits: Limits = Limits(), decode: @escaping Decoder = ThumbnailDecoder.thumbnail,
@@ -72,18 +82,37 @@ final class ThumbnailStore {
             return nil
         }
         if entries[key]?.stamp == stamp { return ready(item, side: side) }
-        if let task = running[key] { return await task.value }
-        let task = Task { [weak self, decode] () -> CGImage? in
-            await self?.enter()
+        let job = jobs[key] ?? start(item, side: side, stamp: stamp, key: key)
+        job.audience += 1
+        return await withTaskCancellationHandler {
+            await job.task?.value ?? nil
+        } onCancel: {
+            Task { @MainActor [weak self] in self?.leave(job, key: key) }
+        }
+    }
+
+    private func start(_ item: CaptureItem, side: CGFloat, stamp: Date, key: Key) -> Job {
+        let job = Job()
+        jobs[key] = job
+        job.task = Task { [weak self, decode] in
+            guard let self, await turn(of: job, key: key) else { return nil }
             let image = await decode(item, side)
-            self?.leave()
+            if let image { store(image, stamp: stamp, for: key) }
+            if jobs[key] === job { jobs[key] = nil }
+            next()
             return image
         }
-        running[key] = task
-        let image = await task.value
-        running[key] = nil
-        if let image { store(image, stamp: stamp, for: key) }
-        return image
+        return job
+    }
+
+    /// The cell went away. Scrolling through thousands of captures must not make a picture of every one of them.
+    private func leave(_ job: Job, key: Key) {
+        job.audience -= 1
+        guard job.audience <= 0, !job.hasStarted, jobs[key] === job else { return }
+        jobs[key] = nil
+        waiting.removeAll { $0 === job }
+        job.turn?.resume(returning: false)
+        job.turn = nil
     }
 
     private func store(_ image: CGImage, stamp: Date, for key: Key) {
@@ -97,16 +126,26 @@ final class ThumbnailStore {
         }
     }
 
-    private func enter() async {
+    /// - Returns: false when nobody wants the picture any more.
+    private func turn(of job: Job, key: Key) async -> Bool {
+        guard jobs[key] === job else { return false }
         if free > 0 {
             free -= 1
-            return
+            job.hasStarted = true
+            return true
         }
-        await withCheckedContinuation { waiting.append($0) }
+        return await withCheckedContinuation { turn in
+            job.turn = turn
+            waiting.append(job)
+        }
     }
 
-    private func leave() {
-        if waiting.isEmpty { free += 1 } else { waiting.removeFirst().resume() }
+    private func next() {
+        guard !waiting.isEmpty else { return free += 1 }
+        let job = waiting.removeFirst()
+        job.hasStarted = true
+        job.turn?.resume(returning: true)
+        job.turn = nil
     }
 }
 

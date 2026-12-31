@@ -168,7 +168,7 @@ private struct PickerLabel: View {
                 Text(CaptureText.size(size))
                     .font(NTheme.Fonts.number(12))
                     .modifier(PickerChip())
-                    .placed(at: PickerLayout.label(CGSize(width: 150, height: 28), for: rect, in: display.frame.size))
+                    .placed(at: PickerLayout.label(CGSize(width: 150, height: 28), for: rect, in: display.frame.size, avoiding: bar))
             } else {
                 VStack(spacing: 3) {
                     if let window = model.selection.highlightedWindow {
@@ -192,6 +192,14 @@ private struct PickerLabel: View {
                 .nAnimation(.control, value: model.selection.highlightedWindow?.id)
             }
         }
+    }
+}
+
+extension PickerLabel {
+    private var bar: CGRect? {
+        guard model.activeDisplay == display.id, model.showsBar else { return nil }
+        let edge = PickerLayout.barEdge(avoiding: model.selection.localRect(on: display), in: display.frame.size)
+        return PickerLayout.barRect(edge, in: display.frame.size)
     }
 }
 

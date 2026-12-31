@@ -56,9 +56,25 @@ nonisolated enum CaptureFileError: Error, Hashable, Sendable, LocalizedError {
     }
 }
 
+/// Which capture the clipboard holds, for as long as nobody copies anything else.
+@MainActor
+final class CaptureClipboard {
+    static let shared = CaptureClipboard()
+
+    private let changeCount: () -> Int
+    private var held: (capture: UUID, change: Int)?
+
+    init(changeCount: @escaping () -> Int = { NSPasteboard.general.changeCount }) { self.changeCount = changeCount }
+
+    var change: Int { changeCount() }
+    func holds(_ capture: UUID) -> Bool { held.map { $0.capture == capture && $0.change == change } ?? false }
+    func keep(_ capture: UUID) { held = (capture, change) }
+}
+
 /// Puts captures on the clipboard: an image for a still, the file itself for a video.
 struct CaptureCopier {
     var system: any SystemActions
+    var clipboard = CaptureClipboard.shared
     var copyFile: (URL) -> Void = { url in
         NSPasteboard.general.clearContents()
         _ = NSPasteboard.general.writeObjects([url as NSURL])
@@ -68,11 +84,18 @@ struct CaptureCopier {
         guard CaptureStore.exists(item.fileURL) else { throw CaptureFileError.missing }
         switch item.kind {
         case .recording: copyFile(item.fileURL)
-        case .screenshot: try await copy(CaptureStore.load(item.fileURL))
+        case .screenshot: try await copy(CaptureStore.load(item.fileURL), of: item.id)
         }
     }
 
-    func copy(_ image: CapturedImage) async throws {
-        system.copyImageToClipboard(try await CaptureStore.png(image))
+    func copy(_ image: CapturedImage, of capture: UUID) async throws {
+        copy(try await CaptureStore.png(image), of: capture)
     }
+
+    func copy(_ png: Data, of capture: UUID) {
+        system.copyImageToClipboard(png)
+        clipboard.keep(capture)
+    }
+
+    func isOnClipboard(_ capture: UUID) -> Bool { clipboard.holds(capture) }
 }

@@ -192,11 +192,14 @@ public final class AnnotationRenderer: Sendable {
     private func redaction(_ id: UUID, _ area: CGRect, isSmooth: Bool) -> CGImage? {
         let key = RedactionKey(id: id, area: area, isSmooth: isSmooth)
         if let cached = redactions.withLock({ $0[key] }) { return cached }
-        guard let pixels = Self.pixels(of: baseImage, in: area) else { return nil }
-        let cell = Redaction.cellSize(width: pixels.width, height: pixels.height)
-        var result = Redaction.mosaic(of: pixels, cell: cell, seed: Redaction.seed(for: id))
+        // The averages need no more than this, and a drag over a 5K capture asks for new ones at every step.
+        guard let pixels = Self.pixels(of: baseImage, in: area, maximumSide: 1024) else { return nil }
+        var result = Redaction.mosaic(of: pixels, size: PixelSize(width: Int(area.width), height: Int(area.height)), seed: Redaction.seed(for: id))
         if isSmooth {
-            result = Redaction.smoothed(result, width: max(1, pixels.width / 4), height: max(1, pixels.height / 4))
+            // Eight steps per tile are already smooth; Core Graphics fills in the rest.
+            result = Redaction.smoothed(
+                result, width: min(max(1, Int(area.width) / 4), result.width * 8), height: min(max(1, Int(area.height) / 4), result.height * 8)
+            )
         }
         guard let image = Self.image(from: result, like: baseImage) else { return nil }
         redactions.withLock { cache in
@@ -207,19 +210,20 @@ public final class AnnotationRenderer: Sendable {
         return image
     }
 
-    /// Reads an area given in pixels from the top left corner.
-    static func pixels(of image: CGImage, in area: CGRect) -> PixelBuffer? {
-        guard let part = image.cropping(to: area),
-              let context = CGContext.bitmap(width: part.width, height: part.height, like: image)
-        else { return nil }
+    /// Reads an area given in pixels from the top left corner, reduced to `maximumSide` when it is larger.
+    static func pixels(of image: CGImage, in area: CGRect, maximumSide: Int = .max) -> PixelBuffer? {
+        guard let part = image.cropping(to: area) else { return nil }
+        let size = PixelSize(width: part.width, height: part.height).fitted(longSide: maximumSide, shortSide: maximumSide)
+        guard let context = CGContext.bitmap(width: size.width, height: size.height, like: image) else { return nil }
         context.setBlendMode(.copy)
-        context.draw(part, in: CGRect(x: 0, y: 0, width: part.width, height: part.height))
+        context.interpolationQuality = .low
+        context.draw(part, in: CGRect(origin: .zero, size: size.cgSize))
         guard let data = context.data else { return nil }
-        var buffer = PixelBuffer(width: part.width, height: part.height)
-        let rowLength = part.width * 4
+        var buffer = PixelBuffer(width: size.width, height: size.height)
+        let rowLength = size.width * 4
         buffer.bytes.withUnsafeMutableBytes { output in
             guard let destination = output.baseAddress else { return }
-            for row in 0..<part.height {
+            for row in 0..<size.height {
                 (destination + row * rowLength).copyMemory(from: data + row * context.bytesPerRow, byteCount: rowLength)
             }
         }

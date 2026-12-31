@@ -79,7 +79,8 @@ final class FileDragView: NSView, NSDraggingSource {
     override func mouseDown(with event: NSEvent) {
         press = event
         isDragging = false
-        if url == nil, preparing == nil { prepare() }
+        // What is dragged is what is on screen now, not when the pointer arrived. An unchanged file is ready at once.
+        if preparing == nil { prepare() }
         NSCursor.closedHand.set()
     }
 

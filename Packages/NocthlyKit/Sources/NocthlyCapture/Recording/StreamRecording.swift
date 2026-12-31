@@ -15,8 +15,10 @@ final class StreamRecording: RecordingEngine, @unchecked Sendable {
     private let fileURL: URL
     private let startedAt: Date
     private let activity: any NSObjectProtocol
+    /// Arrives when there is no time left for anything but the file.
+    private let haste: Promise<Void>
 
-    init(_ target: CaptureTarget, settings: AppSettings.Capture, files: CaptureFiles) async throws {
+    init(_ target: CaptureTarget, settings: AppSettings.Capture, files: CaptureFiles, haste: Promise<Void>) async throws {
         if settings.recordsMicrophone, await !AVCaptureDevice.requestAccess(for: .audio) {
             throw CaptureError.microphonePermissionDenied
         }
@@ -38,9 +40,9 @@ final class StreamRecording: RecordingEngine, @unchecked Sendable {
         configuration.outputFileType = isMP4 ? .mp4 : .mov
         configuration.videoCodecType = plan.codec == .hevc ? .hevc : .h264
 
-        let windowID: UInt32? = if case .window(let id) = target { id } else { nil }
-        let events = RecordingEvents(windowID: windowID)
+        let events = RecordingEvents(target: target)
         self.events = events
+        self.haste = haste
         startedAt = now
         self.fileURL = fileURL
         output = SCRecordingOutput(configuration: configuration, delegate: events)
@@ -77,7 +79,7 @@ final class StreamRecording: RecordingEngine, @unchecked Sendable {
         // After a failure it may never come, and what matters is what reached the disk.
         let limit: Duration = events.streamStopped.current == nil ? .seconds(60) : .seconds(10)
         let completion = await events.fileCompleted.value(within: limit)
-        await AudioTracks.mixDown(fileURL)
+        await joinAudio()
         do {
             let video = try await VideoFile(url: fileURL)
             return CaptureItem(
@@ -91,6 +93,14 @@ final class StreamRecording: RecordingEngine, @unchecked Sendable {
             if case .failure(let failure)? = completion { throw failure }
             throw size < 4096 ? CaptureError.emptyRecording : error
         }
+    }
+
+    private func joinAudio() async {
+        guard haste.current == nil else { return }
+        let joining = Task { [fileURL] in await AudioTracks.mixDown(fileURL) }
+        let watch = Task { [haste] in if await haste.value() != nil { joining.cancel() } }
+        await joining.value
+        watch.cancel()
     }
 
     func discard() async {
@@ -118,11 +128,12 @@ final class RecordingEvents: NSObject, SCStreamDelegate, SCRecordingOutputDelega
     /// Why the recording ended; `nil` when this app ended it.
     let ended = Promise<RecordingInterruption.Reason?>()
     let streamStopped = Promise<Void>()
-    private let windowID: UInt32?
+    private let target: CaptureTarget
+    /// Runs while nothing of the target is on screen.
+    private let absence = MutexBox<Task<Void, Never>?>(nil)
 
-    /// - Parameter windowID: the window being recorded, if it is only one.
-    init(windowID: UInt32?) {
-        self.windowID = windowID
+    init(target: CaptureTarget) {
+        self.target = target
     }
 
     func stream(_ stream: SCStream, didStopWithError error: any Error) {
@@ -130,15 +141,31 @@ final class RecordingEvents: NSObject, SCStreamDelegate, SCRecordingOutputDelega
         ended.fulfill(RecordingInterruption.Reason(screenCapture: error))
     }
 
-    /// Nothing that is being recorded is on screen any more. For a window, that means closed or just minimised;
-    /// the stream itself would go on recording nothing.
+    /// Nothing that is being recorded is on screen any more: the display is gone, or the window was closed or just
+    /// minimised. The stream itself would go on recording nothing, and does not tell when a minimised window closes.
     func streamDidBecomeInactive(_ stream: SCStream) {
-        guard let windowID else { return }
-        Task { [ended] in
-            guard let content = try? await CaptureSource.content(onScreenWindowsOnly: false),
-                  !content.windows.contains(where: { $0.windowID == windowID })
-            else { return }
-            ended.fulfill(.sourceClosed)
+        let watch = Task { [ended, target] in
+            var wasMissing = false
+            while !Task.isCancelled, ended.current == nil {
+                if let content = try? await CaptureSource.content(onScreenWindowsOnly: false) {
+                    let isMissing = !content.has(target)
+                    // A display also goes away for a moment while its arrangement changes.
+                    if isMissing, wasMissing { return ended.fulfill(.sourceClosed) }
+                    wasMissing = isMissing
+                }
+                try? await Task.sleep(for: .seconds(2))
+            }
+        }
+        absence.withLock { [watch] current in
+            current?.cancel()
+            current = watch
+        }
+    }
+
+    func streamDidBecomeActive(_ stream: SCStream) {
+        absence.withLock { current in
+            current?.cancel()
+            current = nil
         }
     }
 
@@ -154,5 +181,15 @@ final class RecordingEvents: NSObject, SCStreamDelegate, SCRecordingOutputDelega
         fileCompleted.fulfill(.failure(CaptureError(screenCapture: error)))
         started.fulfill(())
         ended.fulfill(RecordingInterruption.Reason(screenCapture: error))
+    }
+}
+
+private extension SCShareableContent {
+    func has(_ target: CaptureTarget) -> Bool {
+        switch target {
+        case .window(let id): windows.contains { $0.windowID == id }
+        // A display that is only asleep is still connected, and may not be in the list.
+        case .display(let id), .region(let id, _): CGDisplayIsOnline(id) != 0
+        }
     }
 }

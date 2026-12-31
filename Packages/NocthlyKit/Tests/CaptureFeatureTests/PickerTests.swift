@@ -65,6 +65,18 @@ import Testing
         #expect(corner.minX == PickerLayout.gap)
     }
 
+    /// Areas that end right over the bar, right under it, and everywhere.
+    @Test(arguments: [
+        CGRect(x: 300, y: 100, width: 400, height: 345), CGRect(x: 300, y: 2, width: 400, height: 445),
+        CGRect(x: 200, y: 150, width: 600, height: 440), CGRect(x: 0, y: 0, width: 1000, height: 600),
+    ])
+    func labelIsNeverUnderTheBar(area: CGRect) {
+        let bar = PickerLayout.barRect(PickerLayout.barEdge(avoiding: area, in: size), in: size)
+        let label = PickerLayout.label(CGSize(width: 150, height: 28), for: area, in: size, avoiding: bar)
+        #expect(!label.intersects(bar))
+        #expect(CGRect(origin: .zero, size: size).contains(label))
+    }
+
     @Test(arguments: [CGPoint(x: 5, y: 5), CGPoint(x: 995, y: 5), CGPoint(x: 5, y: 595), CGPoint(x: 995, y: 595), CGPoint(x: 500, y: 300)])
     func magnifierIsAlwaysWholeAndNeverUnderThePointer(pointer: CGPoint) {
         let rect = PickerLayout.magnifier(CGSize(width: 119, height: 119), at: pointer, in: size)
