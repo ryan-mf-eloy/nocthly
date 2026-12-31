@@ -143,30 +143,6 @@ nonisolated enum NRowMetrics {
     static let bleed: CGFloat = 12
 }
 
-/// An object with a body of its own: a message, an event, a picture with its name. Not for grouping things on a
-/// screen, which takes only space and a hairline.
-public struct NCard<Content: View>: View {
-    private let tint: Color?
-    private let padding: CGFloat
-    private let content: Content
-
-    public init(tint: Color? = nil, padding: CGFloat = NTheme.Space.l, @ViewBuilder content: () -> Content) {
-        self.tint = tint
-        self.padding = padding
-        self.content = content()
-    }
-
-    public var body: some View {
-        content
-            .padding(padding)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background((tint ?? NTheme.textPrimary).opacity(tint == nil ? 0.08 : 0.16), in: shape)
-            .clipShape(shape)
-    }
-
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: NTheme.Radius.card, style: .continuous) }
-}
-
 /// A small caption above a group, with room for a control on the right.
 public struct NSectionHeader<Trailing: View>: View {
     private let title: String

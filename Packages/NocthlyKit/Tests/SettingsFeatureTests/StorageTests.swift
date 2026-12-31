@@ -137,6 +137,19 @@ struct StorageTests {
         #expect(model.storage.offer?.to == URL(filePath: "/tmp/two"))
     }
 
+    /// Something may have been saved in the one in the middle.
+    @Test func whatWasSavedInBetweenComesToo() async {
+        let one = URL(filePath: "/tmp/one"), two = URL(filePath: "/tmp/two"), moved = MutexBox<[[URL]]>([])
+        let model = makeModel(moving: { from, to in
+            moved.withLock { $0.append([from, to]) }
+            return 2
+        })
+        for folder in [one, two, one, two] { model.storage.use(folder) }
+        #expect(await model.storage.move() == 4)
+        #expect(moved.withLock { $0 } == [[AppSettings.standardStorageFolder, two], [one, two]])
+        #expect(model.storage.offer == nil)
+    }
+
     @Test func aMoveThatEndsLeavesTheNextOfferAlone() async {
         let model = makeModel(moving: { _, _ in
             try await Task.sleep(for: .milliseconds(40))

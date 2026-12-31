@@ -35,80 +35,6 @@ public struct NSpinner: View {
     }
 }
 
-/// A thin bar. Pass `nil` when the progress is unknown.
-public struct NProgressBar: View {
-    @Environment(\.nocthlyReduceMotion) private var reduceMotion
-    @State private var isMoving = false
-    private let value: Double?
-    private let color: Color
-    private let label: String
-
-    /// - Parameters:
-    ///   - value: 0 to 1, or `nil`.
-    ///   - label: what is progressing, for VoiceOver.
-    public init(value: Double?, color: Color = NTheme.textPrimary, label: String) {
-        self.value = value.map { min(max($0, 0), 1) }
-        self.color = color
-        self.label = label
-    }
-
-    public var body: some View {
-        GeometryReader { proxy in
-            let width = proxy.size.width
-            Capsule().fill(NTheme.textPrimary.opacity(0.13)).overlay(alignment: .leading) {
-                if let value {
-                    Capsule().fill(color).frame(width: max(width * value, value > 0 ? 4 : 0))
-                        .nAnimation(.control, value: value)
-                } else {
-                    Capsule().fill(color)
-                        .frame(width: reduceMotion ? width : width * 0.3)
-                        .offset(x: reduceMotion ? 0 : isMoving ? width : -width * 0.3)
-                        .opacity(reduceMotion && isMoving ? 0.35 : 1)
-                        .animation(
-                            reduceMotion
-                                ? .easeInOut(duration: 0.9).repeatForever(autoreverses: true)
-                                : .easeInOut(duration: 1.2).repeatForever(autoreverses: false),
-                            value: isMoving
-                        )
-                        .onAppear { isMoving = true }
-                }
-            }
-            .clipShape(Capsule())
-        }
-        .frame(height: 2)
-        .accessibilityElement()
-        .accessibilityLabel(label)
-        .accessibilityValue(value.map { "\(Int(($0 * 100).rounded()))%" } ?? L("Em andamento", "In progress"))
-        .accessibilityAddTraits(.updatesFrequently)
-    }
-}
-
-/// A small coloured label.
-public struct NTag: View {
-    private let text: String
-    private let symbol: String?
-    private let color: Color?
-
-    /// - Parameter color: `nil` for a neutral grey tag.
-    public init(_ text: String, symbol: String? = nil, color: Color? = nil) {
-        self.text = text
-        self.symbol = symbol
-        self.color = color
-    }
-
-    public var body: some View {
-        HStack(spacing: 4) {
-            if let symbol { Image(systemName: symbol).font(NTheme.Fonts.symbol(10.5)) }
-            Text(text).lineLimit(1)
-        }
-        .nText(.captionStrong, color ?? NTheme.textPrimary.opacity(0.8))
-        .padding(.horizontal, 8)
-        .frame(height: 20)
-        .background((color ?? NTheme.textPrimary).opacity(color == nil ? 0.1 : 0.16), in: Capsule())
-        .accessibilityElement(children: .combine)
-    }
-}
-
 /// A keyboard shortcut as key caps.
 public struct NShortcutHint: View {
     private let keys: [String]
@@ -298,8 +224,9 @@ private struct Shimmer: ViewModifier {
 
     func body(content: Content) -> some View {
         content.mask {
-            if isActive {
-                let position = isMoving && !reduceMotion ? 1.6 : -0.6
+            // Still, the light would rest where it leaves the text at its dimmest.
+            if isActive, !reduceMotion {
+                let position = isMoving ? 1.6 : -0.6
                 LinearGradient(
                     stops: [
                         .init(color: .black.opacity(0.4), location: 0), .init(color: .black, location: 0.5),

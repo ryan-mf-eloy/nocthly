@@ -54,7 +54,7 @@ public final class ShellActions: SystemActions {
             panel.canChooseDirectories = true
             panel.canChooseFiles = false
             panel.canCreateDirectories = true
-            panel.message = prompt
+            panel.prompt = prompt
         }
     }
 

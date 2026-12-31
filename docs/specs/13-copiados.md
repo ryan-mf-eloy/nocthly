@@ -34,6 +34,8 @@ Quem decide é `ClipGuard`, puro e testado. A ordem é do mais barato ao mais ca
 2. **Vindo de um app de senhas** (1Password, Bitwarden, Senhas da Apple, Acesso às Chaves e outros) ou de um app que a pessoa excluiu, e qualquer coisa copiada enquanto um campo de senha tem o teclado (`IsSecureEventInputEnabled`).
 3. **Com cara de segredo**: chave privada, token de serviço conhecido, número de cartão válido, ou uma palavra só, comprida e misturada, que não é link, caminho, e-mail, cor nem identificador comum.
 
+Alguns apps de senhas não marcam o que copiam (o Senhas da Apple e o Proton Pass, por exemplo), e o macOS nem sempre diz de qual app veio. Eles costumam esvaziar a área de transferência pouco depois. Por isso, quando ela é esvaziada até 90 s depois de uma cópia que foi guardada, esse item sai da história. É uma rede, não uma garantia, e os Ajustes dizem isso.
+
 Quando algo é barrado, o conteúdo é descartado na hora e a tela mostra uma linha quieta: "Uma senha não foi guardada", com o motivo. Nada do conteúdo vai para a linha, o log ou o banco. A regra 3 pode ser desligada; as duas primeiras não.
 
 O que o próprio Nocthly copia entra na história, menos o que veio dela.

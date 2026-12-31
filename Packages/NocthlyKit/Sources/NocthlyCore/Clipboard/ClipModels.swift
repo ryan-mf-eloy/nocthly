@@ -115,6 +115,8 @@ public struct ClipRefusal: Hashable, Sendable {
         case privateKey, token, cardNumber
         /// One long mixed word.
         case looksLikePassword
+        /// Copied by an app that emptied the clipboard shortly after, as password managers do. Taken out again.
+        case cleared
         case tooLarge
     }
 

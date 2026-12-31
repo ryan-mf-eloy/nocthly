@@ -78,10 +78,14 @@ public enum DesignScenes {
                     NIconButton("arrow.up", label: "", kind: .primary, side: 44) {}
                 }
             },
-            scene("design-navigation", 720, 300) {
+            scene("design-navigation", 720, 330) {
                 NPill(tabs, selection: 1, label: "") { _ in }
                 NPill(tabs, selection: nil, label: "") { _ in }
-                states { NSegmented(views, selection: .constant(0), label: "") }
+                HStack(spacing: NTheme.Space.xl) {
+                    NSegmented(views, selection: .constant(0), label: "")
+                    NSegmented(views, selection: .constant(0), label: "").environment(\.nForcedState, ControlState(isFocused: true))
+                    NSegmented(views, selection: .constant(0), label: "").disabled(true)
+                }
                 NSegmented(views, selection: .constant(1), label: "", fillsWidth: true)
                 NStepDots(count: 3, current: 1)
             },
@@ -164,8 +168,6 @@ public enum DesignScenes {
                         NSlider(value: .constant(1), label: L("Com foco", "Focused"))
                             .environment(\.nForcedState, ControlState(isFocused: true))
                         NSlider(value: .constant(0), label: L("Desativado", "Disabled")).disabled(true)
-                        NStepper(value: .constant(8), in: 0...20, label: L("Minutos antes", "Minutes before"))
-                        NStepper(value: .constant(0), in: 0...20, label: L("No mínimo", "At the minimum"))
                         HStack {
                             NMenu(L("Modelo", "Model"), symbol: "cpu", items: menuItems)
                             NMenu(icon: "ellipsis", label: "", items: menuItems)
@@ -181,20 +183,9 @@ public enum DesignScenes {
                         actionTitle: kind == .success ? nil : L("Tentar agora", "Try now"), action: {}, onClose: {}
                     )
                 }
-                HStack(spacing: NTheme.Space.xl) {
-                    NProgressBar(value: 0, label: "")
-                    NProgressBar(value: 0.6, label: "")
-                    NProgressBar(value: 1, color: NTheme.success, label: "")
-                    NProgressBar(value: nil, label: "")
-                }
                 HStack(spacing: NTheme.Space.m) {
                     NSpinner()
                     NSpinner(size: 28, color: NTheme.accent)
-                    NTag(L("Neutra", "Neutral"))
-                    NTag(L("Novo", "New"), color: NTheme.accentText)
-                    NTag(L("Conectado", "Connected"), symbol: "checkmark", color: NTheme.success)
-                    NTag(L("Atenção", "Attention"), color: NTheme.warning)
-                    NTag(L("Erro", "Error"), color: NTheme.danger)
                     NShortcutHint("⌃⌥N")
                     NShortcutHint("⌘ Return")
                     TooltipBubble(text: L("Fixar painel", "Pin panel"))
@@ -248,6 +239,17 @@ public enum DesignScenes {
                     NMenu(menuItems.reversed(), label: "", alignment: .trailing, startsOpen: true) { isOpen in
                         MenuTrigger(title: "", symbol: "ellipsis", isOpen: isOpen, isIcon: true)
                     }
+                }
+                Spacer()
+            },
+            scene("design-projects", 560, 340) {
+                HStack(alignment: .top) {
+                    NMenu(projectItems, label: "", width: 236, startsOpen: true) { isOpen in
+                        SwitcherLabel(project: DesignSamples.projects[0], name: DesignSamples.projects[0].name, isOpen: isOpen)
+                    }
+                    Spacer()
+                    SwitcherLabel(project: nil, name: L("Tudo", "Everything"), isOpen: false)
+                    SwitcherLabel(project: DesignSamples.projects[2], name: DesignSamples.projects[2].name, isOpen: false)
                 }
                 Spacer()
             },
@@ -312,32 +314,6 @@ public enum DesignScenes {
                     }
                     row(L("selecionada", "selected"), isSelected: true)
                     NRow(L("Sem ação", "No action"), trailing: { NToggle(label: "", isOn: .constant(true)) })
-                }
-            },
-            scene("design-cards", 720, 420) {
-                HStack(alignment: .top, spacing: NTheme.Space.m) {
-                    NCard(padding: NTheme.Space.s) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            NSectionHeader(L("Hoje", "Today")) { NIconButton("plus", label: "") {} }.padding(.horizontal, NTheme.Space.s)
-                            NRow(L("Revisão de lançamento", "Launch review"), subtitle: "10:00", isSelected: true, action: {}) {
-                                Circle().fill(NTheme.accent).frame(width: 8, height: 8)
-                            }
-                            NRow(L("Almoço com Sam", "Lunch with Sam"), subtitle: "12:30", action: {}) {
-                                Circle().fill(NTheme.warning).frame(width: 8, height: 8)
-                            }
-                        }
-                    }
-                    .frame(width: 240)
-                    NCard(tint: NTheme.accent, padding: NTheme.Space.xl) {
-                        VStack(alignment: .leading, spacing: NTheme.Space.l) {
-                            Text(L("Revisão de lançamento", "Launch review")).font(NTheme.Fonts.display)
-                            Text(L("Marina, Theo e mais dois · 1 h", "Marina, Theo and two more · 1 h")).foregroundStyle(NTheme.textSecondary)
-                            HStack {
-                                NButton(L("Entrar e gravar", "Join and record"), symbol: "video.fill", kind: .primary) {}
-                                NButton(L("Preparar", "Prepare")) {}
-                            }
-                        }
-                    }
                 }
             },
             scene("design-empty", 720, 260) {
@@ -449,6 +425,12 @@ public enum DesignScenes {
             NOption(1, L("Passadas", "Past")),
             NOption(2, L("Arquivo", "Archive"), isEnabled: false),
         ]
+    }
+
+    private static var projectItems: [NMenuItem] {
+        [.project(nil, title: L("Tudo", "Everything")) {}]
+            + DesignSamples.projects.enumerated().map { index, project in .project(project, isSelected: index == 0) {} }
+            + [.separator, NMenuItem(L("Novo projeto", "New project"), symbol: "folder.badge.plus") {}]
     }
 
     private static var menuItems: [NMenuItem] {

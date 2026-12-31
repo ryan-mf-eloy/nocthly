@@ -68,8 +68,8 @@ final class LiveServices {
             root: { reader().storageFolder },
             onFallback: {
                 notify.yield(Peek(
-                    symbol: "externaldrive.badge.exclamationmark", title: L("Salvo neste Mac", "Saved on this Mac"),
-                    message: L("A pasta escolhida não aceitou o arquivo agora.", "The folder you chose did not take the file now.")
+                    symbol: "externaldrive.badge.exclamationmark", title: L("Usando este Mac", "Using this Mac"),
+                    message: L("A pasta escolhida não está disponível agora.", "The folder you chose is not available right now.")
                 ))
             }
         ))

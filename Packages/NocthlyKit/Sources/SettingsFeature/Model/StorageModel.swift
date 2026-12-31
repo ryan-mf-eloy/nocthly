@@ -10,6 +10,8 @@ typealias StorageMover = @Sendable (_ from: URL, _ to: URL) async throws -> Int
 final class StorageModel {
     struct Offer: Equatable {
         var from: URL
+        /// Chosen after it and left again while the offer waited. Something may have been saved there.
+        var passed: [URL] = []
         var to: URL
         var isMoving = false
         var problem: String?
@@ -89,8 +91,11 @@ final class StorageModel {
         isAvailable = nil
         guard mover != nil else { return }
         // While the offer waits the files are still in the first folder, whatever was chosen after it.
-        let from = offer.flatMap { $0.isMoving ? nil : $0.from } ?? old
-        offer = from == self.folder ? nil : Offer(from: from, to: self.folder)
+        let waiting = offer.flatMap { $0.isMoving ? nil : $0 }
+        let from = waiting?.from ?? old
+        guard from != self.folder else { return offer = nil }
+        let passed = (waiting.map { $0.passed + [old] } ?? []).filter { $0 != self.folder && $0 != from }
+        offer = Offer(from: from, passed: passed.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }, to: self.folder)
     }
 
     // MARK: - Moving
@@ -105,7 +110,8 @@ final class StorageModel {
         offer?.isMoving = true
         offer?.problem = nil
         do {
-            let count = try await mover(current.from, current.to)
+            var count = 0
+            for folder in [current.from] + current.passed { count += try await mover(folder, current.to) }
             settle(current)
             return count
         } catch {
@@ -117,7 +123,7 @@ final class StorageModel {
     /// The folder may have changed again meanwhile, and then the offer on screen is another one.
     private func settle(_ moved: Offer, problem: String? = nil) {
         guard offer?.from == moved.from, offer?.to == moved.to else { return }
-        offer = problem.map { Offer(from: moved.from, to: moved.to, problem: $0) }
+        offer = problem.map { Offer(from: moved.from, passed: moved.passed, to: moved.to, problem: $0) }
     }
 }
 

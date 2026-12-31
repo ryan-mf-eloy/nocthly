@@ -22,6 +22,14 @@ enum DesignSamples {
     /// Friday, 15 January 2027.
     static let now = Date(timeIntervalSince1970: 1_800_020_520)
 
+    static var projects: [Project] {
+        [
+            Project(name: L("Lançamento 1.0", "Launch 1.0"), symbol: "airplane", colorHex: Project.colors[0]),
+            Project(name: "Aurora", symbol: "building.2", colorHex: Project.colors[4]),
+            Project(name: L("Casa nova", "New house"), symbol: "🏡", colorHex: Project.colors[2]),
+        ]
+    }
+
     static var markdown: String {
         L("""
         # Plano da semana

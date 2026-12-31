@@ -9,6 +9,8 @@ public struct NMenuItem {
     let title: String
     let symbol: String?
     let service: String?
+    /// Shows the sign of a project. The inner `nil` is the sign of everything.
+    let project: Project??
     let detail: String?
     let shortcut: String?
     let isSelected: Bool
@@ -35,13 +37,20 @@ public struct NMenuItem {
     /// A hairline.
     public static var separator: NMenuItem { NMenuItem(kind: .separator, title: "") }
 
+    /// A project, with its sign. `nil` stands for none or for all of them, which `title` says.
+    public static func project(
+        _ project: Project?, title: String? = nil, isSelected: Bool = false, action: @escaping @MainActor () -> Void
+    ) -> NMenuItem {
+        NMenuItem(kind: .item, title: title ?? project?.name ?? "", project: .some(project), isSelected: isSelected, action: action)
+    }
+
     /// A small caption above a group of items.
     public static func header(_ title: String) -> NMenuItem {
         NMenuItem(kind: .header, title: title)
     }
 
     private init(
-        kind: Kind, title: String, symbol: String? = nil, service: String? = nil, detail: String? = nil, shortcut: String? = nil,
+        kind: Kind, title: String, symbol: String? = nil, service: String? = nil, project: Project?? = nil, detail: String? = nil, shortcut: String? = nil,
         isSelected: Bool = false, isDestructive: Bool = false, isEnabled: Bool = true,
         action: @escaping @MainActor () -> Void = {}
     ) {
@@ -49,6 +58,7 @@ public struct NMenuItem {
         self.title = title
         self.symbol = symbol
         self.service = service
+        self.project = project
         self.detail = detail
         self.shortcut = shortcut
         self.isSelected = isSelected
@@ -392,6 +402,8 @@ private struct MenuLine: View {
         HStack(spacing: NTheme.Space.m - 2) {
             if let service = item.service {
                 ServiceIcon(id: service, name: service, size: 16).accessibilityHidden(true)
+            } else if let project = item.project {
+                NProjectMark(project, size: 12).frame(width: 16)
             } else if let symbol = item.symbol {
                 Image(systemName: symbol).font(NTheme.Fonts.symbol(13)).frame(width: 16)
                     .foregroundStyle(item.isDestructive ? NTheme.danger : isHighlighted ? NTheme.textPrimary : NTheme.textSecondary)

@@ -55,9 +55,11 @@ func open(_ scene: SnapshotScene) -> NSWindow {
     let window = ScaledWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
     window.level = .screenSaver
+    let shape = NotchShape(topRadius: 18, bottomRadius: 30)
     let host = NSHostingView(rootView: scene.view
         .frame(width: scene.size.width, height: scene.size.height)
-        .background(NotchShape(topRadius: 18, bottomRadius: 30).fill(.black).padding(.horizontal, -18))
+        .background(shape.fill(.black).padding(.horizontal, -18))
+        .mask(shape.padding(.horizontal, -18))
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(LinearGradient(colors: [.purple, .indigo], startPoint: .top, endPoint: .bottom))
         .environment(\.colorScheme, .dark))
