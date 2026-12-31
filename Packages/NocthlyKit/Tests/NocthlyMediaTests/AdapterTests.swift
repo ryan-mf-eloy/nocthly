@@ -289,8 +289,8 @@ private func playing(_ lines: Data..., at now: Date = start) -> NowPlaying? {
         let program = try TestProgram("shift; echo \"$@\" >> \"$(dirname \"$0\")/calls\"\n[ \"$1\" = seek ]")
         defer { program.remove() }
         let source = source(program, limits)
-        #expect(await source.perform(.seek(12), in: "com.apple.Music"))
-        #expect(await !source.perform(.next, in: "com.apple.Music"))
+        #expect(await source.perform(.seek(12), in: "com.apple.Music") == .done)
+        #expect(await source.perform(.next, in: "com.apple.Music") == .refused)
         #expect(program.read("calls") == "seek 12000000\nsend 4\n")
     }
 
@@ -302,12 +302,12 @@ private func playing(_ lines: Data..., at now: Date = start) -> NowPlaying? {
         let source = source(program, limits), title = MutexBox<String?>(nil)
         let following = Task { await source.follow { playing in title.withLock { $0 = playing?.title } } }
         await eventually { title.withLock { $0 } == "A video" }
-        #expect(await !source.perform(.next, in: "com.apple.Music"))
-        #expect(await source.perform(.next, in: "com.google.Chrome"))
+        #expect(await source.perform(.next, in: "com.apple.Music") == .refused)
+        #expect(await source.perform(.next, in: "com.google.Chrome") == .done)
         following.cancel()
         await following.value
         // Nothing is known any more, so what played last gets it.
-        #expect(await source.perform(.play, in: "com.apple.Music"))
+        #expect(await source.perform(.play, in: "com.apple.Music") == .done)
         #expect(program.read("calls") == "send 4\nsend 0\n")
     }
 }

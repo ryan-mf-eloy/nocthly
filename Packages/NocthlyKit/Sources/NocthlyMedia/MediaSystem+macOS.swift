@@ -53,28 +53,38 @@ extension MediaSystem {
     }
 }
 
-/// Hears what the players tell every app. The notification centers belong to the main thread.
+/// Hears what the players tell every app, and what macOS says of them. The notification centers belong to the main thread.
 private final class PlayerObserver: NSObject, Sendable {
     private let tell: @Sendable (PlayerEvent) -> Void
+    private let sounds: SoundWatch
 
-    init(tell: @escaping @Sendable (PlayerEvent) -> Void) { self.tell = tell }
+    init(tell: @escaping @Sendable (PlayerEvent) -> Void) {
+        self.tell = tell
+        sounds = SoundWatch { tell(.sounded($0, $1)) }
+    }
 
     func start() {
+        sounds.start()
         DispatchQueue.main.async { [self] in
             for player in ScriptablePlayer.allCases {
+                guard let announcement = player.announcement else { continue }
                 // Without this macOS keeps them until the app is in front, which Nocthly never is.
                 DistributedNotificationCenter.default().addObserver(
-                    self, selector: #selector(playerSpoke), name: Notification.Name(player.announcement), object: nil,
+                    self, selector: #selector(playerSpoke), name: Notification.Name(announcement), object: nil,
                     suspensionBehavior: .deliverImmediately
                 )
             }
             NSWorkspace.shared.notificationCenter.addObserver(
                 self, selector: #selector(appClosed), name: NSWorkspace.didTerminateApplicationNotification, object: nil
             )
+            NSWorkspace.shared.notificationCenter.addObserver(
+                self, selector: #selector(appSwitched), name: NSWorkspace.didActivateApplicationNotification, object: nil
+            )
         }
     }
 
     func stop() {
+        sounds.stop()
         DispatchQueue.main.async { [self] in
             DistributedNotificationCenter.default().removeObserver(self)
             NSWorkspace.shared.notificationCenter.removeObserver(self)
@@ -87,6 +97,8 @@ private final class PlayerObserver: NSObject, Sendable {
         else { return }
         tell(.announced(news))
     }
+
+    @objc private func appSwitched(_ notification: Notification) { tell(.switchedApp) }
 
     @objc private func appClosed(_ notification: Notification) {
         let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication

@@ -90,12 +90,17 @@ struct AdapterSource: MediaSource {
         }
     }
 
-    func perform(_ command: MediaCommand, in app: String) async -> Bool {
+    func perform(_ command: MediaCommand, in app: String) async -> MediaOutcome {
         let target = target.withLock { $0 }
         // macOS has one app that gets commands, and it may have changed since the person saw the button.
-        guard target.app == nil || target.app == app else { return false }
-        guard let arguments = AdapterCommand.arguments(for: command, accepted: target.accepted) else { return false }
+        guard target.app == nil || target.app == app else { return .refused }
+        guard let arguments = AdapterCommand.arguments(for: command, accepted: target.accepted) else { return .refused }
         let answer = await Program.run(files.perl, files.arguments(arguments), within: limits.command)
-        return answer?.end == .code(0)
+        return switch answer?.end {
+        case .code(0): .done
+        case .code, nil: .refused
+        // It took too long.
+        case .signal: .unsure
+        }
     }
 }

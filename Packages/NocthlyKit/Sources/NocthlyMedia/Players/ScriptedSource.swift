@@ -1,21 +1,29 @@
 import Foundation
 import NocthlyCore
 
-/// Music and Spotify, without the adapter. They announce each change by themselves; AppleScript gives the position, the
-/// cover and the controls, once the person allowed it. Nothing asks for that before a button is pressed.
-actor ScriptedSource: MediaSource {
+/// The players themselves, by the ways macOS and their dictionaries document. They are heard when they announce a change
+/// or begin to make a sound; AppleScript gives what plays, the position, the cover and the controls, once the person
+/// allowed it. Nothing asks for that before a button is pressed.
+actor ScriptedSource {
     struct Limits: Sendable {
         /// A new song comes in several announcements. The player is asked after the last one.
         var settling: Duration = .milliseconds(250)
-        /// Music may still have the cover of the song before.
+        /// The player may still have the cover of the song before.
         var cover: Duration = .milliseconds(600)
+        /// Whoever opens the player again sooner sees what was answered last.
+        var rest: TimeInterval = 2
     }
 
     private let system: MediaSystem
     private let limits: Limits
     private var players: ScriptedPlayers
     private var questions: [ScriptablePlayer: Task<Void, Never>] = [:]
-    private var report: (@Sendable (NowPlaying?) async -> Void)?
+    /// The end of what plays in a player that does not tell when it goes on to something else.
+    private var ends: [ScriptablePlayer: Task<Void, Never>] = [:]
+    private var askedAt: [ScriptablePlayer: Date] = [:]
+    /// While something better says what plays, the players are heard but not asked: each question starts a program.
+    private var isAsking = true
+    private var report: (@Sendable (PlayerReport) async -> Void)?
     private var reported: MediaSourceState = .someApps
     private let onAccess: @Sendable (MediaSourceState) async -> Void
 
@@ -27,30 +35,50 @@ actor ScriptedSource: MediaSource {
         players = ScriptedPlayers(name: system.name)
     }
 
-    func follow(_ report: @escaping @Sendable (NowPlaying?) async -> Void) async {
+    /// Returns after the task was cancelled and nothing of it runs any more.
+    func follow(_ report: @escaping @Sendable (PlayerReport) async -> Void) async {
         self.report = report
         reported = .someApps
         let events = system.events()
         await publish()
-        for player in ScriptablePlayer.allCases where system.isRunning(player.id) { ask(player) }
+        askAll()
         for await event in events { await receive(event) }
         self.report = nil
-        let open = questions.values
+        let open = Array(questions.values) + Array(ends.values)
         questions = [:]
+        ends = [:]
+        askedAt = [:]
         for question in open { question.cancel() }
         for question in open { await question.value }
         players = ScriptedPlayers(name: system.name)
     }
 
-    /// Something heard before this source was in use.
-    func note(_ event: PlayerEvent) { players.receive(event, at: Date()) }
+    func setAsking(_ isAsking: Bool) {
+        guard isAsking != self.isAsking else { return }
+        self.isAsking = isAsking
+        if isAsking { askAll() }
+    }
+
+    /// Somebody looks. A place chosen in the player itself is something no player tells.
+    func refresh() {
+        guard let player = players.current, askedAt[player].map({ Date().timeIntervalSince($0) > limits.rest }) ?? true else { return }
+        ask(player)
+    }
 
     private func receive(_ event: PlayerEvent) async {
         players.receive(event, at: Date())
-        await publish()
         switch event {
-        case .announced(let news): ask(news.player)
-        case .ended(let player): questions.removeValue(forKey: player)?.cancel()
+        case .switchedApp: return checkAccess()
+        case .announced(let news):
+            await publish()
+            ask(news.player)
+        case .sounded(let player, _):
+            await publish()
+            ask(player)
+        case .ended(let player):
+            questions.removeValue(forKey: player)?.cancel()
+            ends.removeValue(forKey: player)?.cancel()
+            await publish()
         }
     }
 
@@ -65,7 +93,7 @@ actor ScriptedSource: MediaSource {
             reported = state
             await onAccess(state)
         }
-        await report(players.playing)
+        await report(players.report)
     }
 
     /// Permission may have been given in System Settings.
@@ -75,17 +103,22 @@ actor ScriptedSource: MediaSource {
 
     // MARK: - Asking the player
 
+    private func askAll() {
+        for player in ScriptablePlayer.allCases where system.isRunning(player.id) { ask(player) }
+    }
+
     private func ask(_ player: ScriptablePlayer) {
-        guard report != nil else { return }
+        guard report != nil, isAsking else { return }
+        askedAt[player] = Date()
         questions[player]?.cancel()
         questions[player] = Task {
             try? await Task.sleep(for: limits.settling)
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, isAsking else { return }
             await update(player)
         }
     }
 
-    /// Without the permission it stays with what was announced.
+    /// Without the permission it stays with what was heard.
     private func update(_ player: ScriptablePlayer) async {
         guard system.isRunning(player.id) else { return }
         let permission = await system.permission(player.id, false)
@@ -100,24 +133,38 @@ actor ScriptedSource: MediaSource {
             return await publish()
         }
         players.receive(details, from: player, at: Date())
+        waitForEnd(of: player)
         await publish()
         guard let trackID = players.trackWithoutCover(of: player) else { return }
         let cover: Data?
-        switch player {
-        case .music:
+        if let script = PlayerScript.cover(of: player) {
             try? await Task.sleep(for: limits.cover)
             guard !Task.isCancelled else { return }
-            if case .text(let text) = await system.run(PlayerScript.musicCover), let answer = PlayerScript.cover(text), answer.trackID == trackID {
+            if case .text(let text) = await system.run(script), let answer = PlayerScript.cover(text), answer.trackID == trackID {
                 cover = answer.picture
             } else {
                 cover = nil
             }
-        case .spotify:
-            if let address = SpotifyCover.address(details.cover) { cover = await system.picture(address) } else { cover = nil }
+        } else if let address = SpotifyCover.address(details.cover) {
+            cover = await system.picture(address)
+        } else {
+            cover = nil
         }
         guard let cover, !Task.isCancelled else { return }
         players.receive(cover: cover, of: trackID, from: player)
         await publish()
+    }
+
+    /// One wait for each thing that plays, and none while nothing does.
+    private func waitForEnd(of player: ScriptablePlayer) {
+        ends.removeValue(forKey: player)?.cancel()
+        guard let rest = players.rest(of: player, at: Date()) else { return }
+        ends[player] = Task {
+            // One that stays at its end is asked again now and then, not all the time.
+            try? await Task.sleep(for: .seconds(rest > 1 ? rest + 1 : 10))
+            guard !Task.isCancelled, players.rest(of: player, at: Date()) != nil else { return }
+            ask(player)
+        }
     }
 
     private func learn(_ permission: AutomationPermission, about player: ScriptablePlayer) async {

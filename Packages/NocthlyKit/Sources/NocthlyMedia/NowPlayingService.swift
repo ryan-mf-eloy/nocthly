@@ -1,20 +1,23 @@
 import Foundation
 import NocthlyCore
 
-/// What plays on the Mac. It reads every app through the adapter, and only Music and Spotify when a new macOS closes
-/// that way. While `AppSettings.Player.isEnabled` is off nothing of it runs.
+/// What plays on the Mac. Two ways are heard: the adapter, which knows every app, and the players that document how to be
+/// asked. `MediaRoutes` says which one is right. The person may want only the second one, and while
+/// `AppSettings.Player.isEnabled` is off nothing of either runs.
 public actor NowPlayingService: MediaService {
     struct Limits: Sendable {
         var playing = PlayingState.Limits()
-        /// How long the adapter may say nothing after a player announced that it plays.
-        var silence: Duration = .seconds(3)
+        var routes = MediaRoutes.Limits()
         var scripted = ScriptedSource.Limits()
     }
+
+    private enum Mode: Hashable { case off, everyWay, officialWays }
 
     private let adapter: (any MediaSource)?
     private let system: MediaSystem
     private let limits: Limits
     private let settings: @Sendable () -> AppSettings
+    private let usesOnlyOfficialWays: @Sendable (AppSettings) -> Bool
     private let updates: @Sendable () -> AsyncStream<AppSettings>
 
     private nonisolated let shown = MutexBox<NowPlaying?>(nil)
@@ -23,12 +26,14 @@ public actor NowPlayingService: MediaService {
     private nonisolated let originChanges = ChangeBroadcaster<MediaSourceState>()
 
     private var playing: PlayingState
+    private var routes: MediaRoutes
+    private var mode = Mode.off
     private var following: Task<Void, Never>?
     private var work: Task<Void, Never>?
-    private var source: (any MediaSource)?
-    private lazy var scripted = ScriptedSource(system: system, limits: limits.scripted) { [weak self] in await self?.setOrigin($0) }
-    /// Whether the adapter ever told something that plays. From then on its silence means silence.
-    private var adapterSpoke = false
+    private lazy var scripted = ScriptedSource(system: system, limits: limits.scripted) { [weak self] in await self?.learn($0) }
+    /// What the players say about the permission to control them.
+    private var access = MediaSourceState.someApps
+    private var isAskingPlayers = true
     /// The app that played last, to play it again.
     private var lastApp: String?
     private var alarm: (at: Date, task: Task<Void, Never>)?
@@ -38,30 +43,35 @@ public actor NowPlayingService: MediaService {
 
     #if os(macOS)
     /// - Parameters:
-    ///   - adapter: See `AdapterFiles.inside`. Without it only Music and Spotify are followed.
+    ///   - adapter: See `AdapterFiles.inside`. Without it only the players in `ScriptablePlayer` are followed.
+    ///   - usesOnlyOfficialWays: Whether the person wants nothing but what Apple and the players document.
     ///   - updates: Every change of the settings from the moment it is called.
     public init(
         adapter: AdapterFiles?, settings: @escaping @Sendable () -> AppSettings,
+        usesOnlyOfficialWays: @escaping @Sendable (AppSettings) -> Bool = { _ in false },
         updates: @escaping @Sendable () -> AsyncStream<AppSettings>
     ) {
         let system = MediaSystem.live
         self.init(
             adapter: adapter.map { AdapterSource($0, reader: AdapterReader(ownID: system.ownID, name: system.name)) },
-            system: system, settings: settings, updates: updates
+            system: system, settings: settings, usesOnlyOfficialWays: usesOnlyOfficialWays, updates: updates
         )
     }
     #endif
 
     init(
         adapter: (any MediaSource)?, system: MediaSystem, limits: Limits = Limits(),
-        settings: @escaping @Sendable () -> AppSettings, updates: @escaping @Sendable () -> AsyncStream<AppSettings>
+        settings: @escaping @Sendable () -> AppSettings, usesOnlyOfficialWays: @escaping @Sendable (AppSettings) -> Bool = { _ in false },
+        updates: @escaping @Sendable () -> AsyncStream<AppSettings>
     ) {
         self.adapter = adapter
         self.system = system
         self.limits = limits
         self.settings = settings
+        self.usesOnlyOfficialWays = usesOnlyOfficialWays
         self.updates = updates
         playing = PlayingState(limits: limits.playing)
+        routes = MediaRoutes(hasAdapter: false)
     }
 
     // MARK: - Following the settings
@@ -70,8 +80,8 @@ public actor NowPlayingService: MediaService {
         guard following == nil else { return }
         let updates = updates()
         following = Task {
-            await setEnabled(settings().player.isEnabled)
-            for await settings in updates { await setEnabled(settings.player.isEnabled) }
+            await use(mode(for: settings()))
+            for await settings in updates { await use(mode(for: settings)) }
         }
     }
 
@@ -80,74 +90,96 @@ public actor NowPlayingService: MediaService {
         following?.cancel()
         await following?.value
         following = nil
-        await setEnabled(false)
+        await use(.off)
     }
 
-    private func setEnabled(_ isEnabled: Bool) async {
-        guard isEnabled != (work != nil) else { return }
-        if isEnabled {
-            work = Task { await run() }
-        } else {
-            source = nil
-            lastCommand?.cancel()
-            work?.cancel()
-            await work?.value
-            work = nil
-            adapterSpoke = false
-            settle(playing.clear())
-            setOrigin(.off)
-        }
+    private func mode(for settings: AppSettings) -> Mode {
+        !settings.player.isEnabled ? .off : usesOnlyOfficialWays(settings) ? .officialWays : .everyWay
     }
 
-    private func run() async {
-        if let adapter {
-            source = adapter
-            setOrigin(.everyApp)
-            await follow(adapter)
-            guard !Task.isCancelled else { return }
-            settle(playing.receive(nil, at: Date()))
-        }
-        source = scripted
-        setOrigin(.someApps)
-        await scripted.follow { [weak self] in await self?.receive($0) }
+    private func use(_ mode: Mode) async {
+        guard mode != self.mode else { return }
+        self.mode = mode
+        lastCommand?.cancel()
+        work?.cancel()
+        await work?.value
+        work = nil
+        let adapter = mode == .everyWay ? adapter : nil
+        routes = MediaRoutes(hasAdapter: adapter != nil, limits: limits.routes)
+        settle(playing.clear())
+        guard mode != .off else { return setOrigin(.off) }
+        access = .someApps
+        isAskingPlayers = true
+        await scripted.setAsking(true)
+        updateOrigin()
+        work = Task { await run(adapter) }
     }
 
-    /// Returns when the adapter ends, or when it says nothing about something that certainly plays.
-    private func follow(_ adapter: any MediaSource) async {
-        await withTaskGroup(of: Bool.self) { group in
-            group.addTask { [weak self] in
-                await adapter.follow { [weak self] in await self?.receive($0) }
-                return true
+    /// Both ways at the same time: the players only say what they say by themselves while the adapter does its work.
+    private func run(_ adapter: (any MediaSource)?) async {
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { await self.scripted.follow { [weak self] in await self?.hear($0) } }
+            guard let adapter else { return }
+            group.addTask {
+                await adapter.follow { [weak self] in await self?.hear($0) }
+                await self.adapterEnded()
             }
-            group.addTask { await self.isSilent() }
-            for await isOver in group where isOver { group.cancelAll() }
         }
     }
 
-    /// macOS may let the adapter run and tell it nothing. The players themselves announce that they play.
-    private func isSilent() async -> Bool {
-        for await event in system.events() {
-            if adapterSpoke { return false }
-            await scripted.note(event)
-            guard case .announced(let news) = event, news.state == .playing, !news.title.isEmpty, system.isRunning(news.player.id)
-            else { continue }
-            try? await Task.sleep(for: limits.silence)
-            if Task.isCancelled || adapterSpoke { return false }
-            if system.isRunning(news.player.id) { return true }
-        }
-        return false
-    }
+    // A report may have been on its way when its source was let go.
 
-    private func receive(_ news: NowPlaying?) {
-        // A report that was on its way when the source was let go.
+    private func hear(_ news: NowPlaying?) async {
         guard !Task.isCancelled else { return }
-        if news != nil { adapterSpoke = true }
-        settle(playing.receive(news, at: Date()))
+        let now = Date()
+        routes.hear(adapter: news, at: now)
+        await follow(isNews: routes.route == .adapter, at: now)
+    }
+
+    private func hear(_ news: PlayerReport) async {
+        guard !Task.isCancelled else { return }
+        let now = Date(), before = routes.route
+        routes.hear(players: news, at: now)
+        await follow(isNews: routes.route == .players || routes.route != before, at: now)
+    }
+
+    private func adapterEnded() async {
+        guard !Task.isCancelled else { return }
+        let now = Date()
+        routes.adapterEnded(at: now)
+        await follow(isNews: true, at: now)
+    }
+
+    /// - Parameter isNews: whether the one that is believed said something, or another one is believed now.
+    private func follow(isNews: Bool, at now: Date) async {
+        settle(isNews ? playing.receive(routes.playing, at: now) : false)
+        updateOrigin()
+        guard routes.needsPlayers != isAskingPlayers else { return }
+        isAskingPlayers.toggle()
+        await scripted.setAsking(isAskingPlayers)
+    }
+
+    private func learn(_ access: MediaSourceState) {
+        self.access = access
+        updateOrigin()
+    }
+
+    private func updateOrigin() {
+        guard mode != .off else { return }
+        if routes.route == .players, case .denied = access { return setOrigin(access) }
+        setOrigin(routes.readsEveryApp ? .everyApp : .someApps)
     }
 
     // MARK: - Telling
 
-    public nonisolated func nowPlaying() -> AsyncStream<NowPlaying?> { playingChanges.stream(startingWith: shown.withLock { $0 }) }
+    public nonisolated func nowPlaying() -> AsyncStream<NowPlaying?> {
+        Task { await refresh() }
+        return playingChanges.stream(startingWith: shown.withLock { $0 })
+    }
+
+    private func refresh() async {
+        if mode != .off, routes.route == .players { await scripted.refresh() }
+    }
 
     public nonisolated func state() -> AsyncStream<MediaSourceState> {
         // Whoever looks may have just come back from System Settings.
@@ -170,7 +202,7 @@ public actor NowPlayingService: MediaService {
             shown.withLock { $0 = playing.shown }
             playingChanges.send(shown.withLock { $0 })
         }
-        guard let deadline = playing.deadline else {
+        guard let deadline = [playing.deadline, routes.deadline].compactMap(\.self).min() else {
             alarm?.task.cancel()
             alarm = nil
             return
@@ -181,23 +213,30 @@ public actor NowPlayingService: MediaService {
             try? await Task.sleep(for: .seconds(max(deadline.timeIntervalSinceNow, 0)))
             guard !Task.isCancelled else { return }
             alarm = nil
-            settle(playing.advance(to: Date()))
+            await wake(at: Date())
         })
+    }
+
+    private func wake(at now: Date) async {
+        let before = routes.route
+        routes.advance(to: now)
+        if routes.route != before { await follow(isNews: true, at: now) }
+        settle(playing.advance(to: now))
     }
 
     // MARK: - Commands
 
     public func send(_ command: MediaCommand) async {
-        guard let source else { return }
-        guard let current = playing.shown else { return await playAgain(command, with: source) }
+        guard mode != .off else { return }
+        guard let current = playing.shown else { return await playAgain(command) }
         guard current.commands.contains(command.kind) else { return }
         let expected = playing.expect(command, at: Date())
         settle(expected.changed)
-        if await !perform(expected.command, in: current.appID, with: source) { settle(playing.refuse(expected.id, at: Date())) }
+        if await !perform(expected.command, in: current.appID) { settle(playing.refuse(expected.id, at: Date())) }
     }
 
     /// One at a time, in the order they were asked for. Of several places in a row only the last one matters.
-    private func perform(_ command: MediaCommand, in app: String, with source: any MediaSource) async -> Bool {
+    private func perform(_ command: MediaCommand, in app: String) async -> Bool {
         var isSeek = false
         if case .seek = command { isSeek = true }
         if isSeek { lastSeek += 1 }
@@ -205,16 +244,30 @@ public actor NowPlayingService: MediaService {
         let task = Task { [previous = lastCommand] in
             _ = await previous?.value
             guard !isSeek || turn == lastSeek else { return true }
-            return await source.perform(command, in: app)
+            return await order(command, from: app)
         }
         lastCommand = task
         return await task.value
     }
 
+    /// The adapter reaches only the app that macOS chose. A player can always be told by its own name.
+    private func order(_ command: MediaCommand, from app: String) async -> Bool {
+        guard !Task.isCancelled else { return false }
+        if routes.route == .adapter, let adapter {
+            switch await adapter.perform(command, in: app) {
+            case .done: return true
+            case .unsure: return false
+            case .refused: break
+            }
+        }
+        guard !Task.isCancelled else { return false }
+        return await scripted.perform(command, in: app)
+    }
+
     /// Nothing plays: whatever played last goes on, or at least opens.
-    private func playAgain(_ command: MediaCommand, with source: any MediaSource) async {
+    private func playAgain(_ command: MediaCommand) async {
         guard command == .play || command == .toggle, let app = lastApp else { return }
-        if system.isRunning(app), await perform(.play, in: app, with: source) { return }
+        if system.isRunning(app), await perform(.play, in: app) { return }
         await system.open(app)
     }
 
