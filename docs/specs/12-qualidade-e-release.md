@@ -25,7 +25,7 @@
 | Memória parado | 150 MB |
 | Animação | sem quadro acima de 16 ms no CI; 8 ms no Mac com 120 Hz |
 
-`NOCTHLY_PERF=1` faz o app medir a si mesmo e escrever o resultado.
+`NOCTHLY_PERF=1` faz o app medir a si mesmo e escrever o resultado. O CI roda em um Mac virtual e só falha longe do orçamento: mediana da abertura acima de 150 ms, CPU parado acima de 1% ou memória acima de 150 MB.
 
 ## Release
 
