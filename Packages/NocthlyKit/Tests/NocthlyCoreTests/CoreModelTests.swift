@@ -120,6 +120,21 @@ struct NotchStateTests {
         #expect(state.phase == .peek(second))
     }
 
+    @Test func aQuestionOfMacOSHasTheNotchForItself() {
+        var state = NotchState()
+        state.handle(.open(.settings(.privacy)))
+        state.handle(.permission(.microphone))
+        // An open panel is not closed by it: whoever asks decides.
+        #expect(state.phase == .expanded(.settings(.privacy)))
+        state.handle(.close)
+        state.handle(.activities([.recording(startedAt: .now)]))
+        state.handle(.show(Peek(symbol: "bell", title: "later")))
+        #expect(state.phase == .compact(.permission(.microphone)))
+        #expect(state.notice == nil)
+        state.handle(.permission(nil))
+        #expect(state.notice?.title == "later")
+    }
+
     @Test func panicHidesEverythingUntilReopened() {
         var state = NotchState()
         state.handle(.activities([.recording(startedAt: .now)]))

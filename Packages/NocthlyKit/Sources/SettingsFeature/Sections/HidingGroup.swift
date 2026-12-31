@@ -5,13 +5,13 @@ import SwiftUI
 /// Whether other people can see Nocthly, which is what most people come here to know.
 struct HidingGroup: View {
     @Bindable var model: SettingsModel
-    let onAllow: @MainActor () -> Void
 
     var body: some View {
         @Bindable var settings = model.settings
         @Bindable var stealth = model.stealth
         VStack(alignment: .leading, spacing: NTheme.Space.s) {
-            StealthResult(stealth: model.stealth, permissions: model.permissions, onAllow: onAllow).padding(.top, NTheme.Space.xs)
+            StealthResult(stealth: model.stealth, permissions: model.permissions) { model.services.system.reopen() }
+                .padding(.top, NTheme.Space.xs)
             SettingsLines {
                 NToggle(SettingID.hiding.title, isOn: $stealth.isHidden).settingsLine().setting(.hiding)
                 NToggle(SettingID.closesInCalls.title, isOn: $settings.settings.privacy.collapsesWhenCallStarts)
@@ -25,14 +25,12 @@ struct HidingGroup: View {
 /// What the self-test found, in a large line with the colour of the answer. It never says more than what was measured.
 struct StealthResult: View {
     let stealth: StealthModel
-    let permissions: PermissionsModel
-    /// Puts the button below the text, for the first run.
-    var isNarrow = false
-    let onAllow: @MainActor () -> Void
+    let permissions: PermissionCenter
+    let onReopen: @MainActor () -> Void
 
     private var isWaitingForPermission: Bool {
-        guard case .inconclusive = stealth.status, let status = permissions.statuses[.screenRecording] else { return false }
-        return status != .granted
+        guard case .inconclusive = stealth.status else { return false }
+        return permissions.isKnown(.screenRecording) && !permissions.phase(of: .screenRecording).isGranted
     }
 
     private var presentation: StealthPresentation { StealthPresentation(stealth.status) }
@@ -47,11 +45,10 @@ struct StealthResult: View {
                     .contentTransition(.opacity)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: NTheme.Space.s)
-                if !isNarrow { button.layoutPriority(1) }
+                button.layoutPriority(1)
             }
             .frame(minHeight: NTheme.minimumTarget)
             CaptionText(message).padding(.leading, 18)
-            if isNarrow { button.padding(.leading, 18).padding(.top, NTheme.Space.xs) }
         }
         .nAnimation(.control, value: stealth.isRunning)
         .nAnimation(.control, value: stealth.status)
@@ -81,9 +78,9 @@ struct StealthResult: View {
         if stealth.isRunning || stealth.status == .off {
             EmptyView()
         } else if isWaitingForPermission {
-            NButton(
-                permissions.presentation(for: .screenRecording).actionTitle, size: .small,
-                isLoading: permissions.requesting == .screenRecording, action: onAllow
+            NPermissionButton(
+                phase: permissions.phase(of: .screenRecording), subject: L("Teste de ocultação", "Hiding test"),
+                onAllow: { Task { await permissions.ask(.screenRecording) } }, onReopen: onReopen
             )
         } else {
             NButton(L("Testar", "Test"), size: .small) { Task { await stealth.run() } }

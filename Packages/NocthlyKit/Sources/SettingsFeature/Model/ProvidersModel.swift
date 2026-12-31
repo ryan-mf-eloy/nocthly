@@ -46,7 +46,7 @@ final class ProvidersModel {
 
     /// The order the app itself tries them in.
     static let order: [BackendID] = [
-        .anthropicAPI, .openAIAPI, .geminiAPI, .claudeCLI, .codexCLI, .antigravityCLI, .appleOnDevice,
+        .claudeCLI, .codexCLI, .antigravityCLI, .anthropicAPI, .openAIAPI, .geminiAPI, .appleOnDevice,
     ]
 
     var ids: [BackendID] { Self.order.filter { id in backends.contains { $0.id == id } } }
@@ -59,10 +59,6 @@ final class ProvidersModel {
 
     func presentation(for family: AIFamily) -> FamilyPresentation {
         FamilyPresentation(family, states: states, checking: Set(ids.filter { states[$0] == nil }), refusals: refusals)
-    }
-
-    func presentation(for id: BackendID) -> ProviderPresentation {
-        ProviderPresentation(id, availability: states[id], refusal: refusals[id])
     }
 
     func isReady(_ id: BackendID) -> Bool { states[id]?.isReady == true && refusals[id] == nil }

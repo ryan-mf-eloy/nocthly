@@ -54,6 +54,16 @@ struct WindowTests {
         #expect(!panel.canBecomeMain)
     }
 
+    @Test func theGuideNeverTakesTheKeyboardAndHidesWithTheRest() {
+        let window = StealthWindowFactory(hidesFromCapture: true).makeGuide(frame: frame)
+        #expect(window.panel.sharingType == .none)
+        #expect(window.panel.styleMask.contains(.nonactivatingPanel))
+        #expect(!window.panel.canBecomeKey && !window.panel.canBecomeMain)
+        #expect(window.panel.level == .floating)
+        #expect(!window.panel.hidesOnDeactivate)
+        window.close()
+    }
+
     @Test func changingTheSettingRebuildsLiveWindowsAndKeepsTheirContent() {
         let factory = StealthWindowFactory(hidesFromCapture: true)
         let window = factory.makeNotchWindow(frame: frame)

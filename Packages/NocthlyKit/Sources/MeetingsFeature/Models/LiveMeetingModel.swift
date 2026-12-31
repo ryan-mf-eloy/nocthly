@@ -208,12 +208,11 @@ final class LiveMeetingModel {
             try await services.meetingControl.takeShot()
             notify(.done(L("Imagem guardada na transcrição", "Image added to the transcript"), symbol: "camera"))
         } catch {
-            let permissions = services.permissions
-            if await permissions.status(of: .screenRecording) == .granted {
+            if await services.permissions.status(of: .screenRecording) == .granted {
                 notify(.failure(error.localizedDescription))
             } else {
-                notify(.missing(L("Falta permitir a Gravação de Tela", "Screen Recording is not allowed yet"), button: L("Permitir", "Allow")) {
-                    await permissions.grant(.screenRecording)
+                notify(.missing(L("Falta permitir a Gravação de Tela", "Screen Recording is not allowed yet"), button: L("Permitir", "Allow")) { [weak self, services] in
+                    if await services.permissionCenter.ask(.screenRecording) { await self?.takeShot() }
                 })
             }
         }
@@ -230,7 +229,7 @@ final class LiveMeetingModel {
     }
 
     func allowSnapshots() async {
-        await services.permissions.grant(.screenRecording)
+        await services.permissionCenter.ask(.screenRecording)
         await setSnapshots(true)
     }
 
@@ -284,12 +283,5 @@ nonisolated struct MeetingEdits: Sendable {
         guard var meeting = try await meetings.record(id: id)?.meeting else { return }
         meeting.summary = summary
         try await meetings.save(meeting)
-    }
-}
-
-extension PermissionsService {
-    /// Asks where macOS still asks, and opens the right page of the System Settings where it does not any more.
-    func grant(_ kind: PermissionKind) async {
-        if await status(of: kind) == .denied { await openSettings(for: kind) } else { _ = await request(kind) }
     }
 }

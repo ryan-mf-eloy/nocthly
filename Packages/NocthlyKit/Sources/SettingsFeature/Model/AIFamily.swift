@@ -77,6 +77,8 @@ nonisolated struct FamilyPresentation: Equatable, Sendable {
         case checkAgain(BackendID)
     }
 
+    enum Tone: Sendable { case working, ready, attention, off }
+
     /// What is rarely needed, in the menu of the line.
     enum Extra: Equatable, Sendable {
         case pasteKey(BackendID), replaceKey(BackendID), removeKey(BackendID)
@@ -85,7 +87,7 @@ nonisolated struct FamilyPresentation: Equatable, Sendable {
         case checkAgain(BackendID)
     }
 
-    var tone: ProviderPresentation.Tone
+    var tone: Tone
     /// `nil` when the action says it all.
     var status: String?
     var action: Action?
@@ -139,7 +141,7 @@ nonisolated struct FamilyPresentation: Equatable, Sendable {
         }
     }
 
-    private init(tone: ProviderPresentation.Tone, status: String?, action: Action? = nil) {
+    private init(tone: Tone, status: String?, action: Action? = nil) {
         self.tone = tone
         self.status = status
         self.action = action

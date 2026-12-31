@@ -156,45 +156,25 @@ struct CapturePermission: View {
     let model: CaptureHistoryModel
     /// In place of the captures, or in a line above them.
     let isAlone: Bool
-    @State private var isWaiting = false
 
     var body: some View {
-        Group {
-            if isAlone {
-                VStack(spacing: NTheme.Space.l) {
-                    Image(systemName: "record.circle").font(NTheme.Fonts.symbol(34, weight: .ultraLight))
-                        .foregroundStyle(NTheme.textSecondary).accessibilityHidden(true)
-                    Text(text).nText(.heading, NTheme.textPrimary)
-                    button(.primary, .regular)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .padding(.bottom, NTheme.Space.l)
-            } else {
-                HStack(spacing: NTheme.Space.s) {
-                    NStatusDot(NTheme.warning, label: L("Atenção", "Attention"))
-                    Text(text).nText(.body, NTheme.textPrimary)
-                    Spacer(minLength: 0)
-                    button(.secondary, .small)
-                }
-                .frame(height: NTheme.Space.row)
+        if isAlone {
+            VStack(spacing: NTheme.Space.l) {
+                Image(systemName: "record.circle").font(NTheme.Fonts.symbol(34, weight: .ultraLight))
+                    .foregroundStyle(NTheme.textSecondary).accessibilityHidden(true)
+                Text(text).nText(.heading, NTheme.textPrimary)
+                NPermissionButton(phase: model.permission, subject: text, size: .regular) {
+                    Task { await model.requestPermission() }
+                } onReopen: { model.reopen() }
             }
-        }
-        .task(id: isWaiting) {
-            guard isWaiting else { return }
-            await model.waitForPermission()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(.bottom, NTheme.Space.l)
+        } else {
+            NPermissionPrompt([.screenRecording], text: text, in: model.services)
         }
     }
 
     private var text: String { L("Libere a Gravação de Tela para capturar", "Allow Screen Recording to capture") }
-
-    private func button(_ kind: NButton.Kind, _ size: NButton.Size) -> some View {
-        NButton(L("Liberar", "Allow"), kind: kind, size: size) {
-            Task {
-                await model.requestPermission()
-                isWaiting = model.needsPermission
-            }
-        }
-    }
 }
 
 /// Says that something is on its way, but only when it takes long enough to wonder.

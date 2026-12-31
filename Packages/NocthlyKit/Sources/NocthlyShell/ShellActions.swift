@@ -15,6 +15,8 @@ public final class ShellActions: SystemActions {
     public var onQuit: () -> Void = {
         RunLoop.main.perform { MainActor.assumeIsolated { NSApplication.shared.terminate(nil) } }
     }
+    /// Leaves word for the app to be opened again, right before it quits.
+    public var onReopen: () -> Void = {}
     /// Around a picker, which brings the app to the front: the first remembers who was there, the second goes back to
     /// them, and to the panel if the person was writing in it.
     var willActivate: () -> Void = {}
@@ -98,4 +100,9 @@ public final class ShellActions: SystemActions {
     public func runStealthProbe() async -> StealthStatus { await probe.run() }
     public var stealthStatus: StealthStatus { probe.status }
     public func quit() { onQuit() }
+
+    public func reopen() {
+        onReopen()
+        quit()
+    }
 }

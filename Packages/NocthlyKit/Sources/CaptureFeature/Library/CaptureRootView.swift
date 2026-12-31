@@ -39,7 +39,7 @@ public struct CaptureRootView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task { await history.follow() }
         .task { await history.followRecording() }
-        .task { await history.checkPermission() }
+        .task { await history.followPermission() }
     }
 
     private var page: Page {

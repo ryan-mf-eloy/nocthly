@@ -61,6 +61,8 @@ public final class CaptureFlow {
     /// Identifies the capture in course. Work that comes back after it changed has nothing to do any more.
     @ObservationIgnored private var session: UUID?
     @ObservationIgnored private var work: Task<Void, Never>?
+    /// What macOS did not allow. It goes on by itself once it is allowed.
+    @ObservationIgnored private var refused: (purpose: CapturePurpose, mode: CaptureMode)?
     @ObservationIgnored private var stopping: Task<Void, Never>?
     @ObservationIgnored private var panel: PanelMemory?
     @ObservationIgnored private var recordingStart: Date?
@@ -173,14 +175,14 @@ public final class CaptureFlow {
     private func prepare(_ purpose: CapturePurpose, _ mode: CaptureMode, session: UUID) async {
         let permission = await services.permissions.status(of: .screenRecording)
         guard self.session == session else { return }
-        if permission == .denied || permission == .notDetermined { return explainScreenPermission() }
+        if permission == .denied || permission == .notDetermined { return explainScreenPermission(purpose, mode) }
         hidePanel()
         var windows: [CapturableWindow] = []
         do {
             windows = try await services.capture.windows()
         } catch CaptureError.screenPermissionDenied {
             guard self.session == session else { return }
-            return explainScreenPermission()
+            return explainScreenPermission(purpose, mode)
         } catch {
             // An area or a whole display can still be captured without the list.
         }
@@ -188,8 +190,9 @@ public final class CaptureFlow {
         showPicker(purpose, mode, windows: windows)
     }
 
-    private func explainScreenPermission() {
+    private func explainScreenPermission(_ purpose: CapturePurpose, _ mode: CaptureMode) {
         finishSession()
+        refused = (purpose, mode)
         panel = nil
         notch.send(.close)
         notch.send(.show(CapturePeeks.screenPermission()))
@@ -308,7 +311,7 @@ public final class CaptureFlow {
             await keep(image)
         } catch {
             finishSession()
-            if case CaptureError.screenPermissionDenied = error { return explainScreenPermission() }
+            if case CaptureError.screenPermissionDenied = error { return explainScreenPermission(picker.purpose, picker.mode) }
             restorePanel()
             notch.send(.show(CapturePeeks.notCaptured(error)))
         }
@@ -547,9 +550,13 @@ public final class CaptureFlow {
         case .reveal:
             if let item { services.system.revealInFinder(item.fileURL) }
         case .allowScreen:
-            Task { [services] in _ = await services.permissions.request(.screenRecording) }
+            let refused = refused
+            Task { [weak self, services] in
+                guard await services.permissionCenter.ask(.screenRecording), let refused else { return }
+                self?.begin(refused.purpose, refused.mode)
+            }
         case .allowMicrophone:
-            Task { [services] in _ = await services.permissions.request(.microphone) }
+            Task { [services] in _ = await services.permissionCenter.ask(.microphone) }
         case .recordWithoutMicrophone: recordWithoutMicrophone()
         }
         return true

@@ -21,7 +21,6 @@ extension MeetingsFeatureSuite {
 
         @Test func nothingStartsUntilThePersonSaysItToldEverybody() async {
             let model = consent(MeetingStartRequest(call: call))
-            await model.readPermissions()
             await model.allow(.microphone)
             model.copyNotice()
             model.keepsImages = false

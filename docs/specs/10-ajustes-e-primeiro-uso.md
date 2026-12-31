@@ -36,15 +36,28 @@ Uma pasta geral para o app inteiro, com uma subpasta por assunto: Reuniões, Cap
 
 Três passos de menos de um minuto. Cada um tem uma ação e tudo pode ser pulado.
 
-1. **"Eu moro aqui em cima."** O rosto acorda e mostra o atalho em teclas grandes, que descem quando a pessoa aperta. Apertar o atalho leva ao próximo passo: ela aprende fazendo. Clicar numa tecla permite trocar o atalho.
-2. **"Encontrei o Claude neste Mac."** O app já procurou os CLIs instalados e o modelo do aparelho. O que está pronto vem marcado e um botão usa o melhor. O que falta aceita uma chave colada ali mesmo.
-3. **"O que mais posso fazer?"** Ouvir reuniões, ver a tela e saber da agenda. Cada um pede a permissão com o guia abaixo. "Começar" está sempre disponível.
+1. **"Eu moro aqui em cima."** O rosto acorda e mostra o atalho em teclas grandes, que descem junto com as da pessoa. Apertar o atalho leva ao próximo passo: ela aprende fazendo. Clicar nas teclas grava outro atalho ali mesmo. Embaixo, uma linha de texto com o cursor piscando e quatro palavras: "Seu cursor fica aí."
+2. **"Encontrei o Claude neste Mac."** O app já procurou os CLIs instalados e o modelo do aparelho. O que está pronto ganha um visto, um depois do outro, e um botão usa o melhor. O que falta aceita uma chave colada ali mesmo: um campo só, que reconhece de quem ela é, guarda, testa e vira o visto. Uma chave recusada não fica guardada. Se o formato não diz de quem é, um clique no logo responde. Com o programa instalado e sem login, dá para copiar o comando e o app percebe quando a pessoa entrar. Sem nada no Mac, o título diz isso e o campo é o centro da tela.
+3. **"O que mais posso fazer?"** Ouvir reuniões, ver a tela e saber da agenda. Cada um pede a permissão com o guia abaixo e o botão vira um visto. "Começar" está sempre disponível: o painel se recolhe no notch e o rosto aparece ali por um instante.
 
-Não pergunta o que dá para saber: o nome vem da conta do Mac e o idioma vem do sistema. A ocultação é testada quando houver permissão de tela.
+- O botão de cada passo fica no mesmo lugar nos três: dá para passar sem mover o ponteiro. "Pular" sai na hora, sem pergunta. "Voltar", Esc, ⌘[ e dois dedos para o lado voltam um passo.
+- O primeiro uso também não pega o teclado, ou a promessa do primeiro passo seria mentira. O atalho é global, e as teclas da tela descem pelo estado dos modificadores (`NSEvent.modifierFlags`), que não pede permissão nem diz o que foi digitado. Só o campo da chave o recebe, com um clique.
+- Não pergunta o que dá para saber: o nome vem da conta do Mac e o idioma vem do sistema.
+- O passo fica guardado. Se o macOS fechar o app no meio, ele volta no mesmo lugar.
+- A ocultação é testada sozinha assim que houver permissão de tela, e só fala se o resultado for ruim.
 
 ## Permissões
 
-O app pede na hora em que a pessoa usa o recurso, uma por vez, e espera sem travar o resto. O pedido tem cinco estados: parado, pedindo, esperando os Ajustes do Sistema, permitido e bloqueado.
+O app pede na hora em que a pessoa usa o recurso, uma por vez, e espera sem travar o resto. O pedido tem cinco estados: parado, pedindo, esperando os Ajustes do Sistema, permitido e bloqueado (`PermissionPhase`).
+
+Qualquer tela pede com uma chamada, que só volta quando o assunto está resolvido, mesmo que a tela tenha sumido no caminho:
+
+```swift
+if await services.permissionCenter.ask(.microphone, .systemAudio) { … }
+NPermissionPrompt([.screenRecording], text: L("Ver a tela da reunião", "See the meeting's screen"), in: services)
+```
+
+Enquanto o macOS pergunta, o painel se recolhe para não cobrir o aviso e o notch mostra o que está sendo pedido. Depois ele volta para onde a pessoa estava.
 
 | Recurso | Permissão | Como |
 |---|---|---|
@@ -53,11 +66,22 @@ O app pede na hora em que a pessoa usa o recurso, uma por vez, e espera sem trav
 | Agenda | Calendário | Aviso do macOS, pedido na agenda vazia |
 | Lembretes | Lembretes | Aviso do macOS, ao salvar o primeiro |
 
-**O guia.** Quando é preciso ir aos Ajustes do Sistema, um cartão preto se encosta na janela deles e acompanha se ela se mexer. Ele mostra uma réplica da linha do Nocthly com a chave ligando em laço e uma frase: "Ligue o Nocthly". Quando a permissão chega, a chave vira um visto, o cartão some e o painel volta de onde parou. Sem ação da pessoa por 2 segundos depois do aviso, o app abre a página certa.
+A transcrição roda no Mac com o `SpeechAnalyzer`, que não pede a permissão de Reconhecimento de Fala. Ela não existe no app.
 
-- O estado da Gravação de Tela é lido pelo que o app consegue ver (nomes de janelas de outros apps), porque a resposta oficial fica velha até reabrir o app.
-- Áudio do Sistema não tem consulta: iniciar a captura é o que mostra o aviso.
-- Negado: a linha mostra "Bloqueado" e o botão "Abrir Ajustes", que chama o guia.
+**O guia** (`NocthlyNotch/Guide`). Quando é preciso ir aos Ajustes do Sistema, um cartão preto sai do notch, se encosta na janela deles e acompanha se ela se mexer. Ele mostra uma réplica da linha do Nocthly com a chave ligando três vezes e uma frase: "Ligue o Nocthly". Quando a permissão chega, a chave vira um visto, o cartão volta para o notch, os Ajustes se fecham se foi o app que abriu, e o painel volta de onde parou.
+
+- O cartão fica ao lado da janela, na altura da lista: à direita, à esquerda, embaixo ou, sem espaço, sobre a barra lateral. Nunca sobre as chaves.
+- Ele some enquanto a senha ou o Touch ID estão na tela, quando outro app está na frente e quando a janela fecha. Olha a janela 4 vezes por segundo, e a cada quadro só enquanto ela se mexe. Sem pedido em curso, nada roda.
+- Depois de 12 s sem resultado ele diz o que fazer se o Nocthly não estiver na lista, e depois de 32 s, se a chave já estiver ligada por outra cópia do app.
+- Quem vai para outro app sem ligar a chave não recebe o painel de volta por cima dele.
+
+**Gravação de Tela.** O app pede primeiro, e o botão do próprio aviso leva aos Ajustes. Só se nada aparecer em 2 segundos ele abre a página. O estado é lido pelo que o app consegue ver (nomes de janelas de outros apps), porque a resposta oficial fica velha até reabrir o app. "Reabrir" só é oferecido quando a permissão foi dada e a captura ainda falha. Se o macOS fechar o app, ele abre de novo na mesma tela.
+
+**Áudio do Sistema.** Não tem consulta: iniciar a captura é o que mostra o aviso. Quem inicia é uma segunda cópia do app, que sai em seguida. Ver spec 07.
+
+**Negado.** A linha mostra "Bloqueado" e o botão "Abrir Ajustes", que chama o guia.
+
+**Ajustes > Privacidade.** Uma linha por permissão: para que serve em duas ou três palavras, o estado de agora e uma ação.
 
 ## Apple
 

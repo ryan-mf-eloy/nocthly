@@ -16,7 +16,7 @@ final class SettingsModel {
     let notch: NotchModel
     let hotkeys: HotkeyStore
     let providers: ProvidersModel
-    let permissions: PermissionsModel
+    let permissions: PermissionCenter
     let stealth: StealthModel
     let erasure: ErasureModel
     let updates: UpdatesModel
@@ -62,7 +62,7 @@ final class SettingsModel {
         self.notch = notch
         self.hotkeys = hotkeys
         providers = ProvidersModel(backends: services.backends, secrets: services.secrets, settings: settings)
-        permissions = PermissionsModel(service: services.permissions)
+        permissions = services.permissionCenter
         stealth = StealthModel(system: services.system, settings: settings)
         erasure = ErasureModel(eraser: services.eraser)
         updates = UpdatesModel(checker: services.updates)

@@ -13,8 +13,10 @@ public final class MeetingTranscriber: TranscriptionFinishing {
     private static let patience = Duration.seconds(12)
 
     private let current = MutexBox<Run?>(nil)
+    private let systemAudio: SystemAudioPermission
 
-    public init() {}
+    /// - Parameter systemAudio: the same one the rest of the app asks and reads.
+    public init(systemAudio: SystemAudioPermission) { self.systemAudio = systemAudio }
 
     public func transcribe(_ request: TranscriptionRequest) -> AsyncThrowingStream<TranscriptionUpdate, any Error> {
         AsyncThrowingStream { continuation in
@@ -23,7 +25,8 @@ public final class MeetingTranscriber: TranscriptionFinishing {
             case .multilingual: MultilingualTranscriber(vocabulary: request.vocabulary)
             }
             let session = TranscriptionSession(
-                engine: engine, capture: MeetingCapture(app: request.appBundleID), audioFolder: request.audioFolder
+                engine: engine, capture: MeetingCapture(app: request.appBundleID, permission: systemAudio),
+                audioFolder: request.audioFolder
             ) { continuation.yield($0) }
             let id = UUID()
             let task = Task { [current] in

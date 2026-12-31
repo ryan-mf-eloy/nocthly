@@ -1,4 +1,4 @@
-import AVFoundation
+import AVFAudio
 import NocthlyCore
 
 /// Fills a ring with the audio of one source.
@@ -15,19 +15,28 @@ enum CaptureFailure: Error { case microphoneDenied }
 struct MeetingCapture: AudioCapturing {
     /// Bundle id of the app to hear; `nil` hears everything but this process.
     let app: String?
+    let permission: SystemAudioPermission
 
     func capture(
         _ source: AudioSource, into ring: SampleRing, report: @escaping @Sendable (CaptureEvent) -> Void
     ) async throws {
         switch source {
         case .me:
-            guard await AVCaptureDevice.requestAccess(for: .audio) else { throw CaptureFailure.microphoneDenied }
+            guard await AVAudioApplication.requestRecordPermission() else { throw CaptureFailure.microphoneDenied }
             try Task.checkCancellation()
             report(.opening)
             try await MicrophoneCapture(ring: ring, report: report).run()
         case .others:
+            // Here and not in the tap: the question must not come up inside the app.
+            if await permission.prepare() == .notDetermined {
+                // Nobody answered. The warning has a button that asks again.
+                report(.notAllowed)
+                for await _ in permission.granted() { break }
+            }
+            // After a no the tap starts anyway: it is silent, and its watch notices when the no was not true any more.
+            try Task.checkCancellation()
             report(.opening)
-            try await SystemAudioTap(app: app, ring: ring, report: report).run()
+            try await SystemAudioTap(app: app, ring: ring, permission: permission, report: report).run()
         }
     }
 }

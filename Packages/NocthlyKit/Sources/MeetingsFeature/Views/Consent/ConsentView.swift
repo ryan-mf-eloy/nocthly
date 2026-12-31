@@ -39,14 +39,7 @@ struct ConsentView: View {
         }
         .nAnimation(.control, value: consent.problem)
         .fitsPanel(model.notch, height: fittingHeight)
-        // The person may allow it in the System Settings and come back.
-        .task {
-            while !Task.isCancelled {
-                await consent.readPermissions()
-                if consent.microphone == .granted, consent.systemAudio == .granted { return }
-                try? await Task.sleep(for: .seconds(2))
-            }
-        }
+        .task { await consent.followPermissions() }
     }
 
     /// Nothing of this may be below the edge, so the panel stretches when a message or a long name needs it.
@@ -71,12 +64,12 @@ private struct Voices: View {
 
     var body: some View {
         HStack(spacing: NTheme.Space.xxl) {
-            Voice(symbol: "mic.fill", name: L("Você", "You"), sound: L("seu microfone", "your microphone"), status: consent.microphone) {
+            Voice(symbol: "mic.fill", name: L("Você", "You"), sound: L("seu microfone", "your microphone"), phase: consent.phase(of: .microphone)) {
                 Task { await consent.allow(.microphone) }
-            }
-            Voice(symbol: "person.2.fill", name: L("Os outros", "The others"), sound: consent.disclosure.sound, status: consent.systemAudio) {
+            } onReopen: { consent.reopen() }
+            Voice(symbol: "person.2.fill", name: L("Os outros", "The others"), sound: consent.disclosure.sound, phase: consent.phase(of: .systemAudio)) {
                 Task { await consent.allow(.systemAudio) }
-            }
+            } onReopen: { consent.reopen() }
         }
     }
 }
@@ -85,33 +78,34 @@ private struct Voice: View {
     let symbol: String
     let name: String
     let sound: String
-    let status: PermissionStatus?
+    let phase: PermissionPhase?
     let onAllow: @MainActor () -> Void
+    let onReopen: @MainActor () -> Void
 
     var body: some View {
         HStack(spacing: NTheme.Space.m) {
-            Image(systemName: symbol).font(NTheme.Fonts.symbol(13)).foregroundStyle(status == .granted ? NTheme.textPrimary : NTheme.textSecondary)
+            Image(systemName: symbol).font(NTheme.Fonts.symbol(13)).foregroundStyle(phase == .granted ? NTheme.textPrimary : NTheme.textSecondary)
                 .frame(width: 20)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 6) {
                     Text(name).nText(.label, NTheme.textPrimary)
-                    if status == .granted { NStatusDot(label: L("Permitido", "Allowed")).transition(.scale.combined(with: .opacity)) }
+                    if phase == .granted { NStatusDot(label: L("Permitido", "Allowed")).transition(.scale.combined(with: .opacity)) }
                 }
-                Text(status == .denied ? L("sem permissão", "not allowed") : sound)
-                    .nText(.caption, status == .denied ? NTheme.warning : NTheme.textSecondary).lineLimit(1).contentTransition(.opacity)
+                Text(isBlocked ? L("sem permissão", "not allowed") : sound)
+                    .nText(.caption, isBlocked ? NTheme.warning : NTheme.textSecondary).lineLimit(1).contentTransition(.opacity)
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: 0)
-            if let status, status != .granted {
-                NButton(status == .denied ? L("Abrir Ajustes", "Open Settings") : L("Permitir", "Allow"), size: .small, action: onAllow)
-                    .transition(.opacity)
-                    .accessibilityLabel(L("Permitir: \(sound)", "Allow: \(sound)"))
+            if let phase, !phase.isGranted {
+                NPermissionButton(phase: phase, subject: sound, onAllow: onAllow, onReopen: onReopen).transition(.opacity)
             }
         }
         .frame(maxWidth: .infinity, minHeight: NTheme.Space.row)
-        .nAnimation(.control, value: status)
+        .nAnimation(.control, value: phase)
     }
+
+    private var isBlocked: Bool { phase == .blocked(.denied) }
 }
 
 /// Where the audio, the text and the images go, from one icon to the other.

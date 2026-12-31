@@ -4,8 +4,8 @@ import NocthlyCore
 /// Picks the provider and the model for each purpose.
 ///
 /// A model the person chose is always respected: when it is not ready, the request fails with the reason instead of
-/// going to another provider behind their back. Without a choice, the first ready provider answers, in the order
-/// APIs, command-line agents, on-device.
+/// going to another provider behind their back. Without a choice, the first ready provider answers: the subscriptions the
+/// person already pays for, then the keys, then the on-device model.
 public struct ModelRouter: Sendable {
     public struct Choice: Sendable {
         public var backend: any AgentBackend
@@ -14,7 +14,9 @@ public struct ModelRouter: Sendable {
         public var effort: ReasoningEffort?
     }
 
-    static let order: [BackendID] = [.anthropicAPI, .openAIAPI, .geminiAPI, .claudeCLI, .codexCLI, .antigravityCLI, .appleOnDevice]
+    static let order: [BackendID] = [.claudeCLI, .codexCLI, .antigravityCLI, .anthropicAPI, .openAIAPI, .geminiAPI, .appleOnDevice]
+    /// Starting a program for a title takes longer than the title, so small tasks try the keys first.
+    static let quickOrder: [BackendID] = [.anthropicAPI, .openAIAPI, .geminiAPI, .claudeCLI, .codexCLI, .antigravityCLI, .appleOnDevice]
 
     private static let defaultModels: [BackendID: String] = [
         .anthropicAPI: AnthropicBackend.defaultModel, .openAIAPI: OpenAIBackend.defaultModel, .geminiAPI: GeminiBackend.defaultModel,
@@ -55,7 +57,7 @@ public struct ModelRouter: Sendable {
             return choice(local, light: true)
         }
         if let chosen = settings.model(for: purpose) { return try await explicit(chosen) }
-        for id in Self.order where !(needsImages && id == .appleOnDevice) {
+        for id in purpose == .quick ? Self.quickOrder : Self.order where !(needsImages && id == .appleOnDevice) {
             if let backend = await ready(id) { return choice(backend, light: purpose == .quick) }
         }
         if needsImages, await ready(.appleOnDevice) != nil {

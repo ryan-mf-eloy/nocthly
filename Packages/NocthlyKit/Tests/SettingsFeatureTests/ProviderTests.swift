@@ -5,57 +5,8 @@ import Testing
 @testable import SettingsFeature
 
 @MainActor
-@Suite("Provider presentation")
-struct ProviderPresentationTests {
-    @Test func showsThatItIsCheckingUntilThereIsAnAnswer() {
-        let state = ProviderPresentation(.openAIAPI, availability: nil)
-        #expect(state.tone == .working)
-        #expect(state.action == nil)
-    }
-
-    @Test func aKeyIsOnlyEverShownAsConfigured() {
-        inLanguage(.portuguese) {
-            let state = ProviderPresentation(.anthropicAPI, availability: .ready(detail: "sk-ant-api03-abc"))
-            #expect(state.status == "Chave configurada")
-            #expect(state.detail == nil)
-            #expect(state.action == .manageKey)
-        }
-    }
-
-    @Test func subscriptionsShowTheAccount() {
-        inLanguage(.english) {
-            #expect(ProviderPresentation(.claudeCLI, availability: .ready(detail: "Max")).status == "Ready, Max account")
-            #expect(ProviderPresentation(.codexCLI, availability: .ready(detail: nil)).status == "Ready")
-            #expect(ProviderPresentation(.codexCLI, availability: .ready(detail: "")).status == "Ready")
-        }
-    }
-
-    @Test func eachStateHasOneAction() throws {
-        #expect(ProviderPresentation(.geminiAPI, availability: .needsKey).action == .addKey)
-        #expect(ProviderPresentation(.codexCLI, availability: .needsLogin(command: "codex login")).action == .copyCommand("codex login"))
-        let page = try #require(URL(string: "https://antigravity.google"))
-        #expect(ProviderPresentation(.antigravityCLI, availability: .notInstalled(installHint: page.absoluteString)).action == .install(page))
-        let unavailable = ProviderPresentation(.appleOnDevice, availability: .unavailable(reason: "Not here"))
-        #expect(unavailable.detail == "Not here")
-        #expect(unavailable.action == .checkAgain)
-        #expect(ProviderPresentation(.appleOnDevice, availability: .ready(detail: nil)).action == nil)
-    }
-
-    @Test func onlySecurePagesBecomeLinks() {
-        for hint in ["http://example.com", "file:///bin/sh", "brew install codex"] {
-            let state = ProviderPresentation(.codexCLI, availability: .notInstalled(installHint: hint))
-            #expect(state.action == .checkAgain)
-            #expect(state.detail == hint)
-        }
-    }
-
-    @Test func aRefusedKeyIsNotReady() {
-        let state = ProviderPresentation(.openAIAPI, availability: .ready(detail: nil), refusal: "Refused")
-        #expect(state.tone == .attention)
-        #expect(state.detail == "Refused")
-        #expect(state.action == .manageKey)
-    }
-
+@Suite("Provider keys")
+struct ProviderKeysTests {
     @Test func saysHowClaudeAgentIsPaidAndWhatAnthropicRecommends() {
         inLanguage(.english) {
             #expect(BackendID.claudeCLI.billingNote == "Usage counts on your subscription. Anthropic recommends the API key for apps like this one.")

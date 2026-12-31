@@ -51,7 +51,8 @@ struct PanelView: View {
     @ViewBuilder private var screen: some View {
         let services = context.services, notch = context.notch, settings = context.settings
         switch route {
-        case .home: HomeRootView(services: services, notch: notch, settings: settings)
+        case .home:
+            HomeRootView(services: services, notch: notch, settings: settings, askShortcut: HotkeyStore.shared.keys(for: .ask).joined())
         case .assistant: AssistantRootView(services: services, notch: notch, settings: settings, session: context.assistant)
         case .meetings: MeetingsRootView(services: services, notch: notch, settings: settings)
         case .notes: NotesRootView(services: services, notch: notch, settings: settings)

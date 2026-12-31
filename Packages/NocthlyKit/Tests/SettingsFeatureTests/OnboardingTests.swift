@@ -7,54 +7,36 @@ import Testing
 
 @Suite("Onboarding flow")
 struct OnboardingFlowTests {
-    @Test func goesThroughEveryStepAndFinishes() {
+    @Test func goesThroughThreeStepsAndFinishes() {
         var flow = OnboardingFlow()
         var seen: [OnboardingFlow.Step] = []
         while !flow.isFinished {
             seen.append(flow.step)
             flow.advance(from: flow.step)
         }
-        #expect(seen == [.welcome, .shortcut, .ai, .name, .permissions, .stealth, .done])
-    }
-
-    @Test func countsSixSteps() {
-        #expect(OnboardingFlow.counted.count == 6)
-        #expect(OnboardingFlow(step: .welcome).number == 1)
-        #expect(OnboardingFlow(step: .stealth).number == 6)
-        #expect(OnboardingFlow(step: .done).number == nil)
+        #expect(seen == [.shortcut, .ai, .abilities])
     }
 
     @Test func aSecondPressDoesNotSkipAStep() {
         var flow = OnboardingFlow()
-        flow.advance(from: .welcome)
-        flow.advance(from: .welcome)
-        #expect(flow.step == .shortcut)
-        flow.goBack(from: .ai)
-        #expect(flow.step == .shortcut)
-    }
-
-    @Test func goesBackAndRemembersTheDirection() {
-        var flow = OnboardingFlow(step: .ai)
-        flow.goBack(from: .ai)
-        #expect(flow.step == .shortcut)
-        #expect(!flow.isForward)
         flow.advance(from: .shortcut)
-        #expect(flow.isForward)
+        flow.advance(from: .shortcut)
+        #expect(flow.step == .ai)
     }
 
     @Test func thereIsNothingBeforeTheFirstStep() {
-        var flow = OnboardingFlow()
-        #expect(!flow.canGoBack)
-        flow.goBack(from: .welcome)
-        #expect(flow.step == .welcome)
+        var flow = OnboardingFlow(step: .ai)
+        flow.goBack()
+        #expect(flow.step == .shortcut && !flow.canGoBack)
+        flow.goBack()
+        #expect(flow.step == .shortcut)
     }
 
     @Test func canBeLeftFromAnyStep() {
         for step in OnboardingFlow.Step.allCases {
             var flow = OnboardingFlow(step: step)
             flow.finish()
-            #expect(flow.isFinished)
-            #expect(!flow.canGoBack)
+            #expect(flow.isFinished && !flow.canGoBack)
         }
     }
 }
@@ -68,152 +50,343 @@ struct OnboardingModelTests {
         var progress: OnboardingProgress { OnboardingProgress(load: { self.step }, save: { self.step = $0 }) }
     }
 
-    @Test func finishingGoesHomeAndIsRemembered() {
-        let shared = makeModel()
+    private func make(
+        _ step: OnboardingFlow.Step? = nil, progress: OnboardingProgress = .none, name: String = "", _ change: (inout AppServices) -> Void = { _ in }
+    ) -> OnboardingModel {
+        let shared = makeModel(change)
         shared.notch.send(.open(.onboarding))
-        let model = OnboardingModel(shared: shared, progress: .none, step: .done)
-        model.advance(from: .done)
-        #expect(shared.settings.settings.general.didOnboard)
-        #expect(shared.notch.state.route == .home)
-        #expect(shared.notch.state.isExpanded)
+        return OnboardingModel(shared: shared, progress: progress, step: step, accountName: name)
     }
 
-    @Test func skippingAlsoCountsAsDone() {
-        let shared = makeModel()
-        let model = OnboardingModel(shared: shared, progress: .none, step: .ai)
-        model.skipAll()
-        #expect(shared.settings.settings.general.didOnboard)
-        #expect(shared.notch.state.route == .home)
+    @Test func startingFoldsIntoTheNotchAndSaysWhere() {
+        let model = make(.abilities)
+        model.act(on: .abilities)
+        #expect(model.shared.settings.settings.general.didOnboard)
+        #expect(!model.shared.notch.state.isExpanded)
+        #expect(model.shared.notch.state.phase == .compact(.greeting))
     }
 
-    @Test func leavingEarlyIsAskedFirst() {
-        let shared = makeModel()
-        let model = OnboardingModel(shared: shared, progress: .none, step: .name)
-        model.askToSkip()
-        #expect(model.isAskingToSkip)
-        #expect(!shared.settings.settings.general.didOnboard)
-        let last = OnboardingModel(shared: shared, progress: .none, step: .done)
-        last.askToSkip()
-        #expect(!last.isAskingToSkip)
-    }
-
-    @Test func returnBelongsToTheFieldBeingTyped() {
-        let model = OnboardingModel(shared: makeModel(), progress: .none, step: .name)
-        #expect(!model.isTyping)
-        model.isTypingAlias = true
-        #expect(model.isTyping)
-        #expect(model.mood == .listening)
-        model.advance(from: .name)
-        #expect(!model.isTyping)
+    @Test func skippingCountsAsDoneFromAnyStep() {
+        for step in OnboardingFlow.Step.allCases {
+            let model = make(step)
+            model.skip()
+            #expect(model.shared.settings.settings.general.didOnboard)
+            #expect(model.shared.notch.state.phase == .compact(.greeting))
+        }
     }
 
     @Test func everyStepCanBePassedWithoutDoingAnything() {
-        let shared = makeModel { $0.backends = [] }
-        let model = OnboardingModel(shared: shared, progress: .none)
-        for _ in OnboardingFlow.Step.allCases {
-            #expect(!model.continueTitle.isEmpty)
-            model.advance(from: model.step)
+        let model = make { $0.backends = [] }
+        for step in OnboardingFlow.Step.allCases {
+            #expect(!model.actionTitle.isEmpty)
+            model.act(on: step)
         }
-        #expect(shared.settings.settings.general.didOnboard)
+        #expect(model.shared.settings.settings.general.didOnboard)
     }
 
     @Test func resumesWhereItStoppedAndForgetsAtTheEnd() {
         let memory = Memory()
-        let model = OnboardingModel(shared: makeModel(), progress: memory.progress)
-        model.advance(from: .welcome)
-        model.advance(from: .shortcut)
-        #expect(memory.step == .ai)
+        let model = make(progress: memory.progress)
+        model.act(on: .shortcut)
+        model.act(on: .ai)
+        #expect(memory.step == .abilities)
 
-        let again = OnboardingModel(shared: makeModel(), progress: memory.progress)
-        #expect(again.step == .ai)
-        again.skipAll()
+        // macOS quits the app to give it the screen.
+        let again = make(progress: memory.progress)
+        #expect(again.step == .abilities)
+        again.skip()
         #expect(memory.step == nil)
     }
 
     @Test func startsOverWhenOpenedAgain() {
-        let model = OnboardingModel(shared: makeModel(), progress: .none, step: .permissions)
+        let model = make(.abilities)
         model.begin()
-        #expect(model.step == .permissions)
-        model.skipAll()
+        #expect(model.step == .abilities)
+        model.skip()
         model.begin()
-        #expect(model.step == .welcome)
+        #expect(model.step == .shortcut)
     }
 
-    @Test func neverLeavesThePersonWithoutAWayIn() {
-        let shared = makeModel()
-        shared.hotkeys.set(nil, for: .toggle)
-        OnboardingModel(shared: shared, progress: .none, step: .done).skipAll()
-        #expect(shared.hotkeys[.toggle] != nil)
+    @Test func theNameComesFromTheMac() {
+        let model = make(name: "Beatriz Lima ")
+        model.begin()
+        #expect(model.shared.settings.settings.general.userName == "Beatriz Lima")
+
+        let known = make(name: "Beatriz Lima")
+        known.shared.settings.settings.general.userName = "Bia"
+        known.begin()
+        #expect(known.shared.settings.settings.general.userName == "Bia")
     }
 
     // MARK: - Shortcut
 
-    @Test func pressingTheShortcutProvesItWorks() async {
-        let model = OnboardingModel(shared: makeModel(), progress: .none, step: .shortcut)
-        #expect(!model.isStepDone)
+    @Test func pressingTheShortcutGoesOn() async throws {
+        let model = make(.shortcut)
         model.pressed()
-        #expect(model.didTest && model.isStepDone && model.isPressed)
-        #expect(model.mood == .speaking)
-        #expect(model.hops == 1)
+        #expect(model.isPressed && model.hops == 1 && model.step == .shortcut)
+        try await Task.sleep(for: OnboardingModel.applause + .milliseconds(400))
+        #expect(model.step == .ai && !model.isPressed)
     }
 
-    @Test func theKeysThatRecordAShortcutAreNotATest() {
-        let model = OnboardingModel(shared: makeModel(), progress: .none, step: .shortcut)
+    @Test func theButtonDuringTheApplauseDoesNotSkipAStep() async throws {
+        let model = make(.shortcut)
+        model.pressed()
+        model.act(on: .shortcut)
+        model.goBack()
+        try await Task.sleep(for: OnboardingModel.applause + .milliseconds(400))
+        #expect(model.step == .shortcut)
+    }
+
+    @Test func theKeysThatRecordAShortcutAreNotACall() {
+        let model = make(.shortcut)
         model.recorder(.started)
         model.pressed()
-        #expect(!model.didTest)
+        #expect(!model.isPressed)
 
         let start = ContinuousClock.now
         model.recorder(.saved)
         model.recorder(.stopped)
-        model.pressed(at: start)
-        #expect(!model.didTest)
-        model.pressed(at: start + .seconds(2))
-        #expect(model.didTest)
+        model.pressed(at: start, goesOn: false)
+        #expect(!model.isPressed)
+        model.pressed(at: start + .seconds(2), goesOn: false)
+        #expect(model.isPressed)
     }
 
-    @Test func aNewShortcutHasToBeTestedAgain() {
-        let model = OnboardingModel(shared: makeModel(), progress: .none, step: .shortcut)
-        model.pressed()
-        model.recorder(.saved)
-        #expect(!model.didTest)
+    @Test func thereIsAlwaysAWayIn() {
+        let model = make(.shortcut)
+        model.hotkeys.set(nil, for: .toggle)
+        model.recorder(.removed)
+        #expect(model.hotkeys[.toggle] != nil)
+
+        model.hotkeys.set(nil, for: .toggle)
+        model.skip()
+        #expect(model.hotkeys[.toggle] != nil)
     }
 
-    @Test func theFaceFollowsTheRecorder() {
-        let model = OnboardingModel(shared: makeModel(), progress: .none, step: .shortcut)
-        model.recorder(.started)
-        #expect(model.mood == .listening)
-        model.recorder(.rejected(.needsModifier))
-        #expect(model.mood == .error)
-        model.recorder(.stopped)
-        #expect(model.mood == .neutral)
+    @Test func theFaceAndTheCaptionFollowTheKeys() {
+        inLanguage(.english) {
+            let model = make(.shortcut)
+            #expect(model.shortcutCaption == "Press to call me.")
+            model.isPointingAtKeys = true
+            #expect(model.shortcutCaption == "Click to change.")
+            model.recorder(.started)
+            #expect(model.mood == .listening && model.shortcutCaption == "Press the new keys.")
+            model.recorder(.rejected(.needsModifier))
+            #expect(model.mood == .error && model.shortcutCaption == ShortcutProblem.needsModifier.message)
+            model.recorder(.stopped)
+            #expect(model.mood == .neutral)
+        }
     }
 
-    // MARK: - Other steps
+    // MARK: - Going back
 
-    @Test func theFaceLooksAwayWhileAKeyIsTyped() {
-        let model = OnboardingModel(shared: makeModel(), progress: .none, step: .ai)
-        model.shared.providers.edit(.openAIAPI)
-        #expect(model.mood == .sleeping)
-        model.shared.providers.draft = "two words"
-        _ = model.shared.providers.checkDraft()
-        #expect(model.mood == .error)
+    @Test func goingBackClosesTheKeyFirst() async {
+        let model = make(.ai) { $0.backends = [DemoBackend(id: .anthropicAPI, state: .needsKey)] }
+        await model.ai.look()
+        model.ai.point(at: .claude)
+        model.ai.key = "half"
+        #expect(model.goBack())
+        #expect(model.step == .ai && model.ai.opened == nil && model.ai.key.isEmpty)
+        #expect(model.goBack())
+        #expect(model.step == .shortcut)
+        #expect(!model.goBack())
     }
 
-    @Test func leavingTheStepForgetsAKeyHalfTyped() {
-        let model = OnboardingModel(shared: makeModel(), progress: .none, step: .ai)
-        model.shared.providers.edit(.openAIAPI)
-        model.shared.providers.draft = "secret"
-        model.advance(from: .ai)
-        #expect(model.shared.providers.draft.isEmpty)
-        #expect(model.shared.providers.editing == nil)
+    @Test func leavingTheStepForgetsAKeyHalfTyped() async {
+        let model = make(.ai) { $0.backends = [DemoBackend(id: .anthropicAPI, state: .needsKey)] }
+        await model.ai.look()
+        model.ai.key = "half"
+        model.act(on: .ai)
+        #expect(model.ai.key.isEmpty)
     }
 
-    @Test func aNameMadeOfSpacesIsNotAName() {
-        let model = OnboardingModel(shared: makeModel(), progress: .none, step: .name)
-        model.settings.settings.general.userName = "  "
-        #expect(!model.isStepDone)
-        model.settings.settings.general.userName = "Bia"
-        #expect(model.isStepDone)
+    // MARK: - Abilities
+
+    @Test func oneClickAsksForEverythingAnAbilityNeeds() async {
+        let model = make(.abilities) { $0.permissions = FakePermissions([:]) }
+        model.allow(.hear)
+        await settle { model.permissions.phase(of: Ability.hear.kinds).isGranted }
+        #expect(model.permissions.phase(of: .microphone) == .granted)
+        #expect(model.permissions.phase(of: .systemAudio) == .granted)
+        #expect(model.permissions.phase(of: .calendar) == .idle)
     }
+
+    @Test func aRefusalStopsBeforeTheNextQuestion() async {
+        let model = make(.abilities) { $0.permissions = FakePermissions([:], answers: [.microphone: .denied]) }
+        model.allow(.hear)
+        await settle { model.permissions.phase(of: .microphone) == .blocked(.denied) }
+        #expect(model.permissions.phase(of: .microphone) == .blocked(.denied))
+        #expect(model.permissions.phase(of: .systemAudio) == .idle)
+    }
+}
+
+@Suite("Pasted keys")
+struct PastedKeyTests {
+    @Test(arguments: [
+        ("sk-ant-api03-abc", BackendID.anthropicAPI), ("sk-proj-abc", .openAIAPI), ("sk-svcacct-abc", .openAIAPI), ("AIzaSyAbc", .geminiAPI),
+        ("AQ.Ab8", .geminiAPI),
+    ])
+    func knowsWhoseItIs(key: String, owner: BackendID) {
+        #expect(PastedKey(key).owner == owner)
+    }
+
+    @Test(arguments: [
+        "  sk-ant-api03-abc\n", "\"sk-ant-api03-abc\"", "export ANTHROPIC_API_KEY=sk-ant-api03-abc", "ANTHROPIC_API_KEY='sk-ant-api03-abc';",
+    ])
+    func findsTheKeyInWhatCameWithIt(text: String) {
+        #expect(PastedKey(text).text == "sk-ant-api03-abc")
+    }
+
+    @Test func doesNotGuess() {
+        #expect(PastedKey("sk-0123456789").owner == nil)
+        #expect(PastedKey("sk-0123456789").mistake == nil)
+        #expect(PastedKey("a sentence that was copied").mistake != nil)
+        #expect(PastedKey("sk-ant-oat01-abc").mistake != nil)
+    }
+
+    @Test func tellsPastingFromTyping() {
+        #expect(PastedKey.isPasted(from: "", to: "sk-ant-api03-0123456789"))
+        #expect(!PastedKey.isPasted(from: "sk-ant-api03-012345678", to: "sk-ant-api03-0123456789"))
+        #expect(!PastedKey.isPasted(from: "sk-ant-api03-0123456789", to: ""))
+    }
+}
+
+@MainActor
+@Suite("First AI")
+struct OnboardingAITests {
+    private func make(
+        _ states: [BackendID: BackendAvailability], keys: [String: String] = [:], live: [BackendID] = [], settings: SettingsStore? = nil
+    ) -> (ai: OnboardingAI, secrets: InMemorySecretStore, settings: SettingsStore) {
+        let secrets = InMemorySecretStore(keys), settings = settings ?? SettingsStore(fileURL: nil)
+        let backends: [any AgentBackend] = live.map { KeyBackend(id: $0, secrets: secrets) } + states.map { DemoBackend(id: $0.key, state: $0.value) }
+        return (OnboardingAI(backends: backends, secrets: secrets, settings: settings, signInPace: .milliseconds(5)), secrets, settings)
+    }
+
+    @Test func usesTheFirstThatIsReady() async {
+        let (ai, _, settings) = make([.claudeCLI: .ready(detail: nil), .codexCLI: .ready(detail: nil), .appleOnDevice: .ready(detail: nil)])
+        #expect(ai.isLooking && ai.best == nil && !ai.isAskingForKey)
+        await ai.look()
+        #expect(ai.best == .claude && !ai.isLooking && !ai.isAskingForKey)
+        ai.use()
+        #expect(settings.settings.ai.models[.assistant] == ModelRef(backend: .claudeCLI, model: ""))
+    }
+
+    @Test func aClickChoosesAnother() async {
+        let (ai, _, settings) = make([.claudeCLI: .ready(detail: nil), .codexCLI: .ready(detail: nil)])
+        await ai.look()
+        ai.point(at: .chatGPT)
+        #expect(ai.best == .chatGPT)
+        ai.use()
+        #expect(settings.settings.ai.models[.assistant]?.backend == .codexCLI)
+    }
+
+    @Test func thePlanGoesBeforeTheKey() async {
+        let (ai, _, _) = make([.claudeCLI: .ready(detail: nil), .anthropicAPI: .ready(detail: nil)])
+        await ai.look()
+        #expect(ai.state(of: .claude) == .ready(.claudeCLI))
+    }
+
+    @Test func aChoiceAlreadyMadeStays() async {
+        let settings = SettingsStore(fileURL: nil)
+        settings.settings.ai.models[.assistant] = ModelRef(backend: .codexCLI, model: "deep")
+        let (ai, _, _) = make([.claudeCLI: .ready(detail: nil), .codexCLI: .ready(detail: nil)], settings: settings)
+        await ai.look()
+        #expect(ai.best == .chatGPT)
+        ai.use()
+        #expect(settings.settings.ai.models[.assistant]?.model == "deep")
+    }
+
+    @Test func withNothingTheKeyIsAskedForAtOnce() async {
+        let (ai, _, _) = make([.claudeCLI: .needsLogin(command: "claude auth login"), .anthropicAPI: .needsKey, .appleOnDevice: .unavailable(reason: "off")])
+        await ai.look()
+        #expect(ai.best == nil && ai.isAskingForKey)
+        #expect(ai.state(of: .claude) == .needsKey(login: "claude auth login"))
+        #expect(ai.state(of: .mac) == .unavailable("off"))
+        ai.point(at: .mac)
+        #expect(ai.problem == "off")
+    }
+
+    @Test func aPastedKeyIsRecognisedKeptAndTried() async {
+        let (ai, secrets, _) = make([.appleOnDevice: .ready(detail: nil)], live: [.anthropicAPI, .openAIAPI])
+        await ai.look()
+        ai.point(at: .chatGPT)
+        #expect(ai.isAskingForKey)
+        // Another maker's logo was clicked, and the key itself says whose it is.
+        ai.key = "sk-ant-api03-0123456789"
+        await ai.submit()
+        #expect(secrets.secret(for: "openAIAPI") == nil)
+        // `KeyBackend` only accepts "right".
+        #expect(ai.problem != nil && secrets.secret(for: "anthropicAPI") == nil)
+        #expect(ai.best == .mac)
+    }
+
+    @Test func aKeyThatWorksBecomesTheTick() async {
+        let (ai, secrets, _) = make([.appleOnDevice: .ready(detail: nil)], live: [.openAIAPI])
+        await ai.look()
+        ai.point(at: .chatGPT)
+        ai.key = "right"
+        await ai.submit()
+        #expect(secrets.secret(for: "openAIAPI") == "right")
+        #expect(ai.state(of: .chatGPT) == .ready(.openAIAPI))
+        #expect(ai.best == .chatGPT && ai.opened == nil && ai.key.isEmpty && ai.problem == nil)
+    }
+
+    @Test func anUnknownKeyIsAnsweredWithAClick() async {
+        let (ai, secrets, _) = make([:], live: [.openAIAPI, .geminiAPI])
+        await ai.look()
+        ai.key = "right"
+        await ai.submit()
+        #expect(ai.isAskingWhose && secrets.secret(for: "geminiAPI") == nil)
+        ai.point(at: .gemini)
+        await settle { ai.best == .gemini }
+        #expect(secrets.secret(for: "geminiAPI") == "right" && ai.best == .gemini)
+    }
+
+    @Test func aSavedKeyThatStoppedWorkingIsAskedForAgain() async {
+        let (ai, secrets, _) = make([:], keys: ["anthropicAPI": "old"], live: [.anthropicAPI])
+        await ai.look()
+        #expect(ai.state(of: .claude) == .needsKey(login: nil))
+        ai.point(at: .claude)
+        ai.key = "right"
+        await ai.submit()
+        #expect(ai.best == .claude && secrets.secret(for: "anthropicAPI") == "right")
+    }
+
+    @Test func aLockedKeychainIsExplained() async {
+        let settings = SettingsStore(fileURL: nil)
+        let ai = OnboardingAI(backends: [DemoBackend(id: .openAIAPI, state: .needsKey)], secrets: BrokenSecrets(), settings: settings)
+        await ai.look()
+        ai.point(at: .chatGPT)
+        ai.key = "sk-proj-abc"
+        await ai.submit()
+        #expect(ai.problem != nil && ai.best == nil && ai.key == "sk-proj-abc")
+    }
+
+    @Test func noticesWhenThePersonSignsIn() async {
+        let program = SignInBackend(id: .claudeCLI)
+        let ai = OnboardingAI(
+            backends: [program, DemoBackend(id: .anthropicAPI, state: .needsKey)], secrets: InMemorySecretStore(),
+            settings: SettingsStore(fileURL: nil), signInPace: .milliseconds(5)
+        )
+        await ai.look()
+        ai.point(at: .claude)
+        #expect(ai.login == "sign in")
+        ai.startSignIn()
+        let watch = Task { await ai.watchSignIn() }
+        program.isSignedIn.withLock { $0 = true }
+        await watch.value
+        #expect(ai.best == .claude && ai.signingIn == nil && !ai.isAskingForKey)
+    }
+}
+
+/// Ready once the person has signed in to its program.
+private final class SignInBackend: AgentBackend {
+    let id: BackendID
+    let isSignedIn = MutexBox(false)
+    var runsToolLoop: Bool { true }
+
+    init(id: BackendID) { self.id = id }
+    func availability() -> BackendAvailability { isSignedIn.withLock { $0 } ? .ready(detail: nil) : .needsLogin(command: "sign in") }
+    func models() -> [ModelInfo] { [] }
+    func stream(_ request: AgentRequest) -> AsyncThrowingStream<AgentEvent, any Error> { AsyncThrowingStream { $0.finish() } }
 }

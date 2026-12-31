@@ -23,6 +23,8 @@
 
 As regras de transição são puras e vivem em `NotchState`. A camada de janela só envia eventos e anima até `phase`.
 
+Enquanto o macOS pergunta algo ou os Ajustes do Sistema estão abertos por causa de uma permissão, o `compact` mostra o que está sendo pedido (`LiveActivity.permission`) e os avisos esperam: nada cobre a pergunta.
+
 - Atalho principal alterna. Reabrir volta à última tela.
 - Esc devolve o teclado; sem ele emprestado, volta um nível e depois fecha.
 - Atalho de pânico esconde tudo na hora, sem animação, até a próxima abertura explícita.

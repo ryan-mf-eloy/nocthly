@@ -81,7 +81,6 @@ final class CaptureHistoryModel {
     @ObservationIgnored private var anchor: UUID?
     /// Grows with every reload, for pictures of files that changed under the same name.
     private(set) var revision = 0
-    private(set) var permission: PermissionStatus = .unknown
     private(set) var recording: RecordingState = .idle
     private(set) var isStopping = false
     private(set) var starts = CaptureStart.allCases
@@ -99,7 +98,7 @@ final class CaptureHistoryModel {
     let drafts: CaptureDrafts
     /// Where in each picture the words searched for are.
     let words: WordFinder
-    private let services: AppServices
+    let services: AppServices
     private let copier: CaptureCopier
     private let calendar: Calendar
     private let defaults: UserDefaults
@@ -156,19 +155,17 @@ final class CaptureHistoryModel {
         for await state in services.capture.recordingState() { recording = state }
     }
 
-    func checkPermission() async { permission = await services.permissions.status(of: .screenRecording) }
+    // MARK: Permission
 
-    func requestPermission() async { permission = await services.permissions.request(.screenRecording) }
+    var permission: PermissionPhase { services.permissionCenter.phase(of: .screenRecording) }
+    var needsPermission: Bool { services.permissionCenter.isKnown(.screenRecording) && !permission.isGranted }
 
-    var needsPermission: Bool { permission == .denied || permission == .notDetermined }
+    /// For as long as the screen is here.
+    func followPermission() async { await services.permissionCenter.watch([.screenRecording]) }
 
-    /// The person is in System Settings now. The screen goes on by itself when they allow it.
-    func waitForPermission() async {
-        while needsPermission, !Task.isCancelled {
-            try? await Task.sleep(for: .seconds(1))
-            await checkPermission()
-        }
-    }
+    func requestPermission() async { await services.permissionCenter.ask(.screenRecording) }
+
+    func reopen() { services.system.reopen() }
 
     // MARK: Filtering
 

@@ -28,6 +28,12 @@ As chaves ficam cifradas com a senha da conta, mas **não ficam presas a este Ma
 | Views de MCP Apps | Exfiltração, navegação | CSP, sem persistência, links confirmados |
 | Retorno do OAuth | Interceptação | PKCE, `state`, só 127.0.0.1, porta aleatória |
 | Banco e capturas | Leitura por outros usuários | Pasta 0700 |
+| Campo que recebe uma chave | A chave parar onde não deve | A área de transferência só é lida no clique em "Colar", o campo nunca mostra o valor, e uma chave recusada não fica guardada |
+| Segunda cópia do executável | Um argumento do app fazer algo que não devia | `--check-system-audio` só cria um tap sem ler o som, responde pelo código de saída e termina antes de existir interface |
+
+## Permissões do macOS
+
+Microfone, áudio do sistema, gravação de tela, calendário e lembretes, cada uma pedida quando o recurso é usado. Nenhuma é obrigatória. O guia lê só a posição da janela dos Ajustes do Sistema, que é pública: não usa Acessibilidade, não clica por ninguém e some enquanto uma senha é pedida.
 
 ## Consentimento em reuniões
 

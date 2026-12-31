@@ -70,7 +70,7 @@ Texto vindo de reunião, MCP, tela ou web entra entre marcadores de dado não co
 
 ## Modelos por finalidade
 
-`assistant`, `meetingAnswer`, `summary`, `quick`. A pessoa escolhe; sem escolha, o app usa o primeiro backend pronto na ordem: APIs, CLIs, Apple. Para `quick`, prefere o modelo local quando disponível.
+`assistant`, `meetingAnswer`, `summary`, `quick`. A pessoa escolhe; sem escolha, o app usa o primeiro backend pronto na ordem: assinaturas (CLIs), chaves (APIs), Apple. Para `quick`, prefere o modelo local e depois as chaves, porque abrir um programa para um título demora mais que o título.
 
 ## Modelos e nível de raciocínio
 

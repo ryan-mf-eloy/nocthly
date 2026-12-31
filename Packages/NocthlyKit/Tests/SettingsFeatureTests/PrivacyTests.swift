@@ -5,60 +5,6 @@ import Testing
 @testable import SettingsFeature
 
 @MainActor
-@Suite("Permissions")
-struct PermissionTests {
-    @Test func eachStatusHasItsAction() {
-        #expect(PermissionPresentation(.microphone, status: .notDetermined).action == .request)
-        #expect(PermissionPresentation(.microphone, status: .denied).action == .openSettings)
-        #expect(PermissionPresentation(.systemAudio, status: .unknown).action == .openSettings)
-        #expect(PermissionPresentation(.microphone, status: .granted).action == nil)
-        #expect(PermissionPresentation(.microphone, status: .granted).isGranted)
-        #expect(PermissionPresentation(.microphone, status: nil).action == nil)
-    }
-
-    @Test func everyPermissionSaysWhy() {
-        #expect(Set(PermissionsModel.order) == Set(PermissionKind.allCases))
-        for language in AppLanguage.allCases {
-            inLanguage(language) {
-                let rows = PermissionKind.allCases.map { PermissionPresentation($0, status: .notDetermined) }
-                #expect(Set(rows.map(\.title)).count == rows.count)
-                #expect(rows.allSatisfy { !$0.reason.isEmpty && !$0.symbol.isEmpty })
-            }
-        }
-    }
-
-    @Test func asksWhenItCan() async {
-        let service = FakePermissions([:])
-        let model = PermissionsModel(service: service)
-        await model.refresh()
-        await model.act(on: .microphone)
-        #expect(model.statuses[.microphone] == .granted)
-        #expect(model.waiting.isEmpty)
-        #expect(model.hasAnyGranted)
-    }
-
-    @Test func opensSettingsWhenDeniedAndWaitsForTheAnswer() async {
-        let service = FakePermissions([.calendar: .denied])
-        let model = PermissionsModel(service: service)
-        await model.refresh()
-        await model.act(on: .calendar)
-        #expect(service.opened.withLock { $0 } == [.calendar])
-        #expect(model.waiting == [.calendar])
-
-        service.statuses.withLock { $0[.calendar] = .granted }
-        await model.refresh()
-        #expect(model.waiting.isEmpty)
-    }
-
-    @Test func doesNotWaitForWhatMacOSNeverTells() async {
-        let model = PermissionsModel(service: FakePermissions([.systemAudio: .unknown]))
-        await model.refresh()
-        await model.act(on: .systemAudio)
-        #expect(model.waiting.isEmpty)
-    }
-}
-
-@MainActor
 @Suite("Hiding")
 struct StealthTests {
     @Test func theResultsUseTheAgreedWords() {

@@ -97,7 +97,7 @@ final class MeetingListModel {
     }
 
     func allowCalendar() async {
-        await services.permissions.grant(.calendar)
+        await services.permissionCenter.ask(.calendar)
         await loadAgenda()
     }
 

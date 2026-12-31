@@ -9,10 +9,11 @@ final class ConsentModel {
     let service: String?
     private(set) var disclosure: MeetingDisclosure
     var noticeLanguage: AppLanguage
-    private(set) var microphone: PermissionStatus?
-    private(set) var systemAudio: PermissionStatus?
+    /// Whose sound is heard: the person's and everybody else's.
+    static let sounds: [PermissionKind] = [.microphone, .systemAudio]
     private(set) var isStarting = false
     private(set) var problem: String?
+    private var center: PermissionCenter { services.permissionCenter }
     @ObservationIgnored private let services: AppServices
     /// What the meeting begins with when nothing is said here.
     @ObservationIgnored private let usuallyKeepsImages: Bool
@@ -34,15 +35,15 @@ final class ConsentModel {
 
     var notice: String { disclosure.notice(in: noticeLanguage) }
 
-    func readPermissions() async {
-        microphone = await services.permissions.status(of: .microphone)
-        systemAudio = await services.permissions.status(of: .systemAudio)
-    }
+    /// `nil` while it is not known.
+    func phase(of kind: PermissionKind) -> PermissionPhase? { center.isKnown(kind) ? center.phase(of: kind) : nil }
 
-    func allow(_ kind: PermissionKind) async {
-        await services.permissions.grant(kind)
-        await readPermissions()
-    }
+    /// For as long as the screen is here.
+    func followPermissions() async { await center.watch(Self.sounds) }
+
+    func allow(_ kind: PermissionKind) async { await center.ask(kind) }
+
+    func reopen() { services.system.reopen() }
 
     func copyNotice() { services.system.copyToClipboard(notice) }
 

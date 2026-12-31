@@ -21,7 +21,7 @@ public final class StealthProbe {
     public var status: StealthStatus { factory.hidesFromCapture ? verdict.status : .off }
 
     /// Hiding is on, the result for this macOS build is unknown, and checking will not ask for permission.
-    public var needsRun: Bool { factory.hidesFromCapture && store.verdict == nil && CGPreflightScreenCaptureAccess() }
+    public var needsRun: Bool { factory.hidesFromCapture && store.verdict == nil && ScreenAccess.isGranted }
 
     /// Never asks for the Screen Recording permission. Without it the result is inconclusive.
     @discardableResult
@@ -36,7 +36,7 @@ public final class StealthProbe {
     }
 
     private func measure() async -> StealthVerdict {
-        guard CGPreflightScreenCaptureAccess() else { return .inconclusive(.noPermission) }
+        guard ScreenAccess.isGranted else { return .inconclusive(.noPermission) }
         guard let screen = NSScreen.screens.first else { return .inconclusive(.noDisplay) }
 
         let layout = StealthProbeLayout(screen: screen.frame, visible: screen.visibleFrame)

@@ -116,7 +116,7 @@ private struct LiveNotice: View {
             } else if let warning = live.warning {
                 NBanner(
                     warning.message, kind: .warning, actionTitle: warning.permission == nil ? nil : L("Permitir", "Allow"),
-                    action: { if let permission = warning.permission { Task { await model.services.permissions.grant(permission) } } }
+                    action: { if let permission = warning.permission { Task { await model.services.permissionCenter.ask(permission) } } }
                 )
             }
         }

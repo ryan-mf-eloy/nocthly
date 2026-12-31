@@ -1,5 +1,4 @@
 import AppKit
-import CoreGraphics
 import Foundation
 import IOKit
 import IOKit.pwr_mgt
@@ -34,18 +33,10 @@ struct CallSnapshotReader: Sendable {
 
     /// The meeting's name, when the person already allowed Screen Recording. Never asks for it.
     static func title(of meeting: DetectedMeeting) -> String? {
-        guard CGPreflightScreenCaptureAccess() else { return nil }
         let pids = Set(NSRunningApplication.runningApplications(withBundleIdentifier: meeting.bundleID).map(\.processIdentifier))
-        guard !pids.isEmpty,
-              let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
-                  as? [[String: Any]]
-        else { return nil }
-        let titles = windows.compactMap { window -> String? in
-            guard let pid = window[kCGWindowOwnerPID as String] as? Int32, pids.contains(pid),
-                  window[kCGWindowLayer as String] as? Int == 0
-            else { return nil }
-            return window[kCGWindowName as String] as? String
-        }
+        // Without the permission the titles are simply not there.
+        let titles = ScreenWindow.onScreen().filter { $0.layer == 0 && pids.contains($0.owner) }.map(\.title).filter { !$0.isEmpty }
+        guard !titles.isEmpty else { return nil }
         return MeetingTitle.find(
             in: titles, appName: meeting.appName,
             isBrowser: MeetingApps.browsers.contains { $0.bundleID == meeting.bundleID }
