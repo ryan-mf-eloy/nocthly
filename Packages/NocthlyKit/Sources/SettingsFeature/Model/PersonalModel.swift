@@ -40,6 +40,8 @@ final class PersonalModel {
     @ObservationIgnored private let services: AppServices
     @ObservationIgnored private var saving: Task<Void, Never>?
     private var pending = 0
+    /// The one that last had something to save, for when the app quits.
+    private static weak var last: PersonalModel?
 
     init(services: AppServices) { self.services = services }
 
@@ -93,6 +95,7 @@ final class PersonalModel {
 
     /// One after the other, so that the last thing written is the one that stays.
     private func save(_ work: @escaping @Sendable () async throws -> Void) {
+        Self.last = self
         pending += 1
         saving = Task { [previous = saving] in
             await previous?.value
@@ -109,8 +112,14 @@ final class PersonalModel {
         }
     }
 
-    /// For the tests: everything written so far is saved.
+    /// Everything written so far is saved.
     func settle() async { await saving?.value }
+
+    static func finishSaving() async {
+        guard let last else { return }
+        last.keepWriting()
+        await last.settle()
+    }
 
     /// The terms and the memories as the fields change them.
     var items: Items {
@@ -252,10 +261,14 @@ final class PersonalModel {
         })
     }
 
-    func write() { writing = Writing(projectID: projectID) }
+    func write() {
+        Self.last = self
+        writing = Writing(projectID: projectID)
+    }
 
     func edit(_ source: KnowledgeSource) async {
         guard let text = try? await services.knowledge?.text(of: source.id) else { return }
+        Self.last = self
         writing = Writing(id: source.id, title: source.title, text: text, projectID: source.projectID)
     }
 

@@ -221,6 +221,16 @@ struct PersonalModelTests {
         #expect(await knowledge.items.first?.projectID == project)
     }
 
+    @Test func aTextIsKeptWhenTheAppQuitsInTheMiddleOfIt() async {
+        let knowledge = FakeKnowledge()
+        let (personal, _) = personal { $0.knowledge = knowledge }
+        personal.write()
+        personal.writing?.text = "Frases curtas."
+        await SettingsActions.finishSaving()
+        #expect(await knowledge.saved == ["Frases curtas."])
+        #expect(personal.writing == nil)
+    }
+
     /// The assistant's own words are the only thing that is nowhere else.
     @Test func aRemovedTextComesBackWhole() async throws {
         let knowledge = FakeKnowledge()
