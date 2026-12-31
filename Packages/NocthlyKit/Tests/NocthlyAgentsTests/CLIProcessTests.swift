@@ -50,6 +50,19 @@ struct CLIProcessTests {
         #expect(await killed.waitForExit().status == 137)
     }
 
+    @Test func theReasonIsThereAsSoonAsTheProcessIsGone() async throws {
+        try await withThrowingTaskGroup(of: String.self) { group in
+            for _ in 0..<200 {
+                group.addTask {
+                    let failing = try shell("echo 'no credit' >&2; exit 1")
+                    _ = await failing.waitForExit()
+                    return failing.errorTail
+                }
+            }
+            for try await reason in group { #expect(reason == "no credit") }
+        }
+    }
+
     @Test func keepsOnlyTheEndOfTheErrorOutput() async throws {
         let channel = try shell(
             "i=0; while [ $i -lt 300 ]; do echo \"line $i\" >&2; i=$((i+1)); done", limits: .init(errorTail: 64)

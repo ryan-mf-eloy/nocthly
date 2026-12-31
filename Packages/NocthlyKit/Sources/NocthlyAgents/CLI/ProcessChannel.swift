@@ -78,6 +78,8 @@ final class ProcessChannel: Sendable {
         var errorTail: [UInt8] = []
 
         var exit: ProcessExit?
+        /// Set once what the process wrote to its error output before it ended was read too.
+        var announcedExit: ProcessExit?
         var exitWaiters: [(id: UInt64, continuation: CheckedContinuation<ProcessExit?, Never>)] = []
         var stopSteps: ArraySlice<(after: Duration, signal: Int32?)> = []
         var nextStep: ContinuousClock.Instant?
@@ -280,7 +282,7 @@ final class ProcessChannel: Sendable {
         _ id: UInt64, _ continuation: CheckedContinuation<ProcessExit?, Never>, cancellable: Bool
     ) {
         let (waits, exit) = state.withLock { state -> (Bool, ProcessExit?) in
-            guard state.exit == nil, !(cancellable && Task.isCancelled) else { return (false, state.exit) }
+            guard state.announcedExit == nil, !(cancellable && Task.isCancelled) else { return (false, state.announcedExit) }
             state.exitWaiters.append((id, continuation))
             return (true, nil)
         }
@@ -310,16 +312,22 @@ final class ProcessChannel: Sendable {
 
     private func waitForEnd() {
         CLISystem.waitForEnd(of: processID)
-        let (exit, waiters) = state.withLock { state -> (ProcessExit, [CheckedContinuation<ProcessExit?, Never>]) in
+        state.withLock { state in
             // Whatever the program left running in its session, such as tool servers, ends with it.
             kill(-processID, SIGKILL)
-            let exit = CLISystem.reap(processID)
-            state.exit = exit
+            state.exit = CLISystem.reap(processID)
             state.nextStep = nil
             state.stopSteps = []
             wake(&state)
+        }
+    }
+
+    /// Only the thread that moves the bytes knows when the reason the process gave has been read.
+    private func announceExit() {
+        let (exit, waiters) = state.withLock { state -> (ProcessExit?, [CheckedContinuation<ProcessExit?, Never>]) in
+            state.announcedExit = state.exit
             defer { state.exitWaiters = [] }
-            return (exit, state.exitWaiters.map(\.continuation))
+            return (state.exit, state.exitWaiters.map(\.continuation))
         }
         waiters.forEach { $0.resume(returning: exit) }
     }
@@ -346,6 +354,7 @@ final class ProcessChannel: Sendable {
         var buffer = [UInt8](repeating: 0, count: 64 << 10)
         var sent = 0
         var giveUp: ContinuousClock.Instant?
+        var isAnnounced = false
 
         while true {
             let turn = state.withLock { state -> Turn in
@@ -361,6 +370,16 @@ final class ProcessChannel: Sendable {
                 inputDidClose()
             }
             if turn.hasExited {
+                if !isAnnounced {
+                    // All it wrote is already in the pipe. A few reads empty it, and a descendant that goes on writing
+                    // to it cannot hold the news back.
+                    for _ in 0..<8 {
+                        guard let descriptor = errors, case .bytes(let count) = readAvailable(descriptor, &buffer) else { break }
+                        keepErrors(buffer[..<count])
+                    }
+                    announceExit()
+                    isAnnounced = true
+                }
                 if output == nil, errors == nil { break }
                 if turn.reads {
                     let limit = giveUp ?? .now + limits.linger

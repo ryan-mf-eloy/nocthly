@@ -6,10 +6,7 @@ import Testing
 
 @MainActor
 private func speaking<Result>(_ language: AppLanguage, _ body: () throws -> Result) rethrows -> Result {
-    let before = AppLanguage.current
-    AppLanguage.current = language
-    defer { AppLanguage.current = before }
-    return try body()
+    try AppLanguage.speaking(language, body)
 }
 
 @MainActor
