@@ -1,0 +1,83 @@
+import Foundation
+import NocthlyCore
+import NocthlyDemo
+import Testing
+@testable import MeetingsFeature
+
+/// The language is global, so everything that reads it runs one test at a time.
+@Suite(.serialized) enum MeetingsFeatureSuite {}
+
+func inLanguage<Result>(_ language: AppLanguage, _ body: () throws -> Result) rethrows -> Result {
+    let previous = AppLanguage.current
+    AppLanguage.current = language
+    defer { AppLanguage.current = previous }
+    return try body()
+}
+
+enum Sample {
+    /// Friday, 15 January 2027, 10:42 in São Paulo.
+    static let clock = MeetingsClock.fixed(DemoData.now, timeZone: TimeZone(identifier: "America/Sao_Paulo"))
+    static let now = DemoData.now
+
+    static func meeting(_ title: String = "", app: String = "Zoom", ago: TimeInterval = 0, length: TimeInterval? = 1800, summary: String = "") -> Meeting {
+        let start = now.addingTimeInterval(-ago)
+        return Meeting(title: title, appName: app, startedAt: start, endedAt: length.map { start.addingTimeInterval($0) }, summary: summary)
+    }
+
+    static func event(_ title: String, in minutes: Double, lasting: Double = 30, isAllDay: Bool = false) -> CalendarEvent {
+        let start = now.addingTimeInterval(minutes * 60)
+        return CalendarEvent(id: title, title: title, start: start, end: start.addingTimeInterval(lasting * 60), isAllDay: isAllDay, calendarName: "Work", colorHex: "#7C7CFF")
+    }
+
+    static func line(_ text: String, at start: TimeInterval, by speaker: String? = "Marina", source: AudioSource = .others) -> TranscriptSegment {
+        TranscriptSegment(source: source, speaker: source == .me ? nil : speaker, text: text, start: start, end: start + 5)
+    }
+
+    static func live(_ record: MeetingRecord, _ status: LiveMeeting.Status = .listening) -> LiveMeeting { LiveMeeting(record: record, status: status) }
+}
+
+/// Records what the screen asks of the meeting service.
+final class RecordingControl: MeetingControlling {
+    struct Start: Hashable {
+        var call: DetectedMeeting?
+        var event: CalendarEvent?
+    }
+
+    let starts = MutexBox<[Start]>([])
+    let stops = MutexBox(0)
+    let current: MutexBox<LiveMeeting?>
+    private let startedID: UUID
+    private let answers: @Sendable (String) -> AsyncThrowingStream<String, any Error>
+
+    init(
+        current: LiveMeeting? = nil, startedID: UUID = UUID(),
+        answers: @escaping @Sendable (String) -> AsyncThrowingStream<String, any Error> = { _ in AsyncThrowingStream { $0.finish() } }
+    ) {
+        self.current = MutexBox(current)
+        self.startedID = startedID
+        self.answers = answers
+    }
+
+    func live() -> AsyncStream<LiveMeeting?> { AsyncStream { $0.yield(current.withLock { $0 }) } }
+    func mentions() -> AsyncStream<MeetingMention> { AsyncStream { $0.finish() } }
+    func detected() -> AsyncStream<DetectedMeeting?> { AsyncStream { $0.finish() } }
+    func start(_ meeting: DetectedMeeting?, event: CalendarEvent?) -> UUID {
+        starts.withLock { $0.append(Start(call: meeting, event: event)) }
+        return startedID
+    }
+    func stop() { stops.withLock { $0 += 1 } }
+    func takeShot() {}
+    func ask(_ question: String, about meetingID: UUID) -> AsyncThrowingStream<String, any Error> { answers(question) }
+    func summarize(meetingID: UUID) {}
+}
+
+/// Waits for work that other tasks finish, without a fixed pause.
+@MainActor
+func eventually(_ condition: () async -> Bool, sourceLocation: SourceLocation = #_sourceLocation) async {
+    for _ in 0..<400 {
+        if await condition() { return }
+        await Task.yield()
+        try? await Task.sleep(for: .milliseconds(2))
+    }
+    Issue.record("It never happened", sourceLocation: sourceLocation)
+}
