@@ -1,6 +1,6 @@
 # Teste no Mac
 
-O CI compila, testa e fotografa o app em um Mac virtual. Ele não tem notch, microfone, chamadas, suas contas nem tela de 120 Hz. Este roteiro cobre o que só um Mac de verdade mostra. Reserve cerca de 55 minutos.
+O CI compila, testa e fotografa o app em um Mac virtual. Ele não tem notch, microfone, chamadas, suas contas nem tela de 120 Hz. Este roteiro cobre o que só um Mac de verdade mostra. Reserve cerca de uma hora.
 
 Para cada item, anote **ok**, **falhou** (com o que apareceu) ou **não testei**. O que passar vira `pronto` no [ROADMAP](ROADMAP.md).
 
@@ -68,13 +68,16 @@ Faça uma chamada com outra pessoa, ou com você em outro aparelho, e **avise qu
 - [ ] Feche o app no meio de uma resposta e abra de novo: a conversa diz que ela foi interrompida.
 - [ ] Um servidor customizado e o Obsidian (plugin Local REST API), se você usa.
 
-## 5. Notas e capturas (6 min)
+## 5. Notas e capturas (9 min)
 
 - [ ] Digite, use `/`, `[[`, `⌘B`, cole uma imagem, marque uma tarefa. Acentos e o teclado de emoji funcionam.
 - [ ] Feche o painel no meio de uma frase e abra de novo: nada se perdeu.
 - [ ] Espelho em uma pasta do Obsidian: editar de um lado aparece do outro.
 - [ ] `⌃⌥4`: área, janela (espaço) e tela. Desenhe, desfoque, copie, salve.
 - [ ] `⌃⌥5`: grave 10 segundos com microfone e áudio do sistema, corte o começo, confira o som.
+- [ ] Antes de dar a Gravação de Tela, em uma captura: **Escolher só desta vez** abre o seletor do macOS e a captura sai. Anote se ele pediu a permissão mesmo assim.
+- [ ] Grave por uns 20 segundos e encerre o Nocthly à força. Ao abrir de novo, "Vídeo recuperado" aparece e o vídeo toca quase até o fim.
+- [ ] Ajustes > Privacidade > **Exportar tudo**: a pasta nova tem reuniões, notas, conversas e copiados que abrem.
 
 ## 6. Copiados (5 min)
 

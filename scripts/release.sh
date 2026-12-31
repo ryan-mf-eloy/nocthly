@@ -39,7 +39,9 @@ if [ -n "${NOTARY_KEY_P8:-}" ] && ! $is_developer_id; then
   echo "Apple only notarizes what is signed with a Developer ID Application certificate"; exit 1
 fi
 
-xcodebuild -project Nocthly.xcodeproj -scheme Nocthly -configuration Release \
+# Without the secrets: the build runs code of the packages, and none of it needs them.
+env -u SIGNING_CERT_P12 -u SIGNING_CERT_PASSWORD -u NOTARY_KEY_P8 -u NOTARY_KEY_ID -u NOTARY_ISSUER \
+  xcodebuild -project Nocthly.xcodeproj -scheme Nocthly -configuration Release \
   -derivedDataPath build/Release -destination 'generic/platform=macOS' \
   -disableAutomaticPackageResolution -skipMacroValidation -skipPackagePluginValidation \
   ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \

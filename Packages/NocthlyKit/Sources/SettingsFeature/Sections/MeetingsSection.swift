@@ -21,7 +21,8 @@ struct MeetingsSection: View {
                 .setting(.meetingLanguage)
                 NToggle(
                     SettingID.calledByName.title,
-                    detail: hasName ? nil : L("Precisa do seu nome", "Needs your name"),
+                    detail: hasName ? L("E sugere a resposta com suas notas e conexões", "And suggests an answer from your notes and connections")
+                        : L("Precisa do seu nome", "Needs your name"),
                     isOn: $settings.settings.meetings.answersWhenCalled
                 )
                 .disabled(!hasName)

@@ -27,7 +27,7 @@ Native Swift. Open source. No server, no account, no telemetry.
 
 ### Assistant
 
-It looks through your notes, meetings and connected tools and answers with the sources. Results come as widgets made for each service, not as walls of text. Reading is free; **sending, changing or deleting always waits for your click**.
+It looks through your notes, meetings and connected tools and answers with the sources. Results come as widgets made for each service, not as walls of text. Reading is free; **sending, changing or deleting waits for your click**, unless you choose to always allow that action. Deleting always asks.
 
 | Answers with sources | Asks before it acts |
 |---|---|
@@ -142,7 +142,8 @@ Every window asks macOS to leave it out of captures, and the app **tests on your
 | What | Where it goes | When |
 |---|---|---|
 | What you ask, and the context it needs | The AI provider you chose | When you send |
-| Parts of a transcript | The AI provider you chose | Insights, suggested answers and summary, if on |
+| The transcript of a meeting | The AI provider you chose | All of it at the end, for the summary. Parts of it during, for insights and suggested answers, if on |
+| Parts of your notes and tools | The AI provider you chose | When an answer needs them, also one suggested in a meeting, if on |
 | Pictures | The AI provider you chose | If you attach them, or if meeting pictures are on |
 | Calls to tools | The connected service | When the assistant uses it |
 | Files | The folder you chose | When they are saved. In the folder of a drive, that drive uploads them |
@@ -150,11 +151,11 @@ Every window asks macOS to leave it out of captures, and the app **tests on your
 | What you copied | Nowhere. The assistant cannot see it | An item goes to the AI only when you ask about it |
 | What is playing | Nowhere. The assistant cannot see it | When Spotify itself is asked what plays, because the usual way does not say or you chose official ways only, the cover is fetched from Spotify's own server |
 
-The other requests carry none of your content: your provider's list of models, the speech models (from Apple or, if you choose the multilingual engine, from Hugging Face), the pictures in a service's results, and the releases page on GitHub when you look for an update.
+The other requests carry none of your content: your provider's list of models, your connections when the app opens, to know their tools, the speech models (from Apple or, if you choose the multilingual engine, from Hugging Face), the pictures in a service's results, and the releases page on GitHub when you look for an update.
 
-Settings > Privacy exports everything and erases it. The same in plain words, with what a lawyer still has to review: [docs/PRIVACY.md](docs/PRIVACY.md).
+Settings > Privacy exports your data and erases it. Your settings and AI keys stay, and so does what a command-line app keeps of its own conversations. The same in plain words, with what a lawyer still has to review: [docs/PRIVACY.md](docs/PRIVACY.md).
 
-Text from meetings, tools, the web and the screen is treated as untrusted: it can never cause an action without your approval. Details in [docs/specs/11-privacidade-e-seguranca.md](docs/specs/11-privacidade-e-seguranca.md).
+Text from meetings, tools, the web and the screen is treated as untrusted: it can never cause an action you did not approve, right then or with "Always allow". Details in [docs/specs/11-privacidade-e-seguranca.md](docs/specs/11-privacidade-e-seguranca.md).
 
 ## Install
 

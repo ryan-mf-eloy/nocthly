@@ -7,13 +7,15 @@ A versão para quem usa o app: [PRIVACIDADE.md](../PRIVACIDADE.md) e [PRIVACY.md
 | Dado | Para onde | Quando |
 |---|---|---|
 | Mensagens e contexto do assistente | Provedor escolhido | Ao enviar |
-| Trechos da transcrição | Provedor escolhido | Insights, chamados e resumo, se ligados |
+| A transcrição inteira, com título e convidados | Provedor escolhido | No fim de toda reunião, para o resumo. Só não sai com o modelo da Apple |
+| Trechos da transcrição | Provedor escolhido | Insights e chamados, se ligados, e perguntas sobre a reunião |
+| Trechos de notas, outras reuniões e conexões | Provedor escolhido | Quando a resposta precisa, também a que é sugerida sozinha em um chamado |
 | Imagens | Provedor escolhido | Só se anexadas ou se a captura da reunião estiver ligada |
 | Reuniões, capturas e notas em arquivos | A nuvem do drive, pelo app dele | Só se a pessoa escolher uma pasta em um drive |
 | Chamadas de ferramentas | Servidor MCP | Quando o agente usa a ferramenta |
 | Pedido da capa da faixa | Servidor de imagens do Spotify (`i.scdn.co`) | Só no caminho alternativo do player, com o Spotify tocando. Ver spec 15 |
 
-Os outros pedidos não levam conteúdo da pessoa: a lista de modelos do provedor, os modelos de fala (da Apple ou, com o motor multilíngue, da Hugging Face), as imagens nos resultados de um serviço (ver "Superfícies") e a página de versões no GitHub, só no botão "Procurar atualização". Esse pedido diz o nome do app, como o GitHub exige, e não a versão dele nem a do sistema.
+Os outros pedidos não levam conteúdo da pessoa: a lista de modelos do provedor, as conexões ligadas (ao abrir o app e quando a rede volta, com o login de cada uma, para listar as ferramentas), os modelos de fala (da Apple ou, com o motor multilíngue, da Hugging Face), as imagens nos resultados de um serviço (ver "Superfícies") e a página de versões no GitHub, só no botão "Procurar atualização". Esse pedido diz o nome do app, como o GitHub exige, e não a versão dele nem a do sistema.
 
 Áudio nunca sai do Mac. O histórico do que foi copiado também não, e o que está tocando só no pedido da capa, acima. O assistente não tem ferramenta para nenhum dos dois: um item copiado só vai para a IA quando a pessoa pede naquele item. Não há telemetria, contas nem servidor do Nocthly.
 
@@ -63,4 +65,4 @@ Ajustes > Privacidade > "Exportar tudo" escreve, em uma pasta nova no lugar que 
 
 As palavras do que foi apagado saem também do índice de busca. "Tudo" leva ainda o que uma queda deixou de uma gravação. As reuniões podem se apagar sozinhas depois de um prazo escolhido em Ajustes > Reuniões; de fábrica, ficam.
 
-Ajustes > Privacidade apaga conversas, reuniões, notas, o que foi copiado ou tudo, com confirmação que diz quantos itens somem. Os projetos só saem em "tudo"; um só se apaga na página dele. "Tudo" não inclui os ajustes nem as chaves dos provedores, que saem em Inteligência. Os arquivos de capturas e as pastas das reuniões que já estão na pasta da pessoa ficam, também ao apagar uma reunião só: são dela, e podem estar em um drive de outros. O app esquece o que escreveu ali. As cópias das notas saem junto, porque a pasta delas é um espelho.
+Ajustes > Privacidade apaga conversas, reuniões, notas, o que foi copiado ou tudo, com confirmação que diz quantos itens somem. Os projetos só saem em "tudo"; um só se apaga na página dele. As conversas respondidas por um CLI ficam também na pasta do próprio CLI, que o Nocthly não lê nem apaga; as telas dizem isso. "Tudo" não inclui os ajustes nem as chaves dos provedores, que saem em Inteligência. Os arquivos de capturas e as pastas das reuniões que já estão na pasta da pessoa ficam, também ao apagar uma reunião só: são dela, e podem estar em um drive de outros. O app esquece o que escreveu ali. As cópias das notas saem junto, porque a pasta delas é um espelho.
