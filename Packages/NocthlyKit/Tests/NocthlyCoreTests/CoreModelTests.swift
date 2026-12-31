@@ -249,6 +249,13 @@ struct NoticeTimeTests {
         #expect(notch.state.peeks.map(\.title) == ["new call"])
     }
 
+    @Test func theSameNoticeTwiceStillLeavesByItself() async throws {
+        let mention = notice("You were called", 0.1)
+        notch.send(.show(mention))
+        notch.send(.show(mention))
+        try await until { notch.state.peeks.isEmpty }
+    }
+
     @Test func aNoticeUnderThePointerStaysAndKeepsItsPlace() async throws {
         let approval = notice("Allow?", nil), call = notice("You were called", 0.2)
         notch.send(.show(approval))

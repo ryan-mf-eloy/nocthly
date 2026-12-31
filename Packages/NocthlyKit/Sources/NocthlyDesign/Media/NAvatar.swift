@@ -65,7 +65,7 @@ public nonisolated struct PeopleColors: Hashable, Sendable {
     subscript(name: String) -> NColorValue? { indices[name.lowercased()].map(ServiceStyle.color(at:)) }
 }
 
-/// People side by side, each partly behind the next one, and how many more there are.
+/// People side by side, each a little behind the one before, and how many more there are.
 public struct NAvatarStack: View {
     private let names: [String]
     private let colors: PeopleColors
@@ -80,22 +80,24 @@ public struct NAvatarStack: View {
     }
 
     public var body: some View {
-        HStack(spacing: -side * 0.27) {
+        HStack(spacing: -overlap) {
             ForEach(Array(names.prefix(shown).enumerated()), id: \.offset) { index, name in
                 NAvatar(name: name, side: side, colors: colors)
-                    // A gap in the colour of the panel, as if cut out by the next one.
+                    // A gap in the colour of the panel, cut out of the next one.
                     .overlay { Circle().stroke(NTheme.panel, lineWidth: 1.5).padding(-0.75) }
                     .zIndex(Double(names.count - index))
             }
             if names.count > shown {
                 Text("+\(names.count - shown)")
                     .nText(.caption, NTheme.textSecondary)
-                    .padding(.leading, side * 0.27 + NTheme.Space.xs)
+                    .padding(.leading, overlap + NTheme.Space.xs)
             }
         }
         .accessibilityElement()
         .accessibilityLabel(names.formatted(.list(type: .and).locale(AppLanguage.current.locale)))
     }
 
+    /// Only the edge of the colour: with the gap, any more would hide part of the initials.
+    private var overlap: CGFloat { side * 0.12 }
     private var shown: Int { names.count > limit + 1 ? limit : names.count }
 }

@@ -12,9 +12,13 @@ extension ShellContext {
     var slots: NotchSlots {
         NotchSlots(
             background: { PanelBackground(settings: settings, backdrop: $0) },
-            expanded: { PanelView(context: self, route: $0) },
-            navigation: { 
-                NavigationBar(notch: notch, assistant: assistant, route: $0, onQuit: askToQuit).modifier(ShellStyle(settings: settings))
+            expanded: { PanelView(context: self, route: $0).equatable() },
+            navigation: {
+                NavigationBar(notch: notch, assistant: assistant, route: $0, onQuit: askToQuit)
+                    // The names of the icons show below them, and what floats never leaves the space it is given.
+                    .padding(.bottom, NavigationBar.roomForNames)
+                    .modifier(ShellStyle(settings: settings))
+                    .padding(.bottom, -NavigationBar.roomForNames)
             },
             compactLeading: { CompactLeading(context: self, activity: $0).modifier(ShellStyle(settings: settings)) },
             compactTrailing: { CompactTrailing(context: self, activity: $0).modifier(ShellStyle(settings: settings)) },

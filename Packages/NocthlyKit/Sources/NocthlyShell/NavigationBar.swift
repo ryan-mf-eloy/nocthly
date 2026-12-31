@@ -3,18 +3,17 @@ import NocthlyCore
 import NocthlyDesign
 import SwiftUI
 
-/// The floating pill below the panel: one icon per screen, with the name of the current one. Beside it, when the
-/// pointer comes near, the way to close the panel, or to keep it if a click outside closes it. In the settings there is
-/// also the way out of the app, which has no icon in the Dock and no menu to quit from.
+/// The floating pill below the panel: one icon per screen, with the name of the current one. Beside it the way to close
+/// the panel, or to keep it if a click outside closes it. In the settings there is also the way out of the app, which has
+/// no icon in the Dock and no menu to quit from.
 struct NavigationBar: View {
     let notch: NotchModel
     let assistant: AssistantSession
     let route: NotchRoute
     let onQuit: @MainActor () -> Void
-    @State private var isHovered = false
 
     var body: some View {
-        HStack(spacing: NTheme.Space.xs + 2) {
+        HStack(spacing: Self.spacing) {
             NPill(
                 NotchRoute.Tab.allCases.map { NOption($0, $0.title, symbol: $0.symbol, hasBadge: $0 == .assistant && assistant.hasNews) },
                 selection: route.tab, label: L("Telas do Nocthly", "Nocthly screens")
@@ -23,21 +22,21 @@ struct NavigationBar: View {
                 notch.send(.open(NotchRoute(tab: tab)))
             }
             round(side)
-            // Kept in its place, so the bar does not move when the pointer arrives.
-            .opacity(isHovered || notch.isPinned ? 1 : 0)
             if route.tab == .settings {
                 round(NIconButton("power", label: L("Encerrar o Nocthly", "Quit Nocthly"), kind: .ghost, side: Self.side, action: onQuit))
                     .transition(.opacity.combined(with: .scale(scale: 0.8)))
             }
         }
-        // As much room at the left as the pin takes at the right: the pill stays under the camera.
-        .padding(.leading, Self.side + NTheme.Space.xs + 2)
-        .onHover { isHovered = $0 }
-        .nAnimation(.control, value: isHovered)
+        // As much room at the left as the buttons take at the right: the pill stays under the camera.
+        .padding(.leading, (Self.side + Self.spacing) * (route.tab == .settings ? 2 : 1))
+        .environment(\.nHasKeyboard, notch.hasKeyboard)
         .nAnimation(.route, value: route.tab)
     }
 
+    /// What the name of an icon needs below the bar: its bubble, the gap above it and the margin below it.
+    static let roomForNames: CGFloat = 40
     private static let side: CGFloat = 36
+    private static let spacing = NTheme.Space.xs + 2
 
     private var side: NIconButton {
         guard notch.closesOnOutsideClick else {
