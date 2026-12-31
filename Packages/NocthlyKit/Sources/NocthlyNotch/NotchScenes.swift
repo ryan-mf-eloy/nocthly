@@ -65,8 +65,8 @@ public enum NotchScenes {
     private static func sampleSlots(notch: CGSize) -> NotchSlots {
         NotchSlots(
             background: { _ in Color.black },
-            expanded: { SamplePanel(route: $0, notch: notch) },
-            navigation: { SampleNavigation(current: $0.tab) },
+            expanded: { SamplePanel(route: $0, notch: notch).nocthlyEnvironment() },
+            navigation: { SampleNavigation(current: $0.tab).nocthlyEnvironment() },
             compactLeading: { activity in
                 if case .recording = activity {
                     Circle().fill(.red).frame(width: 9, height: 9)
@@ -103,35 +103,54 @@ struct SampleDesktop: View {
     }
 }
 
+/// Enough of a screen to fill the panel. The real ones are in the scenes of the shell, which knows them.
 private struct SamplePanel: View {
     let route: NotchRoute
-    let notch: CGSize
+    @State private var notch: NotchModel
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text(title).font(.system(size: 15, weight: .semibold))
-                Spacer()
-                Image(systemName: "pin").foregroundStyle(.white.opacity(0.62))
-            }
-            .frame(height: notch.height)
-            HStack(spacing: 12) {
-                ForEach(0..<3, id: \.self) { _ in
-                    RoundedRectangle(cornerRadius: 16, style: .continuous).fill(.white.opacity(0.07))
-                }
-            }
-        }
-        .padding([.horizontal, .bottom], 20)
-        .foregroundStyle(.white)
+    init(route: NotchRoute, notch size: CGSize) {
+        self.route = route
+        let model = NotchModel()
+        model.notchSize = size
+        _notch = State(initialValue: model)
     }
 
-    private var title: String {
-        switch route.tab {
-        case .home: L("Início", "Home")
-        case .meetings: L("Reuniões", "Meetings")
-        case nil: L("Bem-vindo", "Welcome")
-        default: "Nocthly"
+    var body: some View {
+        if route.tab == nil {
+            VStack(spacing: NTheme.Space.l) {
+                NocthlyFace(mood: .neutral).frame(width: 44, height: 44)
+                Text(L("Eu moro aqui em cima.", "I live up here.")).nText(.heading, NTheme.textPrimary)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            NScreen(notch, title: route.tab?.sampleTitle) {
+                NIconButton("ellipsis", label: L("Mais", "More")) {}
+            } content: {
+                VStack(spacing: 0) {
+                    ForEach(0..<rows.count, id: \.self) { index in
+                        let row = rows[index]
+                        HStack(spacing: NTheme.Space.m) {
+                            Image(systemName: row.symbol).font(NTheme.Fonts.symbol(12)).foregroundStyle(NTheme.textSecondary).frame(width: 18)
+                            Text(row.name).nText(.body, NTheme.textPrimary)
+                            Spacer()
+                            Text(verbatim: row.time).nText(.caption, NTheme.textTertiary)
+                        }
+                        .frame(height: 30)
+                    }
+                }
+                .padding(.horizontal, NTheme.Space.inset)
+                .padding(.top, NTheme.Space.m)
+                .frame(maxHeight: .infinity, alignment: .top)
+            }
         }
+    }
+
+    private var rows: [(symbol: String, name: String, time: String)] {
+        [
+            ("waveform", L("Revisão de lançamento", "Launch review"), "10:00"),
+            ("doc.text", L("Checklist de lançamento", "Launch checklist"), "9:42"),
+            ("bubble", L("Pendências do lançamento", "What is left for the launch"), "9:15"),
+        ]
     }
 }
 
@@ -139,28 +158,43 @@ private struct SampleNavigation: View {
     let current: NotchRoute.Tab?
 
     var body: some View {
-        HStack(spacing: 4) {
-            ForEach(NotchRoute.Tab.allCases, id: \.self) { tab in
-                Image(systemName: symbol(for: tab))
-                    .font(.system(size: 13, weight: .medium))
-                    .frame(width: 32, height: 28)
-                    .background(.white.opacity(tab == current ? 0.13 : 0), in: .capsule)
-                    .foregroundStyle(.white.opacity(tab == current ? 1 : 0.62))
-            }
+        HStack(spacing: NTheme.Space.xs + 2) {
+            NPill(
+                NotchRoute.Tab.allCases.map { NOption($0, $0.sampleTitle, symbol: $0.sampleSymbol) }, selection: current,
+                label: L("Telas do Nocthly", "Nocthly screens")
+            ) { _ in }
+            NIconButton("chevron.up", label: L("Fechar", "Close"), kind: .ghost, side: 36) {}
+                .background(NTheme.panel, in: Circle())
+                .overlay { Circle().strokeBorder(NTheme.line, lineWidth: NTheme.hairline) }
         }
-        .padding(4)
-        .background(.black, in: .capsule)
+        .padding(.leading, 36 + NTheme.Space.xs + 2)
+    }
+}
+
+/// The same words and symbols as the navigation of the shell.
+private extension NotchRoute.Tab {
+    var sampleTitle: String {
+        switch self {
+        case .home: L("Início", "Home")
+        case .assistant: L("Assistente", "Assistant")
+        case .meetings: L("Reuniões", "Meetings")
+        case .notes: L("Notas", "Notes")
+        case .captures: L("Capturas", "Captures")
+        case .clipboard: L("Copiados", "Clipboard")
+        case .connections: L("Conexões", "Connections")
+        case .settings: L("Ajustes", "Settings")
+        }
     }
 
-    private func symbol(for tab: NotchRoute.Tab) -> String {
-        switch tab {
+    var sampleSymbol: String {
+        switch self {
         case .home: "house"
-        case .assistant: "sparkles"
+        case .assistant: "bubble"
         case .meetings: "waveform"
-        case .notes: "note.text"
-        case .captures: "camera.viewfinder"
+        case .notes: "doc.text"
+        case .captures: "viewfinder"
         case .clipboard: "doc.on.clipboard"
-        case .connections: "puzzlepiece.extension"
+        case .connections: "square.grid.2x2"
         case .settings: "gearshape"
         }
     }

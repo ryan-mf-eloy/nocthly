@@ -63,6 +63,8 @@ public final class CaptureFlow {
     @ObservationIgnored private var work: Task<Void, Never>?
     /// What macOS did not allow. It goes on by itself once it is allowed.
     @ObservationIgnored private var refused: (purpose: CapturePurpose, mode: CaptureMode)?
+    /// macOS asked for the permission even for what was chosen in its own picker, so the picker is no way around it here.
+    @ObservationIgnored private var isPickerRefused = false
     @ObservationIgnored private var stopping: Task<Void, Never>?
     @ObservationIgnored private var panel: PanelMemory?
     @ObservationIgnored private var recordingStart: Date?
@@ -92,7 +94,7 @@ public final class CaptureFlow {
 
     // MARK: Life
 
-    /// Follows the recorder and the displays. Call it once at launch.
+    /// Follows the recorder and the displays, and saves what a crash left of a recording. Call it once at launch.
     public func start() {
         guard listeners.isEmpty else { return }
         let states = services.capture.recordingState()
@@ -103,6 +105,12 @@ public final class CaptureFlow {
             let interruptions = detailed.recordingInterruptions()
             listeners.append(Task { [weak self] in
                 for await interruption in interruptions { await self?.recordingInterrupted(interruption) }
+            })
+            let capture = settings.settings.capture
+            listeners.append(Task { [weak self] in
+                let items = await detailed.recoverRecordings(settings: capture)
+                for item in items { _ = await self?.add(item) }
+                if let last = items.last { self?.show(CapturePeeks.recovered(last), about: last) }
             })
         }
         screenObserver = NotificationCenter.default.addObserver(
@@ -197,7 +205,7 @@ public final class CaptureFlow {
         refused = (purpose, mode)
         panel = nil
         notch.send(.close)
-        notch.send(.show(CapturePeeks.screenPermission()))
+        notch.send(.show(CapturePeeks.screenPermission(canPick: detailed != nil && !isPickerRefused)))
     }
 
     private func showPicker(_ purpose: CapturePurpose, _ mode: CaptureMode, windows: [CapturableWindow]) {
@@ -320,6 +328,51 @@ public final class CaptureFlow {
         }
     }
 
+    // MARK: The picker of macOS
+
+    /// A capture without the permission: what the person points at in the window of macOS is what they allow.
+    private func pickWithSystem(isWarned: Bool) {
+        guard phase == .idle, let detailed, let purpose = refused?.purpose, purpose == .screenshot || !isRecording else { return }
+        let session = UUID()
+        self.session = session
+        phase = .preparing
+        work = Task { [weak self, services] in
+            if !isWarned, await services.meetingControl.isInCall() {
+                guard let self, self.session == session else { return }
+                finishSession()
+                return notch.send(.show(CapturePeeks.systemPickerShows()))
+            }
+            let picked: Result<CaptureTarget?, any Error>
+            do { picked = .success(try await detailed.pickWithSystem()) } catch { picked = .failure(error) }
+            await self?.picked(picked, for: purpose, session: session)
+        }
+    }
+
+    private func picked(_ result: Result<CaptureTarget?, any Error>, for purpose: CapturePurpose, session: UUID) async {
+        guard self.session == session else { return }
+        do {
+            guard let target = try result.get() else { return finishSession() }
+            phase = .capturing
+            // The picker takes a moment to leave the screen.
+            await dependencies.pause(.milliseconds(400))
+            switch purpose {
+            case .screenshot:
+                let image = try await still(target)
+                finishSession()
+                await keep(image)
+            case .recording:
+                await startRecording(target, isPicked: true)
+                finishSession()
+            }
+        } catch CaptureError.screenPermissionDenied {
+            isPickerRefused = true
+            explainScreenPermission(purpose, .window)
+        } catch {
+            finishSession()
+            notch.send(.show(CapturePeeks.notCaptured(error)))
+        }
+    }
+
     private func still(_ target: CaptureTarget) async throws -> CapturedImage {
         let showsCursor = settings.settings.capture.showsCursorInScreenshots
         if let detailed { return try await detailed.still(target, showsCursor: showsCursor) }
@@ -399,7 +452,7 @@ public final class CaptureFlow {
         finishSession()
     }
 
-    private func startRecording(_ target: CaptureTarget) async {
+    private func startRecording(_ target: CaptureTarget, isPicked: Bool = false) async {
         lastTarget = target
         recordsElsewhere = false
         var capture = settings.settings.capture
@@ -416,6 +469,7 @@ public final class CaptureFlow {
             refused = (.recording, target.mode)
             notch.send(.show(CapturePeeks.microphonePermission()))
         } catch CaptureError.screenPermissionDenied {
+            if isPicked { isPickerRefused = true }
             explainScreenPermission(.recording, target.mode)
         } catch {
             notch.send(.show(CapturePeeks.notRecorded(error)))
@@ -451,7 +505,7 @@ public final class CaptureFlow {
         do {
             let item = try await services.capture.stopRecording()
             guard await add(item) else { return }
-            if recordsElsewhere { return show(CapturePeeks.savedElsewhere(item), about: item) }
+            if recordsElsewhere || isElsewhere(item) { return show(CapturePeeks.savedElsewhere(item), about: item) }
             // The history on screen shows the new video by itself.
             guard !isLibraryOpen else { return }
             show(CapturePeeks.recording(item), about: item)
@@ -460,6 +514,12 @@ public final class CaptureFlow {
         } catch {
             notch.send(.show(CapturePeeks.recordingNotSaved(error)))
         }
+    }
+
+    /// The folder chosen for captures went away while it was being recorded.
+    private func isElsewhere(_ item: CaptureItem) -> Bool {
+        guard let folder = settings.settings.capture.folder else { return false }
+        return item.fileURL.deletingLastPathComponent().standardizedFileURL.path != folder.standardizedFileURL.path
     }
 
     private func recordingInterrupted(_ interruption: RecordingInterruption) async {
@@ -561,6 +621,8 @@ public final class CaptureFlow {
         case .allowScreen: allow(.screenRecording)
         case .allowMicrophone: allow(.microphone)
         case .recordWithoutMicrophone: recordWithoutMicrophone()
+        case .pickWithSystem: pickWithSystem(isWarned: false)
+        case .pickWithSystemAnyway: pickWithSystem(isWarned: true)
         }
         return true
     }
@@ -576,7 +638,7 @@ public final class CaptureFlow {
         case .text: Task { await copyText(of: item) }
         case .ask: Task { await askAssistant(about: item) }
         case .reveal: services.system.revealInFinder(item.fileURL)
-        case .allowScreen, .allowMicrophone, .recordWithoutMicrophone: break
+        case .allowScreen, .allowMicrophone, .recordWithoutMicrophone, .pickWithSystem, .pickWithSystemAnyway: break
         }
     }
 

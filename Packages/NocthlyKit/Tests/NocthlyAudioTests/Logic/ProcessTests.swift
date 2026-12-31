@@ -262,3 +262,45 @@ struct MeetingTitleTests {
         #expect(MeetingTitle.service(in: ["Inbox - Gmail", title]) == service)
     }
 }
+
+struct ProcessOwnerTests {
+    /// Safari (10) with a web page, Zoom (20) with a helper, a terminal (30) with a shell and a program.
+    private func owner(responsible: [Int32: Int32]? = [12: 10]) -> ProcessOwner {
+        let paths: [Int32: String] = [
+            10: "/Applications/Safari.app", 12: "/System/Library/Frameworks/WebKit.framework/XPCServices/com.apple.WebKit.GPU.xpc",
+            20: "/Applications/zoom.us.app", 21: "/Applications/zoom.us.app/Contents/Frameworks/caphost.app",
+            30: "/System/Applications/Utilities/Terminal.app", 31: "/bin/zsh", 32: "/opt/homebrew/bin/ffmpeg",
+        ]
+        let apps: [Int32: String] = [10: "com.apple.Safari", 20: "us.zoom.xos", 30: "com.apple.Terminal"]
+        let bundles = [
+            "/Applications/Safari.app": "com.apple.Safari", "/Applications/zoom.us.app": "us.zoom.xos",
+            "/System/Applications/Utilities/Terminal.app": "com.apple.Terminal",
+        ]
+        let parents: [Int32: Int32] = [10: 1, 12: 1, 20: 1, 21: 1, 30: 1, 31: 30, 32: 31]
+        var owner = ProcessOwner(path: { paths[$0] }, bundleID: { bundles[$0] }, parent: { parents[$0] }, app: { apps[$0] })
+        if let responsible { owner.responsible = { responsible[$0] } }
+        return owner
+    }
+
+    @Test func documentedWaysNameTheAppOfHelpersAndChildren() {
+        let owner = owner(responsible: [:])
+        #expect(owner.find(for: 20, "us.zoom.xos") == "us.zoom.xos")
+        #expect(owner.find(for: 21, "us.zoom.caphost") == "us.zoom.xos")
+        #expect(owner.find(for: 32, nil) == "com.apple.Terminal")
+        #expect(owner.find(for: 12, "com.apple.WebKit.GPU") == nil)
+    }
+
+    @Test func theServiceOfAWebPageIsAskedOfMacOS() {
+        #expect(owner().find(for: 12, "com.apple.WebKit.GPU") == "com.apple.Safari")
+    }
+
+    @Test func whenMacOSNoLongerTellsAWebPageIsSafaris() {
+        #expect(owner(responsible: nil).find(for: 12, "com.apple.WebKit.GPU") == "com.apple.Safari")
+        #expect(owner(responsible: nil).find(for: 99, "com.apple.audio.something") == nil)
+    }
+
+    @Test func theOutermostAppCounts() {
+        #expect(ProcessOwner.outermostApp(of: "/Applications/A.app/Contents/Frameworks/B.app/Contents/MacOS/B") == "/Applications/A.app")
+        #expect(ProcessOwner.outermostApp(of: "/usr/libexec/avconferenced") == nil)
+    }
+}

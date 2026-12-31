@@ -89,6 +89,11 @@ final class FakeCapture: DetailedCaptureService {
         var recordingFolder: URL?
         var stops = 0
         var isHurried = false
+        /// What a crash left.
+        var recovered: [CaptureItem] = []
+        /// What the person chooses in the picker of macOS.
+        var picked: Result<CaptureTarget?, CaptureError> = .success(nil)
+        var picks = 0
     }
 
     let files: CaptureFiles
@@ -140,6 +145,18 @@ final class FakeCapture: DetailedCaptureService {
 
     func recordingState() -> AsyncStream<RecordingState> { states.stream(startingWith: .idle) }
     func recordingInterruptions() -> AsyncStream<RecordingInterruption> { interruptions.stream() }
+    func recoverRecordings(settings: AppSettings.Capture) async -> [CaptureItem] {
+        state.withLock { state in
+            defer { state.recovered = [] }
+            return state.recovered
+        }
+    }
+    func pickWithSystem() async throws -> CaptureTarget? {
+        try state.withLock { state in
+            state.picks += 1
+            return state.picked
+        }.get()
+    }
     func hurry() { state.withLock { $0.isHurried = true } }
     func recognizeText(in imageData: Data) async throws -> String { state.withLock(\.text) }
 }

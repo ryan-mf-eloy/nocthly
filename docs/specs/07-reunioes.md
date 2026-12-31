@@ -11,6 +11,7 @@
 ## Áudio
 
 - Outros: `CATapDescription` com os processos do app (principal e auxiliares), dispositivo agregado privado e IOProc fora da thread principal. Sem app definido, todo o sistema menos o Nocthly.
+- **De qual app é um processo** (`ProcessOwner`). Primeiro o que a Apple documenta: o identificador que o Core Audio dá, o app em volta do programa (`SecCodeCopyPath`) e os processos pais (`sysctl`). Isso resolve auxiliares e filhos. O som de uma página no Safari, ou em qualquer app com WebKit, sai de um serviço do sistema que não é filho de ninguém, e só uma função privada (`responsibility_get_pid_responsible_for_pid`) diz de quem ele é: a documentada, `responsible_audit_token`, exige ser cliente do Endpoint Security. Ela é a última a ser consultada. Se um macOS a tirar, esse serviço passa a contar como do Safari, o que pode errar o app.
 - Eu: `AVAudioEngine`, sem processamento de voz (ele abaixa o som dos outros apps).
 - Ordem: abrir o microfone, esperar a rota estabilizar, criar o tap. Refazer o tap quando a saída, a taxa ou os processos mudarem.
 - **Permissão do áudio do sistema.** Só um tap que começa faz o macOS perguntar. Se ninguém responder em um minuto, o Core Audio para de funcionar no processo que começou o tap. Por isso quem pergunta é uma segunda cópia do executável (`--check-system-audio`), que não abre nada e sai com a resposta. O macOS a trata como o próprio app. A mesma cópia confere o estado depois.

@@ -18,7 +18,8 @@ struct CaptureSamples {
     let frames: [CGImage]
     let desktop: CGImage
 
-    static let desktopSize = CGSize(width: 1000, height: 640)
+    /// As wide as the display that takes the pictures lets it be.
+    static let desktopSize = CGSize(width: 976, height: 640)
 
     init(now: Date = Date()) {
         func picture(_ view: some View, _ size: CGSize = CGSize(width: 720, height: 450), scale: CGFloat = 2) -> CGImage {

@@ -93,6 +93,52 @@ public struct CaptureFiles: Sendable {
         }
     }
 
+    /// Puts a copy of a finished video where captures go. When the folder does not take it, because its drive is gone, full or
+    /// too slow, the next one does: the one for captures, the general one, this Mac.
+    /// - Parameter isUrgent: gives a drive only a few seconds.
+    func keep(_ video: URL, named name: String, settings: AppSettings.Capture, isUrgent: Bool = false) async throws -> URL {
+        var general = settings
+        general.folder = nil
+        for settings in settings.folder == nil ? [general] : [settings, general] {
+            guard let folder = try? folder(for: settings) else { continue }
+            if let url = try? await Self.copy(video, named: name, to: folder, isUrgent: isUrgent) { return url }
+            // Nothing after this Mac.
+            if folder == fallback { break }
+        }
+        do {
+            return try await Self.copy(video, named: name, to: fallbackFolder(tells: root() != nil), isUrgent: false)
+        } catch {
+            throw error as? CaptureError ?? CaptureError.saveFailed(error.localizedDescription)
+        }
+    }
+
+    /// Under another name until all of it is there, so that nobody finds half a video.
+    private static func copy(_ video: URL, named name: String, to folder: URL, isUrgent: Bool) async throws -> URL {
+        let size = try video.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+        // As slow as a drive over a poor network can be.
+        let limit = isUrgent ? 10 : 60 + size / 1_000_000
+        let isLate = MutexBox(false)
+        do {
+            return try await FolderAccess.run(in: folder, within: .seconds(limit)) {
+                let part = folder.appending(path: ".\(UUID().uuidString).part", directoryHint: .notDirectory)
+                defer { try? FileManager.default.removeItem(at: part) }
+                try FileManager.default.copyItem(at: video, to: part)
+                let copied = try part.resourceValues(forKeys: [.fileSizeKey]).fileSize
+                guard copied == size, !isLate.withLock({ $0 }) else { throw CocoaError(.fileWriteUnknown) }
+                while true {
+                    let url = unusedURL(named: name, extension: video.pathExtension, in: folder)
+                    do {
+                        try FileManager.default.moveItem(at: part, to: url)
+                        return url
+                    } catch let error as CocoaError where error.code == .fileWriteFileExists { continue }
+                }
+            }
+        } catch {
+            isLate.withLock { $0 = true }
+            throw error
+        }
+    }
+
     /// "Captura 2026-07-30 às 14.32.10". The date sorts, and nothing in the name needs escaping.
     static func baseName(
         for kind: CaptureItem.Kind, at date: Date, language: AppLanguage = .current, timeZone: TimeZone = .current

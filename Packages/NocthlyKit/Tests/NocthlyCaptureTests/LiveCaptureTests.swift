@@ -57,7 +57,8 @@ struct LiveCaptureTests {
     func recordsAVideo() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "NocthlyLive-\(UUID().uuidString)", directoryHint: .isDirectory)
         defer { try? FileManager.default.removeItem(at: folder) }
-        let service = ScreenCaptureService(files: CaptureFiles(defaultFolder: folder))
+        let shelf = RecordingShelf(folder: folder.appending(path: "shelf", directoryHint: .isDirectory))
+        let service = ScreenCaptureService(files: CaptureFiles(defaultFolder: folder), shelf: shelf)
         var settings = AppSettings.Capture()
         settings.recordingQuality = .small
         settings.recordsSystemAudio = false
@@ -71,6 +72,8 @@ struct LiveCaptureTests {
             #expect(item.pixelWidth.isMultiple(of: 2) && item.pixelHeight.isMultiple(of: 2))
             #expect((item.duration ?? 0) > 0)
             #expect(FileManager.default.fileExists(atPath: item.fileURL.path(percentEncoded: false)))
+            #expect(item.fileURL.pathExtension == "mp4")
+            #expect(shelf.abandoned().isEmpty)
         }
     }
 }

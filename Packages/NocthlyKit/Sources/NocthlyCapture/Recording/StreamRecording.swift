@@ -4,49 +4,57 @@ import Foundation
 import NocthlyCore
 import ScreenCaptureKit
 
-/// A ScreenCaptureKit stream that writes straight to a video file.
+/// A ScreenCaptureKit stream that is written to this Mac and goes to its folder once it is whole.
 ///
-/// `@unchecked Sendable`: `SCStream` and `SCRecordingOutput` are not marked as Sendable, but they are created here,
-/// never replaced, and their methods may be called from any thread. All state that changes lives in `events`.
+/// `@unchecked Sendable`: `SCStream` is not marked as Sendable, but it is created here, never replaced, and its methods may
+/// be called from any thread. All state that changes lives in `events` and `writer`.
 final class StreamRecording: RecordingEngine, @unchecked Sendable {
     private let stream: SCStream
-    private let output: SCRecordingOutput
+    private let writer: RecordingWriter
     private let events: RecordingEvents
-    private let fileURL: URL
+    private let slot: RecordingShelf.Slot
+    private let keeper: RecordingKeeper
+    private let settings: AppSettings.Capture
     private let startedAt: Date
     private let activity: any NSObjectProtocol
-    /// Arrives when there is no time left for anything but the file.
-    private let haste: Promise<Void>
+    /// Keeps what the person chose in the picker of macOS open for this app.
+    private let choice: PickedContent?
 
-    init(_ target: CaptureTarget, settings: AppSettings.Capture, files: CaptureFiles, haste: Promise<Void>) async throws {
+    init(
+        _ target: CaptureTarget, settings: AppSettings.Capture, shelf: RecordingShelf, keeper: RecordingKeeper,
+        find: (CaptureTarget) async throws -> CaptureSource
+    ) async throws {
         if settings.recordsMicrophone, await !AVAudioApplication.requestRecordPermission() {
             throw CaptureError.microphonePermissionDenied
         }
-        let now = Date()
-        let folder = try files.folder(for: settings)
-        let source = try await CaptureSource(target)
-
-        let configuration = SCRecordingOutputConfiguration()
+        // The person hears now, and not at the end, that the folder chosen for captures is not there. The general one has
+        // somewhere else to go.
+        if settings.folder != nil { _ = try keeper.files.folder(for: settings) }
+        let source = try await find(target)
         let plan = try RecordingPlan(
             contentSize: source.contentSize, region: source.region, scale: source.scale, quality: settings.recordingQuality,
             framesPerSecond: settings.framesPerSecond,
-            supportsHEVC: configuration.availableVideoCodecTypes.contains(.hevc)
+            // What macOS itself would record the screen with on this Mac.
+            supportsHEVC: SCRecordingOutputConfiguration().availableVideoCodecTypes.contains(.hevc)
         )
-        let isMP4 = configuration.availableOutputFileTypes.contains(.mp4)
-        let fileURL = CaptureFiles.unusedURL(
-            named: CaptureFiles.baseName(for: .recording, at: now), extension: isMP4 ? "mp4" : "mov", in: folder
-        )
-        configuration.outputURL = fileURL
-        configuration.outputFileType = isMP4 ? .mp4 : .mov
-        configuration.videoCodecType = plan.codec == .hevc ? .hevc : .h264
-
+        let slot = try shelf.add()
         let events = RecordingEvents(target: target)
+        let sounds: [SCStreamOutputType] = (settings.recordsSystemAudio ? [.audio] : []) + (settings.recordsMicrophone ? [.microphone] : [])
+        do {
+            let writer = try RecordingWriter(plan, sounds: sounds, to: slot.movie) { events.ended.fulfill(.failed($0)) }
+            stream = SCStream(filter: source.filter, configuration: source.recordingConfiguration(plan, settings: settings), delegate: events)
+            for type in [.screen] + sounds { try stream.addStreamOutput(writer, type: type, sampleHandlerQueue: writer.queue) }
+            self.writer = writer
+        } catch {
+            slot.remove()
+            throw CaptureError(screenCapture: error)
+        }
         self.events = events
-        self.haste = haste
-        startedAt = now
-        self.fileURL = fileURL
-        output = SCRecordingOutput(configuration: configuration, delegate: events)
-        stream = SCStream(filter: source.filter, configuration: source.recordingConfiguration(plan, settings: settings), delegate: events)
+        self.slot = slot
+        self.keeper = keeper
+        self.settings = settings
+        choice = source.choice
+        startedAt = Date()
         // Nobody touches the Mac while recording a talk; the display must not turn off.
         activity = ProcessInfo.processInfo.beginActivity(
             options: [.userInitiated, .idleDisplaySleepDisabled], reason: "Screen recording"
@@ -57,16 +65,16 @@ final class StreamRecording: RecordingEngine, @unchecked Sendable {
 
     func start() async throws {
         do {
-            try stream.addRecordingOutput(output)
+            try writer.start()
             try await stream.startCapture()
         } catch {
             throw CaptureError(screenCapture: error)
         }
         events.captureStarted.fulfill(())
-        // Capture is running at this point. The file normally follows within a frame or two; if that report is late
-        // the recording goes on, and `finish` checks what was really written.
-        _ = await events.started.value(within: .seconds(3))
-        if case .failure(let error)? = events.fileCompleted.current { throw error }
+        // Capture is running at this point. The first frame normally follows at once; if it is late the recording goes on,
+        // and `finish` checks what was really written.
+        _ = await writer.started.value(within: .seconds(3))
+        if let detail = writer.failed.current { throw CaptureError.saveFailed(detail) }
     }
 
     func interruption() async -> RecordingInterruption.Reason? {
@@ -74,57 +82,40 @@ final class StreamRecording: RecordingEngine, @unchecked Sendable {
     }
 
     func finish() async throws -> CaptureItem {
-        await stop()
-        // The file is complete only after this report, which takes longer for long recordings.
-        // After a failure it may never come, and what matters is what reached the disk.
-        let limit: Duration = events.streamStopped.current == nil ? .seconds(60) : .seconds(10)
-        let completion = await events.fileCompleted.value(within: limit)
-        await joinAudio()
+        let end = await stop()
+        guard await writer.finish(at: end) else {
+            slot.remove()
+            throw CaptureError.emptyRecording
+        }
         do {
-            let video = try await VideoFile(url: fileURL)
-            return CaptureItem(
-                kind: .recording, fileURL: fileURL, createdAt: startedAt,
-                pixelWidth: video.size.width, pixelHeight: video.size.height, duration: video.duration
-            )
+            return try await keeper.keep(slot, startedAt: startedAt, settings: settings)
         } catch {
-            // A container without frames is only a few hundred bytes. Anything larger stays, it may be repairable.
-            let size = (try? fileURL.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
-            if size < 4096 { try? FileManager.default.removeItem(at: fileURL) }
-            if case .failure(let failure)? = completion { throw failure }
-            throw size < 4096 ? CaptureError.emptyRecording : error
+            // A file nobody can open is told by what stopped it.
+            if error as? CaptureError == .unreadableVideo, let detail = writer.failed.current { throw CaptureError.saveFailed(detail) }
+            throw error
         }
     }
 
-    private func joinAudio() async {
-        guard haste.current == nil else { return }
-        let joining = Task { [fileURL] in await AudioTracks.mixDown(fileURL) }
-        let watch = Task { [haste] in if await haste.value() != nil { joining.cancel() } }
-        await joining.value
-        watch.cancel()
-    }
-
     func discard() async {
-        await stop()
-        if events.captureStarted.current != nil { _ = await events.fileCompleted.value(within: .seconds(5)) }
-        try? FileManager.default.removeItem(at: fileURL)
+        _ = await writer.finish(at: await stop())
+        slot.remove()
     }
 
-    private func stop() async {
+    /// - Returns: when it ended, on the clock of the stream.
+    private func stop() async -> CMTime {
         events.ended.fulfill(nil)
-        guard events.captureStarted.current != nil, events.streamStopped.current == nil else { return }
+        let end = (stream.synchronizationClock ?? .hostTimeClock).time
+        guard events.captureStarted.current != nil, events.streamStopped.current == nil else { return end }
         // Fails only if the stream stopped by itself in this very moment, which is just as good.
         try? await stream.stopCapture()
+        return end
     }
 }
 
-/// Receives the callbacks of the stream and of the file, on whatever queue ScreenCaptureKit uses.
-final class RecordingEvents: NSObject, SCStreamDelegate, SCRecordingOutputDelegate, Sendable {
+/// Receives the callbacks of the stream, on whatever queue ScreenCaptureKit uses.
+final class RecordingEvents: NSObject, SCStreamDelegate, Sendable {
     /// The stream runs; set by `StreamRecording`.
     let captureStarted = Promise<Void>()
-    /// The file is being written.
-    let started = Promise<Void>()
-    /// Success once the file is closed.
-    let fileCompleted = Promise<Result<Void, CaptureError>>()
     /// Why the recording ended; `nil` when this app ended it.
     let ended = Promise<RecordingInterruption.Reason?>()
     let streamStopped = Promise<Void>()
@@ -147,12 +138,11 @@ final class RecordingEvents: NSObject, SCStreamDelegate, SCRecordingOutputDelega
         let watch = Task { [ended, target] in
             var wasMissing = false
             while !Task.isCancelled, ended.current == nil {
-                if let content = try? await CaptureSource.content(onScreenWindowsOnly: false) {
-                    let isMissing = !content.has(target)
-                    // A display also goes away for a moment while its arrangement changes.
-                    if isMissing, wasMissing { return ended.fulfill(.sourceClosed) }
-                    wasMissing = isMissing
-                }
+                let content = try? await CaptureSource.content(onScreenWindowsOnly: false)
+                let isMissing = !(content?.has(target) ?? ScreenCaptureService.exists(target))
+                // A display also goes away for a moment while its arrangement changes.
+                if isMissing, wasMissing { return ended.fulfill(.sourceClosed) }
+                wasMissing = isMissing
                 try? await Task.sleep(for: .seconds(2))
             }
         }
@@ -167,20 +157,6 @@ final class RecordingEvents: NSObject, SCStreamDelegate, SCRecordingOutputDelega
             current?.cancel()
             current = nil
         }
-    }
-
-    func recordingOutputDidStartRecording(_ recordingOutput: SCRecordingOutput) {
-        started.fulfill(())
-    }
-
-    func recordingOutputDidFinishRecording(_ recordingOutput: SCRecordingOutput) {
-        fileCompleted.fulfill(.success(()))
-    }
-
-    func recordingOutput(_ recordingOutput: SCRecordingOutput, didFailWithError error: any Error) {
-        fileCompleted.fulfill(.failure(CaptureError(screenCapture: error)))
-        started.fulfill(())
-        ended.fulfill(RecordingInterruption.Reason(screenCapture: error))
     }
 }
 
