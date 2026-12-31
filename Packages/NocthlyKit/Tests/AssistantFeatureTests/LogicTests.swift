@@ -479,8 +479,8 @@ struct AttachTests {
         services.system = system
         services.meetingControl = DemoMeetingControl(live: nil, detected: call)
         let session = AssistantSession(services: services, notch: NotchModel(), settings: SettingsStore(fileURL: nil), now: { now })
-        let attacher = ImageAttacher(services: services)
-        await attacher.chooseFile(for: session.fresh)
+        let attacher = session.attacher
+        await attacher.chooseFiles(for: session.fresh)
         #expect(attacher.confirmsPicker == (call != nil))
         #expect(system.picks == (call == nil ? 1 : 0))
     }
@@ -489,14 +489,15 @@ struct AttachTests {
 /// Counts how many times the system's file window opened.
 @MainActor
 final class PickerSystem: SystemActions {
-    var image: URL?
     private(set) var picks = 0
-    func pickImage() async -> URL? {
+    private(set) var opened: [URL] = []
+    func pickFiles() async -> [URL] {
         picks += 1
-        return image
+        return []
     }
+    func pickImage() async -> URL? { nil }
     func pickFolder(prompt: String) async -> URL? { nil }
-    func open(_ url: URL) {}
+    func open(_ url: URL) { opened.append(url) }
     func copyToClipboard(_ text: String) {}
     func copyImageToClipboard(_ png: Data) {}
     func revealInFinder(_ url: URL) {}

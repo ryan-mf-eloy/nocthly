@@ -28,6 +28,7 @@ public struct NTextArea: View {
     private let autofocus: Bool
     private let externalFocus: Binding<Bool>?
     private let onPasteImage: (@MainActor (Data) -> Void)?
+    private let onFiles: (@MainActor ([URL]) -> Void)?
     private let onKey: (@MainActor (NFieldKey) -> Bool)?
     private let onSubmit: (@MainActor () -> Void)?
     @State private var contentHeight: CGFloat = 0
@@ -42,13 +43,14 @@ public struct NTextArea: View {
     ///   - style: the size of the text.
     ///   - isBordered: a quiet surface behind it, for long text such as instructions.
     ///   - onPasteImage: PNG data of an image pasted into the box. Without it, images are ignored.
+    ///   - onFiles: files pasted into the box or dropped on it. Without it, their names are written.
     ///   - onKey: asked before the text uses one of these keys. True when it was used. Never while a word is composed.
     ///   - onSubmit: Return. Without it, Return breaks the line.
     public init(
         _ placeholder: String, text: Binding<String>, lines: ClosedRange<Int> = 1...8, style: NTextStyle = .body, isBordered: Bool = true,
         autofocus: Bool = false, isFocused: Binding<Bool>? = nil,
-        onPasteImage: (@MainActor (Data) -> Void)? = nil, onKey: (@MainActor (NFieldKey) -> Bool)? = nil,
-        onSubmit: (@MainActor () -> Void)? = nil
+        onPasteImage: (@MainActor (Data) -> Void)? = nil, onFiles: (@MainActor ([URL]) -> Void)? = nil,
+        onKey: (@MainActor (NFieldKey) -> Bool)? = nil, onSubmit: (@MainActor () -> Void)? = nil
     ) {
         self.placeholder = placeholder
         _text = text
@@ -58,6 +60,7 @@ public struct NTextArea: View {
         self.autofocus = autofocus
         externalFocus = isFocused
         self.onPasteImage = onPasteImage
+        self.onFiles = onFiles
         self.onKey = onKey
         self.onSubmit = onSubmit
     }
@@ -65,7 +68,7 @@ public struct NTextArea: View {
     public var body: some View {
         ComposerText(
             text: $text, height: $contentHeight, isFocused: $isFocused, placeholder: placeholder, style: style,
-            isEnabled: isEnabled, onPasteImage: onPasteImage, onKey: onKey, onSubmit: onSubmit
+            isEnabled: isEnabled, onPasteImage: onPasteImage, onFiles: onFiles, onKey: onKey, onSubmit: onSubmit
         )
         .frame(height: height)
         .overlay(alignment: .topLeading) {
@@ -124,6 +127,7 @@ private struct ComposerText: NSViewRepresentable {
     let style: NTextStyle
     let isEnabled: Bool
     let onPasteImage: (@MainActor (Data) -> Void)?
+    let onFiles: (@MainActor ([URL]) -> Void)?
     let onKey: (@MainActor (NFieldKey) -> Bool)?
     let onSubmit: (@MainActor () -> Void)?
 
@@ -175,6 +179,7 @@ private struct ComposerText: NSViewRepresentable {
         view.isSelectable = isEnabled
         view.onSubmit = onSubmit
         view.onPasteImage = onPasteImage
+        view.onFiles = onFiles
         if view.string != text, !view.hasMarkedText() {
             view.string = text
             // The steps to undo speak of text that is gone, and AppKit raises an exception when it applies one.
@@ -262,6 +267,7 @@ private final class ComposerScroll: NSScrollView {
 private final class ComposerTextView: NSTextView {
     var onSubmit: (@MainActor () -> Void)?
     var onPasteImage: (@MainActor (Data) -> Void)?
+    var onFiles: (@MainActor ([URL]) -> Void)?
     var onFocusChange: (@MainActor (Bool) -> Void)?
     var onWidthChange: (@MainActor () -> Void)?
     var wantsFocus = false
@@ -278,11 +284,43 @@ private final class ComposerTextView: NSTextView {
 
     override func paste(_ sender: Any?) {
         let pasteboard = NSPasteboard.general
-        if let onPasteImage, pasteboard.string(forType: .string) == nil, let image = Self.pngData(from: pasteboard) {
+        // A file comes with its name as text, and with its icon as a picture.
+        if let onFiles, let files = Self.files(in: pasteboard) {
+            onFiles(files)
+        } else if let onPasteImage, pasteboard.string(forType: .string) == nil, let image = Self.pngData(from: pasteboard) {
             onPasteImage(image)
         } else {
             pasteAsPlainText(sender)
         }
+    }
+
+    private static func files(in pasteboard: NSPasteboard) -> [URL]? {
+        let files = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]
+        return files?.isEmpty == false ? files : nil
+    }
+
+    // Text that is dragged goes into the text, as ever. A file would leave its path there.
+
+    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        takes(sender) ? .copy : super.draggingEntered(sender)
+    }
+
+    override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        takes(sender) ? .copy : super.draggingUpdated(sender)
+    }
+
+    override func prepareForDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        takes(sender) || super.prepareForDragOperation(sender)
+    }
+
+    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        guard takes(sender), let files = Self.files(in: sender.draggingPasteboard) else { return super.performDragOperation(sender) }
+        onFiles?(files)
+        return true
+    }
+
+    private func takes(_ sender: any NSDraggingInfo) -> Bool {
+        onFiles != nil && sender.draggingPasteboard.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
     }
 
     /// A menu-less accessory app gets no editing shortcuts from the main menu.

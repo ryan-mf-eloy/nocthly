@@ -43,6 +43,8 @@ final class AssistantThread: Identifiable {
     private(set) var progress = ""
     private(set) var isEditing = false
     var draft = ComposerDraft()
+    /// The question was sent while a file was still coming in, and goes by itself when that is over.
+    private(set) var isWaitingForFiles = false
 
     @ObservationIgnored var onStart: (AssistantThread) -> Void = { _ in }
     @ObservationIgnored var onToolStart: () -> Void = {}
@@ -59,10 +61,12 @@ final class AssistantThread: Identifiable {
     @ObservationIgnored private var stoppedAt: ContinuousClock.Instant?
     /// A question that was asked again and may still be stored with its old answer.
     @ObservationIgnored private var replaced: ChatMessage?
-    /// What went with the last question besides its text and pictures, to ask it again.
+    /// What went with the last question besides what is drawn with it, to ask it again.
     @ObservationIgnored private var lastContext = AssistantContext()
     /// What was in the field before an edit started.
     @ObservationIgnored private var setAside = ComposerDraft()
+    /// The file that is being read for the answer.
+    @ObservationIgnored private var fileBeingRead: String?
 
     /// - Parameter isNew: a conversation nobody saved yet.
     init(id: UUID = UUID(), isNew: Bool, dependencies: Dependencies) {
@@ -201,6 +205,8 @@ final class AssistantThread: Identifiable {
     /// Sends what is in the field. After `beginEditing`, it replaces the last question.
     func submit() {
         guard draft.canSend, !isRunning, phase == .ready else { return }
+        isWaitingForFiles = draft.isAdding
+        guard !isWaitingForFiles else { return }
         let question = draft
         if isEditing {
             endEditing()
@@ -210,6 +216,22 @@ final class AssistantThread: Identifiable {
             start(question)
         }
     }
+
+    /// Something happened to a file in the field, or to one in what was there before an edit.
+    func update(_ file: UUID, _ change: (inout DraftFile) -> Void) {
+        if let index = draft.files.firstIndex(where: { $0.id == file }) {
+            change(&draft.files[index])
+        } else if let index = setAside.files.firstIndex(where: { $0.id == file }) {
+            change(&setAside.files[index])
+        }
+        guard isWaitingForFiles, !draft.isAdding else { return }
+        isWaitingForFiles = false
+        // Without one of them it may be another question, and that is for the person to say.
+        if !draft.files.contains(where: { $0.problem != nil }) { submit() }
+    }
+
+    /// Whether a question that was asked mentions it.
+    func mentions(_ file: UUID) -> Bool { turns.contains { $0.files.contains { $0.id == file } } }
 
     func ask(_ question: String) {
         guard !isRunning, phase == .ready else { return }
@@ -236,6 +258,7 @@ final class AssistantThread: Identifiable {
 
     func endEditing() {
         guard isEditing else { return }
+        isWaitingForFiles = false
         draft = setAside
         setAside = ComposerDraft()
         isEditing = false
@@ -249,7 +272,9 @@ final class AssistantThread: Identifiable {
     }
 
     private func lastQuestion(_ turn: Turn) -> ComposerDraft {
-        ComposerDraft(text: turn.question, images: turn.images, notes: lastContext.notes, purpose: lastContext.purpose)
+        ComposerDraft(
+            text: turn.question, images: turn.images, files: turn.files.map { DraftFile(file: $0) }, notes: lastContext.notes, purpose: lastContext.purpose
+        )
     }
 
     private func replaceLastQuestion(with question: ComposerDraft) {
@@ -284,7 +309,8 @@ final class AssistantThread: Identifiable {
         outcome = nil
         isRunning = true
         messages.append(ChatMessage(
-            role: .user, parts: context.images.map(MessagePart.image) + (text.isEmpty ? [] : [.text(text)]), createdAt: dependencies.now()
+            role: .user, parts: context.images.map(MessagePart.image) + context.files.map(MessagePart.file) + (text.isEmpty ? [] : [.text(text)]),
+            createdAt: dependencies.now()
         ))
         redrawLastTurn()
 
@@ -321,6 +347,7 @@ final class AssistantThread: Identifiable {
         guard run?.token == token else { return }
         run = nil
         waiting = []
+        fileBeingRead = nil
         for (id, tool) in tools where tool.isActive { tools[id]?.state = .cancelled }
         redrawLastTurn()
         self.outcome = outcome
@@ -332,6 +359,8 @@ final class AssistantThread: Identifiable {
 
     private func apply(_ update: AssistantUpdate) {
         switch update {
+        case .reading(let file):
+            fileBeingRead = file?.name
         case .message(let message):
             if let index = messages.lastIndex(where: { $0.id == message.id }) { messages[index] = message } else { messages.append(message) }
             for call in message.toolCalls where tools[call.id] == nil { tools[call.id] = catalog.activity(for: call) }
@@ -378,6 +407,7 @@ final class AssistantThread: Identifiable {
     }
 
     private var currentProgress: String {
+        if let fileBeingRead { return L("Lendo \(fileBeingRead)", "Reading \(fileBeingRead)") }
         if let tool = turns.last?.tools.last(where: \.isActive) { return ActionText.progress(of: tool) }
         if case .answer = turns.last?.blocks.last?.content { return L("Escrevendo a resposta", "Writing the answer") }
         return L("Pensando", "Thinking")
@@ -385,5 +415,5 @@ final class AssistantThread: Identifiable {
 }
 
 extension Turn {
-    nonisolated var canAskAgain: Bool { !question.isEmpty || !images.isEmpty }
+    nonisolated var canAskAgain: Bool { !question.isEmpty || !images.isEmpty || !files.isEmpty }
 }

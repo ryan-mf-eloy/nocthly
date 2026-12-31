@@ -102,6 +102,21 @@ public enum DesignScenes {
                 NStepSlider(levels, selection: .constant(0), label: "").frame(width: 360)
                     .environment(\.nForcedState, ControlState(isFocused: true))
             },
+            scene("design-files", 720, 250) {
+                HStack(spacing: NTheme.Space.l) { ForEach(FileAttachment.Kind.allCases, id: \.self) { NFileIcon($0, height: 40) } }
+                HStack(spacing: NTheme.Space.m) {
+                    NFileChip(L("Contrato.pdf", "Contract.pdf"), kind: .document, detail: L("12 páginas", "12 pages"), onOpen: {})
+                    NFileChip(L("Contrato.pdf", "Contract.pdf"), kind: .document, detail: L("12 páginas", "12 pages"), onOpen: {})
+                        .environment(\.nForcedState, ControlState(isHovered: true))
+                    NFileChip(L("Ligação com o cliente de ontem.m4a", "Yesterday's client call.m4a"), kind: .audio, detail: "22:05", onRemove: {})
+                }
+                HStack(spacing: NTheme.Space.m) {
+                    NFileChip(L("Orçamento.xlsx", "Budget.xlsx"), kind: .sheet, detail: L("Lendo", "Reading"), status: .busy, onRemove: {})
+                    NFileChip(
+                        L("Salários.xlsx", "Salaries.xlsx"), kind: .sheet, detail: FileReadingError.locked.localizedDescription, status: .problem, onRemove: {}
+                    )
+                }
+            },
             scene("design-effort", 800, 500) {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: NTheme.Space.xl), count: 3), spacing: NTheme.Space.l) {
                     NEffortSlider(model: DesignSamples.models[0], effort: .constant(.medium))

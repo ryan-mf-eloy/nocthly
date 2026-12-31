@@ -306,6 +306,11 @@ final class HomeModel {
         question = ""
     }
 
+    func ask(withFiles files: [URL]) {
+        services.handoff.ask(AssistantDraft(text: question, context: AssistantContext(projectID: projectID), files: files), in: notch)
+        question = ""
+    }
+
     func open(_ route: NotchRoute) { notch.send(.open(route)) }
 
     func join(_ url: URL) {

@@ -3,16 +3,59 @@ import NocthlyCore
 import NocthlyDesign
 import SwiftUI
 
-/// A small version of an attached picture, decoded away from the interface.
+/// A small version of a picture that goes with a question, decoded away from the interface.
 struct ImageThumbnail: View {
-    let image: AttachedImage
-    let side: CGFloat
-    var onRemove: (@MainActor () -> Void)?
+    private let id: String
+    private let label: String
+    private let side: CGFloat
+    private let onOpen: (@MainActor () -> Void)?
+    private let onRemove: (@MainActor () -> Void)?
+    private let load: @Sendable (_ pixels: Int) async -> NSImage?
     @State private var thumbnail: NSImage?
     @State private var isHovered = false
     @Environment(\.displayScale) private var scale
 
+    init(_ image: AttachedImage, side: CGFloat, onRemove: (@MainActor () -> Void)? = nil) {
+        id = image.id
+        label = L("Imagem anexada", "Attached image")
+        self.side = side
+        onOpen = nil
+        self.onRemove = onRemove
+        load = { await ImageCodec.thumbnail(of: image.attachment.data, pixels: $0) }
+    }
+
+    /// A picture that is a file of the conversation.
+    init(
+        _ file: FileAttachment, in attachments: (any AttachmentsRepository)?, side: CGFloat, onOpen: (@MainActor () -> Void)? = nil,
+        onRemove: (@MainActor () -> Void)? = nil
+    ) {
+        id = file.id.uuidString
+        label = file.name
+        self.side = side
+        self.onOpen = onOpen
+        self.onRemove = onRemove
+        load = { pixels in
+            guard let url = await attachments?.url(for: file.id) else { return nil }
+            return await ImageCodec.thumbnail(of: url, pixels: pixels)
+        }
+    }
+
     var body: some View {
+        Group {
+            if let onOpen { Button(action: onOpen) { picture }.buttonStyle(.plain) } else { picture }
+        }
+        .overlay(alignment: .topTrailing) {
+            if let onRemove { NCornerRemove(label: L("Remover imagem", "Remove image"), isLit: isHovered, action: onRemove) }
+        }
+        .onHover { isHovered = $0 }
+        .animation(NMotion.fade, value: thumbnail == nil)
+        .animation(NMotion.hover, value: isHovered)
+        .task(id: id) { thumbnail = await load(Int(side * scale * 1.5)) }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(label)
+    }
+
+    private var picture: some View {
         ZStack {
             NTheme.surfaceActive
             if let thumbnail {
@@ -23,31 +66,8 @@ struct ImageThumbnail: View {
         }
         .frame(width: side, height: side)
         .clipShape(shape)
-        .overlay { shape.strokeBorder(NTheme.line) }
-        .overlay(alignment: .topTrailing) {
-            if let onRemove { remove(onRemove).offset(x: 8, y: -8) }
-        }
-        .onHover { isHovered = $0 }
-        .animation(NMotion.fade, value: thumbnail == nil)
-        .task(id: image.id) { thumbnail = await ImageCodec.thumbnail(of: image.attachment.data, pixels: Int(side * scale * 1.5)) }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(L("Imagem anexada", "Attached image"))
-    }
-
-    private func remove(_ action: @escaping @MainActor () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: "xmark")
-                .font(NTheme.Fonts.symbol(8, weight: .bold))
-                .foregroundStyle(NTheme.textOnLight)
-                .frame(width: 16, height: 16)
-                .background(NTheme.textPrimary, in: Circle())
-                // Larger than it looks, so it is easy to hit.
-                .padding(6)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .opacity(isHovered ? 1 : 0.8)
-        .accessibilityLabel(L("Remover imagem", "Remove image"))
+        .overlay { shape.strokeBorder(onOpen != nil && isHovered ? NTheme.textTertiary : NTheme.line) }
+        .contentShape(shape)
     }
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: NTheme.Radius.control, style: .continuous) }

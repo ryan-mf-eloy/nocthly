@@ -58,6 +58,14 @@ final class ModelChoices {
 
     var seesImages: Bool { selection.flatMap(info)?.supportsImages ?? true }
 
+    /// Who will answer: the chosen one, or the first that is ready. `nil` until that is known.
+    var answering: BackendID? {
+        selection?.backend ?? BackendID.automaticOrder.first { id in groups?.contains { $0.backend == id } == true }
+    }
+
+    /// What it does with files. Until it is known, as the ones that open none.
+    var support: FileSupport { FileSupport.of(answering ?? .claudeCLI) }
+
     var title: String { selection.map(name) ?? L("Automático", "Automatic") }
 
     func name(of model: ModelRef) -> String {

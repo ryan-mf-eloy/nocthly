@@ -52,6 +52,7 @@ public struct HomeRootView: View {
             .frame(maxHeight: .infinity, alignment: .top)
             .nAnimation(.control, value: model.isTyping)
         }
+        .nFileDrop { model.ask(withFiles: $0) }
         .nToast($toast)
         .onChange(of: contentHeight) { fit() }
         .onChange(of: listHeight) { fit() }

@@ -22,6 +22,8 @@ struct WidgetLogicTests {
         let sizes = [CGSize(width: 60, height: 20), CGSize(width: 60, height: 10), CGSize(width: 60, height: 20), CGSize(width: 500, height: 20)]
         let frames = Wrap.frames(of: sizes, width: 140, spacing: 10, lineSpacing: 4)
         #expect(frames.map(\.minX) == [0, 70, 0, 0] && frames.map(\.minY) == [0, 5, 24, 48] && frames[3].width == 140)
+        let trailing = Wrap.frames(of: sizes, width: 140, spacing: 10, lineSpacing: 4, isTrailing: true)
+        #expect(trailing.map(\.maxX) == [70, 140, 140, 140])
     }
 
     @Test func messagesOfOnePersonStayTogether() {

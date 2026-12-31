@@ -112,10 +112,13 @@ struct WorkView: View {
 }
 
 struct ThinkingLine: View {
+    /// What it does instead, when it is something else.
+    var label: String?
+
     var body: some View {
         HStack(spacing: 6) {
             NocthlyFace(mood: .thinking).foregroundStyle(NTheme.textPrimary).frame(height: 12)
-            Text(L("Pensando", "Thinking")).nText(.caption, NTheme.textPrimary).nShimmer()
+            Text(label ?? L("Pensando", "Thinking")).nText(.caption, NTheme.textPrimary).lineLimit(1).truncationMode(.middle).nShimmer()
         }
         .frame(minHeight: NTheme.minimumTarget)
         .accessibilityElement(children: .combine)
