@@ -8,13 +8,18 @@ import Testing
         ModelRouter(backends: backends, settings: SettingsBox(change).reader)
     }
 
-    @Test func withoutAChoiceTakesTheFirstReadyInOrder() async throws {
-        let backends = [
-            ScriptedBackend(.appleOnDevice), ScriptedBackend(.claudeCLI), ScriptedBackend(.geminiAPI), ScriptedBackend(.anthropicAPI, state: .needsKey),
-        ]
-        #expect(try await router(backends).choose(for: .assistant).model == ModelRef(backend: .geminiAPI, model: "gemini-helium"))
-        #expect(try await router(Array(backends.prefix(2))).choose(for: .summary).model == ModelRef(backend: .claudeCLI, model: ""))
-        #expect(try await router(Array(backends.prefix(1))).choose(for: .assistant).model.backend == .appleOnDevice)
+    @Test func withoutAChoiceTheSubscriptionAnswersThenTheKeyThenTheMac() async throws {
+        let local = ScriptedBackend(.appleOnDevice), noKey = ScriptedBackend(.anthropicAPI, state: .needsKey)
+        let key = ScriptedBackend(.geminiAPI), subscription = ScriptedBackend(.claudeCLI)
+        #expect(try await router([local, noKey, key, subscription]).choose(for: .assistant).model == ModelRef(backend: .claudeCLI, model: ""))
+        #expect(try await router([local, noKey, key]).choose(for: .summary).model == ModelRef(backend: .geminiAPI, model: "gemini-helium"))
+        #expect(try await router([local, noKey]).choose(for: .assistant).model.backend == .appleOnDevice)
+    }
+
+    @Test func smallTasksDoNotStartAProgramWhenThereIsAKey() async throws {
+        let both = [ScriptedBackend(.claudeCLI), ScriptedBackend(.geminiAPI)]
+        #expect(try await router(both).choose(for: .quick).model.backend == .geminiAPI)
+        #expect(try await router([both[0]]).choose(for: .quick).model.backend == .claudeCLI)
     }
 
     @Test func aChoiceIsNeverReplacedByAnotherProvider() async throws {
@@ -61,7 +66,7 @@ import Testing
         let opus = ModelRef(backend: .anthropicAPI, model: "claude-opus-5-6"), agent = ModelRef(backend: .claudeCLI, model: "")
         let router = router([ScriptedBackend(.anthropicAPI), ScriptedBackend(.claudeCLI)]) {
             $0.ai.efforts = [opus: .max, agent: .low]
-            $0.ai.models[.meetingAnswer] = agent
+            $0.ai.models = [.assistant: opus, .meetingAnswer: agent]
         }
         #expect(try await router.choose(for: .assistant).effort == .max)
         #expect(try await router.choose(for: .meetingAnswer).effort == .low)

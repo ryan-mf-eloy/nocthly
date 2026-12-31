@@ -8,13 +8,13 @@
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O Nocthly transcreve a sua voz nas reuniões que você pedir para acompanhar."
+            "value": "O Nocthly ouve a sua voz nas reuniões que você pedir para acompanhar e nas gravações de tela com microfone."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nocthly transcribes your voice in the meetings you ask it to assist."
+            "value": "Nocthly hears your voice in the meetings you ask it to assist and in screen recordings with the microphone."
           }
         }
       }

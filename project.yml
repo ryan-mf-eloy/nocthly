@@ -64,7 +64,7 @@ targets:
         NSHumanReadableCopyright: MIT License
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
-        NSMicrophoneUsageDescription: O Nocthly transcreve a sua voz nas reuniões que você pedir para acompanhar.
+        NSMicrophoneUsageDescription: O Nocthly ouve a sua voz nas reuniões que você pedir para acompanhar e nas gravações de tela com microfone.
         NSAudioCaptureUsageDescription: O Nocthly transcreve o áudio das reuniões que você pedir para acompanhar.
         NSCalendarsFullAccessUsageDescription: O Nocthly mostra seus próximos eventos e identifica a reunião em curso.
         NSRemindersFullAccessUsageDescription: O Nocthly cria lembretes a partir das tarefas que você escolher.

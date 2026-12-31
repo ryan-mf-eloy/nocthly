@@ -138,7 +138,7 @@ struct ProvidersModelTests {
         model.draft = "wrong"
         await model.saveDraft()
         #expect(!model.isReady(.openAIAPI))
-        #expect(model.presentation(for: .openAIAPI).tone == .attention)
+        #expect(model.presentation(for: .chatGPT).tone == .attention)
     }
 
     @Test func aKeyGoesToItsOwnServiceWhateverTheField() async {
