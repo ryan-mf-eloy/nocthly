@@ -19,16 +19,16 @@ Estados: `a fazer` · `em curso` · `CI` (compila, testado e visto no CI) · `Ma
 | R11 | Escuta e transcrição | `NocthlyAudio`, `NocthlyMeetings` | Mac |
 | R12 | Chamado e resposta | `NocthlyMeetings` | Mac |
 | R13 | Insights e resumo | `NocthlyMeetings` | CI |
-| R14 | Tela da reunião, com imagens automáticas | `NocthlyCapture`, `NocthlyMeetings` | em curso |
+| R14 | Tela da reunião, com imagens automáticas | `NocthlyCapture`, `NocthlyMeetings` | Mac |
 | R15 | Notas | `NocthlyEditor`, `NotesFeature` | Mac |
 | R16 | Screenshots | `NocthlyCapture`, `CaptureFeature` | Mac |
 | R17 | Gravação | `NocthlyCapture`, `CaptureFeature` | Mac |
-| R18 | Ajustes e primeiro uso | `SettingsFeature` | em curso |
+| R18 | Ajustes e primeiro uso | `SettingsFeature` | Mac |
 | R19 | Calendário, Lembretes, Atalhos | `NocthlySystem`, `App` | Mac |
 | R20 | Dois idiomas | Todos | CI |
 | R21 | O painel nunca tira a pessoa do app em que ela está | `NocthlyNotch`, `NocthlyDesign` | Mac |
 | R22 | Gestos no trackpad | `NocthlyNotch` | Mac |
-| R23 | Pasta geral e drives | `NocthlySystem`, `SettingsFeature` | em curso |
+| R23 | Pasta geral e drives | `NocthlySystem`, `SettingsFeature` | Mac |
 | R24 | Visual novo em todas as telas | `*Feature` | em curso |
 
 Nada está `pronto`: isso só acontece depois do roteiro em um Mac de verdade.

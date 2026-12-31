@@ -1,6 +1,6 @@
-// node scripts/readme-shots.mjs <folder with pt-BR/ and en/>
+// node scripts/readme-shots.mjs <folder with en/>
 // Dresses the panels that the CI draws (artifacts/readme) for the README: on the wallpaper of the film, hanging from the
-// notch. Writes docs/assets/screenshots. Needs Playwright and ffmpeg. With --scenes it only says which scenes it wants.
+// notch. Writes docs/assets/screenshots, always in English. Needs Playwright and ffmpeg. With --scenes it only says which scenes it wants.
 import {createRequire} from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,9 +20,9 @@ const font = `file://${root}/Packages/NocthlyKit/Sources/NocthlyDesign/Resources
 const MARGIN = 24, k = .6, a = 16, r = 28; // the margin and the outline of the snapshots, so that nothing of their background is left
 const browser = await chromium.launch();
 
-async function dress(lang, app, name, scene, alt) {
-  const file = path.join(src, lang, scene + '.png'), dir = path.join(root, 'docs/assets/screenshots', lang);
-  if (!fs.existsSync(file)) return console.log('missing', lang, scene);
+async function dress(name, scene, alt) {
+  const file = path.join(src, 'en', scene + '.png'), dir = path.join(root, 'docs/assets/screenshots');
+  if (!fs.existsSync(file)) return console.log('missing', scene);
   fs.mkdirSync(dir, {recursive: true});
   const png = fs.readFileSync(file), scale = png.readUInt32BE(16) > 1100 ? 2 : 1, W = png.readUInt32BE(16) / scale, H = png.readUInt32BE(20) / scale - MARGIN;
   const panel = W - 2 * MARGIN, L = MARGIN, R = MARGIN + panel, VW = panel + 180, VH = H + 92, q = 1 - k;
@@ -33,7 +33,7 @@ async function dress(lang, app, name, scene, alt) {
 canvas{position:absolute;inset:10px 0 0;width:${VW}px;height:${VH - 10}px;border-radius:10px 10px 0 0}.m{position:absolute;top:17px;left:20px;opacity:.92}
 .p{position:absolute;top:10px;left:${(VW - W) / 2}px;filter:drop-shadow(0 18px 30px #0009)}
 .p div{width:${W}px;height:${H}px;background:#000 url(data:image/png;base64,${png.toString('base64')}) 0 0/${W}px auto;clip-path:path('${d}')}</style>
-<canvas width=${VW * 2} height=${VH * 2} data-alt=${alt}></canvas><div class=m>${app}</div><div class=p><div></div></div>`);
+<canvas width=${VW * 2} height=${VH * 2} data-alt=${alt}></canvas><div class=m>Notes</div><div class=p><div></div></div>`);
   await page.addScriptTag({path: path.join(root, 'docs/video/wallpaper.js')});
   await page.evaluate(async () => { wall(document.querySelector('canvas')); await document.fonts.ready });
   const shot = path.join(dir, name + '.png');
@@ -43,7 +43,5 @@ canvas{position:absolute;inset:10px 0 0;width:${VW}px;height:${VH - 10}px;border
   await page.close();
 }
 
-for (const [lang, app] of [['pt-BR', 'Notas'], ['en', 'Notes']]) {
-  await Promise.all(Object.entries(SHOTS).map(([name, [scene, alt]]) => dress(lang, app, name, scene, alt)));
-}
+await Promise.all(Object.entries(SHOTS).map(([name, [scene, alt]]) => dress(name, scene, alt)));
 await browser.close();

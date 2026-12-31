@@ -2,6 +2,8 @@
 
 Um comercial de 1 min 19 s, em português e em inglês, feito só com código: uma página que sabe se desenhar em qualquer instante, um roteiro de movimento e uma trilha sintetizada. Nada foi gravado, comprado ou gerado por IA de imagem.
 
+Assista: [inglês](../assets/video/nocthly-en.mp4), [português](../assets/video/nocthly-pt.mp4). O README do projeto usa sempre a versão em inglês.
+
 | Arquivo | Papel |
 |---|---|
 | `strings.mjs` | Todos os textos, nos dois idiomas |

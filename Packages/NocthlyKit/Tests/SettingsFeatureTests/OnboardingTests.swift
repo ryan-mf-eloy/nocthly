@@ -124,7 +124,8 @@ struct OnboardingModelTests {
         let model = make(.shortcut)
         model.pressed()
         #expect(model.isPressed && model.hops == 1 && model.step == .shortcut)
-        try await Task.sleep(for: OnboardingModel.applause + .milliseconds(400))
+        // By itself. A busy machine may take longer than the applause.
+        for _ in 0..<200 where model.step == .shortcut { try await Task.sleep(for: .milliseconds(50)) }
         #expect(model.step == .ai && !model.isPressed)
     }
 

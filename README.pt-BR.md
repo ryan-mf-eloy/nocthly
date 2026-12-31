@@ -9,8 +9,8 @@
 </p>
 <p align="center"><a href="README.md">Read in English</a></p>
 
-<p align="center"><a href="docs/assets/video/nocthly-pt.mp4"><img src="docs/assets/video/preview-pt.webp" width="860" alt="Prévia animada do filme do Nocthly: o notch abre os olhos, vira um painel, acompanha uma reunião e se fecha de novo"></a></p>
-<p align="center"><a href="docs/assets/video/nocthly-pt.mp4"><b>Ver o filme</b></a> (1 min 19 s, com som)<br><sub>Animação ilustrativa com dados fictícios, <a href="docs/video">feita com código</a>. As imagens abaixo são do app de verdade.</sub></p>
+<p align="center"><a href="docs/assets/video/nocthly-en.mp4"><img src="docs/assets/video/preview-en.webp" width="860" alt="Prévia animada do filme do Nocthly: o notch abre os olhos, vira um painel, acompanha uma reunião e se fecha de novo"></a></p>
+<p align="center"><a href="docs/assets/video/nocthly-en.mp4"><b>Ver o filme</b></a> (1 min 19 s, com som)<br><sub>Animação ilustrativa com dados fictícios, <a href="docs/video">feita com código</a>. As imagens abaixo são do app de verdade.</sub></p>
 
 Fechado, ele parece o notch. Aperte um atalho e ele se abre em um assistente que conhece suas notas, suas reuniões e as ferramentas que você conecta. Depois some de novo.
 
@@ -23,7 +23,7 @@ Nativo em Swift. Código aberto. Sem servidor, sem conta, sem telemetria.
 
 ## O que ele faz
 
-<p align="center"><img src="docs/assets/screenshots/pt-BR/home.webp" width="780" alt="Início: uma linha para pedir qualquer coisa, o próximo evento e o que você usou por último"></p>
+<p align="center"><img src="docs/assets/screenshots/home.webp" width="780" alt="Início: uma linha para pedir qualquer coisa, o próximo evento e o que você usou por último"></p>
 
 ### Assistente
 
@@ -31,7 +31,7 @@ Ele procura nas suas notas, reuniões e ferramentas conectadas e responde com as
 
 | Responde com fontes | Pergunta antes de agir |
 |---|---|
-| ![Uma conversa que usou o Notion](docs/assets/screenshots/pt-BR/assistant.webp) | ![Uma mensagem do Slack esperando aprovação](docs/assets/screenshots/pt-BR/approval.webp) |
+| ![Uma conversa que usou o Notion](docs/assets/screenshots/assistant.webp) | ![Uma mensagem do Slack esperando aprovação](docs/assets/screenshots/approval.webp) |
 
 ### Reuniões
 
@@ -39,13 +39,13 @@ Ele percebe a chamada e pergunta se deve ajudar. Se você aceitar, transcreve no
 
 | Durante | Depois |
 |---|---|
-| ![Uma reunião ao vivo com uma resposta sugerida](docs/assets/screenshots/pt-BR/meeting.webp) | ![Resumo, decisões e tarefas](docs/assets/screenshots/pt-BR/summary.webp) |
+| ![Uma reunião ao vivo com uma resposta sugerida](docs/assets/screenshots/meeting.webp) | ![Resumo, decisões e tarefas](docs/assets/screenshots/summary.webp) |
 
 ### Notas, capturas e gravações
 
 | Notas | Capturas |
 |---|---|
-| ![O editor Markdown](docs/assets/screenshots/pt-BR/notes.webp) | ![O editor de capturas](docs/assets/screenshots/pt-BR/captures.webp) |
+| ![O editor Markdown](docs/assets/screenshots/notes.webp) | ![O editor de capturas](docs/assets/screenshots/captures.webp) |
 | Markdown formatado enquanto você digita, comandos com `/`, checklists, código, `[[links]]` entre notas, busca em tudo e IA na seleção, sempre como prévia. Pode espelhar em uma pasta, como um cofre do Obsidian. | Área, janela ou tela. Setas, formas, texto, números, desfoque que não dá para desfazer, corte e reconhecimento de texto. Gravação com o seu microfone e o som do Mac, e um corte simples no fim. |
 
 ## Como usar
@@ -85,7 +85,7 @@ Use um ou vários e escolha o modelo para cada tipo de trabalho. Sem escolha, re
 
 ## Conexões
 
-<p align="center"><img src="docs/assets/screenshots/pt-BR/connections.webp" width="640" alt="Serviços conectados"></p>
+<p align="center"><img src="docs/assets/screenshots/connections.webp" width="640" alt="Serviços conectados"></p>
 
 | Como | Serviços |
 |---|---|
@@ -135,7 +135,7 @@ Precisa do macOS 26 ou mais recente, em Apple silicon. Em um Mac sem notch, ele 
 
 Ainda não há versão publicada. Baixe o app da última [execução do CI](https://github.com/ryan-mf-eloy/nocthly/actions/workflows/ci.yml) (artefato `app`, precisa de uma conta no GitHub) ou compile. Ele não é notarizado: na primeira vez, vá em Ajustes do Sistema > Privacidade e Segurança e escolha **Abrir Mesmo Assim**.
 
-<p align="center"><img src="docs/assets/screenshots/pt-BR/welcome.webp" width="640" alt="Primeiro uso"></p>
+<p align="center"><img src="docs/assets/screenshots/welcome.webp" width="640" alt="Primeiro uso"></p>
 
 O primeiro uso leva menos de um minuto: ensina o atalho, encontra os apps de IA que você já tem e oferece as permissões. Tudo pode ser pulado.
 

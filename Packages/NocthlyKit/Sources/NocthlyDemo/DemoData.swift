@@ -233,8 +233,8 @@ public enum DemoData {
         WidgetModel(
             title: L("Buscar: lançamento", "Search: launch"), serviceName: "Notion", serviceID: "notion",
             content: .list([
-                .init(id: "p1", title: L("Métricas do beta", "Beta metrics"), subtitle: L("Produto", "Product"), trailing: "2 h", symbol: "doc.text", url: URL(string: "https://notion.example.com/p1")),
-                .init(id: "p2", title: L("Plano de lançamento", "Launch plan"), subtitle: L("Produto", "Product"), trailing: "1 d", symbol: "doc.text", url: URL(string: "https://notion.example.com/p2")),
+                .init(id: "p1", title: L("Métricas do beta", "Beta metrics"), trailing: "2 h", symbol: "doc.text", url: URL(string: "https://notion.example.com/p1"), detail: .page(.init(emoji: "📈", place: L("Produto", "Product")))),
+                .init(id: "p2", title: L("Plano de lançamento", "Launch plan"), trailing: "1 d", symbol: "doc.text", url: URL(string: "https://notion.example.com/p2"), detail: .page(.init(emoji: "🚀", place: L("Produto", "Product")))),
             ])
         )
     }
@@ -249,12 +249,15 @@ public enum DemoData {
             ])),
             WidgetModel(title: "#lancamento", serviceName: "Slack", serviceID: "slack", content: .thread([
                 .init(id: "1", title: "Marina Alves", subtitle: L("Consegue confirmar o horário da gravação?", "Can you confirm the recording time?"), trailing: "10:31"),
-                .init(id: "2", title: "Theo Brandt", subtitle: L("Sala livre das 14h às 16h.", "The room is free from 2 to 4 pm."), trailing: "10:33"),
-            ])),
+                .init(id: "2", title: "Theo Brandt", subtitle: L("Sala livre das 14h às 16h.", "The room is free from 2 to 4 pm."), trailing: "10:33", detail: .message(.init(channel: "#lancamento", reactions: [.init("👍", 2)]))),
+            ]), place: "#lancamento"),
             WidgetModel(title: L("Hoje", "Today"), serviceName: "Google Calendar", serviceID: "google-calendar", content: .events(events)),
             WidgetModel(title: L("Taxa de erro", "Error rate"), serviceName: "Notion", serviceID: "notion", content: .table(
                 columns: [L("Semana", "Week"), L("Erros", "Errors"), L("Meta", "Target")],
                 rows: [["1", "1,9%", "1%"], ["2", "1,2%", "1%"], ["3", "0,8%", "1%"]]
+            ), place: L("Métricas do beta", "Beta metrics"), figure: .init(
+                style: .line, label: L("Taxa de erro", "Error rate"), value: 0.8, change: -0.4, isGood: true, suffix: "%",
+                points: [.init("1", 1.9), .init("2", 1.2), .init("3", 0.8)]
             )),
             WidgetModel(title: L("Plano de lançamento", "Launch plan"), serviceName: "Notion", serviceID: "notion", content: .document(markdown: L("## Marcos\n- Beta em 22/01\n- Lançamento na **quinta**", "## Milestones\n- Beta on Jan 22\n- Launch on **Thursday**"))),
         ]

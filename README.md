@@ -23,7 +23,7 @@ Native Swift. Open source. No server, no account, no telemetry.
 
 ## What it does
 
-<p align="center"><img src="docs/assets/screenshots/en/home.webp" width="780" alt="Home: a line to ask anything, the next event and what you used last"></p>
+<p align="center"><img src="docs/assets/screenshots/home.webp" width="780" alt="Home: a line to ask anything, the next event and what you used last"></p>
 
 ### Assistant
 
@@ -31,7 +31,7 @@ It looks through your notes, meetings and connected tools and answers with the s
 
 | Answers with sources | Asks before it acts |
 |---|---|
-| ![A conversation that used Notion](docs/assets/screenshots/en/assistant.webp) | ![A Slack message waiting for approval](docs/assets/screenshots/en/approval.webp) |
+| ![A conversation that used Notion](docs/assets/screenshots/assistant.webp) | ![A Slack message waiting for approval](docs/assets/screenshots/approval.webp) |
 
 ### Meetings
 
@@ -39,13 +39,13 @@ It notices a call and asks whether to help. If you say yes, it transcribes on yo
 
 | During | After |
 |---|---|
-| ![A live meeting with a suggested answer](docs/assets/screenshots/en/meeting.webp) | ![Summary, decisions and tasks](docs/assets/screenshots/en/summary.webp) |
+| ![A live meeting with a suggested answer](docs/assets/screenshots/meeting.webp) | ![Summary, decisions and tasks](docs/assets/screenshots/summary.webp) |
 
 ### Notes, captures and recordings
 
 | Notes | Captures |
 |---|---|
-| ![The Markdown editor](docs/assets/screenshots/en/notes.webp) | ![The screenshot editor](docs/assets/screenshots/en/captures.webp) |
+| ![The Markdown editor](docs/assets/screenshots/notes.webp) | ![The screenshot editor](docs/assets/screenshots/captures.webp) |
 | Markdown formatted as you type, `/` commands, checklists, code, `[[links]]` between notes, search in everything and AI on the selection, always as a preview. Can mirror to a folder, such as an Obsidian vault. | Area, window or screen. Arrows, shapes, text, numbers, blur that cannot be undone, crop and text recognition. Recording with your microphone and the sound of the Mac, and a simple trim at the end. |
 
 ## How to use it
@@ -85,7 +85,7 @@ Use one or several, and pick the model for each kind of work. Without a choice, 
 
 ## Connections
 
-<p align="center"><img src="docs/assets/screenshots/en/connections.webp" width="640" alt="Connected services"></p>
+<p align="center"><img src="docs/assets/screenshots/connections.webp" width="640" alt="Connected services"></p>
 
 | How | Services |
 |---|---|
@@ -135,7 +135,7 @@ Needs macOS 26 or later on Apple silicon. On a Mac without a notch it draws a pi
 
 There is no release yet. Download the app from the latest [CI run](https://github.com/ryan-mf-eloy/nocthly/actions/workflows/ci.yml) (artifact `app`, needs a GitHub account) or build it. It is not notarized, so the first time open System Settings > Privacy & Security and choose **Open Anyway**.
 
-<p align="center"><img src="docs/assets/screenshots/en/welcome.webp" width="640" alt="First run"></p>
+<p align="center"><img src="docs/assets/screenshots/welcome.webp" width="640" alt="First run"></p>
 
 The first run takes under a minute: it teaches the shortcut, finds the AI apps you already have and offers the permissions. Everything can be skipped.
 
