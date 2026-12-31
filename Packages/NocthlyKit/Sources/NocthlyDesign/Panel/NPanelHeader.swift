@@ -34,7 +34,7 @@ public struct NPanelHeader<Leading: View, Trailing: View>: View {
             Color.clear.frame(width: notch.notchSize.width + NTheme.Space.l, height: 1)
             HStack(spacing: NTheme.Space.xs) { trailing }.frame(maxWidth: .infinity, alignment: .trailing)
         }
-        .frame(height: max(notch.notchSize.height, 32))
+        .frame(height: max(notch.notchSize.height, 30))
         .padding(.top, NTheme.Space.xs)
     }
 }
@@ -89,7 +89,24 @@ public struct NScreen<Actions: View, Accessory: View, Content: View>: View {
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .nAnimation(.page, value: back?.title)
+        .modifier(WayBack(notch: notch, back: back))
     }
+}
+
+/// Tells the panel where back leads, so two fingers sideways do what the button does.
+private struct WayBack: ViewModifier {
+    @State private var id = UUID()
+    let notch: NotchModel
+    let back: NBack?
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { tell() }
+            .onChange(of: back?.title) { tell() }
+            .onDisappear { notch.clearBack(id: id) }
+    }
+
+    private func tell() { notch.setBack(id: id, title: back?.title, action: back?.action) }
 }
 
 private struct BackButton: View {

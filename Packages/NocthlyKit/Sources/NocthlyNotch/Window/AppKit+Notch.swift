@@ -1,5 +1,6 @@
 import AppKit
 import NocthlyCore
+import NocthlyDesign
 
 extension ScreenMetrics {
     public init(screen: NSScreen) {
@@ -36,5 +37,19 @@ extension KeyModifiers {
         if flags.contains(.shift) { insert(.shift) }
         if flags.contains(.option) { insert(.option) }
         if flags.contains(.control) { insert(.control) }
+    }
+}
+
+extension NSView {
+    /// Whether something at this point of the window moves along an axis with the fingers.
+    func scrolls(_ axis: NSUserInterfaceLayoutOrientation, at point: NSPoint) -> Bool {
+        guard !isHidden, visibleRect.contains(convert(point, from: nil)) else { return false }
+        // A page of the web decides by itself, and does not tell.
+        if self is any TakesKeyboard { return true }
+        if let scroll = self as? NSScrollView, let document = scroll.documentView {
+            let (content, room) = (document.frame.size, scroll.contentView.bounds.size)
+            if axis == .horizontal ? content.width > room.width + 1 : content.height > room.height + 1 { return true }
+        }
+        return subviews.contains { $0.scrolls(axis, at: point) }
     }
 }

@@ -33,12 +33,77 @@ struct NotchStateTests {
 
     @Test func pinnedPanelSurvivesOutsideClicks() {
         var state = NotchState()
+        state.closesOnOutsideClick = true
         state.handle(.open(.home))
         state.isPinned = true
         state.handle(.outsideClick)
         #expect(state.phase == .expanded(.home))
         state.handle(.close)
         #expect(!state.isPinned)
+    }
+
+    @Test func theAppInFrontKeepsTheKeyboardAndThePanelStays() {
+        var state = NotchState()
+        state.handle(.toggle)
+        #expect(state.keyboard == .away)
+        state.handle(.outsideClick)
+        #expect(state.phase == .expanded(.home))
+        state.closesOnOutsideClick = true
+        state.handle(.outsideClick)
+        #expect(state.phase == .disguised)
+    }
+
+    @Test func aFieldBorrowsTheKeyboardAndEscapeOnlyGivesItBack() {
+        var state = NotchState()
+        state.handle(.borrowKeyboard)
+        #expect(state.keyboard == .away, "nothing is open")
+        state.handle(.open(.notes(note: UUID())))
+        state.handle(.borrowKeyboard)
+        #expect(state.keyboard == .lent)
+        let phase = state.phase
+        state.handle(.escape)
+        #expect(state.keyboard == .away)
+        #expect(state.phase == phase)
+    }
+
+    @Test func whatOpenedToBeWrittenInClosesWithEscape() {
+        var state = NotchState()
+        state.handle(.write(.notes(note: UUID())))
+        #expect(state.keyboard == .opened)
+        state.handle(.escape)
+        #expect(state.phase == .disguised)
+        #expect(state.keyboard == .away)
+
+        state.handle(.open(.home))
+        state.handle(.write(.home))
+        #expect(state.keyboard == .lent, "it was open already, so it stays")
+    }
+
+    @Test func theKeyboardGoesBackByItself() {
+        var state = NotchState()
+        for event in [NotchState.Event.open(.captures(capture: nil)), .outsideClick, .returnKeyboard, .close, .panic] {
+            state.handle(.open(.home))
+            state.handle(.borrowKeyboard)
+            #expect(state.keyboard == .lent)
+            state.handle(event)
+            #expect(state.keyboard == .away, "\(event)")
+        }
+        // Inside the same screen the person is still writing.
+        state.handle(.write(.notes(note: nil)))
+        state.handle(.open(.notes(note: UUID())))
+        #expect(state.keyboard != .away)
+    }
+
+    @Test func thoseWhoLiveByTheKeyboardAlwaysHaveIt() {
+        var state = NotchState()
+        state.opensWithKeyboard = true
+        state.handle(.toggle)
+        state.handle(.open(.notes(note: UUID())))
+        #expect(state.keyboard == .opened)
+        state.handle(.escape)
+        #expect(state.phase == .expanded(.notes(note: nil)))
+        state.handle(.escape)
+        #expect(state.phase == .disguised)
     }
 
     @Test func peeksQueueAndActivitiesShowByPriority() {
@@ -379,6 +444,37 @@ struct ValueTests {
 @Suite("Notices")
 @MainActor
 struct NoticeTests {
+    @Test func theWayBackBelongsToTheScreenThatSetIt() {
+        let notch = NotchModel(), list = UUID(), detail = UUID()
+        var steps = 0
+        notch.setBack(id: detail, title: "Conexões") { steps += 1 }
+        #expect(notch.goBack())
+        #expect(steps == 1)
+        // The list came in before the detail was gone.
+        notch.setBack(id: list, title: nil, action: nil)
+        notch.clearBack(id: detail)
+        #expect(!notch.goBack())
+        notch.setBack(id: list, title: "x") {}
+        notch.clearBack(id: detail)
+        #expect(notch.back?.title == "x")
+    }
+
+    @Test func theKeyboardIsToldApartFromTheScreen() {
+        let notch = NotchModel()
+        var (screens, keyboards) = (0, 0)
+        notch.onChange = { _ in screens += 1 }
+        notch.onKeyboard = { keyboards += 1 }
+        notch.send(.open(.home))
+        notch.send(.borrowKeyboard)
+        notch.returnKeyboard()
+        notch.returnKeyboard()
+        #expect((screens, keyboards) == (1, 2))
+        notch.write(in: .notes(note: nil))
+        #expect((screens, keyboards) == (2, 2))
+        #expect(notch.hasKeyboard)
+        #expect(notch.writingTurn == 1)
+    }
+
     @Test func aNoticeShownAgainGetsItsWholeTime() async {
         let notch = NotchModel(), id = UUID()
         notch.send(.show(Peek(id: id, symbol: "video", title: "1", duration: 0.05)))

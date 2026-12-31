@@ -51,7 +51,8 @@ public final class Shell {
             model: foundation.notch, settings: foundation.settings, factory: foundation.factory, slots: context.slots
         )
         foundation.currentScreen = { [weak controller] in controller?.screen ?? NSScreen.main }
-        foundation.actions.focusPanel = { [weak controller] in controller?.focus() }
+        foundation.actions.willActivate = { [weak controller] in controller?.willActivate() }
+        foundation.actions.didDeactivate = { [weak controller] in controller?.didDeactivate(takingKeyboard: $0) }
         foundation.actions.onScreenshot = { [weak captures] in captures?.beginScreenshot() }
         foundation.actions.onRecording = { [weak captures] in captures?.toggleRecording() }
         stage.onEditorClosed = { [weak captures] in captures?.editorWindowClosed($0) }
@@ -77,6 +78,7 @@ public final class Shell {
         panicTask = follow({ [notch] in notch.state.isPanicked }) { [stage] in if !$0 { stage.setHidden(false) } }
         hotkeys.on(.toggle) { [weak self] in self?.toggle() }
         hotkeys.on(.panic) { [weak self] in self?.panic() }
+        hotkeys.on(.ask) { [weak self] in self?.write() }
         hotkeys.on(.quickNote) { [weak self] in self?.newNote() }
         hotkeys.on(.screenshot) { [foundation] in foundation.actions.beginScreenshot() }
         hotkeys.on(.record) { [foundation] in foundation.actions.beginRecording() }
@@ -114,6 +116,16 @@ public final class Shell {
     public func newNote() {
         leaveSelection()
         NotesActions.openQuickNote(in: notch)
+    }
+
+    /// Opens the line to ask something in, ready to type: in the conversation, if one is open.
+    public func write() {
+        leaveSelection()
+        if case .expanded(.assistant(let conversation)) = notch.state.phase {
+            notch.write(in: .assistant(conversation: conversation))
+        } else {
+            notch.write(in: .home)
+        }
     }
 
     /// Opens the panel where the person left it, e.g. when they open the app again from the Finder.

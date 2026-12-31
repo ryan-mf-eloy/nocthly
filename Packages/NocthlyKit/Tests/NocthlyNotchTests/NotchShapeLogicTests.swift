@@ -163,8 +163,8 @@ struct NotchMotionTests {
 
 @Suite("Window plan")
 struct NotchWindowPlanTests {
-    func plan(_ phase: NotchPhase, physical: Bool = true) -> NotchWindowPlan {
-        NotchWindowPlan(phase: phase, hasPhysicalNotch: physical) { activity in
+    func plan(_ phase: NotchPhase, keyboard: Bool = false, physical: Bool = true) -> NotchWindowPlan {
+        NotchWindowPlan(phase: phase, hasKeyboard: keyboard, hasPhysicalNotch: physical) { activity in
             if case .recording = activity { true } else { false }
         }
     }
@@ -178,8 +178,10 @@ struct NotchWindowPlanTests {
         }
     }
 
-    @Test func onlyAnOpenPanelTakesTheKeyboard() {
-        #expect(plan(.expanded(.home)).takesKeyboard)
+    @Test func theKeyboardOnlyComesOnLoan() {
+        #expect(!plan(.expanded(.home)).takesKeyboard)
+        #expect(plan(.expanded(.home)).takesPointer)
+        #expect(plan(.expanded(.home), keyboard: true).takesKeyboard)
         #expect(!plan(.peek(peek)).takesKeyboard)
         #expect(!plan(.compact(.recording(startedAt: .now))).takesKeyboard)
     }

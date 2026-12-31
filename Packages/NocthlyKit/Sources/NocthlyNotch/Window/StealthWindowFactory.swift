@@ -1,14 +1,17 @@
 import AppKit
+import NocthlyDesign
 import SwiftUI
 
 // The only file of the project that may create or subclass NSWindow and NSPanel. SourceScanTests enforces it.
 
-/// Base of every window of the app: takes the keyboard without activating the app, so the app behind
+/// Base of every window of the app: can have the keyboard without activating the app, so the app behind
 /// stays active, and never lets AppKit move or animate it.
 public class StealthPanel: NSPanel {
-    /// Whether the panel may become the key window. A click must not steal the keyboard from the app
-    /// behind while only a notice is showing.
+    /// Whether the panel may become the key window. The notch only may while the keyboard is lent to it: a click must
+    /// not steal the keyboard from the app behind.
     public var acceptsKey = false
+    /// Called before a click in a place to write reaches it, in a panel that may not become key.
+    var onKeyboardNeeded: (() -> Void)?
 
     /// - Parameter hiddenFromCapture: fixed for the lifetime of the panel. macOS has bugs when
     ///   `sharingType` changes on a live window, so a different value needs a new panel.
@@ -44,7 +47,10 @@ public class StealthPanel: NSPanel {
     public override func sendEvent(_ event: NSEvent) {
         // AppKit spends the first click in a panel that is not key on focusing it, and text views ignore
         // that click. Focusing beforehand makes every first click count.
-        if event.type == .leftMouseDown, acceptsKey, !isKeyWindow { makeKey() }
+        if event.type == .leftMouseDown, !isKeyWindow {
+            if !acceptsKey, contentView?.wantsKeyboard(at: event.locationInWindow) == true { onKeyboardNeeded?() }
+            if acceptsKey, !isKeyWindow { makeKey() }
+        }
         super.sendEvent(event)
     }
 
@@ -154,6 +160,26 @@ public final class EditorPanel: StealthPanel {
     }
 }
 
+/// Takes the keyboard away from another panel and leaves with it, so it goes back to the app in front. AppKit has no
+/// call for that, and hiding the panel that has it would make it blink.
+final class KeyboardReturnPanel: StealthPanel {
+    init() {
+        super.init(frame: CGRect(x: 0, y: 0, width: 1, height: 1), styleMask: .borderless, hiddenFromCapture: true)
+        collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+        isOpaque = false
+        backgroundColor = .clear
+        hasShadow = false
+        ignoresMouseEvents = true
+        acceptsKey = true
+    }
+
+    func pass() {
+        orderFrontRegardless()
+        makeKey()
+        orderOut(nil)
+    }
+}
+
 /// Coloured square the self-test looks for in a capture.
 final class ProbePanel: StealthPanel {
     init(frame: CGRect, color: ProbeColor, above other: ProbePanel?, hiddenFromCapture: Bool) {
@@ -202,6 +228,8 @@ public final class StealthWindow: NSObject, NSWindowDelegate {
     public private(set) var panel: StealthPanel
     /// Called after the panel was replaced, to reapply anything set on it directly.
     public var onReplace: (() -> Void)?
+    /// Called when another window took the keyboard.
+    public var onKeyboardLost: (() -> Void)?
     /// Called when the person closes the window. Not called by `close()`.
     public var onClose: (() -> Void)?
 
@@ -248,6 +276,7 @@ public final class StealthWindow: NSObject, NSWindowDelegate {
         new.title = old.title
         new.minSize = old.minSize
         new.acceptsKey = old.acceptsKey
+        new.onKeyboardNeeded = old.onKeyboardNeeded
         new.ignoresMouseEvents = old.ignoresMouseEvents
         let content = old.contentView
         old.contentView = nil
@@ -267,6 +296,8 @@ public final class StealthWindow: NSObject, NSWindowDelegate {
         panel.orderOut(nil)
         panel.close()
     }
+
+    public func windowDidResignKey(_ notification: Notification) { onKeyboardLost?() }
 
     public func windowWillClose(_ notification: Notification) {
         factory?.forget(self)
@@ -329,6 +360,9 @@ public final class StealthWindowFactory {
         let above = ProbePanel(frame: sentinel, color: .sentinel, above: below, hiddenFromCapture: true)
         return (below, above)
     }
+
+    /// One is enough for the whole app, and it is never seen.
+    private(set) lazy var keyboardReturn = KeyboardReturnPanel()
 
     private func register(_ window: StealthWindow) -> StealthWindow {
         live.append(window)

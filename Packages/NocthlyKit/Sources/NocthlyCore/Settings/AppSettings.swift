@@ -8,7 +8,10 @@ public struct AppSettings: Codable, Hashable, Sendable {
         @Defaulted<FalseDefault> public var launchAtLogin: Bool
         /// Follow the screen with the pointer instead of the one with the notch.
         @Defaulted<FalseDefault> public var followsPointerScreen: Bool
-        @Defaulted<TrueDefault> public var closesOnOutsideClick: Bool
+        /// Off, the panel stays open while the person works in other apps.
+        @Defaulted<FalseDefault> public var closesOnOutsideClick: Bool
+        /// The panel takes the keyboard whenever it opens. For those who move around the interface with it.
+        @Defaulted<FalseDefault> public var opensWithKeyboard: Bool
         @Defaulted<FalseDefault> public var didOnboard: Bool
         /// What the assistant calls the user, and what it listens for in meetings.
         @Defaulted<EmptyDefault<String>> public var userName: String
@@ -51,14 +54,25 @@ public struct AppSettings: Codable, Hashable, Sendable {
         @Defaulted<FirstCaseDefault<TranscriptionEngineID>> public var engine: TranscriptionEngineID
         @Defaulted<TrueDefault> public var answersWhenCalled: Bool
         @Defaulted<TrueDefault> public var liveInsights: Bool
-        @Defaulted<FalseDefault> public var capturesSharedScreen: Bool
+        /// Images of what the others share, taken by themselves while the meeting is on screen.
+        @Defaulted<TrueDefault> public var capturesSharedScreen: Bool
         @Defaulted<FalseDefault> public var keepsAudio: Bool
         @Defaulted<TrueDefault> public var createsNote: Bool
         public init() {}
     }
 
+    /// The general folder for what is also kept as files. See `folder(for:)`.
+    public struct Storage: Codable, Hashable, Sendable {
+        /// `nil` is the usual one. It can be inside a cloud drive.
+        @Defaulted<NilDefault<URL>> public var folder: URL?
+        /// The images of each meeting, with its notes and its transcript.
+        @Defaulted<TrueDefault> public var keepsMeetings: Bool
+        @Defaulted<FalseDefault> public var keepsNotes: Bool
+        public init() {}
+    }
+
     public struct Notes: Codable, Hashable, Sendable {
-        /// Folder that mirrors the notes as Markdown files, e.g. inside an Obsidian vault.
+        /// A folder of their own for the notes as Markdown files, e.g. inside an Obsidian vault.
         @Defaulted<NilDefault<URL>> public var mirrorFolder: URL?
         @Defaulted<FifteenDefault> public var fontSize: Double
         public init() {}
@@ -67,6 +81,7 @@ public struct AppSettings: Codable, Hashable, Sendable {
     public struct Capture: Codable, Hashable, Sendable {
         public enum ImageFormat: String, Codable, CaseIterable, Sendable { case png, jpeg, heic }
         public enum Quality: String, Codable, CaseIterable, Sendable { case high, balanced, small }
+        /// A folder of their own for the captures.
         @Defaulted<NilDefault<URL>> public var folder: URL?
         @Defaulted<FirstCaseDefault<ImageFormat>> public var imageFormat: ImageFormat
         @Defaulted<TrueDefault> public var opensEditor: Bool
@@ -85,6 +100,7 @@ public struct AppSettings: Codable, Hashable, Sendable {
     @Defaulted<InitDefault<Privacy>> public var privacy: Privacy
     @Defaulted<InitDefault<AI>> public var ai: AI
     @Defaulted<InitDefault<Meetings>> public var meetings: Meetings
+    @Defaulted<InitDefault<Storage>> public var storage: Storage
     @Defaulted<InitDefault<Notes>> public var notes: Notes
     @Defaulted<InitDefault<Capture>> public var capture: Capture
 

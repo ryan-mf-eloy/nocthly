@@ -3,8 +3,8 @@ import NocthlyCore
 import NocthlyDesign
 import SwiftUI
 
-/// The floating pill below the panel: one icon per screen, with the name of the current one. The pin shows up beside
-/// it when the pointer comes near. In the settings there is also the way out of the app, which has no icon in the
+/// The floating pill below the panel: one icon per screen, with the name of the current one. Beside it, when the
+/// pointer comes near, the way to close the panel, or to keep it if a click outside closes it. In the settings there is also the way out of the app, which has no icon in the
 /// Dock and no menu to quit from.
 struct NavigationBar: View {
     let notch: NotchModel
@@ -22,11 +22,7 @@ struct NavigationBar: View {
                 // A second click goes back to the top of the same screen.
                 notch.send(.open(NotchRoute(tab: tab)))
             }
-            round(NIconButton(
-                notch.isPinned ? "pin.fill" : "pin",
-                label: notch.isPinned ? L("Soltar o painel", "Unpin the panel") : L("Manter o painel aberto", "Keep the panel open"),
-                kind: .ghost, side: Self.side, isSelected: notch.isPinned
-            ) { notch.isPinned.toggle() })
+            round(side)
             // Kept in its place, so the bar does not move when the pointer arrives.
             .opacity(isHovered || notch.isPinned ? 1 : 0)
             if route.tab == .settings {
@@ -41,7 +37,18 @@ struct NavigationBar: View {
         .nAnimation(.route, value: route.tab)
     }
 
-    private static let side: CGFloat = 38
+    private static let side: CGFloat = 36
+
+    private var side: NIconButton {
+        guard notch.closesOnOutsideClick else {
+            return NIconButton("chevron.up", label: L("Fechar", "Close"), kind: .ghost, side: Self.side) { notch.send(.close) }
+        }
+        return NIconButton(
+            notch.isPinned ? "pin.fill" : "pin",
+            label: notch.isPinned ? L("Soltar o painel", "Unpin the panel") : L("Manter o painel aberto", "Keep the panel open"),
+            kind: .ghost, side: Self.side, isSelected: notch.isPinned
+        ) { notch.isPinned.toggle() }
+    }
 
     private func round(_ button: NIconButton) -> some View {
         button

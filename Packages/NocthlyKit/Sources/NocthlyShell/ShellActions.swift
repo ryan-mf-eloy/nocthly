@@ -14,8 +14,10 @@ public final class ShellActions: SystemActions {
     public var onQuit: () -> Void = {
         RunLoop.main.perform { MainActor.assumeIsolated { NSApplication.shared.terminate(nil) } }
     }
-    /// Gives the keyboard back to the panel after a picker.
-    var focusPanel: () -> Void = {}
+    /// Around a picker, which brings the app to the front: the first remembers who was there, the second goes back to
+    /// them, and to the panel if the person was writing in it.
+    var willActivate: () -> Void = {}
+    var didDeactivate: (_ takingKeyboard: Bool) -> Void = { _ in }
 
     private let notch: NotchModel
     private let factory: StealthWindowFactory
@@ -65,14 +67,15 @@ public final class ShellActions: SystemActions {
         panel.sharingType = factory.hidesFromCapture ? .none : .readOnly
         panel.level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 4)
         // Clicks in the picker are outside the notch and must not close it.
-        let wasPinned = notch.isPinned
+        let wasPinned = notch.isPinned, wasWriting = notch.hasKeyboard
         notch.isPinned = true
         picker = panel
         defer {
             // A panel that closed meanwhile lost its pin, and the next opening starts without one.
             if notch.state.isExpanded { notch.isPinned = wasPinned }
-            focusPanel()
+            didDeactivate(wasWriting)
         }
+        willActivate()
         NSApplication.shared.activate()
         return await panel.begin() == .OK ? panel.url : nil
     }

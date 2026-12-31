@@ -76,6 +76,7 @@ private struct RecorderField<Content: View>: View {
     @ViewBuilder let content: Content
     @FocusState private var isFocused: Bool
     @State private var isHovered = false
+    @Environment(\.nReturnKeyboard) private var returnKeyboard
 
     var body: some View {
         Button { model.start() } label: {
@@ -86,10 +87,12 @@ private struct RecorderField<Content: View>: View {
                 .contentShape(shape)
         }
         .buttonStyle(.plain)
+        .keyboardZone()
         .focused($isFocused)
         .focusEffectDisabled()
         .onHover { isHovered = $0 }
         .animation(NMotion.hover, value: isHovered)
+        .onChange(of: model.isRecording) { _, isRecording in if !isRecording { returnKeyboard() } }
         .accessibilityLabel(L("Atalho para “\(model.hotkey.title)”", "Shortcut for “\(model.hotkey.title)”"))
         .accessibilityValue(value)
         .accessibilityHint(model.isRecording ? "" : L("Grava um novo atalho", "Records a new shortcut"))

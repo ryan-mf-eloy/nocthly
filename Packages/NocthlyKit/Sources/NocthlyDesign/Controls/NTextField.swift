@@ -19,9 +19,9 @@ public nonisolated enum NFieldSize: CaseIterable, Sendable {
 
     var height: CGFloat {
         switch self {
-        case .regular: 34
-        case .large: 42
-        case .display: 44
+        case .regular: 32
+        case .large: 38
+        case .display: 40
         }
     }
 }
@@ -42,7 +42,7 @@ public struct NTextField: View {
     ///   - label: caption above the field; also its VoiceOver name.
     ///   - symbol: SF Symbol before the text.
     ///   - error: shown below in red, with a red rule.
-    ///   - autofocus: takes the keyboard when it appears.
+    ///   - autofocus: is where the person writes if the keyboard is here, or comes.
     ///   - isFocused: reads and moves the keyboard focus.
     ///   - onSubmit: Return.
     public init(
@@ -64,7 +64,7 @@ public struct NTextField: View {
     public var body: some View {
         FieldFrame(label: label, size: size, error: error, autofocus: autofocus, externalFocus: externalFocus) { focus in
             if let symbol {
-                Image(systemName: symbol).font(NTheme.Fonts.symbol(14)).foregroundStyle(NTheme.textSecondary)
+                Image(systemName: symbol).font(NTheme.Fonts.symbol(13)).foregroundStyle(NTheme.textSecondary)
                     .contentTransition(.symbolEffect(.replace))
             }
             TextField(label ?? placeholder, text: $text, prompt: fieldPrompt(placeholder))
@@ -125,6 +125,7 @@ public struct NSearchField: View {
     @FocusState private var isFocused: Bool
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.nForcedState) private var forced
+    @Environment(\.nHasKeyboard) private var hasKeyboard
 
     /// - Parameters:
     ///   - collapses: just a magnifying glass until it is clicked, for the header of a screen.
@@ -181,6 +182,7 @@ public struct NSearchField: View {
         .background(NTheme.textPrimary.opacity(isOpen ? 0.08 : 0), in: Capsule())
         .contentShape(Capsule())
         .onTapGesture { isFocused = true }
+        .keyboardZone()
         .suppressesSystemMenu()
         .opacity(isEnabled ? 1 : 0.38)
         .nAnimation(.control, value: isOpen)
@@ -188,7 +190,7 @@ public struct NSearchField: View {
         .modifier(FocusBridge(isFocused: $isFocused, external: externalFocus, autofocus: autofocus))
     }
 
-    private var isOpen: Bool { !collapses || forced?.isFocused ?? isFocused || !text.isEmpty }
+    private var isOpen: Bool { !collapses || forced?.isFocused ?? (isFocused && hasKeyboard) || !text.isEmpty }
 }
 
 private func fieldPrompt(_ text: String) -> Text {
@@ -200,6 +202,7 @@ private struct FieldFrame<Content: View>: View {
     @FocusState private var isFocused: Bool
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.nForcedState) private var forced
+    @Environment(\.nHasKeyboard) private var hasKeyboard
     let label: String?
     let size: NFieldSize
     let error: String?
@@ -217,6 +220,7 @@ private struct FieldFrame<Content: View>: View {
                 .frame(minHeight: size.height)
                 .contentShape(Rectangle())
                 .onTapGesture { isFocused = true }
+                .keyboardZone()
                 .suppressesSystemMenu()
             if size != .display { rule }
             if let error {
@@ -229,7 +233,7 @@ private struct FieldFrame<Content: View>: View {
         .modifier(FocusBridge(isFocused: $isFocused, external: externalFocus, autofocus: autofocus))
     }
 
-    private var hasFocus: Bool { forced?.isFocused ?? isFocused }
+    private var hasFocus: Bool { forced?.isFocused ?? (isFocused && hasKeyboard) }
 
     private var rule: some View {
         Rectangle().fill(NTheme.line).frame(height: NTheme.hairline)
@@ -251,6 +255,7 @@ private struct FieldFrame<Content: View>: View {
 
 /// Connects a field's own focus with an optional binding from outside.
 private struct FocusBridge: ViewModifier {
+    @Environment(\.nWritingTurn) private var turn
     let isFocused: FocusState<Bool>.Binding
     let external: Binding<Bool>?
     let autofocus: Bool
@@ -263,8 +268,9 @@ private struct FocusBridge: ViewModifier {
             .onChange(of: external?.wrappedValue) { _, new in
                 if let new, isFocused.wrappedValue != new { isFocused.wrappedValue = new }
             }
+            .onChange(of: turn) { if autofocus { isFocused.wrappedValue = true } }
             .task {
-                // The panel becomes key in the same turn it opens; asking earlier is ignored.
+                // Ready to write in. The keyboard itself only comes when the person asks for it.
                 if autofocus || external?.wrappedValue == true { isFocused.wrappedValue = true }
             }
     }

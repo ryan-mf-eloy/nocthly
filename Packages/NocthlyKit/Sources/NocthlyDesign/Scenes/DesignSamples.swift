@@ -3,6 +3,22 @@ import NocthlyCore
 
 /// Invented content for `DesignScenes`.
 enum DesignSamples {
+    /// One model of each line, with the levels it really has.
+    static let models: [ModelInfo] = {
+        func model(_ backend: BackendID, _ id: String, _ efforts: ReasoningEffort...) -> ModelInfo {
+            ModelInfo(ref: ModelRef(backend: backend, model: id), name: id, efforts: efforts, defaultEffort: .medium)
+        }
+        return ["claude-fable-5-2", "claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5"].map {
+            model(.anthropicAPI, $0, .low, .medium, .high, .xhigh, .max)
+        } + ["gpt-6.3-astra", "gpt-6.2-sol"].map {
+            model(.openAIAPI, $0, .low, .medium, .high, .xhigh, .max)
+        } + ["gpt-6.1-terra", "gpt-6-luna"].map {
+            model(.openAIAPI, $0, .off, .low, .medium, .high, .xhigh, .max)
+        } + ["gemini-carbon", "gemini-neon", "gemini-helium", "gemini-flash"].map {
+            model(.geminiAPI, $0, .low, .medium, .high)
+        }
+    }()
+
     /// Friday, 15 January 2027.
     static let now = Date(timeIntervalSince1970: 1_800_020_520)
 

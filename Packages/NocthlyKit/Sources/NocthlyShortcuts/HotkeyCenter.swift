@@ -3,12 +3,13 @@ import NocthlyCore
 
 /// Global shortcuts. The raw value is also the name the shortcut is stored under, so it must not change.
 public nonisolated enum Hotkey: String, CaseIterable, Sendable {
-    case toggle, panic, screenshot, record, quickNote
+    case toggle, ask, quickNote, screenshot, record, panic
 
     /// The name the shortcut is stored under. To read or change it, use `HotkeyStore`.
     public var name: KeyboardShortcuts.Name {
         switch self {
         case .toggle: .toggle
+        case .ask: .ask
         case .panic: .panic
         case .screenshot: .screenshot
         case .record: .record
@@ -18,7 +19,8 @@ public nonisolated enum Hotkey: String, CaseIterable, Sendable {
 
     public var title: String {
         switch self {
-        case .toggle: L("Abrir ou fechar o Nocthly", "Open or close Nocthly")
+        case .toggle: L("Abrir ou fechar", "Open or close")
+        case .ask: L("Perguntar", "Ask")
         case .panic: L("Esconder tudo na hora", "Hide everything at once")
         case .screenshot: L("Capturar uma área", "Capture an area")
         case .record: L("Gravar a tela", "Record the screen")
@@ -29,6 +31,7 @@ public nonisolated enum Hotkey: String, CaseIterable, Sendable {
 
 public nonisolated extension KeyboardShortcuts.Name {
     static let toggle = Self("toggle", initial: .init(.n, modifiers: [.control, .option]))
+    static let ask = Self("ask", initial: .init(.p, modifiers: [.control, .option]))
     static let panic = Self("panic", initial: .init(.n, modifiers: [.control, .option, .command]))
     static let screenshot = Self("screenshot", initial: .init(.four, modifiers: [.control, .option]))
     static let record = Self("record", initial: .init(.five, modifiers: [.control, .option]))

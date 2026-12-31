@@ -48,12 +48,12 @@ public nonisolated enum NTheme {
     public static let scrim = NColorValue(white: 0, opacity: 0.6).color
 
     public enum Radius {
-        public static let panel: CGFloat = 28
+        public static let panel: CGFloat = 26
         /// Menus and other things that float.
-        public static let popover: CGFloat = 16
+        public static let popover: CGFloat = 14
         /// Images, events, messages.
-        public static let card: CGFloat = 14
-        public static let control: CGFloat = 11
+        public static let card: CGFloat = 12
+        public static let control: CGFloat = 10
         public static let small: CGFloat = 6
     }
 
@@ -67,9 +67,9 @@ public nonisolated enum NTheme {
         public static let xxl: CGFloat = 24
         public static let xxxl: CGFloat = 32
         /// From the side of the panel to the content of every screen.
-        public static let inset: CGFloat = 28
+        public static let inset: CGFloat = 24
         /// The height of a row in a list.
-        public static let row: CGFloat = 40
+        public static let row: CGFloat = 36
     }
 
     /// Shorthands of `NTextStyle`, for places that take a font. Use `nText(_:)` where a view is styled: it also sets
@@ -86,11 +86,11 @@ public nonisolated enum NTheme {
         public static let captionStrong = NTextStyle.captionStrong.font
         public static let code = NTextStyle.code.font
         /// Digits that do not dance while they change.
-        public static func number(_ size: CGFloat = 13, weight: NTypeface.Weight = .medium) -> Font {
+        public static func number(_ size: CGFloat = 12.5, weight: NTypeface.Weight = .medium) -> Font {
             NTypeface.font(size, weight).monospacedDigit()
         }
         /// Symbols of the interface.
-        public static func symbol(_ size: CGFloat = 14, weight: Font.Weight = .regular) -> Font {
+        public static func symbol(_ size: CGFloat = 13, weight: Font.Weight = .regular) -> Font {
             .system(size: size, weight: weight)
         }
     }

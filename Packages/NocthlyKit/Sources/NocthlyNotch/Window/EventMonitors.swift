@@ -24,7 +24,8 @@ final class EventMonitors {
         self.scope = scope
         guard scope != .none else { return }
 
-        let local = scope == .pointerAndKeys ? Self.pointer.union(.keyDown) : Self.pointer
+        let own = Self.pointer.union([.scrollWheel, .magnify])
+        let local = scope == .pointerAndKeys ? own.union(.keyDown) : own
         tokens = [
             NSEvent.addLocalMonitorForEvents(matching: local) { [weak self] event in
                 guard let handler = self?.onLocal else { return event }

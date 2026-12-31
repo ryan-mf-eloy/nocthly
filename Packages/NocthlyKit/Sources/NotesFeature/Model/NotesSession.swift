@@ -39,7 +39,7 @@ final class NotesSession {
 public enum NotesActions {
     /// Opens a new note with the caret in it. For the quick note shortcut.
     public static func openQuickNote(in notch: NotchModel) {
-        notch.send(.open(.notes(note: UUID())))
+        notch.write(in: .notes(note: UUID()))
     }
 
     /// Writes what was typed in the last moments. Await it before quitting.

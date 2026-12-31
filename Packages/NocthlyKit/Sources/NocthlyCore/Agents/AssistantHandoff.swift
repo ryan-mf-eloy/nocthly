@@ -26,7 +26,8 @@ public final class AssistantHandoff {
     /// Leaves the draft and opens a new conversation.
     public func ask(_ draft: AssistantDraft, in notch: NotchModel) {
         self.draft = draft
-        notch.send(.open(.assistant(conversation: nil)))
+        // Something was left to be written.
+        if draft.sendsNow { notch.send(.open(.assistant(conversation: nil))) } else { notch.write(in: .assistant(conversation: nil)) }
     }
 
     /// The assistant's screen takes the draft once.

@@ -114,10 +114,11 @@ private struct PanelOverlayView: View {
                     .accessibilityHidden(true)
             }
             switch overlay.placement {
+            // A click on what floats is not a click on the field below it.
             case .attached(let attachment):
-                AttachedLayout(anchor: anchor, attachment: attachment) { overlay.content }
+                AttachedLayout(anchor: anchor, attachment: attachment) { overlay.content.keyboardZone(false) }
             case .modal:
-                overlay.content.padding(NTheme.Space.l)
+                overlay.content.keyboardZone(false).padding(NTheme.Space.l)
             case .bottom:
                 overlay.content
                     .padding(NTheme.Space.l)

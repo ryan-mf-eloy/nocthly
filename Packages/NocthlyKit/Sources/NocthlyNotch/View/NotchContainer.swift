@@ -95,6 +95,7 @@ private struct NotchStage: View {
             case .expanded(let route):
                 slots.expanded(route)
                     .frame(width: size.width, height: size.height)
+                    .modifier(HeldByFingers(presentation: presentation, key: phase.contentKey))
                     .transition(.notchContent(presentation))
                     .id(phase.contentKey)
             }
@@ -197,6 +198,19 @@ nonisolated extension NotchMetrics {
             topRadius = newValue.second.first
             bottomRadius = newValue.second.second
         }
+    }
+}
+
+/// The screen while two fingers move it. Only this is drawn again with each event, not the screen.
+private struct HeldByFingers: ViewModifier {
+    let presentation: NotchPresentation
+    let key: NotchContentKey
+
+    func body(content: Content) -> some View {
+        let slide = presentation.slide(of: key), lift = presentation.lift
+        content
+            .offset(x: slide)
+            .opacity(max(1 - abs(slide) / 420 - lift / 240, 0))
     }
 }
 

@@ -132,6 +132,16 @@ public enum NotchPhase: Hashable, Sendable {
     }
 }
 
+/// Where the keys go. An open panel leaves them with the app the person is working in, and only gets them on loan.
+public enum NotchKeyboard: Hashable, Sendable {
+    /// With the app in front.
+    case away
+    /// The person clicked where something can be written. Esc gives it back, and the panel stays.
+    case lent
+    /// The panel opened to be written in, by a shortcut or a command such as "new note". Esc closes it.
+    case opened
+}
+
 /// Pure transition rules. The window layer sends events and animates to the resulting `phase`.
 public struct NotchState: Hashable, Sendable {
     public enum Event: Sendable {
@@ -140,6 +150,12 @@ public struct NotchState: Hashable, Sendable {
         case close
         case escape
         case outsideClick
+        /// The keyboard comes, because the person pointed at a place to write.
+        case borrowKeyboard
+        /// The keyboard goes: what was written is done, or another window took it.
+        case returnKeyboard
+        /// Opens a screen ready to be written in.
+        case write(NotchRoute)
         case show(Peek)
         case dismissPeek(id: UUID)
         case activities([LiveActivity])
@@ -155,11 +171,15 @@ public struct NotchState: Hashable, Sendable {
     public private(set) var activities: [LiveActivity] = []
     public private(set) var isPanicked = false
     public private(set) var isGreeting = false
+    public private(set) var keyboard = NotchKeyboard.away
     /// The notice the pointer is over. Nothing takes its place, or a click would land on another one's button.
     public internal(set) var heldNotice: UUID?
     /// Keeps the panel open on outside clicks.
     public var isPinned = false
-    public var closesOnOutsideClick = true
+    /// Off, the panel stays while the person works in other apps.
+    public var closesOnOutsideClick = false
+    /// Every opening asks for the keyboard, for those who move around the interface with it.
+    public var opensWithKeyboard = false
 
     public init() {}
 
@@ -189,9 +209,21 @@ public struct NotchState: Hashable, Sendable {
         case .escape:
             // Onboarding has its own way out, and Esc there would strand a first-time user.
             guard isExpanded, route != .onboarding else { return }
-            if let parent = route.parent { route = parent } else { close() }
+            if keyboard == .lent, !opensWithKeyboard {
+                keyboard = .away
+            } else if keyboard == .opened, !opensWithKeyboard {
+                close()
+            } else if let parent = route.parent { route = parent } else { close() }
         case .outsideClick:
-            if isExpanded, closesOnOutsideClick, !isPinned, route != .onboarding { close() }
+            if isExpanded, closesOnOutsideClick, !isPinned, route != .onboarding { close() } else { keyboard = .away }
+        case .borrowKeyboard:
+            if isExpanded, keyboard == .away { keyboard = .lent }
+        case .returnKeyboard:
+            keyboard = .away
+        case .write(let route):
+            let wasOpen = isExpanded
+            open(route)
+            keyboard = wasOpen ? .lent : .opened
         case .show(let peek):
             peeks.removeAll { $0.id == peek.id }
             // While everything is hidden, only what still matters later waits.
@@ -209,6 +241,7 @@ public struct NotchState: Hashable, Sendable {
             isGreeting = false
             isExpanded = false
             isPinned = false
+            keyboard = .away
             peeks = []
             heldNotice = nil
         }
@@ -217,6 +250,12 @@ public struct NotchState: Hashable, Sendable {
     private mutating func open(_ route: NotchRoute) {
         // The notices move into the panel, away from the pointer.
         if !isExpanded { heldNotice = nil }
+        if opensWithKeyboard {
+            if !isExpanded { keyboard = .opened }
+        } else if !isExpanded || route.tab != self.route.tab {
+            // What was being written stays behind on the other screen.
+            keyboard = .away
+        }
         isPanicked = false
         isGreeting = false
         isExpanded = true
@@ -227,5 +266,6 @@ public struct NotchState: Hashable, Sendable {
         if isExpanded { heldNotice = nil }
         isExpanded = false
         isPinned = false
+        keyboard = .away
     }
 }

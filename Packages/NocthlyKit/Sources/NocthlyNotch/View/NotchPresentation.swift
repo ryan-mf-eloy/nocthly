@@ -19,6 +19,11 @@ final class NotchPresentation {
     /// Identity of the drawing. A new value replaces it whole, along with any animation in progress.
     private(set) var stage = 0
 
+    /// How far each screen is from its place, sideways, while the fingers hold it. The one that leaves keeps its own.
+    private var slides: [NotchContentKey: CGFloat] = [:]
+    /// How far the fingers pushed the bottom of the panel up.
+    private(set) var lift: CGFloat = 0
+
     @ObservationIgnored var reducesMotion = false
     /// Size of the navigation pill, measured by the container.
     @ObservationIgnored var navigationSize: CGSize = .zero {
@@ -46,6 +51,7 @@ final class NotchPresentation {
             return target == metrics ? 0 : fit(panelHeight)
         }
         let direction = NotchMotion.direction(from: self.phase, to: phase)
+        slides[phase.contentKey] = nil
         // Everything in one transaction: a change outside of it would be drawn first, without the spring.
         withAnimation(motion.animation) {
             isSettled = false
@@ -54,9 +60,39 @@ final class NotchPresentation {
             self.direction = direction
             self.phase = phase
             self.panelHeight = panelHeight
+            lift = 0
             metrics = target
         }
         return motion.settleTime
+    }
+
+    // MARK: Fingers
+
+    func slide(of key: NotchContentKey) -> CGFloat { slides[key] ?? 0 }
+
+    /// The open screen goes where the fingers are, at once.
+    func slide(to offset: CGFloat) { slides[phase.contentKey] = offset }
+
+    func lift(to distance: CGFloat) {
+        lift = distance
+        metrics = restingMetrics
+        metrics.height = max(metrics.height - distance, notchSize.height)
+    }
+
+    /// The fingers left, and what they held goes back to its place.
+    /// - Returns: how long the movement takes to end.
+    func letGo() -> TimeInterval {
+        let motion: NotchMotion = reducesMotion ? .fade : .fit
+        withAnimation(motion.animation) {
+            slides[phase.contentKey] = 0
+            lift = 0
+            metrics = restingMetrics
+        }
+        return motion.settleTime
+    }
+
+    private var restingMetrics: NotchMetrics {
+        NotchMetrics(phase: phase, notch: notchSize, isPhysical: hasPhysicalNotch, panelHeight: panelHeight)
     }
 
     /// The open screen grows or shrinks. Its content is laid out in the new height at once and the shape follows.
@@ -82,6 +118,8 @@ final class NotchPresentation {
             stage += 1
             self.phase = phase
             panelHeight = nil
+            slides = [:]
+            lift = 0
             metrics = NotchMetrics(phase: phase, notch: notchSize, isPhysical: hasPhysicalNotch)
             isSettled = true
         }

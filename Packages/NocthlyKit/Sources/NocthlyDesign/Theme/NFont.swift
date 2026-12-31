@@ -57,36 +57,36 @@ public nonisolated enum NTypeface: Sendable {
 
 /// Every size of text there is. Larger text is set tighter.
 public nonisolated enum NTextStyle: CaseIterable, Sendable {
-    /// 40: a number or an hour that is the point of the screen.
+    /// 36: a number or an hour that is the point of the screen.
     case hero
-    /// 24: the line to type in, the titles of the first run.
+    /// 22: the line to type in, the titles of the first run.
     case display
-    /// 19: the name of the thing on a detail screen, an answer to say out loud.
+    /// 17: the name of the thing on a detail screen, an answer to say out loud.
     case heading
-    /// 14 medium: the title of a screen.
+    /// 13.5 medium: the title of a screen.
     case title
-    /// 14: text to read, such as an answer.
+    /// 13.5: text to read, such as an answer.
     case reading
-    /// 13 medium: names, rows, buttons.
+    /// 12.5 medium: names, rows, buttons.
     case label
-    /// 13.
+    /// 12.5.
     case body
-    /// 11.5: times, places, everything that supports.
+    /// 11: times, places, everything that supports.
     case caption
-    /// 11.5 medium.
+    /// 11 medium.
     case captionStrong
-    /// 12 monospaced.
+    /// 11.5 monospaced.
     case code
 
     public var size: CGFloat {
         switch self {
-        case .hero: 40
-        case .display: 24
-        case .heading: 19
-        case .title, .reading: 14
-        case .label, .body: 13
-        case .caption, .captionStrong: 11.5
-        case .code: 12
+        case .hero: 36
+        case .display: 22
+        case .heading: 17
+        case .title, .reading: 13.5
+        case .label, .body: 12.5
+        case .caption, .captionStrong: 11
+        case .code: 11.5
         }
     }
 
@@ -100,9 +100,9 @@ public nonisolated enum NTextStyle: CaseIterable, Sendable {
     /// Points between letters.
     public var tracking: CGFloat {
         switch self {
-        case .hero: -1.6
-        case .display: -0.67
-        case .heading: -0.38
+        case .hero: -1.4
+        case .display: -0.6
+        case .heading: -0.3
         case .title, .reading: -0.11
         case .label, .body: -0.05
         case .caption, .captionStrong, .code: 0

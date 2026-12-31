@@ -28,12 +28,26 @@ public final class NotchController: NSObject {
     /// if it leaves the shape, as when selecting text.
     private var isPressing = false
     private var pressTask: Task<Void, Never>?
+    private var gesture = Gesture.none
     /// Who had the keyboard before, in case the app itself was activated, e.g. by a file picker.
     private var previousApp: NSRunningApplication?
     /// When a text view last took an Esc, in seconds since the Mac started.
     private var lastTextEscape: TimeInterval?
     private var settingsTask: Task<Void, Never>?
+    private var voiceOver: NSKeyValueObservation?
     private var transitionTask: Task<Void, Never>?
+
+    /// What two fingers on the trackpad are doing.
+    private enum Gesture {
+        case none
+        /// The events wait until it is known whose they are.
+        case swipe(PanelSwipe, waiting: [NSEvent])
+        case pinch(PanelPinch)
+        /// The views have it, until the next one starts.
+        case left
+        /// It ended here, and what the trackpad sends by inertia must not scroll the next screen.
+        case done
+    }
 
     public init(model: NotchModel, settings: SettingsStore, factory: StealthWindowFactory, slots: NotchSlots) {
         self.model = model
@@ -60,6 +74,7 @@ public final class NotchController: NSObject {
         guard settingsTask == nil else { return }
         model.onChange = { [weak self] previous in self?.phaseChanged(from: previous) }
         model.onFit = { [weak self] in self?.fitPanel() }
+        model.onKeyboard = { [weak self] in self?.updateWindow() }
 
         let center = NotificationCenter.default, workspace = NSWorkspace.shared.notificationCenter
         center.addObserver(
@@ -73,6 +88,9 @@ public final class NotchController: NSObject {
             name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil
         )
 
+        voiceOver = NSWorkspace.shared.observe(\.isVoiceOverEnabled) { [weak self] _, _ in
+            Task { @MainActor in self?.updateKeyboardRule() }
+        }
         apply(settings.settings)
         settingsTask = Task { [weak self, updates = settings.updates()] in
             for await settings in updates { self?.apply(settings) }
@@ -86,8 +104,10 @@ public final class NotchController: NSObject {
     public func stop() {
         model.onChange = nil
         model.onFit = nil
+        model.onKeyboard = nil
         settingsTask?.cancel()
         settingsTask = nil
+        voiceOver = nil
         transitionTask?.cancel()
         endPress()
         monitors.watch(.none)
@@ -106,16 +126,31 @@ public final class NotchController: NSObject {
         hideAtOnce()
     }
 
-    /// Gives the keyboard back to an open panel, e.g. after a system file picker. If the panel closed meanwhile, the
-    /// keyboard goes to the app the person came from.
-    public func focus() {
-        if model.state.phase.isExpanded { updateWindow() } else { reactivatePreviousApp() }
+    /// Call before a system dialog that activates the app, such as a file picker, and `didDeactivate` after it.
+    public func willActivate() { rememberFrontmostApp() }
+
+    /// After a system dialog: the app the person was in is in front again.
+    /// - Parameter takingKeyboard: the person was writing in the panel, and goes on.
+    public func didDeactivate(takingKeyboard: Bool) {
+        reactivatePreviousApp()
+        guard takingKeyboard, model.state.isExpanded else { return }
+        Task { [weak self] in
+            // An app that comes to the front takes the keyboard with it.
+            try? await Task.sleep(for: .milliseconds(150))
+            self?.model.send(.borrowKeyboard)
+        }
     }
 
     private func apply(_ settings: AppSettings) {
         model.closesOnOutsideClick = settings.general.closesOnOutsideClick
+        updateKeyboardRule()
         updateReducedMotion(settings)
         factory.setHidesFromCapture(settings.privacy.hidesFromCapture)
+    }
+
+    /// VoiceOver reads the window that has the keyboard.
+    private func updateKeyboardRule() {
+        model.opensWithKeyboard = settings.settings.general.opensWithKeyboard || NSWorkspace.shared.isVoiceOverEnabled
     }
 
     private func updateReducedMotion(_ settings: AppSettings) {
@@ -134,12 +169,12 @@ public final class NotchController: NSObject {
         }
         let phase = model.state.phase
         transitionTask?.cancel()
+        endGesture()
         let opens = previous == .disguised || (phase.isExpanded && !previous.isExpanded)
         if opens, place(isOpening: true) {
             // On another screen it comes out of that screen's edge, not from where it was.
             presentation.cut(to: .disguised)
         }
-        if phase.isExpanded, !previous.isExpanded { rememberFrontmostApp() }
 
         // The window first: views in a window that is not on screen do not animate.
         updateWindow()
@@ -167,14 +202,13 @@ public final class NotchController: NSObject {
         monitors.watch(.none)
         endPress()
         guard let panel = window?.panel else { return }
-        let hadKeyboard = panel.isKeyWindow
         panel.acceptsKey = false
         panel.ignoresMouseEvents = true
         // The window server drops the window right away, without waiting for SwiftUI to draw.
         panel.orderOut(nil)
         panel.makeFirstResponder(nil)
         presentation.cut(to: .disguised)
-        if hadKeyboard { reactivatePreviousApp() }
+        reactivatePreviousApp()
         guard plan.isVisible else { return }
         // On screen again only once its contents are the bare notch, or the old panel could flash.
         transitionTask = Task { [weak self] in
@@ -186,20 +220,19 @@ public final class NotchController: NSObject {
 
     private var plan: NotchWindowPlan {
         NotchWindowPlan(
-            phase: model.state.phase, hasPhysicalNotch: geometry?.isPhysical ?? false,
+            phase: model.state.phase, hasKeyboard: model.hasKeyboard, hasPhysicalNotch: geometry?.isPhysical ?? false,
             activityTakesPointer: activityTakesPointer
         )
     }
 
     /// Applies everything of the plan except hiding, which waits for the closing animation.
-    /// - Parameter focusing: whether an open panel takes the keyboard. A pinned one lost it on purpose.
-    private func updateWindow(focusing: Bool = true) {
+    private func updateWindow() {
         guard let window, geometry != nil else { return }
         let plan = plan
         monitors.watch(plan.takesKeyboard ? .pointerAndKeys : plan.takesPointer ? .pointer : .none)
         if plan.takesKeyboard {
             window.panel.acceptsKey = true
-            window.show(takingKeyboard: focusing)
+            window.show(takingKeyboard: true)
         } else {
             releaseKeyboard(from: window.panel)
             window.show()
@@ -221,11 +254,7 @@ public final class NotchController: NSObject {
         // Commits what a text field was editing while its screen still exists.
         panel.makeFirstResponder(nil)
         panel.acceptsKey = false
-        guard panel.isKeyWindow else { return }
-        // AppKit has no way to give the keyboard back from a visible panel. Leaving the screen does it, and
-        // `updateWindow` puts the panel back before the next frame.
-        panel.orderOut(nil)
-        reactivatePreviousApp()
+        if panel.isKeyWindow { factory.keyboardReturn.pass() }
     }
 
     private func rememberFrontmostApp() {
@@ -233,8 +262,8 @@ public final class NotchController: NSObject {
         previousApp = frontmost == NSRunningApplication.current ? nil : frontmost
     }
 
-    /// The app is normally never active. When a system dialog activated it, closing the notch must not
-    /// leave the person typing into nothing.
+    /// The app is normally never active. A system dialog activates it, and must not leave the person typing into
+    /// nothing.
     private func reactivatePreviousApp() {
         defer { previousApp = nil }
         guard NSApplication.shared.isActive, let previousApp, !previousApp.isTerminated else { return }
@@ -245,12 +274,11 @@ public final class NotchController: NSObject {
     // MARK: - Screens
 
     @objc private func screensChanged(_ notification: Notification) {
-        let hadScreen = geometry != nil, hadKeyboard = window?.panel.isKeyWindow ?? false
+        let hadScreen = geometry != nil
         if place(isOpening: false) || !hadScreen { presentation.cut(to: model.state.phase) }
         if plan.isVisible {
-            // Spaces and display changes can leave the panel behind other windows. The keyboard only comes
-            // back to a panel that lost it with its display.
-            updateWindow(focusing: hadKeyboard || !hadScreen)
+            // Spaces and display changes can leave the panel behind other windows.
+            updateWindow()
             followPointer()
         } else if presentation.isSettled {
             window?.hide()
@@ -296,6 +324,8 @@ public final class NotchController: NSObject {
             let window = factory.makeNotchWindow(frame: frame)
             window.setContent(NotchContainer(presentation: presentation, slots: slots))
             window.onReplace = { [weak self] in self?.followPointer() }
+            window.onKeyboardLost = { [weak self] in self?.model.returnKeyboard() }
+            window.panel.onKeyboardNeeded = { [weak self] in self?.model.send(.borrowKeyboard) }
             self.window = window
         }
         return moved
@@ -386,11 +416,138 @@ public final class NotchController: NSObject {
             endPress()
             followPointer()
             holdNotice()
+            if event.type == .leftMouseUp, event.window === window?.panel { lendToSelection() }
             return event
+        case .scrollWheel:
+            return event.window === window?.panel ? handleScroll(event) : event
+        case .magnify:
+            return event.window === window?.panel ? handlePinch(event) : event
         default:
             followPointer()
             return event
         }
+    }
+
+    /// Text that is only there to be read was selected, and the next thing is ⌘C.
+    private func lendToSelection() {
+        guard !model.hasKeyboard else { return }
+        Task { [weak self] in
+            guard let text = self?.window?.panel.firstResponder as? NSText, !text.isEditable, text.selectedRange.length > 0
+            else { return }
+            self?.model.send(.borrowKeyboard)
+        }
+    }
+
+    // MARK: - Fingers
+
+    private func handleScroll(_ event: NSEvent) -> NSEvent? {
+        // The wheel of a mouse has no phases, and is never a gesture.
+        guard event.phase != [] || event.momentumPhase != [] else { return event }
+        if event.phase == .mayBegin { return event }
+        if event.phase == .began { gesture = .swipe(PanelSwipe(ground: ground(under: event)), waiting: []) }
+        switch gesture {
+        case .none, .left, .pinch: return event
+        case .done: return nil
+        case .swipe(var swipe, var waiting):
+            // The fingers, whatever the person chose as natural.
+            let sign: CGFloat = event.isDirectionInvertedFromDevice ? 1 : -1
+            let before = swipe.goal
+            let answer = swipe.move(x: sign * event.scrollingDeltaX, y: sign * event.scrollingDeltaY, at: event.timestamp)
+            switch answer {
+            case .wait: waiting.append(event)
+            case .leave:
+                gesture = .left
+                for event in waiting { window?.panel.sendEvent(event) }
+                return event
+            case .slide(let offset): presentation.slide(to: offset)
+            case .lift(let distance): presentation.lift(to: distance)
+            }
+            gesture = .swipe(swipe, waiting: waiting)
+            if swipe.goal != before { tick() }
+            if event.phase == .ended || event.phase == .cancelled {
+                let goal = event.phase == .ended ? swipe.goal : nil
+                // A tap of two fingers, or a movement too small to be one: the views may still want it.
+                if answer == .wait { for event in waiting { window?.panel.sendEvent(event) } }
+                finishGesture(goal)
+            }
+            return nil
+        }
+    }
+
+    private func handlePinch(_ event: NSEvent) -> NSEvent? {
+        if event.phase == .began {
+            guard canClose else { return event }
+            gesture = .pinch(PanelPinch())
+        }
+        guard case .pinch(var pinch) = gesture else { return event }
+        let before = pinch.closes
+        presentation.lift(to: pinch.move(by: event.magnification))
+        gesture = .pinch(pinch)
+        if pinch.closes != before { tick() }
+        if event.phase == .ended || event.phase == .cancelled {
+            finishGesture(event.phase == .ended && pinch.closes ? .close : nil)
+        }
+        return nil
+    }
+
+    private func finishGesture(_ goal: PanelSwipe.Goal?) {
+        gesture = .done
+        guard let goal else { return settle(after: presentation.letGo()) }
+        switch goal {
+        case .close:
+            if case .peek(let peek) = model.state.phase { model.send(.dismissPeek(id: peek.id)) } else { model.send(.close) }
+        case .previous:
+            if model.back != nil {
+                settle(after: presentation.letGo())
+                model.goBack()
+            } else if let tab = tab(-1) {
+                model.send(.open(NotchRoute(tab: tab)))
+            }
+        case .next:
+            if let tab = tab(1) { model.send(.open(NotchRoute(tab: tab))) }
+        }
+        gesture = .done
+    }
+
+    /// The phase changed under the fingers, e.g. by a shortcut.
+    private func endGesture() {
+        switch gesture {
+        case .swipe, .pinch: gesture = .done
+        case .none, .left, .done: break
+        }
+    }
+
+    private var canClose: Bool {
+        switch model.state.phase {
+        case .expanded(let route): route != .onboarding
+        case .peek: true
+        case .disguised, .compact: false
+        }
+    }
+
+    private func tab(_ step: Int) -> NotchRoute.Tab? {
+        let tabs = NotchRoute.Tab.allCases
+        guard case .expanded(let route) = model.state.phase, let index = route.tab.flatMap(tabs.firstIndex(of:)),
+              tabs.indices.contains(index + step) else { return nil }
+        return tabs[index + step]
+    }
+
+    private func ground(under event: NSEvent) -> PanelSwipe.Ground {
+        let hasBack = model.back != nil
+        var ground = PanelSwipe.Ground(
+            hasPrevious: hasBack || tab(-1) != nil, hasNext: !hasBack && tab(1) != nil, canClose: canClose
+        )
+        guard let content = window?.panel.contentView else { return ground }
+        let point = event.locationInWindow
+        ground.scrollsSideways = content.scrolls(.horizontal, at: point)
+        // The strip beside the camera closes the panel over any screen.
+        let isInHeader = content.bounds.height - point.y < (geometry?.size.height ?? 0) + NTheme.Space.s
+        ground.scrollsVertically = !isInHeader && content.scrolls(.vertical, at: point)
+        return ground
+    }
+
+    private func tick() {
+        NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
     }
 
     // MARK: - Keys
@@ -403,7 +560,10 @@ public final class NotchController: NSObject {
 
         switch command {
         case .escape:
-            if !event.isARepeat, !isEscapeUsed(event, in: panel) { model.send(.escape) }
+            guard !event.isARepeat, !isEscapeUsed(event, in: panel) else { break }
+            // Those who live by the keyboard go back one step at a time, inside a screen too.
+            if model.opensWithKeyboard, model.goBack() { break }
+            model.send(.escape)
         case .tab, .settings:
             // The first run has to be finished or skipped on purpose.
             guard model.state.route != .onboarding else { return event }

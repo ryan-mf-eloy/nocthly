@@ -9,10 +9,11 @@ struct HotkeyTests {
     @Test func defaults() {
         let expected: [(Hotkey, KeyboardShortcuts.Key, NSEvent.ModifierFlags)] = [
             (.toggle, .n, [.control, .option]),
-            (.panic, .n, [.control, .option, .command]),
+            (.ask, .p, [.control, .option]),
+            (.quickNote, .m, [.control, .option]),
             (.screenshot, .four, [.control, .option]),
             (.record, .five, [.control, .option]),
-            (.quickNote, .m, [.control, .option]),
+            (.panic, .n, [.control, .option, .command]),
         ]
         #expect(expected.map(\.0) == Hotkey.allCases)
         for (hotkey, key, modifiers) in expected {

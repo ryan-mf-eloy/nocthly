@@ -99,6 +99,17 @@ public enum DesignScenes {
                 NStepSlider(levels, selection: .constant(0), label: "").frame(width: 360)
                     .environment(\.nForcedState, ControlState(isFocused: true))
             },
+            scene("design-effort", 800, 500) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: NTheme.Space.xl), count: 3), spacing: NTheme.Space.l) {
+                    NEffortSlider(model: DesignSamples.models[0], effort: .constant(.medium))
+                    NEffortSlider(model: DesignSamples.models[0], effort: .constant(.high))
+                    ForEach(DesignSamples.models) { model in
+                        NEffortSlider(model: model, effort: .constant(model.efforts.last))
+                    }
+                }
+                // A still picture of the drawings, always the same one.
+                .environment(\.nocthlyReduceMotion, true)
+            },
             scene("design-keys", 720, 200) {
                 HStack(spacing: NTheme.Space.xxxl) {
                     NKeycaps("⌃⌥N")
@@ -197,7 +208,7 @@ public enum DesignScenes {
     private static var screens: [SnapshotScene] {
         let notch = NotchModel()
         return [
-            SnapshotScene("design-screen", size: CGSize(width: 720, height: 300)) {
+            SnapshotScene("design-screen", size: CGSize(width: NotchLayout.panelWidth, height: 300)) {
                 NScreen(notch, title: L("Reuniões", "Meetings")) {
                     NSearchField(text: .constant(""), collapses: true)
                     NIconButton("plus", label: "") {}
@@ -207,7 +218,7 @@ public enum DesignScenes {
                 }
                 .nocthlyEnvironment()
             },
-            SnapshotScene("design-screen-detail", size: CGSize(width: 720, height: 300)) {
+            SnapshotScene("design-screen-detail", size: CGSize(width: NotchLayout.panelWidth, height: 300)) {
                 NScreen(notch, back: NBack(L("Reuniões", "Meetings")) {}) {
                     NIconButton("square.and.arrow.up", label: "") {}
                     NMenu(icon: "ellipsis", label: "", items: menuItems)

@@ -13,6 +13,9 @@ public final class NotchModel {
     public var notchSize = CGSize(width: 190, height: 32)
     public var hasPhysicalNotch = false
 
+    /// Changes every time a screen is opened to be written in, so its field takes the focus even if it was open already.
+    public private(set) var writingTurn = 0
+
     /// The height the open screen asked for. `nil` is the usual one of its route.
     public private(set) var panelHeight: CGFloat?
 
@@ -20,6 +23,11 @@ public final class NotchModel {
     @ObservationIgnored public var onFit: (() -> Void)?
     /// Called after every change, with the previous phase. Set by the window layer.
     @ObservationIgnored public var onChange: ((NotchPhase) -> Void)?
+    /// Called when the keyboard has to come or go while the panel stays as it is. Set by the window layer.
+    @ObservationIgnored public var onKeyboard: (() -> Void)?
+    /// The way back inside the open screen, when it has one. The same for the button, Esc, ⌘[ and the fingers.
+    /// `NScreen` sets it.
+    @ObservationIgnored public private(set) var back: BackStep?
     /// Called when the user picks a peek action.
     @ObservationIgnored public var onPeekAction: ((Peek, Peek.Action) -> Void)?
     @ObservationIgnored private var clock: (peek: Peek, task: Task<Void, Never>)?
@@ -61,16 +69,58 @@ public final class NotchModel {
         }
     }
 
+    // MARK: Keyboard
+
+    /// Whether what is typed goes to the panel. The app in front keeps the keyboard until the person points at a place
+    /// to write, or asks for one with a shortcut.
+    public var hasKeyboard: Bool { state.keyboard != .away }
+
+    /// Opens a screen ready to be written in. Only for what the person asked for in so many words, such as a new note.
+    public func write(in route: NotchRoute) {
+        send(.write(route))
+        writingTurn += 1
+    }
+
+    /// Gives the keyboard back to the app in front, e.g. once a message was sent.
+    public func returnKeyboard() { send(.returnKeyboard) }
+
+    // MARK: The way back
+
+    public struct BackStep {
+        let id: UUID
+        /// The name of the place it leads to.
+        public let title: String
+        let action: @MainActor () -> Void
+    }
+
+    /// The screen that is on now. Without a title or an action, it leads nowhere.
+    public func setBack(id: UUID, title: String?, action: (@MainActor () -> Void)?) {
+        if let title, let action { back = BackStep(id: id, title: title, action: action) } else { back = nil }
+    }
+
+    /// Only takes away the one it set: the screen that comes in may have set its own already.
+    public func clearBack(id: UUID) {
+        if back?.id == id { back = nil }
+    }
+
+    /// - Returns: whether there was somewhere to go.
+    @discardableResult
+    public func goBack() -> Bool {
+        guard let back else { return false }
+        back.action()
+        return true
+    }
+
     private func change(_ body: (inout NotchState) -> Void) {
         var next = state
         body(&next)
         // Whoever observes the state draws again on every write.
         guard next != state else { return }
-        let previous = state.phase
+        let previous = state.phase, keyboard = state.keyboard
         state = next
         if panelHeight != nil, !previous.isSameScreen(as: next.phase) { panelHeight = nil }
         runClock()
-        if state.phase != previous { onChange?(previous) }
+        if state.phase != previous { onChange?(previous) } else if state.keyboard != keyboard { onKeyboard?() }
     }
 
     /// The time of a notice counts from when it is in front, not while it waits behind another.
@@ -98,6 +148,11 @@ public final class NotchModel {
     public var isPinned: Bool {
         get { state.isPinned }
         set { state.isPinned = newValue }
+    }
+
+    public var opensWithKeyboard: Bool {
+        get { state.opensWithKeyboard }
+        set { state.opensWithKeyboard = newValue }
     }
 
     public var closesOnOutsideClick: Bool {

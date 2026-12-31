@@ -102,7 +102,7 @@ public struct NPill<Value: Hashable>: View {
         HStack(spacing: 2) {
             ForEach(options) { option in item(option) }
         }
-        .padding(5)
+        .padding(4)
         .background(NTheme.panel.opacity(0.86), in: Capsule())
         .overlay { Capsule().strokeBorder(NTheme.line, lineWidth: NTheme.hairline) }
         .focusRing(forced?.isFocused ?? isFocused, in: Capsule())
@@ -130,7 +130,7 @@ public struct NPill<Value: Hashable>: View {
             HStack(spacing: 6) {
                 Image(systemName: option.symbol ?? "circle")
                     .symbolVariant(isSelected ? .fill : .none)
-                    .font(NTheme.Fonts.symbol(14))
+                    .font(NTheme.Fonts.symbol(13))
                     .contentTransition(.symbolEffect(.replace))
                     .frame(width: 18)
                 if isSelected {

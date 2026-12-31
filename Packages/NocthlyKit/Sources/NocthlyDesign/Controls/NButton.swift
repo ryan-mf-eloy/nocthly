@@ -18,17 +18,17 @@ public struct NButton: View {
 
         var height: CGFloat {
             switch self {
-            case .small: 28
-            case .regular: 30
-            case .large: 36
+            case .small: 26
+            case .regular: 28
+            case .large: 34
             }
         }
 
         var padding: CGFloat {
             switch self {
-            case .small: 12
-            case .regular: 14
-            case .large: 22
+            case .small: 11
+            case .regular: 13
+            case .large: 20
             }
         }
     }
@@ -67,9 +67,9 @@ public struct NButton: View {
         StatefulButton(action: { if !isLoading { action() } }) {
             HStack(spacing: 6) {
                 if let service {
-                    ServiceIcon(id: service, name: service, size: 15).accessibilityHidden(true)
+                    ServiceIcon(id: service, name: service, size: 14).accessibilityHidden(true)
                 } else if let symbol {
-                    Image(systemName: symbol).font(NTheme.Fonts.symbol(12.5, weight: .medium)).contentTransition(.symbolEffect(.replace))
+                    Image(systemName: symbol).font(NTheme.Fonts.symbol(12, weight: .medium)).contentTransition(.symbolEffect(.replace))
                 }
                 Text(title).lineLimit(1).contentTransition(.opacity)
             }

@@ -17,6 +17,8 @@ public struct NTextArea: View {
     @State private var isFocused = false
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.nForcedState) private var forced
+    @Environment(\.nHasKeyboard) private var hasKeyboard
+    @Environment(\.nWritingTurn) private var turn
 
     /// - Parameters:
     ///   - lines: smallest and largest height, in lines; past the largest it scrolls.
@@ -63,6 +65,7 @@ public struct NTextArea: View {
         }
         .contentShape(Rectangle())
         .onTapGesture { isFocused = true }
+        .keyboardZone()
         .opacity(isEnabled ? 1 : 0.38)
         .animation(NMotion.hover, value: hasFocus)
         .onChange(of: isFocused) { _, new in
@@ -71,12 +74,13 @@ public struct NTextArea: View {
         .onChange(of: externalFocus?.wrappedValue) { _, new in
             if let new, new != isFocused { isFocused = new }
         }
+        .onChange(of: turn) { if autofocus { isFocused = true } }
         .onAppear {
             if autofocus || externalFocus?.wrappedValue == true { isFocused = true }
         }
     }
 
-    private var hasFocus: Bool { forced?.isFocused ?? isFocused }
+    private var hasFocus: Bool { forced?.isFocused ?? (isFocused && hasKeyboard) }
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: NTheme.Radius.control, style: .continuous) }
 
     private var height: CGFloat {

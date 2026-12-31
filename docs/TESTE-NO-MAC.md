@@ -15,7 +15,9 @@ Para cada item, anote **ok**, **falhou** (com o que apareceu) ou **não testei**
 - [ ] Fechado, não dá para distinguir o app do notch: sem borda, sem sombra, sem linha cinza embaixo.
 - [ ] `⌃⌥N` abre na hora e fecha igual. Aperte várias vezes seguidas, no meio da animação: ela muda de direção sem pular.
 - [ ] A animação é lisa a 120 Hz, no fundo preto e no gradiente (Ajustes > Aparência).
-- [ ] Digitando em outro app, abrir o painel não tira o app da frente, e fechar devolve o cursor ao mesmo lugar.
+- [ ] Digitando em outro app, abrir o painel, trocar de aba e apertar botões não tira o cursor de lá: continue digitando.
+- [ ] Clicar em um campo do painel (ou `⌃⌥P`) leva o teclado para ele. Enviar, `Esc` ou clicar fora devolve o teclado ao app anterior, sem o painel piscar.
+- [ ] Dois dedos no trackpad, com o painel aberto: para os lados troca de aba ou volta de um detalhe, para cima fecha, e a pinça também fecha. O conteúdo acompanha os dedos, e as listas continuam rolando.
 - [ ] Cliques fora do painel chegam ao app de trás. Clique ao lado do notch fechado também chega à barra de menus.
 - [ ] Com um monitor externo: aparece na tela certa, e desconectar o cabo com o painel aberto não o perde.
 - [ ] Em tela cheia (vídeo, apresentação) o painel abre por cima e some ao fechar.
@@ -39,7 +41,9 @@ Faça uma chamada com outra pessoa, ou com você em outro aparelho, e **avise qu
 - [ ] As permissões de Microfone e de Áudio do Sistema aparecem uma vez, com o motivo.
 - [ ] Você e as outras pessoas aparecem separados na transcrição, em até uns 2 segundos.
 - [ ] Alguém diz o seu nome com uma pergunta: o aviso cai do notch com uma sugestão de resposta.
-- [ ] O botão de imagem guarda a janela da reunião, sem o Nocthly.
+- [ ] Quando outra pessoa compartilha a tela, as imagens aparecem sozinhas, uma por slide, sem o Nocthly. Quando **você** compartilha, nenhuma é tirada.
+- [ ] Com a janela da reunião escondida, o painel diz que as imagens estão em pausa.
+- [ ] Ajustes > Onde guardar mostra os drives instalados neste Mac. Escolha um: as imagens da reunião aparecem na pasta dele.
 - [ ] Encerrar gera resumo, decisões e tarefas. Uma tarefa vira lembrete no app Lembretes.
 - [ ] Trocar de fone no meio da chamada não para a transcrição.
 - [ ] Português e inglês misturados: teste o motor multilíngue (Ajustes > Reuniões; baixa cerca de 860 MB).

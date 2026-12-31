@@ -39,7 +39,7 @@ final class ShellCaptureStage: CaptureStage {
 
     func openEditor(_ window: CaptureEditorWindow) {
         if let open = editors[window.id] {
-            if !isHidden { open.show(takingKeyboard: true) }
+            if !isHidden { open.show() }
             return
         }
         guard let screen = currentScreen() ?? NSScreen.main else { return }
@@ -50,7 +50,7 @@ final class ShellCaptureStage: CaptureStage {
             self?.onEditorClosed(window.id)
         }
         editors[window.id] = editor
-        if !isHidden { editor.show(takingKeyboard: true) }
+        if !isHidden { editor.show() }
     }
 
     func closeEditor(_ id: UUID) { editors.removeValue(forKey: id)?.close() }

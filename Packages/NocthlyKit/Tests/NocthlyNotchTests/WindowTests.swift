@@ -1,5 +1,6 @@
 import AppKit
 import NocthlyCore
+import NocthlyDesign
 import SwiftUI
 import Testing
 @testable import NocthlyNotch
@@ -78,6 +79,36 @@ struct WindowTests {
         window.close()
     }
 
+    @Test func onlyAPlaceToWriteAsksForTheKeyboard() {
+        let view = NSView(frame: CGRect(x: 0, y: 0, width: 300, height: 200))
+        let field = NSTextField(frame: CGRect(x: 0, y: 0, width: 100, height: 20))
+        let label = NSTextField(labelWithString: "t")
+        label.frame = CGRect(x: 0, y: 40, width: 100, height: 20)
+        view.addSubview(field)
+        view.addSubview(label)
+        let panel = NotchPanel(frame: frame, hiddenFromCapture: true)
+        panel.contentView = view
+        #expect(view.wantsKeyboard(at: CGPoint(x: 50, y: 10)))
+        #expect(!view.wantsKeyboard(at: CGPoint(x: 50, y: 50)))
+        #expect(!view.wantsKeyboard(at: CGPoint(x: 200, y: 10)))
+        field.isHidden = true
+        #expect(!view.wantsKeyboard(at: CGPoint(x: 50, y: 10)))
+    }
+
+    /// The marks of SwiftUI views become views of AppKit in the same order.
+    @Test func theFieldsOfTheDesignSystemAskForTheKeyboard() {
+        let window = StealthWindowFactory(hidesFromCapture: true).makeNotchWindow(frame: frame)
+        window.setContent(VStack(spacing: 0) {
+            NTextField("x", text: .constant("")).frame(height: 100)
+            Color.clear.frame(height: 100)
+        })
+        window.show()
+        defer { window.close() }
+        let content = window.panel.contentView
+        #expect(content?.wantsKeyboard(at: CGPoint(x: 150, y: 150)) == true)
+        #expect(content?.wantsKeyboard(at: CGPoint(x: 150, y: 50)) == false)
+    }
+
     @Test func closedWindowsLeaveTheRegistry() {
         let factory = StealthWindowFactory(hidesFromCapture: true)
         let window = factory.makeNotchWindow(frame: frame)
@@ -133,6 +164,14 @@ struct WindowTests {
 
         model.send(.toggle)
         #expect(panel.isVisible)
+        #expect(!panel.canBecomeKey, "the app in front keeps the keyboard")
+        model.send(.borrowKeyboard)
+        #expect(panel.canBecomeKey)
+        model.returnKeyboard()
+        #expect(!panel.canBecomeKey)
+        #expect(!panel.isKeyWindow)
+        #expect(panel.isVisible, "giving the keyboard back must not make the panel blink")
+        model.write(in: .home)
         #expect(panel.canBecomeKey)
 
         controller.panic()

@@ -9,16 +9,16 @@ public enum NotchLayout {
     public static let canvas = CGSize(width: 900, height: 740)
 
     /// Every screen has the same width, so going from one to another never moves the sides or the header.
-    public static let panelWidth: CGFloat = 720
+    public static let panelWidth: CGFloat = 680
     /// How far a screen may stretch. See `NotchModel.fitPanel(height:)`.
-    public static let panelHeights: ClosedRange<CGFloat> = 160...600
+    public static let panelHeights: ClosedRange<CGFloat> = 140...580
 
     /// The size a screen starts with.
     public static func size(for route: NotchRoute) -> CGSize {
         let height: CGFloat = switch route {
-        case .home: 236
-        case .onboarding: 330
-        case .assistant, .meetings, .notes, .captures, .connections, .settings: 480
+        case .home: 216
+        case .onboarding: 310
+        case .assistant, .meetings, .notes, .captures, .connections, .settings: 440
         }
         return CGSize(width: panelWidth, height: height)
     }
@@ -39,11 +39,11 @@ public enum NotchLayout {
 
     private static func size(of peek: Peek, notch: CGSize) -> CGSize {
         let lines = lines(of: peek)
-        let title = CGFloat(lines.title) * 18
-        let message = CGFloat(lines.message) * (peek.leadsWithMessage ? 19 : 15)
+        let title = CGFloat(lines.title) * 17
+        let message = CGFloat(lines.message) * (peek.leadsWithMessage ? 18 : 15)
         return CGSize(
-            width: max(peek.leadsWithMessage ? 480 : 400, notch.width + 200),
-            height: notch.height + 8 + max(title + message + (message > 0 ? 3 : 0), 28) + (peek.actions.isEmpty ? 0 : 40) + 18
+            width: max(peek.leadsWithMessage ? 450 : 380, notch.width + 190),
+            height: notch.height + 8 + max(title + message + (message > 0 ? 3 : 0), 28) + (peek.actions.isEmpty ? 0 : 38) + 16
         )
     }
 
@@ -52,18 +52,18 @@ public enum NotchLayout {
     public static func lines(of peek: Peek) -> (title: Int, message: Int) {
         func lines(_ text: String, perLine: Int, limit: Int) -> Int { min((text.count + perLine - 1) / perLine, limit) }
         return (
-            max(lines(peek.title, perLine: peek.leadsWithMessage ? 50 : 34, limit: 2), 1),
-            lines(peek.message, perLine: 42, limit: peek.leadsWithMessage ? 7 : 3)
+            max(lines(peek.title, perLine: peek.leadsWithMessage ? 48 : 33, limit: 2), 1),
+            lines(peek.message, perLine: 41, limit: peek.leadsWithMessage ? 7 : 3)
         )
     }
 
-    public static let compactEarWidth: CGFloat = 64
+    public static let compactEarWidth: CGFloat = 60
 
     public static func radii(for phase: NotchPhase) -> (top: CGFloat, bottom: CGFloat) {
         switch phase {
         case .disguised, .compact: (6, 11)
-        case .peek: (12, 24)
-        case .expanded: (18, 28)
+        case .peek: (11, 22)
+        case .expanded: (16, 26)
         }
     }
 }

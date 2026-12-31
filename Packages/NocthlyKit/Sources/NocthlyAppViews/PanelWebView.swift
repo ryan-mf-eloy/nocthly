@@ -1,9 +1,10 @@
 import AppKit
+import NocthlyDesign
 import SwiftUI
 import WebKit
 
 /// A web view that opens no window of its own: no context menu, no Look Up, no link preview, no tooltip, no drops.
-final class PanelWebView: WKWebView, NSViewToolTipOwner {
+final class PanelWebView: WKWebView, NSViewToolTipOwner, TakesKeyboard {
     var onTouch: (() -> Void)?
     /// Whether what is under the pointer scrolls by itself. Otherwise the wheel moves the conversation around the app.
     var scrollsInside = false
