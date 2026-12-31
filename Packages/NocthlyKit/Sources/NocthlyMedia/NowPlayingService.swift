@@ -115,8 +115,8 @@ public actor NowPlayingService: MediaService {
     /// Returns when the adapter ends, or when it says nothing about something that certainly plays.
     private func follow(_ adapter: any MediaSource) async {
         await withTaskGroup(of: Bool.self) { group in
-            group.addTask {
-                await adapter.follow { [weak self] in await self?.receive($0) }
+            group.addTask { [weak self] in
+                await adapter.follow { await self?.receive($0) }
                 return true
             }
             group.addTask { await self.isSilent() }

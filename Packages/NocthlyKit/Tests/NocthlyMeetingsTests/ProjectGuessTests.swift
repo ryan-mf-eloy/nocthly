@@ -63,7 +63,11 @@ struct ProjectGuessTests {
         let studio = Studio()
         let id = try await studio.begin()
         try await studio.projects.assign(.meeting(id), to: aurora)
-        await studio.eventuallyLive("the new project") { [aurora] in $0.record.meeting.projectID == aurora }
+        await eventually("the new project") {
+            // Changes are read once a second, and the start of the meeting was one.
+            await studio.clock.advance(by: 1)
+            return await studio.live?.record.meeting.projectID == aurora
+        }
     }
 
     @Test func suggestsFromTheHistory() async {

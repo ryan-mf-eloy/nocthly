@@ -176,13 +176,11 @@ final class MeetingsModel {
     /// Moves a finished meeting, and offers the way back for a few seconds.
     func move(_ meeting: Meeting, to project: UUID?) {
         guard meeting.projectID != project else { return }
-        let id = meeting.id, before = meeting.projectID
+        let id = meeting.id, before = meeting.projectID, name = projects.project(project)?.name
+        let undo: @MainActor () -> Void = { [weak self] in Task { _ = await self?.assign(id, to: before) } }
         Task {
             guard await assign(id, to: project) else { return }
-            let name = projects.project(project)?.name
-            show(.undoable(name.map { L("Agora em \($0)", "Now in \($0)") } ?? L("Fora do projeto", "Out of the project"), symbol: "checkmark", undo: { [weak self] in
-                Task { _ = await self?.assign(id, to: before) }
-            }))
+            show(.undoable(name.map { L("Agora em \($0)", "Now in \($0)") } ?? L("Fora do projeto", "Out of the project"), symbol: "checkmark", undo: undo))
         }
     }
 
