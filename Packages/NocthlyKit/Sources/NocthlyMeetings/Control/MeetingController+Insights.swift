@@ -14,14 +14,15 @@ extension MeetingController {
             else { return true }
             do {
                 let changes = try await InsightExtractor(text: text).extract(
-                    from: chunk, after: Array(settled.prefix(session.analysedCount).suffix(8)), existing: session.record.insights,
+                    from: chunk, after: Array(settled.prefix(session.analysedCount).suffix(8)),
+                    existing: session.dismissed + session.record.insights,
                     people: session.people, language: language(of: session)
                 )
                 guard !Task.isCancelled else { return true }
                 session.analysedCount += chunk.count
                 session.unreadableAnswers = 0
                 session.modelProblem = nil
-                apply(changes, to: session)
+                await apply(changes, to: session)
             } catch is InsightExtractor.UnreadableAnswer {
                 session.unreadableAnswers += 1
                 // Twice the same nonsense: skip this part rather than ask forever.
@@ -38,17 +39,22 @@ extension MeetingController {
         return true
     }
 
-    private func apply(_ changes: InsightChanges, to session: MeetingSession) {
+    private func apply(_ changes: InsightChanges, to session: MeetingSession) async {
         session.record.insights += changes.added
+        publish(session)
+        for insight in changes.added { save(insight, of: session) }
+
+        guard !changes.updated.isEmpty else { return }
+        // The person may have ticked the task meanwhile, or taken it away, and saving it would bring it back.
+        await flushSaves(session)
+        await readEdits(of: session)
+        guard !Task.isCancelled else { return }
         for update in changes.updated {
-            // Only the owner is new; the person may have ticked the task meanwhile.
             guard let index = session.record.insights.firstIndex(where: { $0.id == update.id }) else { continue }
             session.record.insights[index].owner = update.owner
+            save(session.record.insights[index], of: session)
         }
         publish(session)
-        for id in (changes.added + changes.updated).map(\.id) {
-            if let insight = session.record.insights.first(where: { $0.id == id }) { save(insight, of: session) }
-        }
     }
 
     func language(of session: MeetingSession) -> SpokenLanguage {

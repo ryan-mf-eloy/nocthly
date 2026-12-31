@@ -53,6 +53,8 @@ final class MeetingSession {
     var unsavedInsights: Set<UUID> = []
 
     // Insights
+    /// What the person took away, so that it is not found again.
+    var dismissed: [MeetingInsight] = []
     /// Settled paragraphs the extractor has read.
     var analysedCount = 0
     var unreadableAnswers = 0

@@ -4,7 +4,7 @@ import Testing
 @testable import NocthlyStore
 
 /// The app's data and a home with the person's folders, one of them in a drive.
-private final class Desk: Sendable {
+final class Desk: Sendable {
     let app: TemporaryFolder, home: TemporaryFolder
     let database: NocthlyDatabase
     let meetings: MeetingStore
@@ -52,13 +52,46 @@ private final class Desk: Sendable {
         return shot
     }
 
+    // MARK: Projects
+
+    @discardableResult
+    func project(_ name: String, with meetings: Meeting...) async throws -> Project {
+        let project = Project(name: name)
+        try await ProjectStore(database: database).save(project)
+        for meeting in meetings { try await put(meeting, in: project) }
+        return project
+    }
+    func put(_ meeting: Meeting, in project: Project?) async throws {
+        try await ProjectStore(database: database).assign(.meeting(meeting.id), to: project?.id)
+    }
+    func rename(_ project: Project, _ name: String) async throws {
+        var project = project
+        project.name = name
+        try await ProjectStore(database: database).save(project)
+    }
+    func delete(_ project: Project) async throws { try await ProjectStore(database: database).delete(id: project.id) }
+
+    /// The folders with files in the one of all meetings, without the day. "Acme/Revisão" for example.
+    func folders(in root: String = "Mac") -> [String] {
+        let root = "\(root)/Reuniões/"
+        let folders = Set(files.filter { $0.hasPrefix(root) }.map { ($0.dropFirst(root.count) as NSString).deletingLastPathComponent })
+        return folders.map { $0.replacing(#/\d{4}-\d{2}-\d{2} /#, with: "") }.sorted()
+    }
+    /// As the person does it in the Finder.
+    func take(_ folder: String, to other: String, in root: String = "Mac") throws {
+        let meetings = home.url.appending(path: "\(root)/Reuniões")
+        try FileManager.default.moveItem(at: meetings.appending(path: folder), to: meetings.appending(path: other))
+    }
+    /// The app after a restart.
+    func restarted() -> MeetingExporter { MeetingExporter(database: database) { [settings] in settings.withLock { $0 } } }
+
     /// Relative to the home.
     var files: [String] { home.files }
     func file(_ part: String, in folder: String = "") -> String? { files.first { $0.contains(part) && $0.hasPrefix(folder) } }
     func text(_ part: String) throws -> String { try home.read(try #require(file(part))) }
 }
 
-private func day(_ meeting: Meeting) -> String { String(MeetingFolder.baseName(for: meeting).prefix(10)) }
+func day(_ meeting: Meeting) -> String { String(MeetingFolder.baseName(for: meeting).prefix(10)) }
 
 struct MeetingExporterTests {
     private let desk: Desk

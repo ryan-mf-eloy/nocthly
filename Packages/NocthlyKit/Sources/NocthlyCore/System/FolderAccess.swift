@@ -98,6 +98,9 @@ public enum FolderAccess {
         return folder
     }
 
+    /// Whether the folder is missing together with the place it belongs to, like a drive that is gone, and not only deleted.
+    public static func isAway(_ folder: URL) -> Bool { (try? nearestFolder(to: folder)) == nil }
+
     public static func isFolder(_ url: URL) -> Bool {
         var isFolder: ObjCBool = false
         return FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder) && isFolder.boolValue

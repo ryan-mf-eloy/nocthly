@@ -49,15 +49,16 @@ public struct ProjectStore: ProjectsRepository {
         }
     }
 
+    static let items = """
+        SELECT 'meeting' AS kind, id, title, startedAt AS date FROM meeting WHERE projectID = ?1
+        UNION ALL SELECT 'note', id, title, updatedAt FROM note WHERE projectID = ?1
+        UNION ALL SELECT 'conversation', id, title, updatedAt FROM conversation WHERE projectID = ?1
+        ORDER BY date DESC LIMIT ?2
+        """
+
     public func items(in projectID: UUID, limit: Int) async throws -> [ProjectItem] {
         try await database.read { db in
-            try Row.fetchAll(db, sql: """
-                SELECT 'meeting' AS kind, id, title, startedAt AS date FROM meeting WHERE projectID = ?1
-                UNION ALL SELECT 'note', id, title, updatedAt FROM note WHERE projectID = ?1
-                UNION ALL SELECT 'conversation', id, title, updatedAt FROM conversation WHERE projectID = ?1
-                ORDER BY date DESC LIMIT ?2
-                """, arguments: [projectID, max(limit, 0)]
-            ).map { row in
+            try Row.fetchAll(db, sql: Self.items, arguments: [projectID, max(limit, 0)]).map { row in
                 let id: UUID = row["id"], title: String = row["title"]
                 let (item, unnamed): (ProjectItemID, String) = switch row["kind"] as String {
                 case "meeting": (.meeting(id), L("Reunião", "Meeting"))

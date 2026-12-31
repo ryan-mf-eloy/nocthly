@@ -10,6 +10,8 @@ final class InsightsModel {
     private var stored: [MeetingInsight] = []
     /// Ticks made here that did not come back from there yet.
     private var chosen: [UUID: Bool] = [:]
+    /// Taken away and brought back here, until it comes back from there too.
+    private var returning: [MeetingInsight] = []
     private(set) var remindersInProgress: Set<UUID> = []
     @ObservationIgnored private let services: AppServices
     @ObservationIgnored private let desk: MeetingsDesk
@@ -23,8 +25,10 @@ final class InsightsModel {
     }
 
     var all: [MeetingInsight] {
-        guard !chosen.isEmpty else { return stored }
-        return stored.map { insight in
+        guard !chosen.isEmpty || !returning.isEmpty else { return stored }
+        let missing = returning.filter { insight in !stored.contains { $0.id == insight.id } }
+        let all = missing.isEmpty ? stored : (stored + missing).sorted { $0.time < $1.time }
+        return all.map { insight in
             var insight = insight
             insight.isDone = chosen[insight.id] ?? insight.isDone
             return insight
@@ -42,6 +46,7 @@ final class InsightsModel {
     func receive(_ insights: [MeetingInsight]) {
         guard insights != stored else { return }
         stored = insights
+        returning.removeAll { insight in insights.contains { $0.id == insight.id } }
         for insight in insights where chosen[insight.id] == insight.isDone { chosen[insight.id] = nil }
     }
 
@@ -57,16 +62,35 @@ final class InsightsModel {
         }
     }
 
-    /// Takes a finding away. There is no deleting: it is stored as done, so that nothing counts it as open.
+    /// Takes a finding away for good.
     func dismiss(_ insight: MeetingInsight) async {
-        let wasDone = insight.isDone
+        // A tick may still be on its way here.
+        let insight = all.first { $0.id == insight.id } ?? insight
         desk.dismiss(insight.id)
-        await setDone(true, for: insight.id)
+        do {
+            try await services.meetings.deleteInsight(id: insight.id, from: meetingID)
+        } catch {
+            desk.bringBack(insight.id)
+            notify(.failure(error.localizedDescription))
+            return
+        }
+        returning.removeAll { $0.id == insight.id }
         notify(.undoable(L("Removido da lista", "Removed from the list"), symbol: "minus.circle", undo: { [weak self] in
             guard let self else { return }
-            desk.bringBack(insight.id)
-            Task { await self.setDone(wasDone, for: insight.id) }
+            Task { await self.bringBack(insight) }
         }))
+    }
+
+    private func bringBack(_ insight: MeetingInsight) async {
+        returning.append(insight)
+        desk.bringBack(insight.id)
+        do {
+            try await services.meetings.save(insight, in: meetingID)
+        } catch {
+            returning.removeAll { $0.id == insight.id }
+            desk.dismiss(insight.id)
+            notify(.failure(error.localizedDescription))
+        }
     }
 
     // MARK: Reminders

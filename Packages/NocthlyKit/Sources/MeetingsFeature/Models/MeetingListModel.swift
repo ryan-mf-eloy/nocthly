@@ -12,7 +12,7 @@ final class MeetingListModel {
 
     private(set) var phase = Phase.loading
     private(set) var groups: [MeetingGroup] = []
-    /// What the lines tell besides the title. Read as each one comes into view, because it takes the whole meeting.
+    /// What the lines tell besides the title. Read once a line comes into view, and then for all of them.
     private(set) var facts: [UUID: MeetingFacts] = [:]
     private(set) var events: [CalendarEvent] = []
     private(set) var calendarAccess: PermissionStatus?
@@ -25,7 +25,9 @@ final class MeetingListModel {
     private(set) var selection: UUID?
 
     @ObservationIgnored private var meetings: [Meeting] = []
-    @ObservationIgnored private var outdated: Set<UUID> = []
+    /// Meetings whose facts are not known, or may be others by now.
+    @ObservationIgnored private var unread: Set<UUID> = []
+    @ObservationIgnored private var reading: Task<Void, Never>?
     /// Grows when the lines have to be read again.
     private(set) var factsTurn = 0
     @ObservationIgnored private var hidden: Set<UUID> = []
@@ -48,7 +50,10 @@ final class MeetingListModel {
 
     func followMeetings() async {
         // A task may have been ticked in the meeting the person comes back from.
-        if !facts.isEmpty { readAgain(facts.keys) }
+        if !facts.isEmpty {
+            unread.formUnion(facts.keys)
+            factsTurn += 1
+        }
         await loadMeetings()
         for await _ in services.meetings.changes() { await loadMeetings() }
     }
@@ -66,8 +71,9 @@ final class MeetingListModel {
         do {
             let old = meetings
             meetings = try await services.meetings.meetings(limit: Self.limit)
-            let changed = Set(meetings).subtracting(old).map(\.id).filter { facts[$0] != nil }
-            if !changed.isEmpty { readAgain(changed) }
+            let changed = Set(meetings).subtracting(old).map(\.id)
+            unread.formUnion(changed)
+            if changed.contains(where: { facts[$0] != nil }) { factsTurn += 1 }
             phase = .loaded
             arrange()
         } catch {
@@ -75,17 +81,30 @@ final class MeetingListModel {
         }
     }
 
-    private func readAgain(_ ids: some Sequence<UUID>) {
-        outdated.formUnion(ids)
-        factsTurn += 1
+    /// The first line that asks reads for all of them: that takes little more than reading for one.
+    func loadFacts(of id: UUID) async {
+        if unread.contains(id) {
+            let ids = unread, previous = reading
+            unread = []
+            // Apart from the line, which may leave the screen while the others wait.
+            reading = Task {
+                // In order, or what was read before could replace what was read after.
+                await previous?.value
+                await readFacts(of: ids)
+            }
+        }
+        await reading?.value
     }
 
-    func loadFacts(of id: UUID) async {
-        guard facts[id] == nil || outdated.contains(id) else { return }
-        outdated.remove(id)
-        guard let record = try? await services.meetings.record(id: id) else { return }
-        let new = MeetingFacts(record)
-        if facts[id] != new { facts[id] = new }
+    private func readFacts(of ids: Set<UUID>) async {
+        guard let digests = try? await services.meetings.digests(of: Array(ids)) else {
+            unread.formUnion(ids)
+            return
+        }
+        // At once, or each line would draw the list again.
+        var facts = facts
+        for id in ids { facts[id] = digests[id].map(MeetingFacts.init) }
+        if facts != self.facts { self.facts = facts }
     }
 
     func loadAgenda() async {
@@ -173,5 +192,13 @@ final class MeetingListModel {
 
     private func keepSelection() {
         if let selection, !visibleIDs.contains(selection) { self.selection = nil }
+    }
+}
+
+nonisolated extension MeetingFacts {
+    init(_ digest: MeetingDigest) {
+        openTasks = digest.openTasks
+        decisions = digest.decisions
+        people = digest.people
     }
 }

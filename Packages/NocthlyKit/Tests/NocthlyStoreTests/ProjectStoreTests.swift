@@ -57,6 +57,12 @@ struct ProjectStoreTests {
         #expect(Set(try await projects.items(in: launch.id, limit: 10).map(\.id)) == [.note(inside.id), .meeting(mine.id), .conversation(talk.id)])
     }
 
+    @Test func aProjectIsReadWithoutLookingAtTheRest() async throws {
+        let plan = try await database.plan(ProjectStore.items, [launch.id, 9])
+        for table in ["meeting", "note", "conversation"] { #expect(plan.contains("SEARCH \(table) USING INDEX \(table)_project (projectID=?)")) }
+        #expect(!plan.contains("SCAN"))
+    }
+
     @Test func savingAnOldCopyDoesNotUndoAMove() async throws {
         let note = Note(body: "Texto")
         try await notes.save(note)

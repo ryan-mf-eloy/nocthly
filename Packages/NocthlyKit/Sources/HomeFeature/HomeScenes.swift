@@ -176,6 +176,7 @@ private struct BrokenMeetings: MeetingsRepository {
     func append(_ segments: [TranscriptSegment], to meetingID: UUID) throws { throw Broken() }
     func save(_ insight: MeetingInsight, in meetingID: UUID) throws { throw Broken() }
     func save(_ shot: MeetingShot, in meetingID: UUID) throws { throw Broken() }
+    func deleteInsight(id: UUID, from meetingID: UUID) throws { throw Broken() }
     func delete(id: UUID) throws { throw Broken() }
     func deleteShot(id: UUID, from meetingID: UUID) throws { throw Broken() }
     func search(_ query: String, in projectID: UUID?, limit: Int) throws -> [(meeting: Meeting, segment: TranscriptSegment)] { throw Broken() }

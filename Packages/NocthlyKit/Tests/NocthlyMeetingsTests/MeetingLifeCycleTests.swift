@@ -385,6 +385,73 @@ struct MeetingLifeCycleTests {
         #expect(studio.notes.all.first?.title == "Título da pessoa")
     }
 
+    private func talk(_ studio: Studio, at start: TimeInterval) async {
+        await studio.say(.others, String(repeating: "Alguém precisa gravar o vídeo ainda hoje. ", count: 12), at: start, for: 20)
+        await studio.say(.me, "Pode deixar comigo, eu gravo.", at: start + 40)
+        await studio.say(.others, "Ótimo, obrigado mesmo.", at: start + 58)
+    }
+
+    @Test func aTaskTakenAwayWhileRunningDoesNotComeBack() async throws {
+        let studio = Studio()
+        let id = try await studio.begin()
+        await talk(studio, at: 0)
+        await studio.clock.waitForSleeper(in: 60)
+        await studio.clock.advance(by: 60)
+        await eventually("an insight") { studio.meetings[id]?.insights.count == 1 }
+        let task = try #require(studio.meetings[id]?.insights.first)
+        try await studio.meetings.deleteInsight(id: task.id, from: id)
+        await eventually("it to leave the screen") {
+            await studio.clock.advance(by: 1)
+            return await studio.live?.record.insights.isEmpty == true
+        }
+        // The model finds it again in what comes next, though it was told.
+        let requests = studio.text.requests(for: .summary).count
+        await talk(studio, at: 100)
+        await eventually("another look") {
+            await studio.clock.advance(by: 1)
+            return studio.text.requests(for: .summary).count > requests
+        }
+        #expect(studio.text.requests(for: .summary).last?.prompt.contains(task.text) == true)
+
+        // Brought back by the person, it goes on as it was.
+        try await studio.meetings.save(task, in: id)
+        await eventually("it to return") {
+            await studio.clock.advance(by: 1)
+            return await studio.live?.record.insights == [task]
+        }
+        try await studio.meetings.deleteInsight(id: task.id, from: id)
+        await studio.control.stop()
+        await studio.eventuallyGone()
+        #expect(studio.meetings[id]?.insights.isEmpty == true)
+        #expect(studio.meetings[id]?.meeting.summary.isEmpty == false)
+    }
+
+    /// Knowing who does a task saves it again, and that would bring back one that is gone.
+    @Test func anOwnerFoundLaterDoesNotBringATaskBack() async throws {
+        let meetings = FakeMeetings(), first = MutexBox(true)
+        let studio = Studio(text: FakeText { request in
+            guard request.purpose == .summary, request.system.contains("\"insights\"") else { return try await Studio.goodModel(request) }
+            if first.withLock({ isFirst in defer { isFirst = false }; return isFirst }) {
+                return #"{"insights": [{"kind": "action_item", "text": "Gravar o vídeo de demonstração", "owner": null, "time": "00:05"}]}"#
+            }
+            // Taken away while the model was thinking.
+            for record in meetings.all { for insight in record.insights { try await meetings.deleteInsight(id: insight.id, from: record.meeting.id) } }
+            return try await Studio.goodModel(request)
+        }, meetings: meetings)
+        let id = try await studio.begin()
+        await talk(studio, at: 0)
+        await studio.clock.waitForSleeper(in: 60)
+        await studio.clock.advance(by: 60)
+        await eventually("an insight") { meetings[id]?.insights.count == 1 }
+        await talk(studio, at: 100)
+        await studio.clock.waitForSleeper(in: 60)
+        await studio.clock.advance(by: 60)
+        await eventually("another look") { studio.text.requests(for: .summary).count > 1 }
+        await studio.control.stop()
+        await studio.eventuallyGone()
+        #expect(meetings[id]?.insights.isEmpty == true)
+    }
+
     @Test func aTitleTypedJustBeforeTheEndIsKept() async throws {
         let studio = Studio()
         let id = try await studio.begin()

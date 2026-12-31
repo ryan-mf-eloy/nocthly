@@ -71,6 +71,56 @@ struct MeetingStoreTests {
         await #expect(throws: StoreError.meetingNotFound) { try await store.save(MeetingShot(fileName: "x", time: 0), in: id) }
     }
 
+    @Test func deletesAnInsight() async throws {
+        let meeting = Meeting(title: "a", appName: "Meet"), other = Meeting(title: "b", appName: "Meet")
+        try await store.save(meeting)
+        try await store.save(other)
+        let kept = MeetingInsight(kind: .decision, text: "Fica", time: 1), gone = MeetingInsight(kind: .actionItem, text: "Sai", time: 2)
+        for insight in [kept, gone] { try await store.save(insight, in: meeting.id) }
+
+        let changes = store.changes()
+        try await store.deleteInsight(id: gone.id, from: meeting.id)
+        #expect(await receivesChange(changes))
+        #expect(try await store.record(id: meeting.id)?.insights == [kept])
+        // Neither one that is not there nor one of another meeting.
+        try await store.deleteInsight(id: gone.id, from: meeting.id)
+        try await store.deleteInsight(id: kept.id, from: other.id)
+        #expect(try await store.record(id: meeting.id)?.insights == [kept])
+        try await store.save(gone, in: meeting.id)
+        #expect(try await store.record(id: meeting.id)?.insights == [kept, gone])
+    }
+
+    @Test func aDigestSaysWhatTheRecordSays() async throws {
+        let invited = Meeting(title: "a", appName: "Meet", attendees: ["Ana", "Rui"]), heard = Meeting(title: "b", appName: "Meet")
+        let silent = Meeting(title: "c", appName: "Meet")
+        for meeting in [invited, heard, silent] { try await store.save(meeting) }
+        func line(_ speaker: String?, at start: TimeInterval, _ source: AudioSource = .others) -> TranscriptSegment {
+            TranscriptSegment(source: source, speaker: speaker, text: "x", start: start, end: start + 1)
+        }
+        let lines = [line("Zé", at: 5), line("Ana", at: 9), line(" Zé ", at: 7), line(nil, at: 1), line("", at: 2), line("Bia", at: 3, .me), line("Caio", at: 4), line("Zé", at: 20)]
+        try await store.append(lines, to: heard.id)
+        try await store.append([line("Outra", at: 1)], to: invited.id)
+        for (kind, isDone) in [(MeetingInsight.Kind.actionItem, false), (.actionItem, true), (.actionItem, false), (.decision, false), (.decision, true), (.question, false)] {
+            try await store.save(MeetingInsight(kind: kind, text: "x", time: 0, isDone: isDone), in: heard.id)
+        }
+
+        let digests = try await store.digests(of: [invited.id, heard.id, silent.id, UUID()])
+        #expect(digests == [
+            invited.id: MeetingDigest(people: ["Ana", "Rui"]), heard.id: MeetingDigest(openTasks: 2, decisions: 1, people: ["Caio", "Zé", "Ana"]),
+            silent.id: MeetingDigest(),
+        ])
+        for (id, digest) in digests { #expect(try await store.record(id: id).map(MeetingDigest.init) == digest) }
+        #expect(try await store.digests(of: []).isEmpty)
+    }
+
+    /// Hours of transcript are not read to show a line of a list.
+    @Test func aDigestOnlyReadsIndexes() async throws {
+        let counts = try await database.plan(MeetingStore.digests(count: 2), [UUID(), UUID()])
+        let voices = try await database.plan(MeetingStore.voices(count: 2), [UUID(), UUID()])
+        #expect(counts.contains("SEARCH insight USING COVERING INDEX insight_open") && !counts.contains("SCAN"))
+        #expect(voices.contains("SEARCH segment USING COVERING INDEX segment_voice") && !voices.contains("SCAN"))
+    }
+
     @Test func deletesTheFilesToo() async throws {
         let meeting = Meeting(title: "a", appName: "Meet")
         try await store.save(meeting)

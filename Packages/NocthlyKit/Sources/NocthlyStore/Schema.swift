@@ -187,6 +187,10 @@ enum Schema {
         CREATE INDEX meeting_project ON meeting(projectID, startedAt DESC) WHERE projectID IS NOT NULL;
         CREATE INDEX conversation_project ON conversation(projectID, updatedAt DESC) WHERE projectID IS NOT NULL;
 
+        -- What the list of meetings tells about each one, without its transcript.
+        CREATE INDEX insight_open ON insight(meetingID, kind, isDone);
+        CREATE INDEX segment_voice ON segment(meetingID, source, speaker, start) WHERE speaker IS NOT NULL;
+
         CREATE TABLE clip (
             pk INTEGER PRIMARY KEY,
             id BLOB NOT NULL UNIQUE,
@@ -206,7 +210,9 @@ enum Schema {
             -- What is small enough to live here. The rest is a file in Clips/<id>.
             payload BLOB
         );
-        CREATE INDEX clip_order ON clip(isPinned DESC, copiedAt DESC);
+        -- Read backwards, which also puts the row numbers in the order of the list.
+        CREATE INDEX clip_order ON clip(isPinned, copiedAt);
+        CREATE INDEX clip_kind ON clip(kind, isPinned, copiedAt);
         CREATE VIRTUAL TABLE clip_search USING fts5(
             text, title, sourceName, content='clip', content_rowid='pk',
             tokenize='unicode61 remove_diacritics 2', prefix='1 2 3'

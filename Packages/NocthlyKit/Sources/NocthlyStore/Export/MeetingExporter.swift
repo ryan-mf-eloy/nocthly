@@ -19,8 +19,17 @@ public actor MeetingExporter {
     private struct State: Sendable {
         var id: UUID
         var isFinished: Bool
+        var project: MeetingLibrary.Project?
         /// Changes with anything that is written.
         var stamp: String
+        var key: String { id.uuidString }
+    }
+
+    /// What there is to do in one folder of all meetings.
+    private struct Work {
+        var written: [State] = []
+        /// Only their project changed.
+        var moved: [State] = []
     }
 
     static let fileName = "exports.json"
@@ -60,10 +69,11 @@ public actor MeetingExporter {
         let (wakeUps, wakeUp) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
         self.wakeUp = wakeUp
         watcher = FolderWatcher { wakeUp.yield() }
-        let changes = database.changes(in: .meetings)
+        let meetings = database.changes(in: .meetings), projects = database.changes(in: .projects)
         wakeUp.yield()
         tasks = [
-            Task { for await _ in changes { wakeUp.yield() } },
+            Task { for await _ in meetings { wakeUp.yield() } },
+            Task { for await _ in projects { wakeUp.yield() } },
             Task { [weak self, delay] in
                 for await _ in wakeUps {
                     guard (try? await Task.sleep(for: delay)) != nil else { return }
@@ -89,11 +99,15 @@ public actor MeetingExporter {
     @discardableResult
     public func sync() async throws -> Report { try await inTurn { try await $0.runPass() } }
 
-    /// Forgets the meetings that no longer exist. Their folders are the person's and stay.
+    /// Forgets the meetings and the projects that no longer exist. Their folders are the person's and stay.
     public func prune() async throws {
         try await inTurn { exporter in
-            let states = try await exporter.states()
-            try exporter.prune(to: states)
+            let (states, projects) = try await exporter.states()
+            try exporter.update { manifest in
+                manifest.prune(to: Set(states.map(\.key)))
+                let used = Set(manifest.meetings.values.compactMap(\.project))
+                manifest.projects = manifest.projects.mapValues { $0.filter { projects[$0.key] != nil || used.contains($0.key) } }.filter { !$0.value.isEmpty }
+            }
         }
     }
 
@@ -109,61 +123,99 @@ public actor MeetingExporter {
 
     private func runPass() async throws -> Report {
         var report = Report()
-        let states = try await states()
-        try prune(to: states)
-        let settings = settings()
+        let (states, projects) = try await states()
+        try update { $0.prune(to: Set(states.map(\.key))) }
+        let settings = settings(), manifest = loadManifest()
         guard settings.storage.keepsMeetings else {
             watcher?.watch([])
             return report
         }
 
-        let known = loadManifest().meetings
-        var newRoot: URL?, failures: [String: Int] = [:]
-        for state in states where state.isFinished && known[state.id.uuidString]?.stamp != state.stamp {
-            let entry = known[state.id.uuidString]
+        var work: [String: Work] = [:], new: [State] = []
+        for state in states where state.isFinished {
+            guard let known = manifest.meetings[state.key] else { new.append(state); continue }
+            if known.stamp != state.stamp {
+                work[known.root, default: Work()].written.append(state)
+            } else if known.project != state.project?.id {
+                work[known.root, default: Work()].moved.append(state)
+            }
+        }
+        // A project that was renamed or deleted, even with nothing else to do.
+        for (root, folders) in manifest.projects where work[root] == nil {
+            let isUpToDate = folders.allSatisfy { id, folder in projects[id].map { !folder.isOutdated(for: MeetingLibrary.baseName(for: $0)) } ?? false }
+            if !isUpToDate { work[root] = Work() }
+        }
+        if !new.isEmpty {
+            let general = settings.storageFolder
             do {
-                let root: URL
-                if let entry {
-                    root = URL(filePath: entry.root, directoryHint: .isDirectory)
-                } else if let newRoot {
-                    root = newRoot
-                } else {
-                    let general = settings.storageFolder
-                    root = try await FolderAccess.run(in: general) { StorageArea.meetings.folder(in: general) }
-                    newRoot = root
-                }
-                guard failures[root.path, default: 0] < Self.toleratedFailures else { continue }
-                guard let record = try await MeetingStore(database: database).record(id: state.id) else { continue }
-                let folder = MeetingFolder(
-                    root: root, record: record, images: database.meetingsFolder.appending(path: state.id.uuidString),
-                    userName: settings.general.userName
-                )
-                do {
-                    let written = try await FolderAccess.run(in: root, within: limit) { try folder.write(entry, stamp: state.stamp) }
-                    try update { $0.meetings[state.id.uuidString] = written }
-                    report.written += 1
-                } catch {
-                    // The others would only fail in the same way, or wait as long.
-                    failures[root.path, default: 0] += error is FolderAccess.Problem ? Self.toleratedFailures : 1
-                    if case .missing? = error as? FolderAccess.Problem { report.missing.insert(root.path) }
-                    throw error
-                }
+                let root = try await FolderAccess.run(in: general) { StorageArea.meetings.folder(in: general) }
+                work[root.path, default: Work()].written += new
             } catch {
                 report.failures.append(error.localizedDescription)
-                // The general folder itself did not answer.
-                if entry == nil, newRoot == nil { break }
             }
+        }
+        for (root, work) in work.sorted(by: { $0.key < $1.key }) {
+            await carryOut(work, in: URL(filePath: root, directoryHint: .isDirectory), projects: projects, userName: settings.general.userName, &report)
         }
         // Costs nothing while nothing changes, and only exists while something waits.
         watcher?.watch(Set(report.missing.map { FolderAccess.nearestExisting(to: URL(filePath: $0)).path }))
         return report
     }
 
-    private func states() async throws -> [State] {
+    private func carryOut(_ work: Work, in root: URL, projects: [String: String], userName: String, _ report: inout Report) async {
+        var library = MeetingLibrary(root: root, manifest: loadManifest()), failures = 0
+        func failed(_ error: any Error) {
+            // The others would only fail in the same way, or wait as long.
+            failures += error is FolderAccess.Problem ? Self.toleratedFailures : 1
+            if case .missing? = error as? FolderAccess.Problem { report.missing.insert(root.path) }
+            report.failures.append(error.localizedDescription)
+        }
+        do { try await arrange(&library) { try $0.follow(projects) } } catch { failed(error) }
+        // These first: they make the folder of all meetings again, if it was deleted.
+        for state in work.written where failures < Self.toleratedFailures {
+            do {
+                guard let record = try await MeetingStore(database: database).record(id: state.id) else { continue }
+                let meeting = MeetingFolder(record: record, images: database.meetingsFolder.appending(path: state.key), userName: userName)
+                try await arrange(&library) { try $0.write(meeting, with: state.project, stamp: state.stamp) }
+                report.written += 1
+            } catch { failed(error) }
+        }
+        for state in work.moved where failures < Self.toleratedFailures {
+            do { try await arrange(&library) { try $0.file(state.key, with: state.project) } } catch { failed(error) }
+        }
+        guard failures < Self.toleratedFailures else { return }
+        do { try await arrange(&library) { $0.tidy(projects) } } catch { failed(error) }
+    }
+
+    /// Does one thing in the person's folder and writes down how it was left, also when it stopped halfway.
+    /// - Parameter folder: where the work is, if not in the library itself.
+    private func arrange(
+        _ library: inout MeetingLibrary, in folder: URL? = nil, within limit: Duration? = nil,
+        _ change: @escaping @Sendable (inout MeetingLibrary) throws -> Void
+    ) async throws {
+        let before = library
+        let (after, problem) = try await FolderAccess.run(in: folder ?? library.root, within: limit ?? self.limit) { () -> (MeetingLibrary, (any Error)?) in
+            var library = before
+            do {
+                try change(&library)
+                return (library, nil)
+            } catch {
+                return (library, error)
+            }
+        }
+        library = after
+        try update { $0.put(after) }
+        if let problem { throw problem }
+    }
+
+    private func states() async throws -> (meetings: [State], projects: [String: String]) {
         try await database.read { db in
+            let projects = Dictionary(uniqueKeysWithValues: try Row.fetchAll(db, sql: "SELECT id, name FROM project").map { row in
+                ((row["id"] as UUID).uuidString, row["name"] as String)
+            })
             // Insights only go to the files while there is no summary, which repeats them.
             let rows = try Row.fetchAll(db, sql: """
-                SELECT id, endedAt IS NOT NULL AS isFinished,
+                SELECT id, projectID, endedAt IS NOT NULL AS isFinished,
                     json_array(title, startedAt, attendees, summary,
                         (SELECT count(*) FROM segment WHERE meetingID = meeting.id),
                         (SELECT group_concat(hex(id)) FROM (SELECT id FROM shot WHERE meetingID = meeting.id ORDER BY time, pk)),
@@ -171,15 +223,15 @@ public actor MeetingExporter {
                             FROM (SELECT * FROM insight WHERE meetingID = meeting.id ORDER BY time, pk)) END) AS contents
                 FROM meeting ORDER BY startedAt DESC
                 """)
-            return rows.map { row in
-                State(id: row["id"], isFinished: row["isFinished"], stamp: String(MirrorDocument.fingerprint(of: row["contents"]), radix: 36))
+            let meetings = rows.map { row in
+                let project = (row["projectID"] as UUID?)?.uuidString
+                return State(
+                    id: row["id"], isFinished: row["isFinished"], project: project.flatMap { id in projects[id].map { .init(id: id, name: $0) } },
+                    stamp: String(MirrorDocument.fingerprint(of: row["contents"]), radix: 36)
+                )
             }
+            return (meetings, projects)
         }
-    }
-
-    private func prune(to states: [State]) throws {
-        let ids = Set(states.map(\.id.uuidString))
-        try update { $0.meetings = $0.meetings.filter { ids.contains($0.key) } }
     }
 
     // MARK: Manifest
@@ -212,57 +264,36 @@ public actor MeetingExporter {
 
     private func runMove(from: URL, to: URL) async throws -> MoveCount {
         var count = MoveCount()
-        let moving = loadManifest().meetings.filter { $0.value.root.isLeft(moving: from, to: to) }.sorted { $0.key < $1.key }
+        let moving = loadManifest().meetings.filter { $0.value.root.isLeft(moving: from, to: to) }
         guard !moving.isEmpty else { return count }
-        let root = try await FolderAccess.run(in: to) { StorageArea.meetings.folder(in: to) }
-        for (id, known) in moving {
-            var entry = known
-            do {
-                entry = try await FolderAccess.run(in: from, within: limit) { try Self.located(known, of: id, in: from) }
-                let copy = try await FolderAccess.run(in: to, within: StorageMover.fileLimit) { [entry] in try Self.copy(entry, to: root) }
-                try update { $0.meetings[id] = copy }
-                count.moved += copy.files.count
-                let left = try await FolderAccess.run(in: from, within: limit) { [entry] in Self.removeOriginals(of: entry, copiedTo: copy) }
-                if left > 0 { count.stayed(left) }
-            } catch {
-                count.stayed(entry.files.count, because: error)
+        var new = MeetingLibrary(root: try await FolderAccess.run(in: to) { StorageArea.meetings.folder(in: to) }, manifest: loadManifest())
+        for (root, meetings) in Dictionary(grouping: moving, by: \.value.root).sorted(by: { $0.key < $1.key }) {
+            var old = MeetingLibrary(root: URL(filePath: root, directoryHint: .isDirectory), manifest: loadManifest())
+            // Without this one the meetings still go, only not as those of a project.
+            try? await arrange(&old, in: from) { try $0.follow([:]) }
+            for (id, known) in meetings.sorted(by: { $0.key < $1.key }) {
+                do {
+                    try await arrange(&old, in: from) { library in
+                        // A drive that is off has everything that was left in it.
+                        guard FolderAccess.isFolder(from) else { throw FolderAccess.Problem.missing(path: from.path) }
+                        library.locate(id)
+                    }
+                    guard let entry = old.meetings[id] else { continue }
+                    let project = old.project(around: entry)
+                    try await arrange(&new, in: to, within: StorageMover.fileLimit) { try $0.take(id, entry, of: project) }
+                    old.forget(id)
+                    guard let copy = new.meetings[id] else { continue }
+                    count.moved += copy.files.count
+                    let left = try await FolderAccess.run(in: from, within: limit) { Self.removeOriginals(of: entry, copiedTo: copy) }
+                    if left > 0 { count.stayed(left) }
+                } catch {
+                    count.stayed(known.files.count, because: error)
+                }
             }
+            // The folders of the projects, without what was in them.
+            try? await arrange(&old, in: from) { $0.tidy([:]) }
         }
         return count
-    }
-
-    /// Where the folder of a meeting is now, since the person may have renamed it.
-    private static func located(_ entry: ExportManifest.Entry, of id: String, in general: URL) throws -> ExportManifest.Entry {
-        guard !FolderAccess.isFolder(entry.url) else { return entry }
-        // A drive that is off has everything that was left in it.
-        guard FolderAccess.isFolder(general) else { throw FolderAccess.Problem.missing(path: general.path) }
-        let root = URL(filePath: entry.root, directoryHint: .isDirectory)
-        guard FolderAccess.isFolder(root), let id = UUID(uuidString: id), let name = try MeetingFolder.name(of: id, in: root) else { return entry }
-        var entry = entry
-        entry.folder = name
-        entry.baseName = ""
-        return entry
-    }
-
-    /// What the person changed in one of the files goes along.
-    private static func copy(_ entry: ExportManifest.Entry, to root: URL) throws -> ExportManifest.Entry {
-        var copy = entry
-        copy.root = root.path
-        copy.files = [:]
-        // Deleted by the person.
-        guard FolderAccess.isFolder(entry.url) else { return copy }
-        try FolderAccess.prepare(root)
-        for name in MirrorFileName.numbered(entry.folder) where !SafeFile.exists(root.appending(path: name)) {
-            copy.folder = name
-            break
-        }
-        try FileManager.default.createDirectory(at: copy.url, withIntermediateDirectories: false)
-        for (role, file) in entry.files {
-            let source = entry.url.appending(path: file.name)
-            guard SafeFile.exists(source) else { continue }
-            copy.files[role] = .init(name: try SafeFile.copy(source, to: copy.url), fingerprint: file.fingerprint)
-        }
-        return copy
     }
 
     /// - Returns: how many had to stay.

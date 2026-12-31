@@ -89,11 +89,14 @@ public struct DataEraser: DataErasing {
         var files: [URL] = []
         if erasesMeetings { files.append(database.meetingsFolder) }
         if erasesNotes { files.append(NoteAttachments(database: database).folder) }
-        if erasesClips { files.append(database.clipsFolder) }
         // A database put aside because it was damaged still has most of its text.
         if isEverything { files += database.damagedFiles }
         for file in files {
             do { try FileManager.default.removeItemIfPresent(at: file) } catch { failure = error }
+        }
+        // Something may have been copied since, and its file is not one of these.
+        if erasesClips {
+            do { try await ClipStore(database: database).removeLeftovers() } catch { failure = error }
         }
         if let failure { throw failure }
     }
@@ -102,6 +105,6 @@ public struct DataEraser: DataErasing {
     /// The records are gone either way, so a failure here (no disk space, for example) is not reported.
     private func compact() async {
         try? await database.writer.vacuum()
-        try? await database.writer.barrierWriteWithoutTransaction { db in _ = try db.checkpoint(.truncate) }
+        await database.emptyLog()
     }
 }
