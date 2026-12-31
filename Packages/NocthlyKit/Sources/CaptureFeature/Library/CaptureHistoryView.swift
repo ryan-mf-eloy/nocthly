@@ -40,9 +40,9 @@ struct CaptureHistoryView: View {
     // MARK: Header
 
     private var header: some View {
-        HStack(spacing: 2) {
+        NPanelHeader(notch) {
             Text(L("Capturas", "Captures")).font(NTheme.Fonts.title).accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 200)
+        } trailing: {
             NIconButton("folder", label: L("Abrir a pasta das capturas", "Open the captures folder")) {
                 model.openFolder(of: settings.settings.capture)
             }
@@ -50,7 +50,6 @@ struct CaptureHistoryView: View {
         }
         .padding(.leading, NTheme.Space.xl)
         .padding(.trailing, NTheme.Space.l)
-        .frame(height: max(notch.notchSize.height, 32))
     }
 
     private var bar: some View {

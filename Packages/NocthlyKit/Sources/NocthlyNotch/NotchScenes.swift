@@ -35,14 +35,23 @@ public enum NotchScenes {
     private static func scene(
         _ name: String, _ phase: NotchPhase, isPhysical: Bool = true, height: CGFloat
     ) -> SnapshotScene {
-        let notch = isPhysical ? CGSize(width: 185, height: 32) : CGSize(width: NotchGeometry.virtualWidth, height: 24)
+        let notch = isPhysical ? sampleNotch : CGSize(width: NotchGeometry.virtualWidth, height: 24)
+        return scene(name, phase, notch: notch, isPhysical: isPhysical, height: height, slots: sampleSlots(notch: notch))
+    }
+
+    /// The camera housing of a 14-inch MacBook Pro.
+    public static let sampleNotch = CGSize(width: 185, height: 32)
+
+    /// The notch at rest in one phase, over a fake desktop.
+    public static func scene(
+        _ name: String, _ phase: NotchPhase, notch: CGSize = sampleNotch, isPhysical: Bool = true, height: CGFloat,
+        slots: NotchSlots
+    ) -> SnapshotScene {
         let size = CGSize(width: NotchLayout.canvas.width, height: height)
         return SnapshotScene(name, size: size) {
             ZStack(alignment: .top) {
                 SampleDesktop(menuBarHeight: notch.height, notch: isPhysical ? notch : nil)
-                NotchContainer(
-                    phase: phase, notchSize: notch, hasPhysicalNotch: isPhysical, slots: sampleSlots(notch: notch)
-                )
+                NotchContainer(phase: phase, notchSize: notch, hasPhysicalNotch: isPhysical, slots: slots)
             }
             .frame(width: size.width, height: size.height, alignment: .top)
             .clipped()

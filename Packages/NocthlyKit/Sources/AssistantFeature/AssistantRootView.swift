@@ -2,7 +2,7 @@ import NocthlyCore
 import NocthlyDesign
 import SwiftUI
 
-/// Conversations with the assistant. Made for the area below the notch: 640 × 428 points or more.
+/// Conversations with the assistant. Made for 640 × 460 points, including the strip beside the camera housing.
 public struct AssistantRootView: View {
     private let services: AppServices
     private let notch: NotchModel
@@ -68,7 +68,7 @@ public struct AssistantRootView: View {
     // MARK: Header
 
     private func header(_ thread: AssistantThread) -> some View {
-        HStack(spacing: NTheme.Space.s) {
+        NPanelHeader(notch) {
             NIconButton(
                 isHistoryOpen ? "chevron.left" : "clock.arrow.circlepath",
                 label: isHistoryOpen ? L("Voltar à conversa", "Back to the conversation") : L("Conversas", "Conversations")
@@ -86,14 +86,13 @@ public struct AssistantRootView: View {
                 .contentTransition(.opacity)
                 .nAnimation(.control, value: thread.title)
                 .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: NTheme.Space.s)
+        } trailing: {
             if isHistoryOpen || shown != nil {
                 NIconButton("square.and.pencil", label: L("Nova conversa", "New conversation"), action: startNew)
                     .nTooltip(L("Nova conversa ⌘N", "New conversation ⌘N"))
             }
         }
         .padding(.horizontal, NTheme.Space.l)
-        .frame(height: 40)
     }
 
     private func title(_ thread: AssistantThread) -> String {

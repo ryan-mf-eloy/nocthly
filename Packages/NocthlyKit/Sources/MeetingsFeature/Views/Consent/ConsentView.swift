@@ -10,7 +10,7 @@ struct ConsentView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: NTheme.Space.l) {
-            ScreenHeader(gap: model.notch.notchSize.width) {
+            NPanelHeader(model.notch) {
                 BackButton { model.cancelConsent() }
                 Text(L("Antes de começar", "Before starting")).font(NTheme.Fonts.title).foregroundStyle(NTheme.textPrimary)
                     .accessibilityAddTraits(.isHeader)

@@ -180,7 +180,7 @@ public struct DemoAssistant: AssistantService {
                 continuation.yield(.toolStarted(call, DemoData.notionTool))
                 try? await Task.sleep(for: .milliseconds(900))
                 continuation.yield(.toolFinished(DemoData.searchResult, DemoData.listWidget))
-                var message = ChatMessage(role: .assistant, parts: [.text("")], model: ModelRef(backend: .anthropicAPI, model: "claude-opus-5-6"))
+                var message = ChatMessage(role: .assistant, parts: [.text("")], model: ModelRef(backend: .anthropicAPI, model: "smart"))
                 let words = (DemoData.messages.last?.text ?? "").split(separator: " ", omittingEmptySubsequences: false)
                 for count in 1...max(words.count, 1) where !Task.isCancelled {
                     message.parts = [.text(words.prefix(count).joined(separator: " "))]
@@ -219,7 +219,9 @@ public struct DemoBackend: AgentBackend {
     }
     public func availability() -> BackendAvailability { state }
     public func models() -> [ModelInfo] {
-        ["fast", "smart"].map { ModelInfo(ref: ModelRef(backend: id, model: $0), name: "\(id.displayName) \($0)") }
+        [("fast", L("rápido", "fast")), ("smart", L("inteligente", "smart"))].map { model, name in
+            ModelInfo(ref: ModelRef(backend: id, model: model), name: "\(id.displayName) · \(name)")
+        }
     }
     public func stream(_ request: AgentRequest) -> AsyncThrowingStream<AgentEvent, any Error> {
         AsyncThrowingStream { continuation in

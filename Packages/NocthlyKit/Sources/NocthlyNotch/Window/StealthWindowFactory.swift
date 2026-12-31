@@ -26,6 +26,12 @@ public class StealthPanel: NSPanel {
         tabbingMode = .disallowed
     }
 
+    /// What AppKit or WebKit hang on the panel by themselves, such as a list of suggestions, hides with it.
+    public override func addChildWindow(_ childWin: NSWindow, ordered place: NSWindow.OrderingMode) {
+        childWin.sharingType = sharingType
+        super.addChildWindow(childWin, ordered: place)
+    }
+
     public override var canBecomeKey: Bool { acceptsKey }
     public override var canBecomeMain: Bool { false }
 

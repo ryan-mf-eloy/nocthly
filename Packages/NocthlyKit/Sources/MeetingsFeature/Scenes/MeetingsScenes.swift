@@ -41,7 +41,7 @@ public enum MeetingsScenes {
     private static var lives: [SnapshotScene] {
         let id = DemoData.meetingID
         let route = NotchRoute.meetings(meeting: id)
-        func live(_ name: String, _ meeting: LiveMeeting, userName: String = "Ryan") -> SnapshotScene {
+        func live(_ name: String, _ meeting: LiveMeeting, userName: String = "Alex") -> SnapshotScene {
             scene(name, Stage(control: SampleMeetingControl(current: meeting), route: route, userName: userName))
         }
         func empty(_ status: LiveMeeting.Status) -> LiveMeeting {
@@ -141,7 +141,7 @@ public enum MeetingsScenes {
         var hasAgenda = true
         var hasShots = false
         var isUnreadable = false
-        var userName = "Ryan"
+        var userName = "Alex"
     }
 
     private static func scene(_ name: String, _ stage: Stage, prepare: (MeetingsModel) -> Void = { _ in }) -> SnapshotScene {
@@ -154,7 +154,7 @@ public enum MeetingsScenes {
         // A new store goes back to the language of the system.
         settings.settings.general.language = language
         settings.settings.general.userName = stage.userName
-        settings.settings.ai.models[.assistant] = ModelRef(backend: .anthropicAPI, model: "claude-opus-5-6")
+        settings.settings.ai.models[.assistant] = ModelRef(backend: .anthropicAPI, model: "smart")
 
         let notch = NotchModel()
         notch.send(.open(stage.route))

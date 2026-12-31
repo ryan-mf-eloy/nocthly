@@ -81,9 +81,16 @@ targets += features.map { name in
     return module(name, needs, ui: true)
 }
 targets += [
+    // Puts the screens in the notch. The only module that knows every feature; the app adds the real services.
+    module(
+        "NocthlyShell",
+        [core, design, demo, "NocthlyNotch", "NocthlyShortcuts", "NocthlyAppViews", "NocthlyMCP", "NocthlyCapture"]
+            + features.map { .init(stringLiteral: $0) },
+        ui: true
+    ),
     .executableTarget(
         name: "nocthly-snapshots",
-        dependencies: [core, design, demo, "NocthlyNotch"] + features.map { .init(stringLiteral: $0) },
+        dependencies: [core, design, demo, "NocthlyNotch", "NocthlyAppViews", "NocthlyEditor", "NocthlyShell"] + features.map { .init(stringLiteral: $0) },
         swiftSettings: mainActor
     ),
     tests("NocthlyDesign"),
@@ -91,6 +98,7 @@ targets += [
     tests("NocthlyShortcuts", [.product(name: "KeyboardShortcuts", package: "KeyboardShortcuts")]),
     tests("NocthlyAppViews", ["NocthlyMCP"]),
     tests("NocthlyEditor"),
+    tests("NocthlyShell", [demo, "NocthlyMCP"]),
     tests("NocthlyCapture"),
     tests("NocthlyAudio"),
 ]

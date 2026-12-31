@@ -45,8 +45,6 @@ public enum AssistantScenes {
         history.query = query
         return SnapshotScene(name, size: NotchLayout.size(for: .assistant(conversation: nil))) {
             AssistantRootView(services: services, notch: notch, session: session, history: history, isHistoryOpen: isHistoryOpen)
-                // The strip beside the camera, which the app shell keeps.
-                .padding(.top, 32)
                 .nocthlyEnvironment()
         }
     }

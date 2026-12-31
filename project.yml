@@ -28,13 +28,7 @@ targets:
       - package: NocthlyKit
         product: NocthlyCore
       - package: NocthlyKit
-        product: NocthlyDesign
-      - package: NocthlyKit
-        product: NocthlyNotch
-      - package: NocthlyKit
-        product: NocthlyShortcuts
-      - package: NocthlyKit
-        product: NocthlyAppViews
+        product: NocthlyShell
       - package: NocthlyKit
         product: NocthlyStore
       - package: NocthlyKit
@@ -46,27 +40,18 @@ targets:
       - package: NocthlyKit
         product: NocthlyDemo
       - package: NocthlyKit
-        product: NocthlyEditor
-      - package: NocthlyKit
         product: NocthlyCapture
       - package: NocthlyKit
         product: NocthlyAudio
       - package: NocthlyKit
         product: NocthlySystem
-      - package: NocthlyKit
-        product: HomeFeature
-      - package: NocthlyKit
-        product: AssistantFeature
-      - package: NocthlyKit
-        product: MeetingsFeature
-      - package: NocthlyKit
-        product: NotesFeature
-      - package: NocthlyKit
-        product: CaptureFeature
-      - package: NocthlyKit
-        product: ConnectionsFeature
-      - package: NocthlyKit
-        product: SettingsFeature
+      # Speaks MCP for the command-line apps. It has to live inside the bundle.
+      - target: nocthly-bridge
+        embed: true
+        link: false
+        codeSign: true
+        copy:
+          destination: executables
     info:
       path: App/Resources/Info.plist
       properties:
@@ -74,6 +59,7 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSUIElement: true
+        LSMultipleInstancesProhibited: true
         LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
         LSApplicationCategoryType: public.app-category.productivity
         NSHumanReadableCopyright: MIT License
@@ -93,6 +79,18 @@ targets:
         CODE_SIGN_IDENTITY: "-"
         ENABLE_HARDENED_RUNTIME: NO
         SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+        SWIFT_STRICT_CONCURRENCY: complete
+  nocthly-bridge:
+    type: tool
+    platform: macOS
+    sources:
+      - path: Packages/NocthlyKit/Sources/nocthly-bridge
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.nocthly.bridge
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        SKIP_INSTALL: YES
         SWIFT_STRICT_CONCURRENCY: complete
 schemes:
   Nocthly:

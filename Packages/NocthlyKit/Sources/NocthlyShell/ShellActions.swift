@@ -1,0 +1,80 @@
+import AppKit
+import NocthlyCore
+import NocthlyNotch
+
+/// What the screens ask of the system: links, the clipboard, file pickers, captures.
+public final class ShellActions: SystemActions {
+    /// Replaced by the app: a demo changes nothing on the Mac.
+    public var onLaunchAtLogin: (Bool) throws -> Void = { _ in }
+    public var onScreenshot: () -> Void = {}
+    public var onRecording: () -> Void = {}
+    public var onQuit: () -> Void = { NSApplication.shared.terminate(nil) }
+    /// Gives the keyboard back to the panel after a picker.
+    var focusPanel: () -> Void = {}
+
+    private let notch: NotchModel
+    private let factory: StealthWindowFactory
+    private let probe: StealthProbe
+
+    init(notch: NotchModel, factory: StealthWindowFactory, probe: StealthProbe) {
+        self.notch = notch
+        self.factory = factory
+        self.probe = probe
+    }
+
+    public func open(_ url: URL) { NSWorkspace.shared.open(url) }
+
+    public func copyToClipboard(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    public func copyImageToClipboard(_ png: Data) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setData(png, forType: .png)
+    }
+
+    public func revealInFinder(_ url: URL) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+
+    // MARK: Pickers
+
+    public func pickFolder(prompt: String) async -> URL? {
+        await pick { panel in
+            panel.canChooseDirectories = true
+            panel.canChooseFiles = false
+            panel.canCreateDirectories = true
+            panel.message = prompt
+        }
+    }
+
+    public func pickImage() async -> URL? {
+        await pick { $0.allowedContentTypes = [.image] }
+    }
+
+    /// The only windows of the app that macOS draws. They get the same capture setting, which macOS may not honour,
+    /// so the screens warn before opening one during a meeting.
+    private func pick(_ configure: (NSOpenPanel) -> Void) async -> URL? {
+        let panel = NSOpenPanel()
+        configure(panel)
+        panel.sharingType = factory.hidesFromCapture ? .none : .readOnly
+        panel.level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 4)
+        // Clicks in the picker are outside the notch and must not close it.
+        let wasPinned = notch.isPinned
+        notch.isPinned = true
+        defer {
+            notch.isPinned = wasPinned
+            focusPanel()
+        }
+        NSApplication.shared.activate()
+        return await panel.begin() == .OK ? panel.url : nil
+    }
+
+    // MARK: App
+
+    public func beginScreenshot() { onScreenshot() }
+    public func beginRecording() { onRecording() }
+    public func setLaunchAtLogin(_ enabled: Bool) throws { try onLaunchAtLogin(enabled) }
+    public func runStealthProbe() async -> StealthStatus { await probe.run() }
+    public var stealthStatus: StealthStatus { probe.status }
+    public func quit() { onQuit() }
+}

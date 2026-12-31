@@ -33,7 +33,7 @@ private struct LiveHeader: View {
     let live: LiveMeetingModel
 
     var body: some View {
-        ScreenHeader(gap: model.notch.notchSize.width) {
+        NPanelHeader(model.notch) {
             BackButton { model.back() }
             EditableTitle(title: MeetingText.title(of: live.meeting)) { title in Task { await live.rename(title) } }
         } trailing: {

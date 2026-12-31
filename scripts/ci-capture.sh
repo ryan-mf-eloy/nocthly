@@ -1,26 +1,71 @@
 #!/bin/bash
-# Launches the app on the runner and captures what is really on screen.
+# Launches the app on the runner and captures what is really on screen: every screen, the motion, and that
+# nothing shows when hiding is on.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 bin=build/DerivedData/Build/Products/Release/Nocthly.app/Contents/MacOS/Nocthly
 [ -x "$bin" ] || { echo "app not built"; exit 1; }
-mkdir -p artifacts/screens
+screens=artifacts/screens
+mkdir -p "$screens" artifacts/logs build
+failures=0
+fail() { echo "FAILED: $1"; failures=$((failures + 1)); }
+
 # Runner images disable motion and transparency; users have them on.
 defaults write com.apple.universalaccess reduceMotion -bool false 2>/dev/null || true
 defaults write com.apple.universalaccess reduceTransparency -bool false 2>/dev/null || true
 
-"$bin" --visible-to-capture 2> artifacts/logs/visible.log & pid=$!
-sleep 3
-screencapture -x artifacts/screens/visible-1.png; sleep 0.6
-screencapture -x artifacts/screens/visible-2.png
-screencapture -v -V 4 artifacts/screens/motion.mov 2>&1 | tail -2
-ps -o %cpu,rss -p "$pid"
-kill "$pid"; wait "$pid" 2>/dev/null
+swiftc -O scripts/ci-screen.swift -o build/ci-screen || exit 1
+build/ci-screen backdrop & backdrop=$!
+trap 'kill "$backdrop" 2>/dev/null' EXIT
+sleep 2
+screencapture -x "$screens/backdrop.png"
 
-"$bin" 2> artifacts/logs/hidden.log & pid=$!
+# One screen after the other, with sample data.
+log=artifacts/logs/tour.log
+"$bin" --tour --fake-notch --visible-to-capture 2> "$log" & pid=$!
 sleep 3
-screencapture -x artifacts/screens/hidden-1.png; sleep 0.6
-screencapture -x artifacts/screens/hidden-2.png
-kill "$pid"; wait "$pid" 2>/dev/null
-cat artifacts/logs/visible.log artifacts/logs/hidden.log
-sips -g pixelWidth -g pixelHeight artifacts/screens/*.png
+screencapture -x "$screens/00-disguised.png"
+[ "$(build/ci-screen compare "$screens/backdrop.png" "$screens/00-disguised.png")" -gt 1000 ] || fail "the notch is not visible in a capture that should show it"
+index=0
+while kill -0 "$pid" 2>/dev/null; do
+  index=$((index + 1))
+  kill -USR1 "$pid"
+  sleep 1.6
+  name=$(sed -n "${index}s/^tour //p" <(grep '^tour ' "$log"))
+  [ -n "$name" ] || { fail "step $index did not answer"; break; }
+  screencapture -x "$screens/$(printf %02d "$index")-$name.png"
+  [ "$name" = end ] && break
+  [ "$index" -gt 40 ] && break
+done
+kill -0 "$pid" 2>/dev/null || fail "the app closed during the tour"
+kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
+
+# The motion, at the speed people see it.
+"$bin" --tour --fake-notch --visible-to-capture 2>> "$log" & pid=$!
+sleep 3
+(for _ in 1 2 3 4 5 6; do sleep 0.9; kill -USR1 "$pid"; done) &
+screencapture -v -V 7 "$screens/motion.mov" 2>&1 | tail -1
+kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
+
+# Hidden, as it ships. The panel is open and the capture has to be the same as without the app.
+"$bin" --tour --fake-notch 2> artifacts/logs/hidden.log & pid=$!
+sleep 3; kill -USR1 "$pid"; sleep 1.6
+screencapture -x "$screens/hidden.png"
+grep -q '^tour home' artifacts/logs/hidden.log || fail "the panel did not open for the hiding check"
+difference=$(build/ci-screen compare "$screens/backdrop.png" "$screens/hidden.png")
+echo "pixels that differ with the hidden panel open: $difference"
+[ "$difference" -eq 0 ] || fail "the hidden panel shows in a screen capture"
+kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
+
+# The real app, not the demo: it starts, measures itself and quits.
+NOCTHLY_PERF=1 "$bin" > artifacts/logs/perf.json 2> artifacts/logs/real.log & pid=$!
+for _ in $(seq 1 100); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
+if kill -0 "$pid" 2>/dev/null; then fail "the app did not quit"; kill -9 "$pid"; fi
+wait "$pid"; code=$?
+[ "$code" -eq 0 ] || fail "the app ended with $code"
+cat artifacts/logs/perf.json
+[ -s artifacts/logs/perf.json ] || fail "no measurements"
+
+cat "$log" artifacts/logs/hidden.log artifacts/logs/real.log | grep -v '^tour' | sort | uniq -c | sort -rn | head -40
+ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i nocthly && { cp ~/Library/Logs/DiagnosticReports/*octhly* artifacts/logs/; fail "crash report"; }
+exit "$((failures > 0))"

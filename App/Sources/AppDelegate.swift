@@ -1,49 +1,124 @@
 import AppKit
 import NocthlyCore
-import NocthlyDesign
-import NocthlyNotch
-import SwiftUI
+import NocthlyDemo
+import NocthlyShell
+import NocthlySystem
+import Observation
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private var panel: NotchPanel?
+    private let options = LaunchOptions()
+    private var shell: Shell?
+    private var live: LiveServices?
+    private var tour: DemoTour?
+    private var wakeObserver: (any NSObjectProtocol)?
+    private var notesTask: Task<Void, Never>?
+    private let probe = PerformanceProbe()
+    private var didFinishTerminating = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        guard let screen = NSScreen.main else { return }
-        let geometry = NotchGeometry.resolve(ScreenMetrics(screen: screen))
-        let visible = CommandLine.arguments.contains("--visible-to-capture")
-        let panel = NotchPanel(
-            frame: geometry.canvasFrame(size: CGSize(width: 860, height: 680)),
-            hiddenFromCapture: !visible
-        )
-        panel.contentView = NSHostingView(rootView: SpikeView(notch: geometry.size))
-        panel.orderFrontRegardless()
-        self.panel = panel
-        let scale = screen.backingScaleFactor
-        FileHandle.standardError.write(Data("screen=\(screen.frame) scale=\(scale) notch=\(geometry) sharing=\(panel.sharingType.rawValue) windowNumber=\(panel.windowNumber)\n".utf8))
+        do {
+            try launch()
+        } catch {
+            // Nothing works without a place to keep things in memory. macOS shows the crash report with this message.
+            fatalError("Nocthly could not start: \(error)")
+        }
     }
-}
 
-struct SpikeView: View {
-    let notch: CGSize
-    @State private var expanded = false
+    private func launch() throws {
+        let settings = SettingsStore(fileURL: options.isDemo ? nil : LiveServices.folder.appending(path: "settings.json"))
+        if options.isDemo {
+            settings.settings.general.didOnboard = true
+            settings.settings.privacy.hidesFromCapture = !options.isVisibleToCapture
+        }
 
-    var body: some View {
-        NotchShape(topRadius: expanded ? 18 : 6, bottomRadius: expanded ? 30 : 12)
-            .fill(.black)
-            .overlay {
-                FaceView()
-                    .foregroundStyle(.white)
-                    .frame(height: 66)
-                    .opacity(expanded ? 1 : 0)
+        let foundation = ShellFoundation(settings: settings)
+        let services: AppServices
+        if options.isDemo {
+            var demo = AppServices.demo()
+            demo.system = foundation.actions
+            services = demo
+        } else {
+            let live = try LiveServices(
+                settings: settings, system: foundation.actions,
+                confirmCertificate: { [weak foundation] in await foundation?.confirmCertificate($0) ?? false },
+                currentDisplay: { [weak foundation] in await foundation?.currentDisplay() }
+            )
+            self.live = live
+            services = live.services
+            foundation.actions.onLaunchAtLogin = LoginItem.setEnabled
+        }
+
+        let shell = Shell(foundation, services: services, widget: live?.widget)
+        if options.simulatesNotch { shell.simulatedHousing = CGSize(width: 190, height: 34) }
+        self.shell = shell
+        ShellAccess.shell = shell
+        shell.start()
+
+        if let live {
+            live.start()
+            if let notice = live.storageNotice {
+                shell.notch.send(.show(Peek(
+                    symbol: "externaldrive.badge.exclamationmark", title: L("Seus dados", "Your data"), message: notice, duration: nil
+                )))
             }
-            .frame(width: expanded ? 640 : notch.width, height: expanded ? 220 : notch.height)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .task {
-                while !Task.isCancelled {
-                    try? await Task.sleep(for: .seconds(1))
-                    withAnimation(.spring(response: 0.42, dampingFraction: 0.78)) { expanded.toggle() }
-                }
+            wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+                forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+            ) { [weak live] _ in
+                MainActor.assumeIsolated { live?.reconnect() }
             }
+            // Notes edited in another app show up as soon as the person looks at them.
+            notesTask = Task { [notch = shell.notch, weak live] in
+                let isOpen = Observations { notch.state.isExpanded && notch.state.route.tab == .notes }
+                for await isOpen in isOpen where isOpen { live?.syncNotes() }
+            }
+        }
+        if options.hasTour {
+            tour = DemoTour(shell)
+            tour?.start()
+        }
+        if options.measures { measure(shell) }
+    }
+
+    /// Opening the app again, from the Finder or Spotlight, is another way in for whoever forgot the shortcut.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        shell?.open()
+        return false
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard let live else {
+            shell?.stop()
+            return .terminateNow
+        }
+        Task {
+            await shell?.finishWork()
+            shell?.stop()
+            await live.shutdown()
+            finishTerminating()
+        }
+        // A meeting or a recording may still be writing, but neither macOS nor the person waits forever.
+        Task {
+            try? await Task.sleep(for: .seconds(8))
+            finishTerminating()
+        }
+        return .terminateLater
+    }
+
+    private func finishTerminating() {
+        guard !didFinishTerminating else { return }
+        didFinishTerminating = true
+        NSApplication.shared.reply(toApplicationShouldTerminate: true)
+    }
+
+    private func measure(_ shell: Shell) {
+        guard let screen = NSScreen.screens.first else { return }
+        Task {
+            let report = await probe.run(notch: shell.notch, on: screen)
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys]
+            if let line = try? encoder.encode(report) { FileHandle.standardOutput.write(line + Data("\n".utf8)) }
+            NSApplication.shared.terminate(nil)
+        }
     }
 }

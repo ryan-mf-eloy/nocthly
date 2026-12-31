@@ -23,7 +23,7 @@ struct MeetingListView: View {
     }
 
     private var header: some View {
-        ScreenHeader(gap: model.notch.notchSize.width) {
+        NPanelHeader(model.notch) {
             Text(L("Reuniões", "Meetings")).font(NTheme.Fonts.title).foregroundStyle(NTheme.textPrimary)
                 .accessibilityAddTraits(.isHeader)
         } trailing: {

@@ -26,17 +26,13 @@ struct SettingsView: View {
         .nToast($model.toast)
     }
 
-    /// As tall as the camera housing, which takes the middle.
     private var header: some View {
-        HStack {
+        NPanelHeader(model.notch) {
             Text(L("Ajustes", "Settings"))
                 .font(NTheme.Fonts.title)
                 .accessibilityAddTraits(.isHeader)
-            Spacer()
         }
         .padding(.leading, 10)
-        .frame(height: max(model.notch.notchSize.height, 32))
-        .padding(.top, NTheme.Space.xs)
     }
 
     @ViewBuilder

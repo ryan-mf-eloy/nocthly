@@ -60,29 +60,6 @@ struct MinuteButton: View {
     }
 }
 
-/// The first line of every screen: way back and title on the left, actions on the right. The middle stays free, because
-/// it may sit beside the camera housing.
-struct ScreenHeader<Leading: View, Trailing: View>: View {
-    private let gap: CGFloat
-    private let leading: Leading
-    private let trailing: Trailing
-
-    init(gap: CGFloat, @ViewBuilder leading: () -> Leading, @ViewBuilder trailing: () -> Trailing = { EmptyView() }) {
-        self.gap = gap
-        self.leading = leading()
-        self.trailing = trailing()
-    }
-
-    var body: some View {
-        HStack(spacing: 0) {
-            HStack(spacing: NTheme.Space.s) { leading }.frame(maxWidth: .infinity, alignment: .leading)
-            Color.clear.frame(width: gap, height: 1)
-            HStack(spacing: NTheme.Space.s) { trailing }.frame(maxWidth: .infinity, alignment: .trailing)
-        }
-        .frame(height: 32)
-    }
-}
-
 struct BackButton: View {
     let action: @MainActor () -> Void
 

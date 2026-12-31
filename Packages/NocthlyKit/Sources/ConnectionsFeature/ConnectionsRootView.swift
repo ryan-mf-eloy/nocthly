@@ -54,18 +54,11 @@ public struct ConnectionsRootView: View {
     }
 }
 
-/// The row beside the camera housing: where you are at the left, what can be done at the right.
 private struct ConnectionsHeader: View {
     let model: ConnectionsModel
 
     var body: some View {
-        HStack(spacing: 0) {
-            leading.frame(maxWidth: .infinity, alignment: .leading)
-            Color.clear.frame(width: model.notch.notchSize.width + NTheme.Space.l, height: 1)
-            trailing.frame(maxWidth: .infinity, alignment: .trailing)
-        }
-        .frame(height: max(model.notch.notchSize.height, 32))
-        .padding(.top, NTheme.Space.xs)
+        NPanelHeader(model.notch) { leading } trailing: { trailing }
     }
 
     @ViewBuilder

@@ -145,7 +145,7 @@ public enum DemoData {
             segment(100, .others, "Marina", L("Vamos passar pelo que falta para quinta. O vídeo ainda não foi gravado, certo?", "Let's go through what's left for Thursday. The video hasn't been recorded yet, right?"), 1392),
             segment(101, .me, nil, L("Gravo hoje à tarde. O roteiro já está pronto.", "I'll record it this afternoon. The script is ready."), 1401),
             segment(102, .others, "Theo", L("Perfeito. Então o único risco é a taxa de erro do beta.", "Perfect. Then the only risk is the beta error rate."), 1410),
-            segment(103, .others, "Marina", L("Ryan, você sabe quanto ficou a taxa de erro na última semana?", "Ryan, do you know what the error rate was last week?"), 1438),
+            segment(103, .others, "Marina", L("Alex, você sabe quanto ficou a taxa de erro na última semana?", "Alex, do you know what the error rate was last week?"), 1438),
         ]
     }
 
@@ -206,7 +206,7 @@ public enum DemoData {
             ChatMessage(id: id(300), role: .user, parts: [.text(L("O que ainda falta para o lançamento de quinta?", "What's still missing for Thursday's launch?"))], createdAt: now.addingTimeInterval(-120)),
             ChatMessage(id: id(301), role: .assistant, parts: [
                 .toolCall(ToolCall(id: "call_1", name: "notion_search", arguments: ["query": "launch"])),
-            ], createdAt: now.addingTimeInterval(-110), model: ModelRef(backend: .anthropicAPI, model: "claude-opus-5-6")),
+            ], createdAt: now.addingTimeInterval(-110), model: ModelRef(backend: .anthropicAPI, model: "smart")),
             ChatMessage(id: id(302), role: .tool, parts: [.toolResult(searchResult)], createdAt: now.addingTimeInterval(-105)),
             ChatMessage(id: id(303), role: .assistant, parts: [.text(L(
                 """
@@ -225,7 +225,7 @@ public enum DemoData {
 
                 Everything else in the plan is done. Should I block time this afternoon for the recording?
                 """
-            ))], createdAt: now.addingTimeInterval(-100), model: ModelRef(backend: .anthropicAPI, model: "claude-opus-5-6")),
+            ))], createdAt: now.addingTimeInterval(-100), model: ModelRef(backend: .anthropicAPI, model: "smart")),
         ]
     }
 

@@ -57,7 +57,7 @@ private struct PastHeader: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            ScreenHeader(gap: model.notch.notchSize.width) {
+            NPanelHeader(model.notch) {
                 BackButton { model.back() }
                 if let meeting = past.meeting {
                     EditableTitle(title: MeetingText.title(of: meeting)) { title in Task { await past.rename(title) } }

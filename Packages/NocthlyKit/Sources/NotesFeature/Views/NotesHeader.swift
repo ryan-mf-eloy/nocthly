@@ -2,18 +2,11 @@ import NocthlyCore
 import NocthlyDesign
 import SwiftUI
 
-/// The row at the height of the notch: where you are at the left, what you can do at the right, nothing under the
-/// hardware.
 struct NotesHeader: View {
     let model: NotesModel
 
     var body: some View {
-        HStack(spacing: 0) {
-            leading.frame(maxWidth: .infinity, alignment: .leading)
-            Color.clear.frame(width: model.notch.notchSize.width + NTheme.Space.l, height: 1)
-            trailing.frame(maxWidth: .infinity, alignment: .trailing)
-        }
-        .frame(height: max(model.notch.notchSize.height, NTheme.minimumTarget + 4))
+        NPanelHeader(model.notch) { leading } trailing: { trailing }
     }
 
     private var leading: some View {

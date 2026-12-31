@@ -34,6 +34,8 @@ struct AskBar: View {
         .padding(.trailing, 6)
         .padding(.vertical, 6)
         .frame(minHeight: Self.restingHeight)
+        // Grows over what is below instead of being squeezed into the row.
+        .fixedSize(horizontal: false, vertical: true)
         .background(isGrown ? NTheme.surfaceRaised : NTheme.surface, in: shape)
         .overlay { shape.strokeBorder(isFocused ? NTheme.textTertiary : NTheme.line) }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }

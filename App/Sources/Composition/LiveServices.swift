@@ -12,6 +12,8 @@ import NocthlySystem
 @MainActor
 final class LiveServices {
     let services: AppServices
+    /// For the results of conversations that are opened again.
+    let widget: AgentRuntime.WidgetBuilder
     let capture: ScreenCaptureService
     /// Something about the stored data the person should know, in words for them.
     let storageNotice: String?
@@ -116,6 +118,7 @@ final class LiveServices {
             handoff: AssistantHandoff()
         )
         self.settings = settings
+        self.widget = widget
         self.storageNotice = storageNotice
         self.database = database
         self.attachments = attachments

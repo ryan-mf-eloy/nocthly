@@ -4,9 +4,12 @@ import CaptureFeature
 import ConnectionsFeature
 import HomeFeature
 import MeetingsFeature
+import NocthlyAppViews
 import NocthlyCore
 import NocthlyDesign
+import NocthlyEditor
 import NocthlyNotch
+import NocthlyShell
 import NotesFeature
 import SettingsFeature
 import SwiftUI
@@ -21,7 +24,8 @@ NSApplication.shared.appearance = NSAppearance(named: .darkAqua)
 
 func allScenes() -> [SnapshotScene] {
     DesignScenes.all() + NotchScenes.all() + HomeScenes.all() + AssistantScenes.all() + MeetingsScenes.all() + NotesScenes.all()
-        + CaptureScenes.all() + ConnectionsScenes.all() + SettingsScenes.all()
+        + CaptureScenes.all() + ConnectionsScenes.all() + SettingsScenes.all() + EditorScenes.all()
+        + AppViewScenes.all() + ShellScenes.all()
 }
 
 /// What `cacheDisplay` draws differs from the screen: no blur of what lies behind, and rough edges on some shapes.

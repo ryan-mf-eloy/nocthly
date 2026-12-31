@@ -55,21 +55,18 @@ struct OnboardingView: View {
     /// The question, the recorder and the key field are gone when they end, and leave the keyboard with nobody.
     private var isKeyboardFree: Bool { !model.isAskingToSkip && !model.isRecording && model.shared.providers.editing == nil }
 
-    /// Beside the camera housing.
     private var topRow: some View {
-        HStack {
+        NPanelHeader(model.shared.notch) {
             if model.flow.canGoBack {
                 NIconButton("chevron.left", label: L("Voltar", "Back")) { model.goBack(from: model.step) }
                     .transition(.opacity)
             }
-            Spacer()
+        } trailing: {
             if model.step != .done {
                 NButton(L("Pular tudo", "Skip all"), kind: .ghost, size: .small) { model.askToSkip() }
                     .transition(.opacity)
             }
         }
-        .frame(height: max(model.shared.notch.notchSize.height, 32))
-        .padding(.top, NTheme.Space.xs)
         .padding(.horizontal, OnboardingLayout.margin - 6)
     }
 

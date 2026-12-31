@@ -1,6 +1,6 @@
 # 01 · Arquitetura
 
-Swift 6 com concorrência estrita, SwiftUI para conteúdo e AppKit para janelas, texto e captura. `App/` só monta as peças; tudo mora em `Packages/NocthlyKit`.
+Swift 6 com concorrência estrita, SwiftUI para conteúdo e AppKit para janelas, texto e captura. `App/` só cria os serviços e abre a casca (`NocthlyShell`); tudo mora em `Packages/NocthlyKit`.
 
 ## Módulos
 
@@ -25,6 +25,7 @@ Só macOS
   NocthlySystem     Keychain, EventKit, permissões, item de login, busca de versão nova
   HomeFeature, AssistantFeature, MeetingsFeature, NotesFeature,
   CaptureFeature, ConnectionsFeature, SettingsFeature
+  NocthlyShell      junta o notch, as telas, os atalhos, os avisos e as atividades
   nocthly-snapshots executável: renderiza cada tela em PNG
 ```
 
@@ -34,7 +35,8 @@ Só macOS
 - Módulos de serviço (`Store`, `Agents`, `MCP`, `Meetings`, `Audio`, `Capture`, `System`) não se importam entre si. Falam pelos protocolos do Core.
 - Módulos `*Feature` dependem de `NocthlyCore`, `NocthlyDesign` e, quando preciso, `NocthlyEditor`. Nunca de um módulo de serviço nem de outra feature. Duas exceções, pelos tipos que a tela manipula: `CaptureFeature` usa `NocthlyCapture` (documento de anotação e seleção de área) e `SettingsFeature` usa `NocthlyShortcuts`.
 - Uma tela que quer perguntar algo ao assistente usa `services.handoff.ask(_:in:)`.
-- Só `App/` conhece tudo. Ele cria um `AppServices` e entrega às telas.
+- `NocthlyShell` conhece as telas e o notch, e recebe os serviços prontos em um `AppServices`. Por isso ele roda igual com dados de exemplo.
+- Só `App/` conhece os módulos de serviço. Ele cria o `AppServices` e entrega à casca.
 
 ## Contrato das telas
 

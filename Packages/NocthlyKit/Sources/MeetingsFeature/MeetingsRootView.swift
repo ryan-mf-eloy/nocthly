@@ -19,7 +19,6 @@ public struct MeetingsRootView: View {
                 .id(model.screen.id)
                 .transition(.opacity.combined(with: .offset(y: 6)))
         }
-        .padding(.top, 6)
         .padding(.horizontal, NTheme.Space.xxxl)
         .padding(.bottom, NTheme.Space.l + 2)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

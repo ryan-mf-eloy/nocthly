@@ -103,8 +103,8 @@ final class WebAppPage: NSObject, AppPage {
         menuWatch = NotificationCenter.default.addObserver(
             forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil
         ) { [weak self] notification in
-            // Menus only track on the main thread, and this observer has no queue, so it runs in place.
-            let menu = notification.object as? NSMenu
+            // Unsafe only in name: menus track on the main thread, and an observer without a queue runs in place.
+            nonisolated(unsafe) let menu = notification.object as? NSMenu
             MainActor.assumeIsolated {
                 if self?.webView.window != nil { menu?.cancelTrackingWithoutAnimation() }
             }
