@@ -99,7 +99,7 @@ struct ClipboardView: View {
                         symbol: "hand.raised", actionTitle: L("Abrir Ajustes do Sistema", "Open System Settings")
                     ) { model.services.clipboard.openSettings() }
                 case .paused:
-                    NEmptyState(pausedText, symbol: "pause.circle", actionTitle: L("Voltar a guardar", "Start keeping again")) { model.resume() }
+                    NEmptyState(pausedText, symbol: "pause.circle", actionTitle: L("Voltar a guardar", "Resume")) { model.resume() }
                 case .empty:
                     NEmptyState(
                         L("Copie algo em qualquer app", "Copy something in any app"), message: L("Aparece aqui na hora.", "It shows up here right away."),
@@ -147,7 +147,7 @@ struct ClipboardView: View {
                     symbol: "hand.raised", text: L("O macOS está bloqueando", "macOS is blocking this"), actionTitle: L("Abrir Ajustes do Sistema", "Open System Settings")
                 ) { model.services.clipboard.openSettings() }
             case .off:
-                ClipLine(symbol: "circle.dashed", text: L("Nada novo é guardado", "Nothing new is kept"), actionTitle: L("Ligar", "Turn on")) { model.turnOn() }
+                ClipLine(symbol: "circle.dashed", text: L("Nada novo é guardado", "Nothing new is saved"), actionTitle: L("Ligar", "Turn on")) { model.turnOn() }
             case nil: EmptyView()
             }
         }

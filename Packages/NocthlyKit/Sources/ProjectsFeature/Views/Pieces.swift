@@ -25,9 +25,10 @@ struct GlanceMarks: View {
                     Image(systemName: kind.symbol).font(NTheme.Fonts.symbol(11)).foregroundStyle(NTheme.textTertiary)
                     Text("\(glance[kind])").font(NTheme.Fonts.number(11.5, weight: .regular)).foregroundStyle(NTheme.textSecondary)
                         .contentTransition(.numericText())
+                        .frame(minWidth: 15, alignment: .trailing)
                 }
                 // Each kind has its place, so the lines of the list can be compared.
-                .frame(width: 46, alignment: .leading)
+                .frame(width: 46, alignment: .trailing)
                 .opacity(glance[kind] == 0 ? 0 : 1)
             }
         }

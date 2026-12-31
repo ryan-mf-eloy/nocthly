@@ -35,7 +35,7 @@ enum ClipSamples {
                     "Hi Marina! The video will be ready this afternoon. I will send you the link here as soon as it is out."
                 ), mail, minutes: 18, isFormatted: true
             ),
-            text(5, "482 913", safari, minutes: 26),
+            text(5, L("Pedido 48-2913", "Order 48-2913"), safari, minutes: 26),
             text(6, """
                 func closest(to x: CGFloat, in row: Row) -> UUID? {
                     row.tiles.min { abs($0.midX - x) < abs($1.midX - x) }?.id

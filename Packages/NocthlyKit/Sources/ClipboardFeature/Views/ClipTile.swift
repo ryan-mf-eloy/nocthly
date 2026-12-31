@@ -76,7 +76,7 @@ struct ClipTile: View {
 
     @ViewBuilder private var shade: some View {
         if isPicture || (isFilled && isActive && sign == nil) {
-            LinearGradient(colors: [.black.opacity(0), .black.opacity(isActive ? 0.5 : 0.3), .black.opacity(isActive ? 0.8 : 0.62)], startPoint: .top, endPoint: .bottom)
+            LinearGradient(colors: [.black.opacity(0), .black.opacity(isActive ? 0.5 : 0.42), .black.opacity(isActive ? 0.8 : 0.78)], startPoint: .top, endPoint: .bottom)
                 .frame(height: 52)
                 .allowsHitTesting(false)
         }

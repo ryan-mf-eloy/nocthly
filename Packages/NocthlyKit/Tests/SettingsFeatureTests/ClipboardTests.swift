@@ -7,6 +7,20 @@ import Testing
 private let mail = MacApp(id: "com.example.mail", name: "Mail"), chat = MacApp(id: "com.example.chat", name: "Bate-papo", isOpen: true)
 private let passwords = MacApp(id: "com.apple.Passwords", name: "Senhas"), office = MacApp(id: "com.example.office", name: "Aurora Écran Studio")
 
+private struct BrokenClips: ClipsRepository {
+    struct Broken: Error {}
+    func clips(matching query: String, kind: Clip.Kind?, limit: Int) throws -> [Clip] { throw Broken() }
+    func clip(id: UUID) throws -> Clip? { throw Broken() }
+    func kinds() throws -> Set<Clip.Kind> { throw Broken() }
+    func save(_ clip: Clip, payload: ClipPayload) throws -> Clip { throw Broken() }
+    func payload(of id: UUID) throws -> ClipPayload? { throw Broken() }
+    func imageURL(for id: UUID) -> URL? { nil }
+    func setPinned(_ isPinned: Bool, id: UUID) throws { throw Broken() }
+    func delete(id: UUID) throws { throw Broken() }
+    func prune(copiedBefore date: Date?, keeping limit: Int) throws { throw Broken() }
+    func changes() -> AsyncStream<Void> { AsyncStream { _ in } }
+}
+
 @MainActor
 @Suite("Settings of the clipboard")
 struct ClipboardSettingsTests {
@@ -107,6 +121,14 @@ struct ClipboardSettingsTests {
         #expect(model.settings.settings.clipboard.keepsDays == 30)
         options.shorten(to: 7)
         #expect(model.settings.settings.clipboard.keepsDays == 7)
+    }
+
+    /// Nobody knows what would go, so nothing goes without asking.
+    @Test func aHistoryThatCannotBeReadIsAskedAboutToo() async {
+        let model = await makeModel { $0.clips = BrokenClips() }, options = model.clipboard
+        await options.keep(for: 7)
+        #expect(options.shortening == .init(days: 7, count: nil))
+        #expect(model.settings.settings.clipboard.keepsDays == 30)
     }
 
     @Test func nothingIsAskedWhenNothingWouldGo() async {

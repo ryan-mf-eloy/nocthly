@@ -5,6 +5,7 @@ import SwiftUI
 /// The place of one app in a conversation: the page, or what happened to it.
 struct AppWidgetView: View {
     let serviceName: String
+    @Environment(\.widgetProject) private var project
     @State private var session: AppSession
     @State private var attempt = 0
 
@@ -28,7 +29,7 @@ struct AppWidgetView: View {
         .task(id: attempt) { await session.run() }
         .nConfirm(
             isPresented: $session.isAsking, title: words.title, message: words.message, confirmTitle: words.confirm,
-            onConfirm: { session.acceptQuestion() }
+            onConfirm: { session.acceptQuestion(in: project) }
         )
     }
 
@@ -70,7 +71,7 @@ struct AppQuestionWords: Equatable {
             confirm = L("Abrir", "Open")
         case .message(let text):
             title = L("Mandar ao assistente?", "Send to the assistant?")
-            message = L("O app de \(serviceName) escreveu por você:", "The \(serviceName) app wrote for you:")
+            message = L("O app de \(serviceName) sugere:", "The \(serviceName) app suggests:")
                 + "\n" + AppPolicy.preview(text, limit: AppPolicy.readableLength)
             confirm = AppPolicy.isReadable(text) ? L("Mandar", "Send") : L("Revisar", "Review")
         case nil: break
@@ -92,7 +93,7 @@ struct AppStageView: View {
         case .stuck:
             notice(L("O app parou de responder", "The app stopped responding"), nil, L("Recarregar", "Reload"))
         case .closed:
-            notice(L("O app terminou", "The app is done"), nil, L("Abrir de novo", "Open again"))
+            notice(L("O app terminou", "The app has finished"), nil, L("Abrir de novo", "Open again"))
         case .failed(let reason):
             notice(
                 reason == nil ? L("O app fechou sozinho", "The app closed by itself") : L("O app não abriu", "The app did not open"),

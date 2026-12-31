@@ -449,7 +449,7 @@ public enum ClipboardError: LocalizedError, Hashable, Sendable {
 
     public var errorDescription: String? {
         switch self {
-        case .gone: L("Este item não está mais na história.", "This item is no longer in the history.")
+        case .gone: L("Este item não está mais no histórico.", "This item is no longer in the history.")
         case .refused: L("O macOS não aceitou a cópia. Tente de novo.", "macOS did not take the copy. Try again.")
         }
     }

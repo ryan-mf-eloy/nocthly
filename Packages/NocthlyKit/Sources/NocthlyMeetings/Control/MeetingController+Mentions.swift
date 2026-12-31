@@ -96,6 +96,15 @@ extension MeetingController {
         }
     }
 
+    /// The meeting went to another project: what is being written read the one it left.
+    func answerAgain(in session: MeetingSession) {
+        for (id, task) in session.answers {
+            task.cancel()
+            session.answers[id] = nil
+            if let insight = session.record.insights.first(where: { $0.id == id }) { suggestAnswer(to: insight, in: session) }
+        }
+    }
+
     /// Whoever dismissed the call is not disturbed again about it.
     private func announce(_ insight: MeetingInsight, isUnanswered: Bool, in session: MeetingSession) {
         guard !insight.isDone else { return }

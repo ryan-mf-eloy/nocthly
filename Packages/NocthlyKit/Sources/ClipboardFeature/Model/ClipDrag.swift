@@ -52,7 +52,8 @@ enum ClipDrag {
 
     // MARK: Files made for a drag
 
-    private static let folder = FileManager.default.temporaryDirectory.appending(path: "nocthly-drag", directoryHint: .isDirectory)
+    /// Its own: a history that is erased takes everything in it away.
+    private static let folder = FileManager.default.temporaryDirectory.appending(path: "nocthly-drag-clips", directoryHint: .isDirectory)
     /// The app that receives a file may take its time to read it.
     private static let lifetime: TimeInterval = 600
 

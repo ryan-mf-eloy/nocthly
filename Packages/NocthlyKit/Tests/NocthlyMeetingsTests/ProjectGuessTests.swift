@@ -70,6 +70,15 @@ struct ProjectGuessTests {
         }
     }
 
+    @Test func placesAWholeCalendarAtOnce() async {
+        let studio = Studio(records: [MeetingRecord(meeting: past("Revisão de lançamento", aurora))])
+        let events = ["Revisão de lançamento", "Almoço"].map { CalendarEvent(id: $0, title: $0, start: .now, end: .now) }
+        #expect(await studio.control.suggestedProjects(for: events) == ["Revisão de lançamento": aurora])
+        #expect(await studio.control.events(events, in: launch).map(\.title) == ["Almoço"])
+        #expect(await studio.control.events(events, in: aurora) == events)
+        #expect(await studio.control.events(events, in: nil) == events)
+    }
+
     @Test func suggestsFromTheHistory() async {
         let studio = Studio(records: [MeetingRecord(meeting: past("Revisão de lançamento", aurora))])
         #expect(await studio.control.suggestedProject(for: Studio.zoom, event: nil) == aurora)

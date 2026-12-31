@@ -73,6 +73,7 @@ final class EditorEngine: NSObject {
     private var openTask: Task<Void, Never>?
     private var stripTask: Task<Void, Never>?
     private var tickTask: Task<Void, Never>?
+    private var heightTask: Task<Void, Never>?
 
     init(model: EditorModel) {
         self.model = model
@@ -134,7 +135,7 @@ final class EditorEngine: NSObject {
     }
 
     func stop() {
-        for task in [suggestionTask, findTask, publishTask, openTask, stripTask, tickTask] { task?.cancel() }
+        for task in [suggestionTask, findTask, publishTask, openTask, stripTask, tickTask, heightTask] { task?.cancel() }
         pictures.stop()
         closePopup()
         if controller?.target === self {
@@ -169,6 +170,7 @@ final class EditorEngine: NSObject {
         undoGrouping.reset()
         let caret = NSRange(location: lower, length: max(upper - lower, 0))
         textView.setSelectedRange(isFirst ? NSRange(location: document.startingCaret, length: 0) : caret)
+        Task { [weak self] in self?.growToText() }
         searchLater()
         publish()
     }
@@ -301,20 +303,26 @@ final class EditorEngine: NSObject {
         if isAffected { refresh(0..<document.lines.count) }
         movePopup()
         // In the middle of a layout of the views that would move.
-        Task { [weak self] in self?.placeStrips() }
+        Task { [weak self] in
+            self?.growToText()
+            self?.placeStrips()
+        }
     }
 
     /// The text view starts as tall as what is in sight, and its first layout does not always make it taller. A long
     /// note would then open with its end cut off, and would not scroll until something in it changed.
     private func growToText() {
+        guard container.size.width > 0 else { return }
+        // Without this, what was not drawn yet counts as a guess. In a very long text the guess is good enough.
+        if document.count < 40_000 { layout.ensureLayout(for: layout.documentRange) }
         var end: CGFloat = 0
         _ = layout.enumerateTextLayoutFragments(from: layout.documentRange.endLocation, options: [.reverse, .ensuresLayout]) { fragment in
             end = fragment.layoutFragmentFrame.maxY
             return false
         }
         let height = (end + textView.textContainerInset.height * 2).rounded(.up)
-        guard textView.frame.height < height else { return }
-        textView.setFrameSize(NSSize(width: textView.frame.width, height: height))
+        guard scrollView.textHeight != height else { return }
+        scrollView.textHeight = height
         scrolled()
     }
 
@@ -330,6 +338,12 @@ final class EditorEngine: NSObject {
         updateStrip()
         if marking != nil { placeMarking() }
         publish()
+        heightTask?.cancel()
+        heightTask = Task { [weak self] in
+            // Once for a word, not for each letter.
+            try? await Task.sleep(for: .milliseconds(120))
+            if !Task.isCancelled { self?.growToText() }
+        }
     }
 
     /// The caret came to the text or left it.
@@ -1145,6 +1159,8 @@ extension EditorEngine {
             if let found = text.flatMap(range(of:)) { textView.setSelectedRange(found.nsRange) }
             lastWritten = selection
             self.mark(mark)
+            // What was changed is not selected any more, and two tints would show.
+            if mark == .changed { textView.setSelectedRange(NSRange(location: selection.upperBound, length: 0)) }
         case .ticking(let text, let moment):
             guard let found = range(of: text) else { return }
             let index = document.lineIndex(at: found.lowerBound)

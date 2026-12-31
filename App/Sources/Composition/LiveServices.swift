@@ -85,6 +85,7 @@ final class LiveServices {
                 guard let controller = controller.withLock({ $0 }) else { return nil }
                 return await NativeTools.currentMeeting(of: controller)
             },
+            eventProjects: { events in await controller.withLock { $0 }?.suggestedProjects(for: events) ?? [:] },
             displayID: currentDisplay
         )
         let connections = ConnectionManager(

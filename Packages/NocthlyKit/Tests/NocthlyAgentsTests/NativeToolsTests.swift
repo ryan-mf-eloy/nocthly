@@ -87,10 +87,10 @@ private final class Capture: CaptureService {
     private let calendar = Calendar()
     private let capture = Capture()
 
-    private func tools(meetings: [MeetingRecord] = [], live: LiveMeeting? = nil, calendar: Calendar? = nil) -> NativeTools {
+    private func tools(meetings: [MeetingRecord] = [], live: LiveMeeting? = nil, calendar: Calendar? = nil, places: [String: UUID] = [:]) -> NativeTools {
         NativeTools(
             notes: notes, meetings: Meetings(records: meetings), calendar: calendar ?? self.calendar, capture: capture,
-            liveMeeting: { live }, displayID: { 42 }, now: { Self.noon }, timeZone: zone
+            liveMeeting: { live }, eventProjects: { _ in places }, displayID: { 42 }, now: { Self.noon }, timeZone: zone
         )
     }
     @Test func everyToolNameIsReserved() async {
@@ -217,6 +217,23 @@ private final class Capture: CaptureService {
         ])
         #expect(try await run("calendar_events", ["start": "amanhã"]).isError)
         #expect(try await run("calendar_events", ["start": "2026-12-30", "end": "2026-12-01"]).isError)
+    }
+
+    /// A client's name must not show in the conversation about another, but the hour is taken all the same.
+    @Test func theCalendarOfAnotherProjectOnlySaysWhenThePersonIsBusy() async throws {
+        let own = UUID(), other = UUID()
+        func event(_ id: String, _ title: String, at hour: Double) -> CalendarEvent {
+            let start = Self.noon.addingTimeInterval(hour * 3600)
+            return CalendarEvent(id: id, title: title, start: start, end: start.addingTimeInterval(1800), calendarName: "Trabalho", attendees: ["Léo"])
+        }
+        let events = [event("a", "Revisão", at: 0), event("b", "Fusão secreta", at: 1), event("c", "Dentista", at: 2)]
+        let tools = tools(calendar: Calendar(events), places: ["a": own, "b": other])
+        let result = try await run("calendar_events", in: tools, project: own)
+        #expect(result.text.contains("Revisão") && result.text.contains("Dentista"))
+        #expect(!result.text.contains("Fusão"))
+        #expect(result.text.contains("- Wed 2026-12-30 13:00 to Wed 2026-12-30 13:30: busy, with something outside this project\n"))
+        #expect(try result.structured?["events"]?.decode([CalendarEvent].self) == [events[0], events[2]])
+        #expect(try await run("calendar_events", in: tools).text.contains("Fusão secreta"))
     }
 
     @Test func createsReminders() async throws {

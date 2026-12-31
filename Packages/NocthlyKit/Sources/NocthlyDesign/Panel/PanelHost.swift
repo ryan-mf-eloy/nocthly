@@ -36,11 +36,16 @@ nonisolated enum PanelAttachment: Hashable, Sendable {
 nonisolated enum PanelPlacement {
     static let gap: CGFloat = 6
     static let margin: CGFloat = 8
+    /// What opens upwards ends below the header, whose middle is behind the camera housing.
+    static let top: CGFloat = 40
 
     /// Room available on the better side of the anchor.
     static func maximumHeight(anchor: CGRect, container: CGSize) -> CGFloat {
-        max(container.height - anchor.maxY, anchor.minY) - gap - margin
+        max(below(anchor, in: container), above(anchor))
     }
+
+    private static func below(_ anchor: CGRect, in container: CGSize) -> CGFloat { container.height - anchor.maxY - gap - margin }
+    private static func above(_ anchor: CGRect) -> CGFloat { anchor.minY - gap - top }
 
     static func origin(anchor: CGRect, size: CGSize, container: CGSize, attachment: PanelAttachment) -> CGPoint {
         let x = switch attachment {
@@ -48,10 +53,8 @@ nonisolated enum PanelPlacement {
         case .center: anchor.midX - size.width / 2
         case .trailing: anchor.maxX - size.width
         }
-        let below = anchor.maxY + gap
-        let above = anchor.minY - gap - size.height
-        let fitsBelow = below + size.height <= container.height - margin
-        let y = fitsBelow || container.height - anchor.maxY >= anchor.minY ? below : above
+        let room = below(anchor, in: container)
+        let y = size.height <= room || room >= above(anchor) ? anchor.maxY + gap : anchor.minY - gap - size.height
         return CGPoint(
             x: min(max(x, margin), max(container.width - size.width - margin, margin)),
             y: min(max(y, margin), max(container.height - size.height - margin, margin))

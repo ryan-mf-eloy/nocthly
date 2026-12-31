@@ -28,6 +28,7 @@ struct ConversationView: View {
             // The conversation gives way to the field and to a decision.
             .layoutPriority(1)
         }
+        .environment(\.widgetProject, thread.projectID)
         .nAnimation(.route, value: approvals.first?.id)
         .task { await thread.load() }
     }

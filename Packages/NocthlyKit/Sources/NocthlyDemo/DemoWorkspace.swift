@@ -127,7 +127,11 @@ public final class DemoProjects: ProjectsRepository {
         switch item {
         case .note(let id): notes.move(id, to: projectID)
         case .conversation(let id): conversations.move(id, to: projectID)
-        case .meeting(let id): meetings.move(id, to: projectID)
+        case .meeting(let id):
+            // Its note goes with it, unless it was put in another place.
+            let old = meetings.record(id: id)?.meeting.projectID
+            for note in notes.notes(in: nil) where note.meetingID == id && note.projectID == old { notes.move(note.id, to: projectID) }
+            meetings.move(id, to: projectID)
         }
     }
     public func changes() -> AsyncStream<Void> { broadcaster.stream() }

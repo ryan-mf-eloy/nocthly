@@ -89,6 +89,13 @@ struct StripPlacementTests {
         #expect(top.y == 36)
     }
 
+    @Test func oneThatWaitsForTheTextGoesBelowIt() {
+        let frame = CGRect(x: 150, y: 100, width: 40, height: 20)
+        #expect(StripPlacement.origin(of: strip, anchor: frame, in: bounds, prefersBelow: true) == CGPoint(x: 70, y: 126))
+        let bottom = CGRect(x: 150, y: 250, width: 40, height: 20)
+        #expect(StripPlacement.origin(of: strip, anchor: bottom, in: bounds, prefersBelow: true).y == 208)
+    }
+
     @Test func theWholeTextHasItsStripAtTheBottom() {
         #expect(StripPlacement.origin(of: strip, anchor: nil, in: bounds) == CGPoint(x: 100, y: 256))
     }

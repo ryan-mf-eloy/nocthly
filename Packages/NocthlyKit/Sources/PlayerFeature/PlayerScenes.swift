@@ -28,7 +28,6 @@ public enum PlayerScenes {
             scene("player-some-apps", nil, state: .someApps),
             scene("player-denied", Samples.song, state: .denied(app: Samples.song.appName)),
             scene("player-denied-empty", nil, state: .denied(app: "Spotify")),
-            scene("player-unavailable", nil, state: .unavailable),
             scene("player-off", nil, state: .off),
             // The closed notch.
             compact("player-compact", Samples.song),

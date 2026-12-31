@@ -285,7 +285,7 @@ import Testing
         let model = PlayerModel(services: services, notch: NotchModel(), settings: SettingsStore(fileURL: nil), memory: PlayerMemory())
         let following = Task { await model.followSource() }
         await settle { model.source != nil }
-        #expect(model.isDenied && model.isBlocked)
+        #expect(model.isDenied)
         model.take(Self.song("1"))
         await settle { model.track != nil }
         #expect(model.isDenied)

@@ -128,7 +128,6 @@ import Testing
         #expect(MediaSourceState.everyApp.problem == nil)
         #expect(MediaSourceState.off.problem == nil)
         #expect(MediaSourceState.denied(app: "Spotify").problem?.contains("Spotify") == true)
-        #expect(MediaSourceState.unavailable.problem != nil)
         #expect(MediaSourceState.automationSettings != nil)
     }
 }

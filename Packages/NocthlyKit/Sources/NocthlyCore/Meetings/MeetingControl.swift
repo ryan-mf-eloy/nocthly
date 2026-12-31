@@ -78,6 +78,8 @@ public protocol MeetingControlling: Sendable {
     func isInCall() async -> Bool
     /// The project such a meeting belongs to, from the ones before it. `nil` when nothing says.
     func suggestedProject(for meeting: DetectedMeeting?, event: CalendarEvent?) async -> UUID?
+    /// The same for a whole list. What nobody can place is left out.
+    func suggestedProjects(for events: [CalendarEvent]) async -> [CalendarEvent.ID: UUID]
     /// Starts assisting. The UI must have the user's consent confirmation before calling this.
     @discardableResult
     func start(_ meeting: DetectedMeeting?, event: CalendarEvent?, project: UUID?) async throws -> UUID
@@ -96,6 +98,11 @@ public protocol MeetingControlling: Sendable {
 
 extension MeetingControlling {
     public func suggestedProject(for meeting: DetectedMeeting?, event: CalendarEvent?) async -> UUID? { nil }
+    public func suggestedProjects(for events: [CalendarEvent]) async -> [CalendarEvent.ID: UUID] {
+        var projects: [CalendarEvent.ID: UUID] = [:]
+        for event in events { projects[event.id] = await suggestedProject(for: nil, event: event) }
+        return projects
+    }
     public func setProject(_ id: UUID?) async {}
 
     /// Leaves out the events of other projects, as the meetings before them tell. One that nobody can place stays: it
@@ -103,12 +110,8 @@ extension MeetingControlling {
     /// - Parameter project: `nil` leaves everything.
     public func events(_ events: [CalendarEvent], in project: UUID?) async -> [CalendarEvent] {
         guard let project else { return events }
-        var kept: [CalendarEvent] = []
-        for event in events {
-            let suggested = await suggestedProject(for: nil, event: event)
-            if suggested == nil || suggested == project { kept.append(event) }
-        }
-        return kept
+        let suggested = await suggestedProjects(for: events)
+        return events.filter { suggested[$0.id].map { $0 == project } ?? true }
     }
 
     public func setSnapshots(_ isOn: Bool) async {}

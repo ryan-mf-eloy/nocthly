@@ -22,10 +22,7 @@ struct PlayerSection: View {
                     .disabled(!isOn)
                     .settingsLine()
                     .setting(.playerTracks)
-                PlayerSourceRow(
-                    source: isOn ? source : .off, onPermission: openPermission, onUpdate: { model.seek(.updates) }
-                )
-                .setting(.playerSource)
+                PlayerSourceRow(source: isOn ? source : .off, onPermission: openPermission).setting(.playerSource)
             }
         }
         .nAnimation(.control, value: isOn)
@@ -41,7 +38,6 @@ struct PlayerSection: View {
 private struct PlayerSourceRow: View {
     let source: MediaSourceState?
     let onPermission: @MainActor () -> Void
-    let onUpdate: @MainActor () -> Void
 
     var body: some View {
         SettingsRow(SettingID.playerSource.title, detail: warning, isWarning: true) {
@@ -51,7 +47,6 @@ private struct PlayerSourceRow: View {
             case .everyApp: value(L("Todos os apps", "Every app"))
             case .someApps: value(L("Só Música e Spotify", "Only Music and Spotify"))
             case .denied: NButton(L("Abrir Ajustes do Sistema", "Open System Settings"), size: .small, action: onPermission)
-            case .unavailable: NButton(SettingID.updates.title, size: .small, action: onUpdate)
             }
         }
         .nAnimation(.control, value: source)
@@ -59,7 +54,7 @@ private struct PlayerSourceRow: View {
 
     private var warning: String? {
         switch source {
-        case .denied, .unavailable: source?.problem
+        case .denied: source?.problem
         case nil, .off, .everyApp, .someApps: nil
         }
     }

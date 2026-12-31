@@ -50,7 +50,7 @@ struct ClipHeader: View {
             NMenuItem(L("Pausar até eu religar", "Pause until I say so"), symbol: "pause") { model.pause(for: nil) },
             .separator, settings,
         ]
-        case .paused: return [NMenuItem(L("Voltar a guardar", "Start keeping again"), symbol: "play") { model.resume() }, .separator, settings]
+        case .paused: return [NMenuItem(L("Voltar a guardar", "Resume"), symbol: "play") { model.resume() }, .separator, settings]
         case .off, .blocked, nil: return [settings]
         }
     }

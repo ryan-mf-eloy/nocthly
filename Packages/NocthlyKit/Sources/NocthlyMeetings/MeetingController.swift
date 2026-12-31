@@ -91,17 +91,27 @@ public actor MeetingController: MeetingControlling {
     // MARK: Project
 
     public func suggestedProject(for meeting: DetectedMeeting?, event: CalendarEvent?) async -> UUID? {
-        guard let past = try? await meetings.meetings(limit: 300) else { return nil }
-        let call = meeting ?? activeCall
-        return ProjectGuess.project(
-            for: .init(title: Self.title(event: event, call: call), eventID: event?.id, attendees: event?.attendees ?? []), past: past
-        )
+        guard let past = try? await meetings.meetings(limit: Self.remembered) else { return nil }
+        return Self.project(event: event, call: meeting ?? activeCall, past: past)
+    }
+
+    public func suggestedProjects(for events: [CalendarEvent]) async -> [CalendarEvent.ID: UUID] {
+        guard !events.isEmpty, let past = try? await meetings.meetings(limit: Self.remembered) else { return [:] }
+        return Dictionary(events.compactMap { event in Self.project(event: event, call: nil, past: past).map { (event.id, $0) } }) { first, _ in first }
+    }
+
+    /// How many past meetings teach where the next one belongs.
+    private static let remembered = 300
+
+    private static func project(event: CalendarEvent?, call: DetectedMeeting?, past: [Meeting]) -> UUID? {
+        ProjectGuess.project(for: .init(title: title(event: event, call: call), eventID: event?.id, attendees: event?.attendees ?? []), past: past)
     }
 
     public func setProject(_ id: UUID?) async {
         guard let session = current, session.record.meeting.projectID != id else { return }
         session.record.meeting.projectID = id
         publish(session)
+        answerAgain(in: session)
         move(session, to: id)
     }
 

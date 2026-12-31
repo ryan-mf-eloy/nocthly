@@ -7,7 +7,7 @@ struct OverControls: View {
     let model: PlayerModel
 
     var body: some View {
-        if model.isBlocked {
+        if model.isDenied {
             PlayerObstacle(model: model)
         } else {
             HStack(spacing: NTheme.Space.xs) {
@@ -26,7 +26,7 @@ struct PlayerEmpty: View {
     var body: some View {
         VStack(spacing: NTheme.Space.xl) {
             Text(L("Nada tocando", "Nothing playing")).nText(.heading, NTheme.textPrimary)
-            if model.isBlocked {
+            if model.isDenied {
                 PlayerObstacle(model: model, isCentered: true)
             } else {
                 HStack(alignment: .top, spacing: NTheme.Space.l) {
@@ -51,11 +51,7 @@ struct PlayerObstacle: View {
     var body: some View {
         VStack(alignment: isCentered ? .center : .leading, spacing: NTheme.Space.m) {
             Text(model.source?.problem ?? "").nText(.body, NTheme.textSecondary).lineLimit(2)
-            if model.isDenied {
-                NButton(L("Abrir Ajustes do Sistema", "Open System Settings"), kind: .primary) { model.openPermission() }
-            } else {
-                NButton(L("Procurar atualização", "Look for an update"), kind: .primary) { model.openUpdates() }
-            }
+            NButton(L("Abrir Ajustes do Sistema", "Open System Settings"), kind: .primary) { model.openPermission() }
         }
     }
 }

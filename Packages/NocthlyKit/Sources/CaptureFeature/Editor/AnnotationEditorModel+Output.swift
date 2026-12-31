@@ -119,7 +119,7 @@ extension AnnotationEditorModel {
     }
 
     func loadRecentNotes() async {
-        recentNotes = Array(((try? await services.notes.notes()) ?? []).prefix(4))
+        recentNotes = Array(((try? await services.notes.notes(in: services.projectDesk.current?.id)) ?? []).prefix(4))
     }
 
     /// - Parameter id: `nil` starts a new note.
@@ -245,7 +245,7 @@ nonisolated enum EditorOutput {
         _ document: AnnotationDocument, with renderer: AnnotationRenderer, named name: String
     ) async throws -> URL {
         let manager = FileManager.default
-        let root = manager.temporaryDirectory.appending(path: "nocthly-drag", directoryHint: .isDirectory)
+        let root = manager.temporaryDirectory.appending(path: "nocthly-drag-captures", directoryHint: .isDirectory)
         for old in (try? manager.contentsOfDirectory(at: root, includingPropertiesForKeys: [.creationDateKey])) ?? [] {
             let created = (try? old.resourceValues(forKeys: [.creationDateKey]))?.creationDate ?? .distantPast
             if created.timeIntervalSinceNow < -3600 { try? manager.removeItem(at: old) }

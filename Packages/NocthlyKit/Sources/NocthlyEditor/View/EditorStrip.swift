@@ -1,15 +1,21 @@
 import NocthlyDesign
 import SwiftUI
 
-/// Puts one view over a place in the text: above it when there is room, otherwise below, and always in sight. Fills
+/// Puts one view next to a place in the text: on one side of it, on the other without room there, and always in sight. Fills
 /// the editor, so it goes over it as an overlay.
 ///
 ///     MarkdownEditor(…).overlay { NextToText(controller.markFrame) { strip } }
 public struct NextToText: Layout {
     private let anchor: CGRect?
+    private let prefersBelow: Bool
 
-    /// - Parameter anchor: from the top left corner of the editor. `nil` is the whole text, with its strip at the bottom.
-    public init(_ anchor: CGRect?) { self.anchor = anchor }
+    /// - Parameters:
+    ///   - anchor: from the top left corner of the editor. `nil` is the whole text, with its strip at the bottom.
+    ///   - prefersBelow: under the place, and over it only without room. For what stays there until the person decides.
+    public init(_ anchor: CGRect?, prefersBelow: Bool = false) {
+        self.anchor = anchor
+        self.prefersBelow = prefersBelow
+    }
 
     public func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         proposal.replacingUnspecifiedDimensions()
@@ -18,7 +24,7 @@ public struct NextToText: Layout {
     public func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let room = ProposedViewSize(bounds.size)
         for subview in subviews {
-            let origin = StripPlacement.origin(of: subview.sizeThatFits(room), anchor: anchor, in: bounds.size)
+            let origin = StripPlacement.origin(of: subview.sizeThatFits(room), anchor: anchor, in: bounds.size, prefersBelow: prefersBelow)
             subview.place(at: CGPoint(x: bounds.minX + origin.x, y: bounds.minY + origin.y), anchor: .topLeading, proposal: room)
         }
     }

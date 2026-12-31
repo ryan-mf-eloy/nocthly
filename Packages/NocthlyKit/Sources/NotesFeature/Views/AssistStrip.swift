@@ -15,7 +15,7 @@ struct AssistLayer: View {
     var body: some View {
         let isOpen = document.assist.isOpen
         let frame = document.controller.markFrame
-        NextToText(isOpen ? frame : lastFrame) {
+        NextToText(isOpen ? frame : lastFrame, prefersBelow: true) {
             if isOpen { AssistStrip(model: model, document: document, assist: document.assist).transition(.floating) }
         }
         .nAnimation(.control, value: isOpen)

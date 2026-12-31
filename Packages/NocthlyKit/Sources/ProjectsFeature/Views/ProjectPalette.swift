@@ -17,8 +17,8 @@ struct PaletteButton: View {
         }
         .nAnimation(.control, value: project.symbol)
         .nAnimation(.control, value: project.colorHex)
-        .nTooltip(L("Mudar cor e símbolo", "Change colour and symbol"))
-        .accessibilityLabel(L("Cor e símbolo", "Colour and symbol"))
+        .nTooltip(L("Mudar cor e símbolo", "Change color and symbol"))
+        .accessibilityLabel(L("Cor e símbolo", "Color and symbol"))
         .nPopover(isPresented: $isOpen) { ProjectPalette(project: project, onChoose: onChoose) }
     }
 }

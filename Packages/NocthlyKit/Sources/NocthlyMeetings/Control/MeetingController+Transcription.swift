@@ -282,6 +282,7 @@ extension MeetingController {
         }
         if stored.meeting.projectID != session.record.meeting.projectID {
             session.record.meeting.projectID = stored.meeting.projectID
+            answerAgain(in: session)
             hasChanged = true
         }
         let gone = shots.subtracting(stored.shots.map(\.id))

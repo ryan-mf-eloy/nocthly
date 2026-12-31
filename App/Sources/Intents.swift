@@ -56,7 +56,7 @@ struct NewNoteIntent: AppIntent {
             shell.newNote()
             return .result()
         }
-        try await shell.services.notes.save(Note(body: text))
+        try await shell.services.notes.save(Note(body: text, projectID: shell.services.projectDesk.current?.id))
         return .result()
     }
 }

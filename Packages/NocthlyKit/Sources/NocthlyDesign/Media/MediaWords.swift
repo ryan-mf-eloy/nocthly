@@ -8,7 +8,6 @@ nonisolated extension MediaSourceState {
         case .everyApp, .off: nil
         case .someApps: L("Neste macOS, só Música e Spotify aparecem", "On this macOS, only Music and Spotify show up")
         case .denied(let app): L("Falta a permissão para controlar o app \(app)", "\(app) needs your permission to be controlled")
-        case .unavailable: L("Este macOS não deixa ver o que toca", "This macOS does not show what is playing")
         }
     }
 

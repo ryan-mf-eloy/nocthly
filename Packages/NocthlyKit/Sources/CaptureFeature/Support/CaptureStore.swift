@@ -3,6 +3,7 @@ import CoreGraphics
 import Foundation
 import NocthlyCapture
 import NocthlyCore
+import NocthlyDesign
 
 /// File and image work of the screens, off the main thread.
 nonisolated enum CaptureStore {
@@ -94,8 +95,7 @@ struct CaptureCopier {
     var system: any SystemActions
     var clipboard = CaptureClipboard.shared
     var copyFiles: ([URL]) -> Void = { urls in
-        NSPasteboard.general.clearContents()
-        _ = NSPasteboard.general.writeObjects(urls.map { $0 as NSURL })
+        NSPasteboard.general.write { $0.writeObjects(urls.map { $0 as NSURL }) }
     }
 
     func copy(_ item: CaptureItem) async throws {

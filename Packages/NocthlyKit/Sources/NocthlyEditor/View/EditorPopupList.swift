@@ -37,7 +37,15 @@ private struct EditorPopupList: View {
     static func size(for popup: EditorPopup) -> CGSize {
         // Half a row at the end shows that there is more.
         let rows = popup.items.count > 7 ? 7.5 : CGFloat(popup.items.count)
-        return CGSize(width: popup.kind == .slash ? 232 : 280, height: rows * rowHeight + padding * 2)
+        return CGSize(width: popup.kind == .slash ? 232 : width(for: popup.items.map(\.title)), height: rows * rowHeight + padding * 2)
+    }
+
+    /// As wide as the longest name of a note, up to a limit.
+    private static func width(for names: [String]) -> CGFloat {
+        let font = NTypeface.platformFont(NTextStyle.body.size)
+        let longest = names.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+        // Around a name: the margins of the list and of the row, the symbol, and the space after each.
+        return min(max(longest.rounded(.up) + 72, 240), 380)
     }
 
     var body: some View {

@@ -86,9 +86,6 @@ final class PlayerModel {
         return playing.map { $0.appName == app } ?? true
     }
 
-    /// Nothing can be played from here until the person does something about it.
-    var isBlocked: Bool { isDenied || source == .unavailable }
-
     // MARK: Following
 
     func followMedia() async {
@@ -261,7 +258,6 @@ final class PlayerModel {
         if let page = MediaSourceState.automationSettings { services.system.open(page) }
     }
 
-    func openUpdates() { notch.send(.open(.settings(.privacy))) }
     func goBack() { notch.send(.open(.home)) }
 }
 

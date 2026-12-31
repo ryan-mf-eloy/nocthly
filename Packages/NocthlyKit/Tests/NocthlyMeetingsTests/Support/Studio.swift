@@ -113,9 +113,9 @@ final class Studio: Sendable {
 
     /// Starts and waits until the transcriber is listening.
     @discardableResult
-    func begin(_ call: DetectedMeeting? = Studio.zoom, event: CalendarEvent? = nil) async throws -> UUID {
+    func begin(_ call: DetectedMeeting? = Studio.zoom, event: CalendarEvent? = nil, project: UUID? = nil) async throws -> UUID {
         let count = transcriber.requests.count
-        let id = try await control.start(call, event: event, project: nil)
+        let id = try await control.start(call, event: event, project: project)
         await eventually("a transcription") { self.transcriber.requests.count > count }
         transcriber.send(.listening)
         await eventuallyLive("listening") { $0.status == .listening }

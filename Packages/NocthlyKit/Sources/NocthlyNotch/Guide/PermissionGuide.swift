@@ -313,8 +313,7 @@ public final class PermissionGuide {
     }
 
     private static func copy(_ path: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(path, forType: .string)
+        NSPasteboard.general.write { $0.setString(path, forType: .string) }
     }
 }
 

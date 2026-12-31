@@ -58,13 +58,16 @@ final class MeetingListModel {
             unread.formUnion(facts.keys)
             factsTurn += 1
         }
+        // Before the first reading, or what changes during it would be missed.
+        let changes = services.meetings.changes()
         await loadMeetings()
-        for await _ in services.meetings.changes() { await loadMeetings() }
+        for await _ in changes { await loadMeetings() }
     }
 
     func followCalendar() async {
+        let changes = services.calendar.changes()
         await loadAgenda()
-        for await _ in services.calendar.changes() { await loadAgenda() }
+        for await _ in changes { await loadAgenda() }
     }
 
     func followCalls() async {

@@ -108,7 +108,10 @@ struct CLIProcessTests {
     }
 
     @Test func stubbornProcessAndItsChildrenAreKilled() async throws {
-        let channel = try shell("trap '' TERM INT; sleep 60 & echo $!; while true; do sleep 60; done")
+        // Its patience never ends here, however long a busy machine takes: only the last stop kills.
+        let channel = try shell(
+            "trap '' TERM INT; sleep 60 & echo $!; while true; do sleep 60; done", limits: .init(finishing: .seconds(60), grace: .seconds(60))
+        )
         let line = try await channel.nextLine()
         let child = try #require(line.flatMap { pid_t($0) })
         #expect(isAlive(child))

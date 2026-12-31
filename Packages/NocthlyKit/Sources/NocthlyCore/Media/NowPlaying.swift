@@ -104,7 +104,6 @@ public enum MediaSourceState: Hashable, Sendable {
     case someApps
     /// macOS did not let the app control `app`. The switch is in System Settings.
     case denied(app: String)
-    case unavailable
 }
 
 /// Follows `AppSettings.Player` by itself.

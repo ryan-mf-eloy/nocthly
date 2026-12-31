@@ -272,7 +272,7 @@ final class SettingsModel {
 
     func stopLeavingOut(_ app: MacApp) {
         guard let index = clipboard.remove(app) else { return }
-        toast = NToastItem(L("O que vier do \(app.name) volta a ser guardado", "What comes from \(app.name) is kept again")) { [clipboard] in
+        toast = NToastItem(L("O que vier do \(app.name) volta a ser guardado", "What comes from \(app.name) is saved again")) { [clipboard] in
             clipboard.putBack(app, at: index)
         }
     }

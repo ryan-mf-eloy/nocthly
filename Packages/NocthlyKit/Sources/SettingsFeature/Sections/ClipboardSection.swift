@@ -21,7 +21,7 @@ struct ClipboardSection: View {
                 days.setting(.clipboardDays)
             }
             VStack(alignment: .leading, spacing: NTheme.Space.xs) {
-                SettingsGroup(L("Nunca é guardado", "Never kept")) {
+                SettingsGroup(L("Nunca é guardado", "Never saved")) {
                     NToggle(
                         SettingID.clipboardSecrets.title, detail: L("Chaves, cartões e senhas soltas", "Keys, cards and loose passwords"),
                         isOn: $settings.settings.clipboard.refusesSecrets
@@ -125,8 +125,9 @@ nonisolated enum ClipboardWords {
     static func days(_ days: Int) -> String { days == 1 ? L("1 dia", "1 day") : L("\(days) dias", "\(days) days") }
 
     static func question(_ shortening: ClipboardOptions.Shortening) -> String {
-        let count = shortening.count.formatted(.number.locale(AppLanguage.current.locale))
-        return shortening.count == 1
+        guard let number = shortening.count else { return L("Apagar os itens mais antigos?", "Erase the older items?") }
+        let count = number.formatted(.number.locale(AppLanguage.current.locale))
+        return number == 1
             ? L("Apagar 1 item copiado?", "Erase 1 copied item?") : L("Apagar \(count) itens copiados?", "Erase \(count) copied items?")
     }
 
@@ -169,7 +170,7 @@ private struct LeftOutApps: View {
                 WrapLayout(spacing: 6) {
                     ForEach(always) { AlwaysOut(app: $0) }
                     ForEach(chosen) { app in
-                        Chip(title: app.name, label: L("\(app.name). Voltar a guardar", "\(app.name). Keep again")) {
+                        Chip(title: app.name, label: L("\(app.name). Voltar a guardar", "\(app.name). Save again")) {
                             model.stopLeavingOut(app)
                         } icon: {
                             NAppIcon(app.id, name: app.name, size: 16)

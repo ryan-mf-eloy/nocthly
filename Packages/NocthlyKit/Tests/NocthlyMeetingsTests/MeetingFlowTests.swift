@@ -450,6 +450,22 @@ struct MentionFlowTests {
         await studio.control.stop()
     }
 
+    /// What the first project knows must not end up in a meeting of the second.
+    @Test func anAnswerBeingWrittenStartsOverWhenTheMeetingMoves() async throws {
+        let first = UUID(), second = UUID()
+        let studio = Studio(answerer: { request, _ in
+            if request.projectID == first { while true { try await Task.sleep(for: .milliseconds(5)) } }
+            return MeetingAnswer(text: "Do segundo projeto.")
+        })
+        let id = try await studio.begin(project: first)
+        await studio.say(.others, question, at: 0)
+        await eventually("the agent") { studio.answers.withLock { $0.count } == 1 }
+        await studio.control.setProject(second)
+        await eventually("the answer") { studio.meetings[id]?.insights.first?.detail == "Do segundo projeto." }
+        #expect(studio.answers.withLock { $0.map(\.projectID) } == [first, second])
+        await studio.control.stop()
+    }
+
     @Test func stoppingCancelsTheAnswer() async throws {
         let cancelled = MutexBox(false)
         let studio = Studio(answerer: { _, _ in

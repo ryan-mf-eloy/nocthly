@@ -206,6 +206,18 @@ extension EnvironmentValues {
     }
 }
 
+private nonisolated struct WidgetProjectKey: EnvironmentKey {
+    static let defaultValue: UUID? = nil
+}
+
+extension EnvironmentValues {
+    /// The project of the conversation a widget is in. What an app asks the assistant from there stays in it.
+    public nonisolated var widgetProject: UUID? {
+        get { self[WidgetProjectKey.self] }
+        set { self[WidgetProjectKey.self] = newValue }
+    }
+}
+
 private nonisolated struct FixedNowKey: EnvironmentKey {
     static let defaultValue: Date? = nil
 }

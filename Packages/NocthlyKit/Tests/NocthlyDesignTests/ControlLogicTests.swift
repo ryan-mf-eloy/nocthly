@@ -104,6 +104,14 @@ struct PanelPlacementTests {
         #expect(origin.y == 144)
     }
 
+    /// The camera housing would cover its first line.
+    @Test func whatOpensUpwardsStaysUnderTheHeader() {
+        let anchor = CGRect(x: 150, y: 210, width: 80, height: 60)
+        let height = PanelPlacement.maximumHeight(anchor: anchor, container: container)
+        let origin = PanelPlacement.origin(anchor: anchor, size: CGSize(width: 160, height: height), container: container, attachment: .leading)
+        #expect(origin.y == PanelPlacement.top)
+    }
+
     @Test func neverLeavesThePanel() {
         for attachment in [PanelAttachment.leading, .center, .trailing] {
             for x in stride(from: CGFloat(0), through: 380, by: 20) {

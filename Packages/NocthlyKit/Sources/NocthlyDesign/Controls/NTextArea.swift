@@ -156,7 +156,8 @@ private struct ComposerText: NSViewRepresentable {
         view.isAutomaticDashSubstitutionEnabled = false
         view.setAccessibilityLabel(placeholder)
 
-        let scroll = NSScrollView()
+        let scroll = ComposerScroll()
+        scroll.onResize = { [weak coordinator = context.coordinator] in coordinator?.showStart() }
         scroll.drawsBackground = false
         scroll.borderType = .noBorder
         scroll.hasVerticalScroller = false
@@ -180,6 +181,7 @@ private struct ComposerText: NSViewRepresentable {
             coordinator.history.removeAllActions()
             view.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
             coordinator.measure()
+            coordinator.showStart()
         }
         if coordinator.lastFocus != isFocused {
             coordinator.lastFocus = isFocused
@@ -232,12 +234,28 @@ private struct ComposerText: NSViewRepresentable {
             measure()
         }
 
+        /// The caret is at the end, and a text that does not fit would show its end to somebody who only wants to read it.
+        func showStart() {
+            guard textView.window?.firstResponder !== textView else { return }
+            textView.scroll(.zero)
+        }
+
         func measure() {
             layout.ensureLayout(for: container)
             let height = max(layout.usedRect(for: container).maxY, layout.extraLineFragmentRect.maxY)
             guard abs(height - parent.height) > 0.5 else { return }
             Task { @MainActor [weak self] in self?.parent.height = height }
         }
+    }
+}
+
+private final class ComposerScroll: NSScrollView {
+    var onResize: (@MainActor () -> Void)?
+
+    override func setFrameSize(_ newSize: NSSize) {
+        let isNew = newSize != frame.size
+        super.setFrameSize(newSize)
+        if isNew { onResize?() }
     }
 }
 

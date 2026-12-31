@@ -20,16 +20,19 @@ public struct NativeTools: NativeToolProvider {
     private let calendar: any CalendarService
     private let capture: any CaptureService
     private let liveMeeting: @Sendable () async -> LiveMeeting?
+    private let eventProjects: @Sendable ([CalendarEvent]) async -> [CalendarEvent.ID: UUID]
     private let displayID: @Sendable () async -> UInt32?
     private let now: @Sendable () -> Date
     private let dates: ToolDates
 
     /// - Parameters:
     ///   - liveMeeting: the meeting being assisted right now. See `currentMeeting(of:)`.
+    ///   - eventProjects: the projects that events belong to, as far as anybody can tell.
     ///   - displayID: the display to capture when no window is asked for. `nil` uses the main one.
     public init(
         notes: any NotesRepository, meetings: any MeetingsRepository, calendar: any CalendarService,
         capture: any CaptureService, liveMeeting: @escaping @Sendable () async -> LiveMeeting?,
+        eventProjects: @escaping @Sendable ([CalendarEvent]) async -> [CalendarEvent.ID: UUID] = { _ in [:] },
         displayID: @escaping @Sendable () async -> UInt32? = { nil },
         now: @escaping @Sendable () -> Date = { Date() }, timeZone: TimeZone = .current
     ) {
@@ -38,6 +41,7 @@ public struct NativeTools: NativeToolProvider {
         self.calendar = calendar
         self.capture = capture
         self.liveMeeting = liveMeeting
+        self.eventProjects = eventProjects
         self.displayID = displayID
         self.now = now
         dates = ToolDates(timeZone: timeZone)
@@ -138,7 +142,7 @@ public struct NativeTools: NativeToolProvider {
         case "notes_update": try await updateNote(call, in: project)
         case "meetings_search": try await searchMeetings(call, in: project)
         case "meeting_current": await currentMeeting(call, in: project)
-        case "calendar_events": try await calendarEvents(call)
+        case "calendar_events": try await calendarEvents(call, in: project)
         case "reminder_create": try await createReminder(call)
         case "screen_capture": try await captureScreen(call)
         default: .text("There is no tool named \"\(call.name)\".", callID: call.id, isError: true)
@@ -280,7 +284,8 @@ public struct NativeTools: NativeToolProvider {
 
     // MARK: Calendar
 
-    private func calendarEvents(_ call: ToolCall) async throws -> ToolResult {
+    /// The events of other projects only say that the person is busy, and when.
+    private func calendarEvents(_ call: ToolCall, in project: UUID?) async throws -> ToolResult {
         let today = dates.calendar.startOfDay(for: now())
         guard let start = date(call, "start", default: (today, false)), let end = date(call, "end", default: start) else {
             return badDate(call)
@@ -294,10 +299,12 @@ public struct NativeTools: NativeToolProvider {
         guard !events.isEmpty else {
             return ToolResult(callID: call.id, content: [.text("No events from \(range).")], structured: ["events": []])
         }
+        let places = project == nil ? [:] : await eventProjects(events)
+        let isElsewhere = { (event: CalendarEvent) in places[event.id].map { $0 != project } ?? false }
         let lines = events.map { event in
-            var line = event.isAllDay
-                ? "- \(dates.text(event.start, withTime: false)), all day: \(event.title)"
-                : "- \(dates.text(event.start)) to \(dates.text(event.end)): \(event.title)"
+            var line = event.isAllDay ? "- \(dates.text(event.start, withTime: false)), all day: " : "- \(dates.text(event.start)) to \(dates.text(event.end)): "
+            guard !isElsewhere(event) else { return line + "busy, with something outside this project" }
+            line += event.title
             if !event.calendarName.isEmpty { line += " [\(event.calendarName)]" }
             if !event.attendees.isEmpty { line += "; with \(event.attendees.joined(separator: ", "))" }
             if let url = event.joinURL { line += "; \(url.absoluteString)" }
@@ -305,7 +312,7 @@ public struct NativeTools: NativeToolProvider {
         }
         return ToolResult(
             callID: call.id, content: [.text("Events from \(range):\n" + lines.joined(separator: "\n"))],
-            structured: ["events": try JSONValue(encoding: events)]
+            structured: ["events": try JSONValue(encoding: events.filter { !isElsewhere($0) })]
         )
     }
 

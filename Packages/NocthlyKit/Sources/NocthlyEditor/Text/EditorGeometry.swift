@@ -26,15 +26,17 @@ nonisolated struct PopupPlacement: Hashable, Sendable {
     }
 }
 
-/// Where a strip of buttons goes: over the text it is about, below it when the top is near, and always in sight.
+/// Where a strip of buttons goes: over the text it is about, below it when the top is near, and always in sight. Or the
+/// other way round, for one that waits long enough to be in the way of the text above, such as the title.
 nonisolated enum StripPlacement {
     /// - Parameter anchor: `nil` is the whole text, which has its strip at the bottom.
-    static func origin(of size: CGSize, anchor: CGRect?, in bounds: CGSize) -> CGPoint {
+    static func origin(of size: CGSize, anchor: CGRect?, in bounds: CGSize, prefersBelow: Bool = false) -> CGPoint {
         let right = max(bounds.width - size.width, 0)
         let bottom = max(bounds.height - PopupPlacement.margin - size.height, 0)
         guard let anchor else { return CGPoint(x: right / 2, y: bottom) }
-        let above = anchor.minY - PopupPlacement.gap - size.height
-        let y = above >= 0 ? min(above, bottom) : min(max(anchor.maxY + PopupPlacement.gap, 0), bottom)
+        let above = anchor.minY - PopupPlacement.gap - size.height, below = anchor.maxY + PopupPlacement.gap
+        let isAbove = above >= 0 && !(prefersBelow && below >= 0 && below <= bottom)
+        let y = min(isAbove ? above : max(below, 0), bottom)
         return CGPoint(x: min(max(anchor.midX - size.width / 2, 0), right), y: y)
     }
 }

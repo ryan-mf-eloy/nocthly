@@ -277,7 +277,6 @@ public enum SettingsScenes {
             scene("player-off", .player, services: { $0.media = DemoMedia(nil, state: .off) }, preferences: { $0.player.isEnabled = false }),
             scene("player-some-apps", .player, services: { $0.media = DemoMedia(nil, state: .someApps) }),
             scene("player-denied", .player, services: { $0.media = DemoMedia(nil, state: .denied(app: "Spotify")) }),
-            scene("player-unavailable", .player, services: { $0.media = DemoMedia(nil, state: .unavailable) }),
         ]
     }
 

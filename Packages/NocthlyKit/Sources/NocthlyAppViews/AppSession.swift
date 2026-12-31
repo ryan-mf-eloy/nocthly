@@ -270,14 +270,15 @@ final class AppSession {
         }
     }
 
-    func acceptQuestion() {
+    /// - Parameter project: of the conversation the app is in.
+    func acceptQuestion(in project: UUID? = nil) {
         guard let accepted = dismissed ?? question, let visit else { return }
         question = nil
         dismissed = nil
         switch accepted {
         case .link(let url): surroundings.open(url)
         case .message(let text):
-            let context = AssistantContext(notes: visit.modelContext.map { [$0] } ?? [])
+            let context = AssistantContext(notes: visit.modelContext.map { [$0] } ?? [], projectID: project)
             surroundings.ask(AssistantDraft(text: text, context: context, sendsNow: AppPolicy.isReadable(text)))
         }
         answer(accepted, request: visit.request, true, in: visit)

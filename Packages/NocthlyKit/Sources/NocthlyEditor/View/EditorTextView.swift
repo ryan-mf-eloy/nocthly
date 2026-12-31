@@ -309,6 +309,8 @@ final class EditorScrollView: NSScrollView {
     var onScroll: (() -> Void)?
     /// What is in sight became taller or shorter.
     var onResize: (() -> Void)?
+    /// Where the last line ends. The text view measures only what it has drawn, and goes back to that by itself.
+    var textHeight: CGFloat = 0 { didSet { if textHeight != oldValue { stretch() } } }
     private let text: NSTextView
 
     init(textView: NSTextView) {
@@ -326,14 +328,19 @@ final class EditorScrollView: NSScrollView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { return nil }
 
-    /// Clicks below a short text still reach it.
     override func tile() {
         super.tile()
-        let height = max(contentSize.height - contentInsets.bottom, 0)
-        guard text.minSize.height != height else { return }
+        if stretch() { onResize?() }
+    }
+
+    /// Clicks below a short text still reach it.
+    @discardableResult
+    private func stretch() -> Bool {
+        let height = max(contentSize.height - contentInsets.bottom, textHeight, 0)
+        guard text.minSize.height != height else { return false }
         text.minSize = NSSize(width: 0, height: height)
-        if text.frame.height < height { text.setFrameSize(NSSize(width: text.frame.width, height: height)) }
-        onResize?()
+        if text.frame.height < height || textHeight > 0 { text.setFrameSize(NSSize(width: text.frame.width, height: height)) }
+        return true
     }
 
     override func reflectScrolledClipView(_ clipView: NSClipView) {

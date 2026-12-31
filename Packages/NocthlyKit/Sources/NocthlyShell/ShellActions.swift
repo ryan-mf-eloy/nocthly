@@ -1,5 +1,6 @@
 import AppKit
 import NocthlyCore
+import NocthlyDesign
 import NocthlyNotch
 import UniformTypeIdentifiers
 
@@ -36,19 +37,11 @@ public final class ShellActions: SystemActions {
     public func open(_ url: URL) { NSWorkspace.shared.open(url) }
 
     public func copyToClipboard(_ text: String) {
-        copy { $0.setString(text, forType: .string) }
+        NSPasteboard.general.write { $0.setString(text, forType: .string) }
     }
 
     public func copyImageToClipboard(_ png: Data) {
-        copy { $0.setData(png, forType: .png) }
-    }
-
-    /// Says who copied: the app in front is another one, and the history of copies would name it.
-    private func copy(_ write: (NSPasteboard) -> Void) {
-        let board = NSPasteboard.general
-        board.clearContents()
-        write(board)
-        if let id = Bundle.main.bundleIdentifier { board.setString(id, forType: NSPasteboard.PasteboardType("org.nspasteboard.source")) }
+        NSPasteboard.general.write { $0.setData(png, forType: .png) }
     }
 
     public func revealInFinder(_ url: URL) { NSWorkspace.shared.activateFileViewerSelecting([url]) }

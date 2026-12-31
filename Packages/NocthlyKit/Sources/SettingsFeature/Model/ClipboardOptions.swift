@@ -8,7 +8,8 @@ final class ClipboardOptions {
     /// Fewer days were chosen, and some of what is stored would go at once.
     struct Shortening: Hashable, Sendable {
         var days: Int
-        var count: Int
+        /// `nil` when the history could not be read.
+        var count: Int?
     }
 
     private(set) var status: ClipboardStatus?
@@ -61,8 +62,8 @@ final class ClipboardOptions {
         guard days != current else { return }
         if days > 0, current == 0 || days < current {
             let limit = now.addingTimeInterval(-Double(days) * 86_400)
-            let stored = (try? await clips.clips(matching: "", kind: nil, limit: 5_000)) ?? []
-            let count = stored.count { !$0.isPinned && $0.copiedAt < limit }
+            let stored = try? await clips.clips(matching: "", kind: nil, limit: 5_000)
+            let count = stored?.count { !$0.isPinned && $0.copiedAt < limit }
             guard count == 0 else { return shortening = Shortening(days: days, count: count) }
         }
         settings.settings.clipboard.keepsDays = days

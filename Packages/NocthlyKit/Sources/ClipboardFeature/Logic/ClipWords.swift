@@ -90,30 +90,30 @@ nonisolated enum ClipWords {
         let app = refusal.appName
         return switch refusal.reason {
         case .concealed: (
-            L("Uma senha não foi guardada", "A password was not kept"),
+            L("Uma senha não foi guardada", "A password was not saved"),
             app.map { L("O \($0) marcou como secreta", "\($0) marked it as secret") } ?? L("O app marcou como secreta", "The app marked it as secret")
         )
         case .passwordApp: (
-            L("Uma senha não foi guardada", "A password was not kept"),
+            L("Uma senha não foi guardada", "A password was not saved"),
             app.map { L("Veio do \($0)", "It came from \($0)") } ?? L("Veio de um app de senhas", "It came from a password app")
         )
         case .passwordField: (
-            L("Uma senha não foi guardada", "A password was not kept"), L("Um campo de senha estava aberto", "A password field was open")
+            L("Uma senha não foi guardada", "A password was not saved"), L("Um campo de senha estava aberto", "A password field was open")
         )
         case .excludedApp: (
-            L("Isto não foi guardado", "This was not kept"),
+            L("Isto não foi guardado", "This was not saved"),
             app.map { L("O \($0) fica de fora", "\($0) is left out") } ?? L("O app fica de fora", "The app is left out")
         )
-        case .privateKey: (L("Uma chave não foi guardada", "A key was not kept"), L("É uma chave privada", "It is a private key"))
-        case .token: (L("Uma chave não foi guardada", "A key was not kept"), L("Dá acesso a um serviço", "It opens a service"))
-        case .cardNumber: (L("Um cartão não foi guardado", "A card was not kept"), L("É um número de cartão válido", "It is a valid card number"))
-        case .looksLikePassword: (L("Isto não foi guardado", "This was not kept"), L("Parece uma senha", "It looks like a password"))
+        case .privateKey: (L("Uma chave não foi guardada", "A key was not saved"), L("É uma chave privada", "It is a private key"))
+        case .token: (L("Uma chave não foi guardada", "A key was not saved"), L("Dá acesso a um serviço", "It opens a service"))
+        case .cardNumber: (L("Um número de cartão não foi guardado", "A card number was not saved"), L("É um número de cartão válido", "It is a valid card number"))
+        case .looksLikePassword: (L("Isto não foi guardado", "This was not saved"), L("Parece uma senha", "It looks like a password"))
         // Password managers do it, and so do private windows, whatever was copied there.
         case .cleared: (
             L("Um item saiu daqui", "An item was taken out"),
             app.map { L("O \($0) apagou a cópia", "\($0) cleared the copy") } ?? L("O app apagou a cópia", "The app cleared the copy")
         )
-        case .tooLarge: (L("Isto não foi guardado", "This was not kept"), L("É grande demais", "It is too large"))
+        case .tooLarge: (L("Isto não foi guardado", "This was not saved"), L("É grande demais", "It is too large"))
         }
     }
 
