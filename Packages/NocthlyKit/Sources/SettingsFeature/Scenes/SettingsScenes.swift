@@ -270,6 +270,10 @@ public enum SettingsScenes {
         return [
             scene("clipboard", .clipboard, preferences: on, prepare: hasApps),
             scene("clipboard-off", .clipboard, services: answers(.off), prepare: hasApps),
+            scene("clipboard-no-previews", .clipboard, preferences: { settings in
+                on(&settings)
+                settings.clipboard.previewsLinks = false
+            }, prepare: hasApps),
             scene("clipboard-paused", .clipboard, services: answers(.paused(until: DemoData.now.addingTimeInterval(3_600))), preferences: on, prepare: hasApps),
             scene("clipboard-blocked", .clipboard, services: answers(.blocked), preferences: on, prepare: hasApps),
             scene("clipboard-apps", .clipboard, preferences: on, prepare: { model in

@@ -30,7 +30,7 @@ struct ClipLargeView: View {
         switch tile.face.look {
         case .text: LongText(text: clip.text, language: nil, isCode: false, onHeight: onHeight)
         case .code(_, let language): LongText(text: clip.text, language: language, isCode: true, onHeight: onHeight)
-        case .link(let link, let title): LinkLook(link: link, title: title, address: clip.text, onHeight: onHeight)
+        case .link(let link, let title): LinkLook(clip: clip, link: link, title: title, model: model, onHeight: onHeight)
         case .color(let value): ColorLook(value: value, name: clip.text).onAppear { onHeight(0) }
         case .image:
             PictureLook(clip: clip, file: { model.services.clips.imageURL(for: clip.id) }).padding(.horizontal, NTheme.Space.inset)
@@ -180,29 +180,6 @@ extension NColorValue {
             "rgb(\(channels.map(String.init).joined(separator: ", ")))",
             "hsl(\(Int(hue.rounded()) % 360), \(Int((saturation * 100).rounded()))%, \(Int((light * 100).rounded()))%)",
         ]
-    }
-}
-
-private struct LinkLook: View {
-    let link: ClipLink
-    let title: String
-    let address: String
-    let onHeight: @MainActor (CGFloat) -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: NTheme.Space.m) {
-            LinkMark(link: link, size: 34)
-            Text(title).nText(.display, NTheme.textPrimary).lineLimit(3)
-            Text(address).font(NTypeface.mono(12)).foregroundStyle(NTheme.textSecondary).lineLimit(6).lineSpacing(3)
-        }
-        .textSelection(.enabled)
-        .suppressesSystemMenu()
-        .padding(.horizontal, NTheme.Space.inset)
-        .padding(.vertical, NTheme.Space.m)
-        // Measured as it wants to be, and not as it was squeezed into the panel of before.
-        .fixedSize(horizontal: false, vertical: true)
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { onHeight($0) }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 }
 

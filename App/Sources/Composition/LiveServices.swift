@@ -184,6 +184,7 @@ final class LiveServices {
             updates: GitHubUpdates(repository: "ryan-mf-eloy/nocthly", currentVersion: version),
             handoff: AssistantHandoff()
         )
+        services.linkPreviews = LinkPreviewer(previews: clips, settings: settings)
         services.permissionCenter = permissionCenter
         services.files = files
         services.attachments = conversationFiles

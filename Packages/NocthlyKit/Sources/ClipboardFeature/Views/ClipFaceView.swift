@@ -11,7 +11,11 @@ struct ClipFaceView: View {
     let words: [String]
     let pictures: ClipPictures
     let file: () -> URL?
+    /// What the site of a link says about it.
+    var preview: LinkPreview?
     let size: CGSize
+    /// The pointer is on it.
+    let isActive: Bool
 
     var body: some View {
         switch face.look {
@@ -25,14 +29,9 @@ struct ClipFaceView: View {
                 .lineLimit(3).lineSpacing(1.5)
                 .modifier(Inset())
         case .link(let link, let title):
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 6) {
-                    LinkMark(link: link, size: 15)
-                    Text(found(link.host, style: .caption)).nText(.caption, NTheme.textSecondary).lineLimit(1).truncationMode(.middle)
-                }
-                Text(found(title, style: .label)).nText(.label, dimmed).lineLimit(2)
-            }
-            .modifier(Inset())
+            LinkFace(
+                clip: clip, link: link, title: title, preview: preview, pictures: pictures, size: size, isActive: isActive, found: { found($0, style: $1) }, ink: dimmed
+            )
         case .color(let value):
             Rectangle().fill(value.color)
                 .overlay(alignment: .topLeading) {
@@ -101,19 +100,6 @@ struct CodeText: View {
             result += AttributedString(token.text, attributes: attributes)
         }
         return result
-    }
-}
-
-/// The mark of a known service, or the initial of the site. Nothing is fetched, so nobody learns what was copied.
-struct LinkMark: View {
-    let link: ClipLink
-    let size: CGFloat
-
-    var body: some View {
-        Group {
-            if let service = link.service { ServiceIcon(id: service, name: link.host, size: size) } else { NAvatar(name: link.site, side: size) }
-        }
-        .accessibilityHidden(true)
     }
 }
 

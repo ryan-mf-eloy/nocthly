@@ -54,6 +54,17 @@ extension DemoData {
         ] + pictures
     }
 
+    /// What the sites of the links above say.
+    public static var sites: [UUID: LinkPreview] {
+        var guidelines = LinkPreview(
+            title: "Human Interface Guidelines", summary: L("Como desenhar para cada plataforma", "How to design for each platform"), siteName: "Apple Developer"
+        )
+        #if canImport(CoreGraphics) && canImport(ImageIO)
+        guidelines.imageURL = DemoPicture.card.file
+        #endif
+        return [id(61): guidelines]
+    }
+
     /// A picture, where there is something to draw it with.
     private static var pictures: [(clip: Clip, payload: ClipPayload)] {
         #if canImport(CoreGraphics) && canImport(ImageIO)
@@ -207,6 +218,23 @@ public final class DemoClips: ClipsRepository {
         broadcaster.send(())
     }
     public func changes() -> AsyncStream<Void> { broadcaster.stream() }
+}
+
+/// Sites that were asked before. The others say nothing, or never answer.
+public final class DemoLinkPreviews: LinkPreviewing {
+    private let known: [UUID: LinkPreview]
+    private let isSlow: Bool
+
+    public init(_ known: [UUID: LinkPreview] = [:], isSlow: Bool = false) {
+        self.known = known
+        self.isSlow = isSlow
+    }
+
+    public func saved(for clips: [Clip]) async -> [UUID: LinkPreview] { known.filter { id, _ in clips.contains { $0.id == id } } }
+    public func preview(of clip: Clip) async -> LinkPreview? {
+        while isSlow, (try? await Task.sleep(for: .seconds(3_600))) != nil {}
+        return known[clip.id]
+    }
 }
 
 public final class DemoClipboard: ClipboardService {

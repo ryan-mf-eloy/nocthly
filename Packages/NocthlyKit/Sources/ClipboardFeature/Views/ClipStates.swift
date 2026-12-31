@@ -7,6 +7,8 @@ import SwiftUI
 /// so it is the click that starts everything.
 struct ClipFirstUse: View {
     let isStarting: Bool
+    /// The one thing that goes out is said before it is turned on.
+    let visitsSites: Bool
     let onStart: @MainActor () -> Void
 
     var body: some View {
@@ -37,7 +39,12 @@ struct ClipFirstUse: View {
         [
             ("square.on.square", L("Tudo volta com um clique", "All of it, a click away"), L("Textos, links, imagens, arquivos e cores", "Text, links, images, files and colors")),
             ("lock.shield", L("Senhas ficam de fora", "Passwords stay out"), L("E chaves, cartões e o que o app marca como secreto", "And keys, cards and what apps mark as secret")),
-            ("laptopcomputer", L("Só neste Mac", "Only on this Mac"), L("A IA só vê o que você escolher mostrar", "The AI only sees what you choose to show")),
+            (
+                "laptopcomputer", L("Só neste Mac", "Only on this Mac"),
+                visitsSites
+                    ? L("Para a prévia de um link, o site dele vê uma visita", "For the preview of a link, its site sees a visit")
+                    : L("A IA só vê o que você escolher mostrar", "The AI only sees what you choose to show")
+            ),
         ]
     }
 }

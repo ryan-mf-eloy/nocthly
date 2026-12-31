@@ -53,6 +53,7 @@ extension AppServices {
         if let calendar = services.calendar as? DemoCalendar {
             services.calendarDesk = CalendarDesk(calendar, own: DemoCalendarSignIn(calendar), permissions: services.permissions)
         }
+        services.linkPreviews = DemoLinkPreviews(isEmpty ? [:] : DemoData.sites)
         return services
     }
 }
