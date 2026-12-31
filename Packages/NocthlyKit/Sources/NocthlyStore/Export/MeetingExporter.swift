@@ -215,12 +215,14 @@ public actor MeetingExporter {
         let moving = loadManifest().meetings.filter { $0.value.root.isLeft(moving: from, to: to) }.sorted { $0.key < $1.key }
         guard !moving.isEmpty else { return count }
         let root = try await FolderAccess.run(in: to) { StorageArea.meetings.folder(in: to) }
-        for (id, entry) in moving {
+        for (id, known) in moving {
+            var entry = known
             do {
-                let copy = try await FolderAccess.run(in: to, within: StorageMover.fileLimit) { try Self.copy(entry, to: root) }
+                entry = try await FolderAccess.run(in: from, within: limit) { try Self.located(known, of: id, in: from) }
+                let copy = try await FolderAccess.run(in: to, within: StorageMover.fileLimit) { [entry] in try Self.copy(entry, to: root) }
                 try update { $0.meetings[id] = copy }
                 count.moved += copy.files.count
-                let left = try await FolderAccess.run(in: from, within: limit) { Self.removeOriginals(of: entry, copiedTo: copy) }
+                let left = try await FolderAccess.run(in: from, within: limit) { [entry] in Self.removeOriginals(of: entry, copiedTo: copy) }
                 if left > 0 { count.stayed(left) }
             } catch {
                 count.stayed(entry.files.count, because: error)
@@ -229,11 +231,25 @@ public actor MeetingExporter {
         return count
     }
 
+    /// Where the folder of a meeting is now, since the person may have renamed it.
+    private static func located(_ entry: ExportManifest.Entry, of id: String, in general: URL) throws -> ExportManifest.Entry {
+        guard !FolderAccess.isFolder(entry.url) else { return entry }
+        // A drive that is off has everything that was left in it.
+        guard FolderAccess.isFolder(general) else { throw FolderAccess.Problem.missing(path: general.path) }
+        let root = URL(filePath: entry.root, directoryHint: .isDirectory)
+        guard FolderAccess.isFolder(root), let id = UUID(uuidString: id), let name = try MeetingFolder.name(of: id, in: root) else { return entry }
+        var entry = entry
+        entry.folder = name
+        entry.baseName = ""
+        return entry
+    }
+
     /// What the person changed in one of the files goes along.
     private static func copy(_ entry: ExportManifest.Entry, to root: URL) throws -> ExportManifest.Entry {
         var copy = entry
         copy.root = root.path
         copy.files = [:]
+        // Deleted by the person.
         guard FolderAccess.isFolder(entry.url) else { return copy }
         try FolderAccess.prepare(root)
         for name in MirrorFileName.numbered(entry.folder) where !SafeFile.exists(root.appending(path: name)) {

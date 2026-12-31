@@ -29,6 +29,7 @@ final class NotesModel {
     /// Usually the open note. It runs ahead of it while an arrow key is held down.
     private(set) var selectedID: UUID?
     private(set) var focusRequest = FocusRequest(target: .list, number: 0)
+    @ObservationIgnored private var answeredFocus = 0
     /// Search results, or `nil` when there is no search.
     private(set) var hits: [NoteItem]?
     private(set) var searchFailure: String?
@@ -291,6 +292,12 @@ final class NotesModel {
     func focus(_ target: FocusRequest.Target) {
         focusRequest = FocusRequest(target: target, number: focusRequest.number + 1)
     }
+
+    /// The text of the open note is still to take the keyboard. Each request counts once: a note that opens later, by
+    /// an arrow in the search for example, leaves the keyboard where it is.
+    var awaitsEditor: Bool { focusRequest.target == .editor && focusRequest.number != answeredFocus }
+
+    func editorTookFocus() { answeredFocus = focusRequest.number }
 
     // MARK: Opening
 

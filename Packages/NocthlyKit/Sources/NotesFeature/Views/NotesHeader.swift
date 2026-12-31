@@ -78,7 +78,7 @@ private struct NoteMenu {
     }
 
     private var find: NMenuItem {
-        keyed(L("Buscar nesta nota", "Find in this note"), "magnifyingglass", "⌘F") { document.controller.perform(.find) }
+        keyed(L("Buscar nesta nota", "Find in this note"), "magnifyingglass", "⌘F") { model.find() }
     }
 
     /// Only what there is to undo.

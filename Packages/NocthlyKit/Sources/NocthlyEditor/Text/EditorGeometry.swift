@@ -51,11 +51,33 @@ nonisolated enum TextRows {
             let left = min(first.minX, last.minX)
             return [CGRect(x: left, y: first.minY, width: max(last.maxX, first.maxX) - left, height: max(first.height, last.height))]
         }
-        var rects = [CGRect(x: first.minX, y: first.minY, width: max(width - first.minX, 0), height: first.height)]
-        if last.minY - first.maxY > 1 { rects.append(CGRect(x: 0, y: first.maxY, width: width, height: last.minY - first.maxY)) }
+        let gap = last.minY - first.maxY
+        // The space between two lines that follow each other is not a line of its own.
+        let hasMiddle = gap >= first.height
+        var rects = [CGRect(
+            x: first.minX, y: first.minY, width: max(width - first.minX, 0), height: first.height + (hasMiddle ? 0 : max(gap, 0))
+        )]
+        if hasMiddle { rects.append(CGRect(x: 0, y: first.maxY, width: width, height: gap)) }
         rects.append(CGRect(x: 0, y: last.minY, width: last.maxX, height: last.height))
         return rects
     }
+
+    /// Has the rows that end inside a wider neighbour go a little into it, so that rounded corners only show outside.
+    static func joined(_ rects: [CGRect], overlap: CGFloat) -> [CGRect] {
+        var result = rects
+        for index in rects.indices.dropLast() where abs(rects[index + 1].minY - rects[index].maxY) < 1 {
+            let above = rects[index], below = rects[index + 1]
+            if spans(below, above) {
+                result[index].size.height += overlap
+            } else if spans(above, below) {
+                result[index + 1].origin.y -= overlap
+                result[index + 1].size.height += overlap
+            }
+        }
+        return result
+    }
+
+    private static func spans(_ wide: CGRect, _ narrow: CGRect) -> Bool { wide.minX < narrow.minX + 0.5 && wide.maxX > narrow.maxX - 0.5 }
 }
 
 /// How much of the text is hidden above and below, for the soft edges and the indicator.

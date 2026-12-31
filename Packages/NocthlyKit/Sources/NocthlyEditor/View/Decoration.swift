@@ -25,6 +25,9 @@ nonisolated struct Decoration {
     }
 
     var quoteBars: [CGFloat] = []
+    /// How far the bars go down. TextKit puts the space between lines above the text of each of them, so a bar as tall
+    /// as the line would start well before its words.
+    var quoteDrop: CGFloat = 0
     var bullet: Bullet?
     var box: Box?
     var isDivider = false
@@ -41,6 +44,8 @@ nonisolated struct Decoration {
     var currentMatch: Range<Int>?
     /// Of the font of the line, to centre shapes on the letters.
     var capHeight: CGFloat = 0
+    /// Of the same font, from the baseline down.
+    var descent: CGFloat = 0
 
     var isEmpty: Bool {
         quoteBars.isEmpty && bullet == nil && box == nil && !isDivider && rule == nil && card == nil && picture == nil && pills.isEmpty

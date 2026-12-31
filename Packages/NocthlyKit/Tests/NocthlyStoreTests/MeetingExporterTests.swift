@@ -312,6 +312,49 @@ struct StorageMoverTests {
         #expect(desk.files == ["Mac/Capturas/a.png"])
     }
 
+    /// A drive that is off is not an empty folder, and its files are not forgotten.
+    @Test func whatIsInAPlaceThatIsGoneIsStillKnown() async throws {
+        desk.use("\(Desk.drive)/Nocthly")
+        try await desk.meeting()
+        try await desk.exporter.sync()
+        _ = try await capture("a.png", in: "\(Desk.drive)/Nocthly/Capturas")
+        let drive = desk.home.url.appending(path: Desk.drive), away = desk.home.url.appending(path: "Away")
+        try FileManager.default.moveItem(at: drive, to: away)
+
+        desk.use("Mac")
+        await #expect(throws: StorageMoveError.self) { try await mover().move(from: desk.cloud, to: desk.mac) }
+        #expect(try await paths() == ["\(Desk.drive)/Nocthly/Capturas/a.png"])
+        #expect(!desk.files.contains { $0.hasPrefix("Mac/") })
+
+        try FileManager.default.moveItem(at: away, to: drive)
+        #expect(try await mover().move(from: desk.cloud, to: desk.mac) == 3)
+        #expect(desk.files.count == 3 && desk.files.allSatisfy { $0.hasPrefix("Mac/") })
+    }
+
+    @Test func aFolderRenamedByThePersonGoesUnderItsName() async throws {
+        var meeting = try await desk.meeting()
+        try await desk.exporter.sync()
+        let folder = (try #require(desk.file("/Not")) as NSString).deletingLastPathComponent
+        try FileManager.default.moveItem(at: desk.home.url.appending(path: folder), to: desk.mac.appending(path: "Reuniões/Beta"))
+
+        desk.use("\(Desk.drive)/Nocthly")
+        #expect(try await mover().move(from: desk.mac, to: desk.cloud) == 2)
+        meeting.title = "Outro nome"
+        try await desk.meetings.save(meeting)
+        try await desk.exporter.sync()
+        #expect(desk.files.count == 2 && desk.files.allSatisfy { $0.hasPrefix("\(Desk.drive)/Nocthly/Reuniões/Beta/") })
+    }
+
+    @Test func aFolderDeletedByThePersonDoesNotComeBack() async throws {
+        try await desk.meeting()
+        try await desk.exporter.sync()
+        try FileManager.default.removeItem(at: desk.home.url.appending(path: (try #require(desk.file("/Not")) as NSString).deletingLastPathComponent))
+        desk.use("\(Desk.drive)/Nocthly")
+        #expect(try await mover().move(from: desk.mac, to: desk.cloud) == 0)
+        try await desk.exporter.sync()
+        #expect(desk.files.isEmpty)
+    }
+
     @Test func capturesWithTheirOwnFolderStay() async throws {
         _ = try await capture("a.png", in: "Mac/Minhas")
         desk.settings.withLock { [mac = desk.mac] in $0.capture.folder = mac.appending(path: "Minhas") }
@@ -341,6 +384,24 @@ struct StorageMoverTests {
         #expect(try await mover(mirror).move(from: desk.mac, to: desk.cloud) == 2)
         #expect(desk.files == ["\(Desk.drive)/Nocthly/Notas/Compras.md", "\(Desk.drive)/Nocthly/Notas/Ideias.md", "Mac/Notas/Lista.md"])
         #expect(try await notes.notes().count == 2)
+    }
+
+    /// Tags, for example. They are not part of the note, so only the file has them.
+    @Test func whatOtherAppsKeepInANoteGoesAlong() async throws {
+        desk.settings.withLock { $0.storage.keepsNotes = true }
+        let notes = NoteStore(database: desk.database), mirror = NotesMirror(database: desk.database, folder: desk.mac.appending(path: "Notas"))
+        try await notes.save(Note(body: "Compras"))
+        try await mirror.sync()
+        let old = try desk.home.read("Mac/Notas/Compras.md")
+        let tagged = old.replacing("---\nCompras", with: "tags: [casa]\n---\nCompras")
+        #expect(tagged != old)
+        try desk.home.write(tagged, to: "Mac/Notas/Compras.md")
+
+        desk.use("\(Desk.drive)/Nocthly")
+        #expect(try await mover(mirror).move(from: desk.mac, to: desk.cloud) == 1)
+        #expect(try desk.home.read("\(Desk.drive)/Nocthly/Notas/Compras.md") == tagged)
+        #expect(!desk.home.exists("Mac/Notas/Compras.md"))
+        #expect(try await mirror.sync() == NotesMirror.Report())
     }
 
     @Test func theErrorSaysWhatStayed() {

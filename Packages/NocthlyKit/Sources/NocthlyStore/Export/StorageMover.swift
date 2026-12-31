@@ -61,8 +61,14 @@ public struct StorageMover: StorageMoving {
         for (id, path) in moving {
             let source = URL(filePath: path, directoryHint: .notDirectory)
             do {
+                let isThere = try await FolderAccess.run(in: from) {
+                    if SafeFile.exists(source) { return true }
+                    // A drive that is off has everything that was left in it.
+                    guard FolderAccess.isFolder(from) else { throw FolderAccess.Problem.missing(path: from.path) }
+                    return false
+                }
                 // Deleted in the Finder. There is nothing to take.
-                guard try await FolderAccess.run(in: from, { SafeFile.exists(source) }) else { continue }
+                guard isThere else { continue }
                 let name = try await FolderAccess.run(in: to, within: Self.fileLimit) { try SafeFile.copy(source, to: folder) }
                 let copy = folder.appending(path: name, directoryHint: .notDirectory)
                 try await database.write([.captures]) {

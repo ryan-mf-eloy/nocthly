@@ -66,12 +66,20 @@ struct ParagraphStyler {
             align(text, line: index, of: document, runs: style.runs, columns: columns)
         }
 
-        // A little air at the sides, which the marks give while they show.
-        decoration.pillPadding = isOpen ? 1 : 3
+        // A little air at the sides, which the marks give while they show. At rest they still take that room, or the
+        // surface would touch the word before it. The columns of a table count without it.
+        let isSpaced = !isOpen && !line.isTable
+        decoration.pillPadding = isOpen ? 1 : isSpaced ? 0 : EditorTheme.pillPadding
         decoration.pills = style.codeSpans.map { relative($0, to: line) }
+        for pill in decoration.pills where isSpaced && pill.count > 1 {
+            for mark in [pill.lowerBound, pill.upperBound - 1] {
+                text.addAttribute(.kern, value: EditorTheme.pillPadding, range: NSRange(location: mark, length: 1))
+            }
+        }
         decoration.matches = matches.filter { $0 != currentMatch }.map { relative($0.clamped(to: line.start..<line.textEnd), to: line) }
         decoration.currentMatch = currentMatch.map { relative($0.clamped(to: line.start..<line.textEnd), to: line) }
         decoration.capHeight = theme.font(for: line).capHeight
+        decoration.descent = -theme.font(for: line).descender
         if !decoration.isEmpty { text.addAttribute(.editorDecoration, value: DecorationBox(decoration), range: whole) }
     }
 
@@ -122,6 +130,7 @@ struct ParagraphStyler {
     private func decoration(for line: MarkdownLine, metrics: LineMetrics) -> Decoration {
         var decoration = Decoration()
         decoration.quoteBars = metrics.quoteBars
+        if !metrics.quoteBars.isEmpty { decoration.quoteDrop = (EditorTheme.lineSpacing(theme.fontSize) / 2).rounded(.down) }
         decoration.isDivider = line.kind == .divider && !isOpen
         if let item = line.item {
             if let isDone = item.isDone {

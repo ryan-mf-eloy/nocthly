@@ -48,6 +48,13 @@ private final class Bench {
 
     func fontSize(at position: Int) -> CGFloat? { (shown(.font, at: position) as? NSFont)?.pointSize }
 
+    func fragment(at position: Int) -> NSTextLayoutFragment? {
+        guard let layout = view.textLayoutManager, let content = layout.textContentManager,
+              let location = content.location(content.documentRange.location, offsetBy: position) else { return nil }
+        layout.ensureLayout(for: content.documentRange)
+        return layout.textLayoutFragment(for: location)
+    }
+
     /// What the screen shows for a position, or `nil` when there is no text there.
     func shown(_ key: NSAttributedString.Key, at position: Int) -> Any? {
         guard let content = view.textLayoutManager?.textContentManager,
@@ -323,6 +330,27 @@ struct EditorEngineTests {
         #expect(bench.text.contains("- [x] tarefa"))
         #expect(bench.view.selectedRange().location == 0)
         #expect(clip.bounds.minY == 1200)
+    }
+
+    @Test func aLongNoteIsNotCutWhenItOpens() async throws {
+        let bench = Bench(String(repeating: "linha\n", count: 200))
+        for _ in 0..<200 where bench.view.frame.height < 1_000 { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(bench.view.frame.height >= 1_000)
+        #expect(bench.model.extent.bottomFade(length: 20) == 1)
+    }
+
+    @Test func theLineUnderARowIsBelowItsLetters() throws {
+        let bench = Bench("| a | b |\n|---|---|\n| c | d |\n| e | f |\n\nx")
+        bench.moveCaret(to: bench.text.utf16.count)
+        for position in [2, 22] {
+            let fragment = try #require(bench.fragment(at: position) as? EditorFragment), line = try #require(fragment.textLineFragments.first)
+            let baseline = line.typographicBounds.minY + line.glyphOrigin.y, rule = try #require(fragment.ruleTop)
+            #expect(rule > baseline + 4)
+            // The next row starts below it.
+            let next = try #require(bench.fragment(at: position == 2 ? 22 : 32)), below = try #require(next.textLineFragments.first)
+            let letters = next.layoutFragmentFrame.minY + below.typographicBounds.minY + below.glyphOrigin.y - 11
+            #expect(fragment.layoutFragmentFrame.minY + rule < letters)
+        }
     }
 
     @Test func aNoteWithOnlyATitleOpensBelowIt() {

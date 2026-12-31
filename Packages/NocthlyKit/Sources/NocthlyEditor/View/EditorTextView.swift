@@ -307,6 +307,8 @@ final class EditorTextView: NSTextView, ChoosesKeyboard {
 /// Scrolls the text without bars of its own, and tells how far it is.
 final class EditorScrollView: NSScrollView {
     var onScroll: (() -> Void)?
+    /// What is in sight became taller or shorter.
+    var onResize: (() -> Void)?
     private let text: NSTextView
 
     init(textView: NSTextView) {
@@ -331,6 +333,7 @@ final class EditorScrollView: NSScrollView {
         guard text.minSize.height != height else { return }
         text.minSize = NSSize(width: 0, height: height)
         if text.frame.height < height { text.setFrameSize(NSSize(width: text.frame.width, height: height)) }
+        onResize?()
     }
 
     override func reflectScrolledClipView(_ clipView: NSClipView) {

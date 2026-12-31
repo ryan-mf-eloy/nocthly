@@ -37,6 +37,12 @@ extension NotesModel {
         toast = NToastItem(L("Nota copiada", "Note copied"), symbol: "doc.on.doc", duration: 2)
     }
 
+    /// Looks for words in the open note. They have to be typed, and a click in a menu does not bring the keyboard.
+    func find() {
+        notch.write(in: notch.state.route)
+        document?.controller.perform(.find)
+    }
+
     func openAISettings() { notch.send(.open(.settings(.ai))) }
     func openFolderSettings() { notch.send(.open(.settings(.notes))) }
 
