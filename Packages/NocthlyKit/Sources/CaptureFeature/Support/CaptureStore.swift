@@ -1,0 +1,78 @@
+import AppKit
+import CoreGraphics
+import Foundation
+import NocthlyCapture
+import NocthlyCore
+
+/// File and image work of the screens, off the main thread.
+nonisolated enum CaptureStore {
+    struct Saved: Sendable {
+        var item: CaptureItem
+        /// The chosen folder could not be used and the standard one was.
+        var isElsewhere = false
+    }
+
+    /// Writes a still. A folder that is gone must not cost the person the capture.
+    @concurrent static func save(
+        _ image: CapturedImage, settings: AppSettings.Capture, files: CaptureFiles, recognizedText: String = ""
+    ) async throws -> Saved {
+        do {
+            return Saved(item: try files.save(image, settings: settings, recognizedText: recognizedText))
+        } catch CaptureError.folderUnavailable where settings.folder != nil {
+            var standard = settings
+            standard.folder = nil
+            return Saved(item: try files.save(image, settings: standard, recognizedText: recognizedText), isElsewhere: true)
+        }
+    }
+
+    @concurrent static func decode(_ data: Data) async throws -> CapturedImage { try CapturedImage(data: data) }
+
+    @concurrent static func load(_ url: URL) async throws -> CapturedImage {
+        let data: Data
+        do { data = try Data(contentsOf: url) } catch { throw CaptureFileError.missing }
+        return try CapturedImage(data: data)
+    }
+
+    @concurrent static func png(_ image: CapturedImage) async throws -> Data { try image.data(as: .png) }
+
+    /// Changes whenever the contents of a file do.
+    @concurrent static func stamp(of url: URL) async -> Date? { modificationDate(of: url) }
+
+    static func modificationDate(of url: URL) -> Date? {
+        // A fresh URL: resource values are cached in the one that asked for them.
+        let fresh = URL(filePath: url.path(percentEncoded: false))
+        return try? fresh.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+    }
+
+    static func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) }
+}
+
+nonisolated enum CaptureFileError: Error, Hashable, Sendable, LocalizedError {
+    case missing
+
+    var errorDescription: String? {
+        L("O arquivo não está mais na pasta. Talvez tenha sido movido ou apagado.",
+          "The file is no longer in its folder. It may have been moved or deleted.")
+    }
+}
+
+/// Puts captures on the clipboard: an image for a still, the file itself for a video.
+struct CaptureCopier {
+    var system: any SystemActions
+    var copyFile: (URL) -> Void = { url in
+        NSPasteboard.general.clearContents()
+        _ = NSPasteboard.general.writeObjects([url as NSURL])
+    }
+
+    func copy(_ item: CaptureItem) async throws {
+        guard CaptureStore.exists(item.fileURL) else { throw CaptureFileError.missing }
+        switch item.kind {
+        case .recording: copyFile(item.fileURL)
+        case .screenshot: try await copy(CaptureStore.load(item.fileURL))
+        }
+    }
+
+    func copy(_ image: CapturedImage) async throws {
+        system.copyImageToClipboard(try await CaptureStore.png(image))
+    }
+}
