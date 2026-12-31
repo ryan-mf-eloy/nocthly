@@ -17,16 +17,95 @@ enum PasswordApps {
             && !["support", "www", "blog", "developer"].contains(host.prefix { $0 != "." })
     }
 
-    /// As the Chrome Web Store and the add-ons of Edge call them.
-    private static let extensions: Set<Substring> = [
-        // 1Password, Bitwarden, LastPass, Dashlane and Keeper, in one store and in the other.
-        "aeblfdkhhhdcdjpifhhbdiojplfjncoa", "dppgmdbiimibapkepcbdbmkaabgiofem", "nngceckbapebfimnlniiiahkandclblb", "jbkfoedolllekgbhcbcoahefnbanhhlh",
-        "hdokiejnpimakedhajhdlcegeplioahd", "bbcinlkgjjkejfdpemiealijmmooekmp", "fdjamakpfbbddfjaooikfcpapjohcfmg", "gehmmocbbkpblljhkekmfhjpfbkclbph",
-        "bfogiafebfohielmmehodmfbbebbbpei", "lfochlioelphaglamdcakfjemolpichk",
-        // Proton Pass, NordPass, KeePassXC, Enpass, RoboForm, iCloud Passwords, Zoho Vault, and Authenticator for the codes.
-        "ghmbeldphafepmbegfdlkpapadhbakde", "eiaeiblijfjekdanodkjadfinkhbfgcd", "oboonakemofpalcgghocfoadofidjkkk", "kmcfomidfpdkfieipokbalgegidffkal",
-        "pnlccmojcmeohlpggmfnbbiapkmbliob", "pejdijmoenmkgeppbflobdenhhabjlaj", "igkpcodhieompeloncfnbekccinhapdb", "bhghoamapcdpbohphigoooaddinpkbai",
-    ]
+    /// As the Chrome Web Store and the add-ons of Edge call them. Each one was looked up in its store and has this name there.
+    private static let extensions = Set("""
+        \(inChromeStore)
+        \(inEdgeStore)
+        """.split(whereSeparator: \.isNewline).compactMap { $0.split(separator: " ").first })
+
+    private static let inChromeStore = """
+        aeblfdkhhhdcdjpifhhbdiojplfjncoa 1Password
+        khgocmkkpikpnmmkgmdnfckapcdkgfaf 1Password Beta
+        gejiddohjgogedgjnonbofjigllpkmbf 1Password Nightly
+        nngceckbapebfimnlniiiahkandclblb Bitwarden
+        hdokiejnpimakedhajhdlcegeplioahd LastPass
+        fdjamakpfbbddfjaooikfcpapjohcfmg Dashlane
+        bfogiafebfohielmmehodmfbbebbbpei Keeper
+        ghmbeldphafepmbegfdlkpapadhbakde Proton Pass
+        eiaeiblijfjekdanodkjadfinkhbfgcd NordPass
+        fooolghllnmhmmndgjiamiiodkpenpbb NordPass, legacy
+        pejdijmoenmkgeppbflobdenhhabjlaj iCloud Passwords
+        kmcfomidfpdkfieipokbalgegidffkal Enpass
+        pnlccmojcmeohlpggmfnbbiapkmbliob RoboForm
+        igkpcodhieompeloncfnbekccinhapdb Zoho Vault
+        oboonakemofpalcgghocfoadofidjkkk KeePassXC
+        fmhmiaejopepamlcjkncpgpdjichnecm KeePass Tusk
+        jgnfghanfbjmimbdmnjfofnbcgpkbegj KeePassHelper
+        dphoaaiomekdhacmfoblfblmncpnbahm ChromeKeePass
+        bocdfmfhfcobbagfcbimemeclglilcbk chromeIPass
+        mmhlniccooihdimnnjhamobppdhaolme Kee
+        mnilpkfepdibngheginihjpknnopchbn Strongbox
+        heflipieckodmcppbnembejjmabajjjj Buttercup
+        npkoefjfcjbknoeadfkbcdpbapaamcif Padlock
+        lchdigjbcmdgcfeijpfkpadacbijihjl SafeInCloud
+        bnfdmghkeppfadphbnkjcicejfepnbfe Sticky Password
+        naepdomgkenhinolocfifgehidddafch Browserpass
+        lcmbpoclaodbgkbjafnkbbinogcbnjih LessPass
+        mhajlicjhgoofheldnmollgbgjheenbi Passwords for Nextcloud
+        didegimhafipceonhjepacocaffmoppf Passbolt
+        eljmjmgjkbmpmfljlmklcfineebidmlo Psono
+        ngncpgfjhnkgfcjamgljadegplonbihi Passky
+        cnlomomlocpdfojipnpkhhndpdbcolfn Teampass
+        deelhmmhejpicaaelihagchjjafjapjc MEGA Pass
+        hldllnfgjbablcfcdcjldbbfopmohnda pCloud Pass
+        kfmlopbepahlcjbkfnnklglgibbopkbk Synology C2 Password
+        ikbdppgmbnfncggibmidpeoklmbbmpbb Samsung Pass
+        admmjipmmciaobhojoghlmleefbicajg Norton Password Manager
+        caljgklbbfbcjjanaijlacgncafpegll Avira Password Manager
+        cpaibbcbodhimfnjnakiidgbpiehfgci True Key
+        gcmahhkjkpigcpfpmdjnbiakmbdegfeh Bitdefender SecurePass
+        khhapgacijodhjokkcjmleaempmchlem ESET Password Manager
+        hoinmffpdlgmkhckafddjleaelkdnhhk F-Secure
+        imhhfjfjfhjjjgaedcanngoffjmcblgi Trend Micro ID Protection
+        njimencmbpfibibelblbbabiffimoajp Total Password
+        epanfjkfahimkgomnigadpkobaefekcd IronVest
+        folnjigffmbjmcjgmbbfcpleeddaedal LogMeOnce
+        fdfemjpbhpcjeadhbblfifdldedefnhe Password Boss
+        ggojliohohbachojmcgelnjmnjmjgidn Password Depot
+        phdlikmfdicjbgbeppbffcgidpneifbp SecureSafe
+        kmbjcfefmceiibhnddbeenklcmpehmdd TweakPass
+        lgbjhdkjmpgjgcbcdlhkokkckpjmedgc DualSafe
+        elagkknidfapmfillibcjhakdkcippld Passpack
+        ibgdljgnoeaobeknnbhkeiddjabgpakm Hypervault
+        pfblclopmfndegcljgcjbhkpclhepeod Uniqkey
+        neimonjjffhehnojilepgfejkneaidmo Devolutions
+        mfpddejbpnbjkjoaicfedaljnfeollkh Delinea
+        appojfilknpkghkebigcdkmopdfcjhim Passwordstate
+        eaedglemlchhplocegehpjfeganapaij Pleasant Password Server
+        hfdkpbblioghdghhkdppipefbchgpohn ManageEngine Password Manager Pro
+        cdkfhfalbgbjedofghkapcgeodemhghp ManageEngine PAM360
+        efdfjhpgndbmnbihmegnpkeeiabjmcoh Securden
+        nakcddgmfmjmdbfahkkiijejmmfkfipc N-able Passportal
+        jkekgjjmcgbdlkofilnkcdkfgibecmge Hudu
+        oeeenednbdjadjlgdfekpageeghhgcbl Akeyless
+        mnngnbmkiabhobdmeolcnjidongapoba Passwd
+        nhhldecdfagpbfggphklkaeiocfnaafm SaasPass
+        bhghoamapcdpbohphigoooaddinpkbai Authenticator
+        dbfoemgnkgieejfkaddieamagdfepnff 2FAS Auth
+        ehboaofjncodknjkngdggmpdinhdoijp 2FAS Pass
+        """
+
+    private static let inEdgeStore = """
+        dppgmdbiimibapkepcbdbmkaabgiofem 1Password
+        jbkfoedolllekgbhcbcoahefnbanhhlh Bitwarden
+        bbcinlkgjjkejfdpemiealijmmooekmp LastPass
+        gehmmocbbkpblljhkekmfhjpfbkclbph Dashlane
+        lfochlioelphaglamdcakfjemolpichk Keeper
+        gcllgfdnfnllodcaambdaknbipemelie Proton Pass
+        mfbcdcnpokpoajjciilocoachedjkima iCloud Passwords
+        ljfpcifpgbbchoddpjefaipoiigpdmag RoboForm
+        pdffhmdngciaglkoonimfcmckehcpafo KeePassXC
+        """
 
     private static let sites = [
         "password-manager", "passwords.google.com", ".1password.com", ".1password.ca", ".1password.eu", "vault.bitwarden.com", "vault.bitwarden.eu",

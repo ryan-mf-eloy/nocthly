@@ -10,7 +10,7 @@ enum SecretShape {
         if ServiceToken.isPresent(in: bytes) { return .token }
         if CardNumber.isPresent(in: bytes) { return .cardNumber }
         if let reason = LabelledSecret.reason(in: bytes) ?? RecoveryKey.reason(in: bytes) { return reason }
-        return areCredentials(bytes) ? .looksLikePassword : nil
+        return OneTimeCode.isPresent(in: bytes) || areCredentials(bytes) ? .looksLikePassword : nil
     }
 
     /// Pages write a space that does not break a line between the groups of a number or a key.
@@ -33,6 +33,7 @@ enum SecretShape {
         let words = bytes.split(whereSeparator: \.isBlank).map { String(decoding: $0, as: UTF8.self) }
         let secrets = words.count(where: PasswordWord.looksRight)
         if secrets > 0, secrets == words.count { return true }
+        if !words.isEmpty, words.allSatisfy(PasswordWord.isAccountWithSimplePassword) { return true }
         guard words.count <= 8 else { return false }
         return secrets > 0 && words.contains(where: PasswordWord.isAccount) || words.contains(where: PasswordWord.isAccountWithPassword)
     }
@@ -66,6 +67,41 @@ extension [UInt8] {
                     index += 1
                 }
                 return nil
+            }
+        }
+    }
+
+    /// Where `needle` is, one after the other, without those that have the same around them as the one before: what is said
+    /// of one is true of the other. A megabyte of "key:key:key:" is looked at twice and not 250 thousand times.
+    func places(of needle: StaticString) -> Places { Places(bytes: self, needle: needle) }
+
+    struct Places: Sequence, IteratorProtocol {
+        /// How far around a label a rule looks, at most.
+        static let reach = 500
+
+        let bytes: [UInt8]
+        let needle: StaticString
+        private var last: Range<Int>?
+
+        init(bytes: [UInt8], needle: StaticString) {
+            self.bytes = bytes
+            self.needle = needle
+        }
+
+        mutating func next() -> Range<Int>? {
+            while let found = bytes.firstRange(of: needle, from: last?.upperBound ?? 0) {
+                defer { last = found }
+                guard let last, isAlike(last, found) else { return found }
+            }
+            return nil
+        }
+
+        /// Both have to be far from the ends: a short text would be around the two of them, whole, and in another place of each.
+        private func isAlike(_ last: Range<Int>, _ found: Range<Int>) -> Bool {
+            guard last.lowerBound >= Self.reach, found.upperBound + Self.reach <= bytes.count else { return false }
+            return bytes.withUnsafeBytes { bytes in
+                guard let start = bytes.baseAddress else { return false }
+                return memcmp(start + last.lowerBound - Self.reach, start + found.lowerBound - Self.reach, found.count + 2 * Self.reach) == 0
             }
         }
     }

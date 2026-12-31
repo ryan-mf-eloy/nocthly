@@ -5,7 +5,9 @@ import NocthlyCore
 enum PasteboardAccess: Sendable {
     /// It never came up. The first reading may ask the person.
     case undecided
-    case asks, allowed, denied
+    /// Every reading asks the person.
+    case asks
+    case allowed, denied
 }
 
 /// A colour of the system, in sRGB from 0 to 1.

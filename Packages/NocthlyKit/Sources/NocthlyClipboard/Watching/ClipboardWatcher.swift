@@ -144,19 +144,27 @@ public final class ClipboardWatcher: ClipboardService {
         emptySeen = nil
         lastLook = time.now()
         recent = []
-        if pasteboard.access == .denied { refusedAccess = .denied } else if asking { ask() }
+        switch pasteboard.access {
+        case .denied: refusedAccess = .denied
+        case .asks: refusedAccess = .asks
+        case .undecided: if asking { ask() }
+        case .allowed: break
+        }
     }
 
     /// macOS may ask the person if this app can read what others copy. That has to come right after they switched it on,
     /// and not out of nowhere with the next copy. What is read is dropped.
+    ///
+    /// The question is also what puts the app in the System Settings. A yes is only for that once: until the person allows it
+    /// there for good, macOS would ask again with every copy.
     private func ask() {
-        guard pasteboard.access != .allowed else { return }
         let rules = ClipGuard(settings), types = pasteboard.types
         let around = ClipGuard.Circumstances(apps: suspects(at: time.now()), isSecureInputOn: world.isSecureInputOn)
         guard rules.mark(in: types) == nil, rules.refusal(in: around, at: time.now()) == nil, !types.contains(PasteType.remote) else { return }
         for item in pasteboard.items {
             guard let type = item.types.first(where: { [PasteType.text, PasteType.file, PasteType.url].contains($0) }) else { continue }
-            if item.data(for: type) == nil { refusedAccess = pasteboard.access }
+            let isUnread = item.data(for: type) == nil
+            if isUnread || pasteboard.access == .asks { refusedAccess = pasteboard.access }
             return
         }
     }
@@ -202,7 +210,7 @@ public final class ClipboardWatcher: ClipboardService {
 
     // MARK: When to look
 
-    /// A person who said no is not asked again with every copy.
+    /// Nobody is asked again with every copy, neither who said no nor who said yes.
     private var isStuck: Bool { refusedAccess == .denied || refusedAccess == .asks }
 
     /// How long between two looks, or `nil` when nobody looks.
@@ -360,7 +368,7 @@ public final class ClipboardWatcher: ClipboardService {
         var around = ClipGuard.Circumstances(apps: apps, isSecureInputOn: isSecure)
         if let refusal = rules.refusal(in: around, at: now) { return leave(refusal) }
         let access = pasteboard.access
-        if access == .denied { return block(access) }
+        if access == .denied || access == .asks { return block(access) }
 
         let items = pasteboard.items
         // Before asking anything of each of them.
@@ -373,8 +381,10 @@ public final class ClipboardWatcher: ClipboardService {
         // Something else came meanwhile, and what was read may be half of each.
         guard pasteboard.changeCount == count else { return }
         if copy.isEmpty { return access == .allowed ? leave() : block(access) }
-        if refusedAccess != nil {
-            refusedAccess = nil
+        // This reading can have been the first one, with the question.
+        let refused = pasteboard.access == .asks ? PasteboardAccess.asks : nil
+        if refusedAccess != refused {
+            refusedAccess = refused
             publish()
         }
         let previous = newest?.id
