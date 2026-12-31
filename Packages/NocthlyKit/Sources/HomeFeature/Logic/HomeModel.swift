@@ -32,16 +32,21 @@ final class HomeModel {
     let services: AppServices
     let notch: NotchModel
     let desk: ProjectDesk
+    /// The microphone of the line.
+    let dictation: FieldDictation
     private let settings: SettingsStore
     private let fixedNow: Date?
 
-    /// - Parameter fixedNow: a pretend current time, for snapshots and tests.
-    init(services: AppServices, notch: NotchModel, settings: SettingsStore, fixedNow: Date? = nil) {
+    /// - Parameters:
+    ///   - dictation: one that stays when the screen goes away.
+    ///   - fixedNow: a pretend current time, for snapshots and tests.
+    init(services: AppServices, notch: NotchModel, settings: SettingsStore, dictation: FieldDictation? = nil, fixedNow: Date? = nil) {
         self.services = services
         self.notch = notch
         self.settings = settings
         self.fixedNow = fixedNow
         desk = services.projectDesk
+        self.dictation = dictation ?? FieldDictation(services)
     }
 
     /// `nil` shows everything.
@@ -125,6 +130,7 @@ final class HomeModel {
             var steady = meeting
             steady?.levels = [:]
             steady?.volatile = [:]
+            steady?.continued = [:]
             guard live != steady else { continue }
             let isAnother = live?.record.meeting.id != steady?.record.meeting.id
             live = steady

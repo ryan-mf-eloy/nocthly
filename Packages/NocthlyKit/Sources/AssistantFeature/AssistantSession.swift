@@ -27,6 +27,8 @@ public final class AssistantSession {
     /// The conversation that starts with the next question.
     private(set) var fresh: AssistantThread
     let models: ModelChoices
+    /// The microphone of the composer.
+    let dictation: FieldDictation
 
     @ObservationIgnored let services: AppServices
     @ObservationIgnored let notch: NotchModel
@@ -53,6 +55,7 @@ public final class AssistantSession {
             projects: services.projects, desk: services.projectDesk, widget: widget, now: now, settling: settling
         )
         models = ModelChoices(backends: services.backends, settings: settings)
+        dictation = FieldDictation(services)
         fresh = AssistantThread(isNew: true, dependencies: dependencies)
         onNotice = { [weak notch] in notch?.send(.show($0)) }
         prepare(fresh)

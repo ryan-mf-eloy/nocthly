@@ -169,7 +169,7 @@ public enum DemoData {
         LiveMeeting(
             record: record, status: .listening,
             volatile: [.others: L("Se estiver abaixo de um por cento a gente", "If it's under one percent then we")],
-            levels: [.me: 0.12, .others: 0.62]
+            levels: [.me: 0.12, .others: 0.62], continued: [.others: id(103)]
         )
     }
 

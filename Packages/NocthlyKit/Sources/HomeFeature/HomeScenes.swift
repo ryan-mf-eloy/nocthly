@@ -21,6 +21,15 @@ public enum HomeScenes {
             scene("home-ready", HomeSamples.services(events: [HomeSamples.nextCall]), hasKeyboard: true),
             scene("home-typing", HomeSamples.services(), question: L("lança", "launch"), height: 36 + 6 + 40 + 8 + 5 * 36 + 9 + 20),
             scene("home-long-question", HomeSamples.services(), question: HomeSamples.longQuestion, height: 36 + 6 + 120 + 8 + 2 * 36 + 9 + 20),
+            // Speaking instead: while it is heard, the first time in a language, and without the microphone.
+            scene("home-dictating", HomeSamples.services(), speaks: true, height: 36 + 6 + 80 + 8 + 2 * 36 + 9 + 20),
+            scene(
+                "home-dictation-language", HomeSamples.speaking(DemoDictation([.preparing(progress: 0.42)])), speaks: true,
+                height: 36 + 6 + 40 + 40 + 14 + 96 + 20
+            ),
+            scene(
+                "home-dictation-problem", HomeSamples.speaking(DemoDictation(error: .noMicrophone)), speaks: true, height: 36 + 6 + 40 + 40 + 14 + 96 + 20
+            ),
             // With projects: everything together, one of them in use, and one with nothing in it.
             scene("home-projects", HomeSamples.services(events: [HomeSamples.nextCall]), projects: .everything),
             scene("home-project", HomeSamples.services(events: DemoData.events), projects: .one(DemoData.launchProjectID)),
@@ -38,7 +47,7 @@ public enum HomeScenes {
 
     private static func scene(
         _ name: String, _ services: AppServices, activities: [LiveActivity] = [], approval: ApprovalRequest? = nil, question: String = "",
-        hasModel: Bool = true, hasKeyboard: Bool = false, projects: Projects = .none, height: CGFloat? = nil
+        speaks: Bool = false, hasModel: Bool = true, hasKeyboard: Bool = false, projects: Projects = .none, height: CGFloat? = nil
     ) -> SnapshotScene {
         let notch = NotchModel()
         notch.send(.open(.home))
@@ -51,6 +60,7 @@ public enum HomeScenes {
         if hasModel { settings.settings.ai.models[.assistant] = DemoModels.standard }
         let model = HomeModel(services: services, notch: notch, settings: settings, fixedNow: DemoData.now)
         model.question = question
+        if speaks { model.dictation.start() }
         let size = NotchLayout.size(for: .home), desk = services.projectDesk
         if case .one(let id) = projects { desk.use(id) }
         return SnapshotScene(name, size: CGSize(width: size.width, height: height ?? size.height)) {
@@ -77,6 +87,12 @@ private enum HomeSamples {
         let store = DemoCaptures()
         captures.forEach(store.save)
         services.captures = store
+        return services
+    }
+
+    static func speaking(_ dictation: DemoDictation) -> AppServices {
+        var services = services()
+        services.dictation = dictation
         return services
     }
 

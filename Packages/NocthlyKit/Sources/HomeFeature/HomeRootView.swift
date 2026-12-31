@@ -14,7 +14,9 @@ public struct HomeRootView: View {
 
     /// - Parameter askShortcut: the keys that bring the caret here from any app, e.g. "⌃⌥P". Empty when there are none.
     public init(services: AppServices, notch: NotchModel, settings: SettingsStore, askShortcut: String = "") {
-        self.init(model: HomeModel(services: services, notch: notch, settings: settings), askShortcut: askShortcut)
+        self.init(
+            model: HomeModel(services: services, notch: notch, settings: settings, dictation: HomeVoice.shared(services)), askShortcut: askShortcut
+        )
     }
 
     init(model: HomeModel, askShortcut: String = "") {
@@ -30,6 +32,9 @@ public struct HomeRootView: View {
         } content: {
             VStack(alignment: .leading, spacing: 0) {
                 AskLine(model: model, shortcut: askShortcut, onFailure: report)
+                if NDictationNote.isNeeded(for: model.dictation) {
+                    NDictationNote(model.dictation, in: model.services, notch: model.notch).transition(.opacity)
+                }
                 if model.isTyping {
                     ResultList(model: model, onFailure: report)
                         .padding(.top, NTheme.Space.s)
@@ -51,6 +56,7 @@ public struct HomeRootView: View {
             .padding(.top, NTheme.Space.s - 2)
             .frame(maxHeight: .infinity, alignment: .top)
             .nAnimation(.control, value: model.isTyping)
+            .nAnimation(.control, value: NDictationNote.isNeeded(for: model.dictation))
         }
         .nToast($toast)
         .onChange(of: contentHeight) { fit() }

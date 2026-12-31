@@ -27,6 +27,7 @@ public struct NTextArea: View {
     private let isBordered: Bool
     private let autofocus: Bool
     private let externalFocus: Binding<Bool>?
+    private let voice: FieldDictation?
     private let onPasteImage: (@MainActor (Data) -> Void)?
     private let onKey: (@MainActor (NFieldKey) -> Bool)?
     private let onSubmit: (@MainActor () -> Void)?
@@ -41,12 +42,13 @@ public struct NTextArea: View {
     ///   - lines: smallest and largest height, in lines; past the largest it scrolls.
     ///   - style: the size of the text.
     ///   - isBordered: a quiet surface behind it, for long text such as instructions.
+    ///   - voice: writes here what the person says. Give the same one to an `NDictationButton`.
     ///   - onPasteImage: PNG data of an image pasted into the box. Without it, images are ignored.
     ///   - onKey: asked before the text uses one of these keys. True when it was used. Never while a word is composed.
     ///   - onSubmit: Return. Without it, Return breaks the line.
     public init(
         _ placeholder: String, text: Binding<String>, lines: ClosedRange<Int> = 1...8, style: NTextStyle = .body, isBordered: Bool = true,
-        autofocus: Bool = false, isFocused: Binding<Bool>? = nil,
+        autofocus: Bool = false, isFocused: Binding<Bool>? = nil, voice: FieldDictation? = nil,
         onPasteImage: (@MainActor (Data) -> Void)? = nil, onKey: (@MainActor (NFieldKey) -> Bool)? = nil,
         onSubmit: (@MainActor () -> Void)? = nil
     ) {
@@ -57,6 +59,7 @@ public struct NTextArea: View {
         self.isBordered = isBordered
         self.autofocus = autofocus
         externalFocus = isFocused
+        self.voice = voice
         self.onPasteImage = onPasteImage
         self.onKey = onKey
         self.onSubmit = onSubmit
@@ -65,7 +68,7 @@ public struct NTextArea: View {
     public var body: some View {
         ComposerText(
             text: $text, height: $contentHeight, isFocused: $isFocused, placeholder: placeholder, style: style,
-            isEnabled: isEnabled, onPasteImage: onPasteImage, onKey: onKey, onSubmit: onSubmit
+            isEnabled: isEnabled, voice: voice, unsettled: voice?.unsettled, onPasteImage: onPasteImage, onKey: onKey, onSubmit: onSubmit
         )
         .frame(height: height)
         .overlay(alignment: .topLeading) {
@@ -88,6 +91,7 @@ public struct NTextArea: View {
         .keyboardZone()
         .opacity(isEnabled ? 1 : 0.38)
         .animation(NMotion.hover, value: hasFocus)
+        .onChange(of: text) { _, new in voice?.fieldChanged(to: new) }
         .onChange(of: isFocused) { _, new in
             if let externalFocus, externalFocus.wrappedValue != new { externalFocus.wrappedValue = new }
         }
@@ -123,6 +127,9 @@ private struct ComposerText: NSViewRepresentable {
     let placeholder: String
     let style: NTextStyle
     let isEnabled: Bool
+    let voice: FieldDictation?
+    /// Words that may still change, drawn softer.
+    let unsettled: NSRange?
     let onPasteImage: (@MainActor (Data) -> Void)?
     let onKey: (@MainActor (NFieldKey) -> Bool)?
     let onSubmit: (@MainActor () -> Void)?
@@ -164,8 +171,11 @@ private struct ComposerText: NSViewRepresentable {
         scroll.hasHorizontalScroller = false
         scroll.verticalScrollElasticity = .none
         scroll.documentView = view
+        context.coordinator.join()
         return scroll
     }
+
+    static func dismantleNSView(_ scroll: NSScrollView, coordinator: Coordinator) { coordinator.leave() }
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         let coordinator = context.coordinator
@@ -179,10 +189,12 @@ private struct ComposerText: NSViewRepresentable {
             view.string = text
             // The steps to undo speak of text that is gone, and AppKit raises an exception when it applies one.
             coordinator.history.removeAllActions()
-            view.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
+            view.setSelectedRange(NSRange(location: voice?.caret(in: text) ?? (text as NSString).length, length: 0))
             coordinator.measure()
             coordinator.showStart()
+            coordinator.softened = nil
         }
+        coordinator.soften(unsettled)
         if coordinator.lastFocus != isFocused {
             coordinator.lastFocus = isFocused
             view.wantsFocus = isFocused
@@ -199,6 +211,9 @@ private struct ComposerText: NSViewRepresentable {
         private let layout = NSLayoutManager()
         private let container: NSTextContainer
         let textView: ComposerTextView
+        /// What is drawn softer now.
+        var softened: NSRange?
+        private let id = UUID()
         /// Its own, because the one of the window is shared by every field.
         let history = UndoManager()
 
@@ -221,7 +236,12 @@ private struct ComposerText: NSViewRepresentable {
         func undoManager(for view: NSTextView) -> UndoManager? { history }
 
         func textView(_ textView: NSTextView, doCommandBy command: Selector) -> Bool {
-            guard let onKey = parent.onKey, let key = NFieldKey(command: NSStringFromSelector(command)) else { return false }
+            let key = NFieldKey(command: NSStringFromSelector(command))
+            if key == .escape, let voice = parent.voice, voice.isOn {
+                voice.giveUp()
+                return true
+            }
+            guard let onKey = parent.onKey, let key else { return false }
             if onKey(key) { return true }
             guard key == .escape else { return false }
             // The text view would keep it and do nothing. Passed on, it reaches whoever has a use for it.
@@ -237,7 +257,33 @@ private struct ComposerText: NSViewRepresentable {
         /// The caret is at the end, and a text that does not fit would show its end to somebody who only wants to read it.
         func showStart() {
             guard textView.window?.firstResponder !== textView else { return }
+            // What is being said is at the caret.
+            if parent.voice?.isOn == true { return textView.scrollRangeToVisible(textView.selectedRange()) }
             textView.scroll(.zero)
+        }
+
+        // MARK: Voice
+
+        /// It may put back what was said before, which SwiftUI does not take while it is updating.
+        func join() {
+            guard let voice = parent.voice else { return }
+            let field = FieldDictation.Field(
+                id: id, read: { self.parent.text }, write: { self.parent.text = $0 }, caret: { self.textView.selectedRange().upperBound }
+            )
+            Task { voice.enter(field) }
+        }
+
+        func leave() {
+            guard let voice = parent.voice else { return }
+            Task { [id] in voice.leave(id) }
+        }
+
+        func soften(_ range: NSRange?) {
+            guard range != softened else { return }
+            softened = range
+            layout.removeTemporaryAttribute(.foregroundColor, forCharacterRange: NSRange(location: 0, length: storage.length))
+            guard let range, range.upperBound <= storage.length else { return }
+            layout.addTemporaryAttribute(.foregroundColor, value: NSColor(white: 1, alpha: 0.45), forCharacterRange: range)
         }
 
         func measure() {

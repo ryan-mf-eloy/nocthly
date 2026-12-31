@@ -25,13 +25,13 @@
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O Nocthly ouve a sua voz nas reuniões que você pedir para acompanhar e nas gravações de tela com microfone."
+            "value": "O Nocthly ouve a sua voz nas reuniões que você pedir para acompanhar, nas gravações de tela com microfone e quando você fala em vez de digitar."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nocthly hears your voice in the meetings you ask it to assist and in screen recordings with the microphone."
+            "value": "Nocthly hears your voice in the meetings you ask it to assist, in screen recordings with the microphone and when you speak instead of typing."
           }
         }
       }

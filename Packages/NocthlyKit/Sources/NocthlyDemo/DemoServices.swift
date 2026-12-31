@@ -46,6 +46,8 @@ extension AppServices {
             handoff: AssistantHandoff()
         )
         services.exporter = DemoExporter()
+        services.dictation = DemoDictation()
+        services.transcriptionKeys = DemoTranscriptionKeys()
         return services
     }
 }
@@ -395,6 +397,43 @@ public struct DemoCalendar: CalendarService {
     public func events(from start: Date, to end: Date) -> [CalendarEvent] { items }
     public func changes() -> AsyncStream<Void> { AsyncStream { _ in } }
     public func addReminder(title: String, notes: String?, due: Date?) {}
+}
+
+/// Hears what it was given, and goes on until the person has enough.
+public final class DemoDictation: DictationService {
+    private let updates: [DictationUpdate]?
+    private let error: DictationProblem?
+    private let current = MutexBox<AsyncThrowingStream<DictationUpdate, any Error>.Continuation?>(nil)
+
+    public init(_ updates: [DictationUpdate]? = nil, error: DictationProblem? = nil) {
+        self.updates = updates
+        self.error = error
+    }
+
+    public func listen(locale: String?, vocabulary: [String]) -> AsyncThrowingStream<DictationUpdate, any Error> {
+        let (stream, continuation) = AsyncThrowingStream<DictationUpdate, any Error>.makeStream()
+        for update in updates ?? Self.sample { continuation.yield(update) }
+        if let error { continuation.finish(throwing: error) }
+        current.withLock { $0 = continuation }
+        return stream
+    }
+
+    public func finish() async { current.withLock { $0 }?.finish() }
+
+    private static var sample: [DictationUpdate] {
+        [
+            .listening, .level(0.8),
+            .text(
+                settled: L("Resuma a reunião de ontem", "Summarize yesterday's meeting"),
+                volatile: L("e diga o que ficou para a Marina", "and tell me what is left for Marina")
+            ),
+        ]
+    }
+}
+
+public struct DemoTranscriptionKeys: TranscriptionKeyTesting {
+    public init() {}
+    public func test(_ key: String, for engine: TranscriptionEngineID) async throws {}
 }
 
 public struct DemoPermissions: PermissionsService {
