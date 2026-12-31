@@ -56,7 +56,7 @@ struct WidgetContext {
     func widget(_ content: WidgetModel.Content, title: String? = nil, url: URL? = nil, place: String? = nil) -> WidgetModel {
         let name = ConnectionCatalog.entry(id: connection.catalogID)?.name ?? connection.name
         return WidgetModel(
-            title: clipped(title ?? self.title, 160), serviceName: name, serviceID: connection.catalogID,
+            title: clipped(title ?? self.title, 160), serviceName: name, serviceID: connection.catalogID, connectionID: connection.id,
             content: content, openURL: url, place: place
         )
     }

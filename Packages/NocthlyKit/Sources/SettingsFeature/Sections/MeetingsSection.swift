@@ -100,6 +100,7 @@ struct MeetingsSection: View {
         switch engine {
         case .apple: L("Leve, uma língua por reunião", "Light, one language per meeting")
         case .multilingual: L("Várias línguas e vozes. Baixa 864 MB.", "Several languages and voices. Downloads 864 MB.")
+        case .deepgram, .elevenLabs: L("O áudio vai para o serviço escolhido", "The audio goes to the service you choose")
         }
     }
 }

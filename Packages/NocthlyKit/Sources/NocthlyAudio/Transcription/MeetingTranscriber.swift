@@ -21,7 +21,7 @@ public final class MeetingTranscriber: TranscriptionFinishing {
     public func transcribe(_ request: TranscriptionRequest) -> AsyncThrowingStream<TranscriptionUpdate, any Error> {
         AsyncThrowingStream { continuation in
             let engine: any TranscriptionEngine = switch request.engine {
-            case .apple: AppleTranscriber(locale: request.locale, vocabulary: request.vocabulary)
+            case .apple, .deepgram, .elevenLabs: AppleTranscriber(locale: request.locale, vocabulary: request.vocabulary)
             case .multilingual: MultilingualTranscriber(vocabulary: request.vocabulary)
             }
             let session = TranscriptionSession(

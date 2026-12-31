@@ -17,12 +17,15 @@ public struct WidgetModel: Codable, Hashable, Sendable {
         public var date: Date?
         /// What kind of thing it is, with what only that kind has. Everything else still says enough without it.
         public var detail: Detail?
+        /// What can be done to it from here.
+        public var actions: [WidgetAction]?
         /// Whether `imageURL` may only be loaded after a click.
         public var imageNeedsClick: Bool { imageURL.map(WidgetModel.needsClick) ?? false }
 
         public init(
             id: String, title: String, subtitle: String? = nil, trailing: String? = nil, symbol: String? = nil,
-            imageURL: URL? = nil, colorHex: String? = nil, url: URL? = nil, date: Date? = nil, detail: Detail? = nil
+            imageURL: URL? = nil, colorHex: String? = nil, url: URL? = nil, date: Date? = nil, detail: Detail? = nil,
+            actions: [WidgetAction]? = nil
         ) {
             self.id = id
             self.title = title
@@ -34,6 +37,7 @@ public struct WidgetModel: Codable, Hashable, Sendable {
             self.url = url
             self.date = date
             self.detail = detail
+            self.actions = actions
         }
     }
 
@@ -101,6 +105,9 @@ public struct WidgetModel: Codable, Hashable, Sendable {
     public var serviceName: String
     /// Catalog id, used for the service's icon and color.
     public var serviceID: String?
+    /// The connection it came from, and whose account that is when the service has more than one connected.
+    public var connectionID: UUID?
+    public var account: String?
     public var content: Content
     public var openURL: URL?
     /// What goes beside the service's name: the channel, the database, the project. Without it, the title does.
@@ -113,12 +120,14 @@ public struct WidgetModel: Codable, Hashable, Sendable {
     public var freeTimes: [DateInterval]?
 
     public init(
-        title: String, serviceName: String, serviceID: String? = nil, content: Content, openURL: URL? = nil,
-        place: String? = nil, about: Row? = nil, figure: Figure? = nil, freeTimes: [DateInterval]? = nil
+        title: String, serviceName: String, serviceID: String? = nil, connectionID: UUID? = nil, account: String? = nil, content: Content,
+        openURL: URL? = nil, place: String? = nil, about: Row? = nil, figure: Figure? = nil, freeTimes: [DateInterval]? = nil
     ) {
         self.title = title
         self.serviceName = serviceName
         self.serviceID = serviceID
+        self.connectionID = connectionID
+        self.account = account
         self.content = content
         self.openURL = openURL
         self.place = place

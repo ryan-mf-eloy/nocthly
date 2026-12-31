@@ -83,7 +83,7 @@ struct PrivacyTests {
         #expect(opened.damagedFile == nil)
         #expect(try await NoteStore(database: opened.database).search("guardada", in: nil, limit: 5).count == 1)
         // It is still to be done.
-        #expect(try await opened.database.read(Schema.migrator.appliedMigrations) == ["1", "2"])
+        #expect(try await opened.database.read(Schema.migrator.appliedMigrations) == ["1", "2", "4"])
     }
 
     // MARK: A Mac that goes off

@@ -63,6 +63,18 @@ public enum TranscriptionEngineID: String, Codable, CaseIterable, Sendable {
     case apple
     /// FluidAudio's multilingual model; downloads on first use.
     case multilingual
+    /// Services on the internet, with the person's own key. The sound of the meeting goes to them.
+    case deepgram, elevenLabs
+
+    public var sendsAudio: Bool {
+        switch self {
+        case .apple, .multilingual: false
+        case .deepgram, .elevenLabs: true
+        }
+    }
+
+    /// Where its key is in the `SecretStore`.
+    public var secretKey: String? { sendsAudio ? "transcription.\(rawValue)" : nil }
 }
 
 public enum TranscriptionUpdate: Hashable, Sendable {

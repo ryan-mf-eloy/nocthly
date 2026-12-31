@@ -22,6 +22,11 @@ public struct ConnectionConfig: Codable, Hashable, Identifiable, Sendable {
     public var name: String
     /// Entry of the built-in catalog, e.g. "notion". `nil` for custom servers.
     public var catalogID: String?
+    /// Whose it is, as the service says: an address, a user name, a workspace. `nil` until it was found out.
+    public var account: String?
+    /// What tells the names of its tools from those of another account of the same service. Given once and never changed, so
+    /// that an old conversation cannot reach the wrong account. `nil` in one saved before there was such a thing.
+    public var toolKey: String?
     public var transport: ConnectionTransport
     public var auth: ConnectionAuth
     public var isEnabled: Bool
@@ -29,12 +34,14 @@ public struct ConnectionConfig: Codable, Hashable, Identifiable, Sendable {
     public var policies: [String: ToolPolicy]
 
     public init(
-        id: UUID = UUID(), name: String, catalogID: String? = nil, transport: ConnectionTransport,
-        auth: ConnectionAuth = .none, isEnabled: Bool = true, policies: [String: ToolPolicy] = [:]
+        id: UUID = UUID(), name: String, catalogID: String? = nil, account: String? = nil, toolKey: String? = nil,
+        transport: ConnectionTransport, auth: ConnectionAuth = .none, isEnabled: Bool = true, policies: [String: ToolPolicy] = [:]
     ) {
         self.id = id
         self.name = name
         self.catalogID = catalogID
+        self.account = account
+        self.toolKey = toolKey
         self.transport = transport
         self.auth = auth
         self.isEnabled = isEnabled

@@ -63,6 +63,8 @@ extension AppSettings.General: DefaultInitializable {}
 extension AppSettings.Appearance: DefaultInitializable {}
 extension AppSettings.Privacy: DefaultInitializable {}
 extension AppSettings.AI: DefaultInitializable {}
+extension AppSettings.Assistant: DefaultInitializable {}
+extension AppSettings.Calendars: DefaultInitializable {}
 extension AppSettings.Meetings: DefaultInitializable {}
 extension AppSettings.Notes: DefaultInitializable {}
 extension AppSettings.Storage: DefaultInitializable {}

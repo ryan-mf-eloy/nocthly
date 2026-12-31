@@ -58,7 +58,7 @@ nonisolated struct Turn: Hashable, Identifiable, Sendable {
                 case .toolCall(let call):
                     if let tool = tools[call.id] { add(tool) }
                     continuesText = false
-                case .image, .toolResult:
+                case .image, .file, .toolResult:
                     break
                 }
             }

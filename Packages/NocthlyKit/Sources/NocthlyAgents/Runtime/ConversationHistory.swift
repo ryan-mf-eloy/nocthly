@@ -81,6 +81,7 @@ enum ConversationHistory {
         switch part {
         case .text(let text): text.count
         case .image(let image): cost(image)
+        case .file(let file): file.mention.count
         case .reasoning(let text, let signature): text.count + (signature?.count ?? 0) / 4
         case .toolCall(let call): call.arguments.jsonString.count + call.name.count
         case .toolResult(let result):

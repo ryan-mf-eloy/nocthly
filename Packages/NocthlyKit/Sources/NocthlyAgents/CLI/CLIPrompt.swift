@@ -59,6 +59,7 @@ struct CLIPrompt: Hashable, Sendable {
             switch part {
             case .text(let text): text.isEmpty ? nil : text
             case .image: "[image]"
+            case .file(let file): file.mention
             case .reasoning: nil
             case .toolCall(let call): "[used the tool \(call.name)]"
             case .toolResult(let result):

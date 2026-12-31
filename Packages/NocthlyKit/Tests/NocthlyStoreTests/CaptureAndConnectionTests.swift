@@ -47,6 +47,8 @@ struct ConnectionStoreTests {
         #expect(try await store.connections() == all)
 
         all[0].name = "Notion (trabalho)"
+        all[0].account = "Estúdio"
+        all[0].toolKey = "a1"
         try await store.save(all[0])
         #expect(try await store.connections() == all)
         try await store.delete(id: all[1].id)

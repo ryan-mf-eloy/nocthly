@@ -224,12 +224,17 @@ public struct AssistantContext: Hashable, Sendable {
     /// Extra facts for this turn, e.g. the running meeting. Marked as untrusted data in the prompt.
     public var notes: [String]
     public var images: [ImageAttachment]
+    /// Already in `AttachmentsRepository`.
+    public var files: [FileAttachment]
     public var purpose: ModelPurpose
     /// The project of a conversation that this turn starts. One that exists keeps its own.
     public var projectID: UUID?
-    public init(notes: [String] = [], images: [ImageAttachment] = [], purpose: ModelPurpose = .assistant, projectID: UUID? = nil) {
+    public init(
+        notes: [String] = [], images: [ImageAttachment] = [], files: [FileAttachment] = [], purpose: ModelPurpose = .assistant, projectID: UUID? = nil
+    ) {
         self.notes = notes
         self.images = images
+        self.files = files
         self.purpose = purpose
         self.projectID = projectID
     }

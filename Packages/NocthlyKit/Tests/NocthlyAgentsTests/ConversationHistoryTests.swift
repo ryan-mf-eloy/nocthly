@@ -17,7 +17,7 @@ import Testing
                 case .text(let text): String(text.prefix(4))
                 case .toolCall(let call): call.id
                 case .toolResult(let result): result.callID + (result.isError ? "!" : "")
-                case .image, .reasoning: "?"
+                case .image, .file, .reasoning: "?"
                 }
             }.joined(separator: ",")
         }

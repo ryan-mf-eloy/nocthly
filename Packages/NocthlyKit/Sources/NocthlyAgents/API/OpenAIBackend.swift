@@ -115,6 +115,7 @@ enum OpenAIResponses {
                 switch part {
                 case .text(let text): text.isEmpty ? nil : ["type": "input_text", "text": .string(text)]
                 case .image(let image): imageItem(image)
+                case .file(let file): ["type": "input_text", "text": .string(file.mention)]
                 case .reasoning, .toolCall, .toolResult: nil
                 }
             }
@@ -147,7 +148,7 @@ enum OpenAIResponses {
                     "type": "function_call", "call_id": .string(call.id), "name": .string(call.name),
                     "arguments": .string(call.arguments.jsonString),
                 ])
-            case .text, .image, .toolResult:
+            case .text, .image, .file, .toolResult:
                 continue
             }
         }

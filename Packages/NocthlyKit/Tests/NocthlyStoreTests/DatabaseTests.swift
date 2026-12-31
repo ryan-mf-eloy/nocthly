@@ -136,6 +136,29 @@ struct DatabaseTests {
         #expect(!FileManager.default.fileExists(atPath: orphan.path))
     }
 
+    /// The version that people have applied 3, which now comes after 4.
+    @Test func aFileOfTheReleasedVersionGetsWhatCameAfter() async throws {
+        let folder = try TemporaryFolder(), id = UUID()
+        do {
+            let queue = try DatabaseQueue(path: folder.url.appending(path: NocthlyDatabase.fileName).path)
+            try Schema.migrator.migrate(queue, upTo: "2")
+            try await queue.write { db in
+                try db.execute(sql: "INSERT INTO grdb_migrations VALUES ('3')")
+                try db.execute(sql: """
+                    INSERT INTO connection (id, name, catalogID, transport, auth, isEnabled, policies)
+                    VALUES (?, 'Notion', 'notion', ?, ?, 1, '{}')
+                    """, arguments: [
+                        id, try JSONColumn.encode(ConnectionTransport.stdio(command: "x", arguments: [], environment: [:])), try JSONColumn.encode(ConnectionAuth.oauth),
+                    ])
+            }
+            try queue.close()
+        }
+        let database = try NocthlyDatabase(folder: folder.url)
+        #expect(Set(try await database.read(Schema.migrator.appliedMigrations)) == ["1", "2", "3", "4"])
+        let connection = try #require(try await ConnectionStore(database: database).connections().first)
+        #expect(connection.id == id && connection.account == nil && connection.toolKey == nil)
+    }
+
     /// What people already have goes on in the version with projects and with what was copied.
     @Test func aFileOfTheVersionBeforeKeepsWhatItHad() async throws {
         let folder = try TemporaryFolder()

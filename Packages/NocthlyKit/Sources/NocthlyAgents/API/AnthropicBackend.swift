@@ -202,7 +202,7 @@ enum AnthropicMessages {
                     "type": "tool_use", "id": .string(callID(call.id)), "name": .string(call.name),
                     "input": call.arguments.objectValue.map(JSONValue.object) ?? [:],
                 ]
-            case .image, .toolResult:
+            case .image, .file, .toolResult:
                 return nil
             }
         }
@@ -219,6 +219,8 @@ enum AnthropicMessages {
             return text.isEmpty ? nil : ["type": "text", "text": .string(text)]
         case .image(let image):
             return imageBlock(image)
+        case .file(let file):
+            return ["type": "text", "text": .string(file.mention)]
         case .toolResult(let result):
             var content: [JSONValue] = []
             for item in result.content {

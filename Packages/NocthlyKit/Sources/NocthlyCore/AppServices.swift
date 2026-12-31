@@ -33,6 +33,15 @@ public struct AppServices: Sendable {
     public var storageMover: (any StorageMoving)?
     /// Writes everything out for the person to take away. `nil` where there is nothing to write.
     public var exporter: (any DataExporting)?
+    // What these are for is not on screen where they are `nil`.
+    public var files: (any FileReading)?
+    public var attachments: (any AttachmentsRepository)?
+    public var dictation: (any DictationService)?
+    public var glossary: (any GlossaryRepository)?
+    public var memories: (any MemoryRepository)?
+    public var knowledge: (any KnowledgeService)?
+    public var linkPreviews: (any LinkPreviewing)?
+    public var widgetActions: (any WidgetActing)?
 
     public init(
         notes: any NotesRepository, conversations: any ConversationsRepository, meetings: any MeetingsRepository,
