@@ -75,9 +75,12 @@ extension WidgetModel {
         let list = try #require(try fromText("granola", "granola-meetings.txt"))
         #expect(list.rows.map(\.title) == ["Beta & launch", "1:1"])
         #expect(list.rows[0].subtitle == "Marina Alves (note creator), Theo Brandt")
-        #expect(list.rows[0].trailing == when("2026-01-20T14:00:00Z") && list.rows[1].trailing == "Jan 5, 2026 9:00 AM")
+        #expect(list.rows[0].trailing == when("2026-01-20T14:00:00Z") && list.rows[1].trailing == when("2026-01-05"))
+        #expect(list.rows[1].date == Date(timeIntervalSince1970: 1_767_614_400))
+        #expect(list.rows[0].detail == .meeting(.init(people: ["Marina Alves", "Theo Brandt"])))
         let notes = try #require(try fromText("granola", "granola-meeting.txt"))
         #expect(notes.title == "Beta review" && notes.markdown == "### Decisions\n- Ship on Thursday")
+        #expect(notes.about?.title == "Beta review" && notes.about?.detail == .meeting(.init(people: ["Marina Alves"], decisions: 1)))
         let transcript = widget("granola", structured: ["id": "m1", "title": "1:1", "transcript": [["speaker": "Me", "text": "Hi"], ["text": "Hey"]]])
         #expect(transcript?.markdown == "**Me:** Hi\n\nHey")
     }
@@ -89,8 +92,12 @@ extension WidgetModel {
         #expect(list.rows[1].subtitle == "NOC-7 · Done · Marina Alves" && list.rows[1].trailing == nil)
         #expect(list.rows.map(\.symbol) == ["circle.lefthalf.filled", "checkmark.circle.fill"])
         let issue = try #require(try fromText("linear", "linear-issue.json"))
-        #expect(issue.title == "NOC-142 · Fix the clock" && issue.openURL != nil)
-        #expect(issue.fields.contains("In Review") && issue.fields.contains("bug, ui") && issue.fields.contains("It is wrong. Very wrong."))
+        #expect(issue.title == "NOC-142 · Fix the clock" && issue.openURL != nil && issue.place == "Beta")
+        #expect(issue.markdown == "It is wrong.\nVery wrong." && issue.about?.title == "Fix the clock")
+        #expect(issue.about?.detail == .issue(.init(
+            key: "NOC-142", state: .review, stateName: "In Review", priority: 1, labels: [.init("bug"), .init("ui")],
+            assignees: ["Theo Brandt"], project: "Beta"
+        )))
     }
 
     @Test func slack() throws {
@@ -114,6 +121,7 @@ extension WidgetModel {
         let thread = try #require(try fromText("gmail", "gmail-thread.json"))
         #expect(widget("gmail", tool: "search_threads", structured: ["resultCountEstimate": "0"]) == nil)
         #expect(thread.isThread && thread.title == "Contract" && thread.rows.map(\.title) == ["Marina Alves", "Theo Brandt"])
+        #expect(thread.rows[0].detail == .mail(.init(sender: "Marina Alves", text: "Here it is\n\nMarina")))
     }
 
     @Test func calendar() throws {
@@ -126,7 +134,7 @@ extension WidgetModel {
         let created = widget("google-calendar", structured: ["id": "e", "summary": "Lunch", "start": ["dateTime": "2026-01-23T12:00:00-03:00"], "htmlLink": "https://calendar.google.com/e"])
         #expect(created?.events.count == 1 && created?.title == "Lunch" && created?.openURL != nil)
         let slots = widget("google-calendar", structured: ["timeSlots": [["start": "2026-01-23T12:00:00-03:00", "end": "2026-01-23T13:00:00-03:00"]]])
-        #expect(slots?.rows.count == 1 && slots?.rows[0].title.contains("–") == true)
+        #expect(slots?.events.isEmpty == true && slots?.freeTimes == [DateInterval(start: Date(timeIntervalSince1970: 1_769_180_400), duration: 3600)])
         #expect(widget("google-calendar", structured: ["events": []]) == nil)
         // A free day still comes with the calendar it was looked for in, with or without the empty list.
         let empty: JSONValue = ["summary": "ana@example.com", "timeZone": "America/Sao_Paulo", "accessRole": "owner", "events": []]
@@ -138,7 +146,7 @@ extension WidgetModel {
         let list = try #require(try fromText("google-drive", "drive-files.json"))
         #expect(list.rows.map(\.symbol) == ["tablecells", "photo"] && list.rows[0].subtitle == "Marina Alves")
         let file = widget("google-drive", structured: ["title": "Doc", "fileContent": "# Hi", "viewUrl": "https://docs.google.com/d"])
-        #expect(file?.markdown == "# Hi" && file?.title == "Doc" && file?.openURL != nil)
+        #expect(file?.markdown == "# Hi" && file?.title == "Doc" && file?.openURL != nil && file?.about?.title == "Doc")
     }
 
     @Test func github() throws {
@@ -147,14 +155,15 @@ extension WidgetModel {
         #expect(list.rows.map(\.symbol) == ["smallcircle.filled.circle", "arrow.triangle.pull"])
         #expect(list.rows[0].url?.absoluteString == "https://github.com/acme/app/issues/12")
         let issue = try #require(try fromText("github", "github-issue.json"))
-        #expect(issue.title == "#12 · Crash on launch" && issue.fields.contains("acme/app") && issue.fields.contains("It crashes when it opens."))
+        #expect(issue.title == "#12 · Crash on launch" && issue.place == "acme/app" && issue.markdown == "It crashes when\nit opens.")
     }
 
     @Test func higgsfield() throws {
         let found = try #require(try fromText("higgsfield", "higgsfield.json"))
-        #expect(found.media.map(\.kind) == [.image, .video])
-        #expect(found.media.map(\.url.absoluteString) == ["https://cdn.higgsfield.ai/g1.png", "https://cdn.higgsfield.ai/g2"])
-        #expect(found.media.map(\.caption) == ["a red moon", "a slow pan"])
+        #expect(found.media.map(\.kind) == [.image, .video, .image])
+        #expect(found.media.map(\.url.absoluteString) == ["https://cdn.higgsfield.ai/g1.png", "https://cdn.higgsfield.ai/g2", "job:g3"])
+        #expect(found.media.map(\.caption) == ["a red moon", "a slow pan", nil])
+        #expect(found.media.map(\.state) == [nil, nil, .making(progress: nil)])
     }
 
     @Test(arguments: ConnectionCatalog.entries.map(\.id), [

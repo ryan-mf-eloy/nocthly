@@ -41,19 +41,23 @@ struct WidgetContext {
     var now: Date
     var dates: DateReader
 
-    /// What was searched for, or what the tool is called.
-    var title: String {
-        if let query = call.arguments.text("query", "q", "search", "keywords", "keyword"), query.count <= 80 {
-            return L("Busca: \(query)", "Search: \(query)")
-        }
-        return toolTitle
+    /// What was searched for.
+    var query: String? {
+        call.arguments.text("query", "q", "search", "keywords", "keyword").flatMap { $0.count <= 80 ? $0 : nil }
     }
 
-    func widget(_ content: WidgetModel.Content, title: String? = nil, url: URL? = nil) -> WidgetModel {
+    /// What was searched for, or what the tool is called.
+    var title: String { query.map { L("Busca: \($0)", "Search: \($0)") } ?? toolTitle }
+
+    /// What to say beside the name of the service about things that speak for themselves: where they all are, else
+    /// what was searched for, else nothing. The name of a tool helps nobody there.
+    func place(_ common: String?) -> String? { common.map { clipped($0, 80) } ?? (query == nil ? "" : nil) }
+
+    func widget(_ content: WidgetModel.Content, title: String? = nil, url: URL? = nil, place: String? = nil) -> WidgetModel {
         let name = ConnectionCatalog.entry(id: connection.catalogID)?.name ?? connection.name
         return WidgetModel(
             title: clipped(title ?? self.title, 160), serviceName: name, serviceID: connection.catalogID,
-            content: content, openURL: url
+            content: content, openURL: url, place: place
         )
     }
 
@@ -63,14 +67,23 @@ struct WidgetContext {
         return widget(.document(markdown: clipped(markdown, Self.documentLimit)), title: title, url: url)
     }
 
-    func list(_ rows: [WidgetModel.Row], title: String? = nil, url: URL? = nil) -> WidgetModel? {
-        guard !rows.isEmpty else { return nil }
-        return widget(.list(unique(rows)), title: title, url: url)
+    /// One thing with its text, which may be empty.
+    func page(_ about: WidgetModel.Row, _ markdown: String, title: String? = nil, url: URL? = nil, place: String? = nil) -> WidgetModel {
+        let markdown = clipped(markdown.trimmingCharacters(in: .whitespacesAndNewlines), Self.documentLimit)
+        var made = widget(.document(markdown: markdown), title: title ?? about.title, url: url ?? about.url, place: place)
+        made.about = about
+        made.about?.title = clipped(about.title, 200)
+        return made
     }
 
-    func thread(_ rows: [WidgetModel.Row], title: String? = nil, url: URL? = nil) -> WidgetModel? {
+    func list(_ rows: [WidgetModel.Row], title: String? = nil, url: URL? = nil, place: String? = nil) -> WidgetModel? {
         guard !rows.isEmpty else { return nil }
-        return widget(.thread(unique(rows)), title: title, url: url)
+        return widget(.list(unique(rows)), title: title, url: url, place: place)
+    }
+
+    func thread(_ rows: [WidgetModel.Row], title: String? = nil, url: URL? = nil, place: String? = nil) -> WidgetModel? {
+        guard !rows.isEmpty else { return nil }
+        return widget(.thread(unique(rows)), title: title, url: url, place: place)
     }
 
     func fields(_ fields: [WidgetModel.Field?], title: String? = nil, url: URL? = nil) -> WidgetModel? {
@@ -85,6 +98,8 @@ struct WidgetContext {
 
     /// The date in `value` for the end of a row.
     func when(_ value: JSONValue?) -> String? { dates.read(value).map { dates.short($0, now: now) } }
+
+    func date(_ value: JSONValue?) -> Date? { dates.read(value)?.date }
 
     /// SwiftUI needs different ids, and servers repeat them or leave them out.
     private func unique(_ rows: [WidgetModel.Row]) -> [WidgetModel.Row] {

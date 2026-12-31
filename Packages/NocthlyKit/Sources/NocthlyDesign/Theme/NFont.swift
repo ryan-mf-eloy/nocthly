@@ -41,6 +41,11 @@ public nonisolated enum NTypeface: Sendable {
         NSFont(name: monoName(weight), size: size) ?? .monospacedSystemFont(ofSize: size, weight: weight == .regular ? .regular : .semibold)
     }
 
+    /// The file of a weight, for what does not draw with the fonts of this process, such as a web page.
+    public static func file(_ weight: Weight = .regular, isMono: Bool = false) -> URL? {
+        Bundle.module.url(forResource: "\(isMono ? "GeistMono" : "Geist")-\(weight.rawValue)", withExtension: "ttf", subdirectory: "Fonts")
+    }
+
     /// Registers the files for this process, once, before the first font is made. Without them macOS uses its own font.
     static let isReady: Bool = {
         // macOS thickens letters on screens of any density unless the app says no. White on black it makes every weight

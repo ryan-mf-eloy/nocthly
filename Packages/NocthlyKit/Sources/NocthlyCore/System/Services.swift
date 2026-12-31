@@ -42,10 +42,13 @@ public struct CalendarEvent: Codable, Hashable, Identifiable, Sendable {
     public var colorHex: String
     public var attendees: [String]
     public var joinURL: URL?
+    public var location: String?
+    /// The event in its calendar.
+    public var url: URL?
 
     public init(
         id: String, title: String, start: Date, end: Date, isAllDay: Bool = false, calendarName: String = "",
-        colorHex: String = "#7C7CFF", attendees: [String] = [], joinURL: URL? = nil
+        colorHex: String = "#7C7CFF", attendees: [String] = [], joinURL: URL? = nil, location: String? = nil, url: URL? = nil
     ) {
         self.id = id
         self.title = title
@@ -56,6 +59,8 @@ public struct CalendarEvent: Codable, Hashable, Identifiable, Sendable {
         self.colorHex = colorHex
         self.attendees = attendees
         self.joinURL = joinURL
+        self.location = location
+        self.url = url
     }
 }
 

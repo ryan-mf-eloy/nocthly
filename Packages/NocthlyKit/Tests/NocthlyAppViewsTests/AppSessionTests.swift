@@ -124,7 +124,6 @@ struct AppSessionTests {
         #expect(stage.session.stage == .loading)
         try stage.page.introduce()
         #expect(stage.session.stage == .shown)
-        #expect(stage.session.hasBorder)
         #expect(try stage.page.heard("ui/notifications/tool-input"))
         #expect(try stage.page.heard("ui/notifications/tool-result", "done"))
         await stage.leave()

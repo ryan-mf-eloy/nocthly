@@ -46,23 +46,86 @@ nonisolated struct WidgetFormat {
         return "\(start) – \(event.end.formatted(style().hour().minute()))"
     }
 
-    /// From ten minutes before the start until the end.
-    func isJoinable(_ event: CalendarEvent) -> Bool {
-        !event.isAllDay && event.start.addingTimeInterval(-600) <= now && now < event.end
+    /// A mark on the line of time: "14h", "2 PM".
+    func hour(_ date: Date) -> String {
+        let hour = date.formatted(style().hour())
+        return hour.allSatisfy(\.isNumber) ? "\(Int(hour) ?? 0)h" : hour
+    }
+
+    func clock(_ date: Date) -> String { date.formatted(style().hour().minute()) }
+
+    /// "15:30 às 16:30", "3:30 – 4:30 PM".
+    func hours(from start: Date, to end: Date) -> String {
+        guard end > start else { return clock(start) }
+        return locale.language.languageCode == .portuguese
+            ? "\(clock(start)) às \(clock(end))"
+            : (start..<end).formatted(intervalStyle.hour().minute())
+    }
+
+    /// "45 min", "1 h", "1 h 30".
+    func length(from start: Date, to end: Date) -> String {
+        let minutes = Int((end.timeIntervalSince(start) / 60).rounded())
+        if minutes < 60 { return "\(minutes) min" }
+        return minutes % 60 == 0 ? "\(minutes / 60) h" : "\(minutes / 60) h \(minutes % 60)"
+    }
+
+    /// "quinta, 31"
+    func heading(ofDay day: Date) -> String {
+        let weekday = day.formatted(style().weekday(.wide)).replacingOccurrences(of: "-feira", with: "")
+        let isThisMonth = calendar.isDate(day, equalTo: now, toGranularity: .month)
+            || abs(calendar.dateComponents([.day], from: now, to: day).day ?? 99) < 7
+        return isThisMonth
+            ? "\(weekday), \(calendar.component(.day, from: day))"
+            : "\(weekday), \(short(day))"
+    }
+
+    /// With whatever it takes to be sure of the day: "sexta, 23 de janeiro", "sexta, 22 de janeiro de 2027".
+    func wholeDay(_ day: Date) -> String {
+        var style = style().weekday(.wide).day().month(.wide)
+        if !calendar.isDate(day, equalTo: now, toGranularity: .year) { style = style.year() }
+        return day.formatted(style).replacingOccurrences(of: "-feira", with: "")
+    }
+
+    /// "qui", "Thu".
+    func weekday(_ day: Date) -> String {
+        day.formatted(style().weekday(.abbreviated)).trimmingCharacters(in: CharacterSet(charactersIn: "."))
+    }
+
+    /// How long ago, in the fewest words: "hoje", "ontem", "seg", "21 jan".
+    func ago(_ date: Date) -> String {
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)).day ?? 0
+        switch days {
+        case 0: return L("hoje", "today")
+        case 1: return L("ontem", "yesterday")
+        case -1: return L("amanhã", "tomorrow")
+        case 2..<7: return weekday(date)
+        default: return short(date)
+        }
+    }
+
+    /// "21 jan", "21 jan 2025"
+    private func short(_ day: Date) -> String {
+        let style = style().day().month(.abbreviated)
+        return day.formatted(calendar.isDate(day, equalTo: now, toGranularity: .year) ? style : style.year())
+            .replacingOccurrences(of: ".", with: "").replacingOccurrences(of: " de ", with: " ")
+    }
+
+    /// The hour today, otherwise the day.
+    func moment(_ date: Date) -> String { calendar.isDate(date, inSameDayAs: now) ? clock(date) : ago(date) }
+
+    /// "0:08", "3:12", "1:02:40"
+    static func time(ofSeconds seconds: Double) -> String {
+        let total = seconds.isFinite ? max(Int(min(seconds, 360_000).rounded()), 0) : 0
+        func two(_ number: Int) -> String { number < 10 ? "0\(number)" : "\(number)" }
+        return total >= 3600
+            ? "\(total / 3600):\(two(total / 60 % 60)):\(two(total % 60))"
+            : "\(total / 60):\(two(total % 60))"
     }
 
     /// "Ana, Bruno +3"
     static func people(_ names: [String], limit: Int = 2) -> String {
         let shown = names.prefix(limit).joined(separator: ", ")
         return names.count > limit ? "\(shown) +\(names.count - limit)" : shown
-    }
-
-    /// Up to two letters: the first and the last name.
-    static func initials(of name: String) -> String {
-        let words = name.split { !$0.isLetter && !$0.isNumber }
-        guard let first = words.first?.first else { return "?" }
-        guard words.count > 1, let last = words.last?.first else { return String(first).uppercased() }
-        return (String(first) + String(last)).uppercased()
     }
 
     /// Cells of a table result as a table to draw. Columns that hold only numbers line up on the right.
@@ -85,6 +148,10 @@ nonisolated struct WidgetFormat {
 
     static func isNumber(_ text: String) -> Bool {
         text.contains(where: \.isNumber) && text.allSatisfy { $0.isNumber || " .,-+%$€£R/:".contains($0) }
+    }
+
+    private var intervalStyle: Date.IntervalFormatStyle {
+        Date.IntervalFormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
     }
 
     private func style() -> Date.FormatStyle {

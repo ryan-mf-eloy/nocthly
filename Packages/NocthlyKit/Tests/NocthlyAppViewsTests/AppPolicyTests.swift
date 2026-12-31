@@ -113,6 +113,13 @@ struct AppLookTests {
         #expect(AppTheme.variables.values.allSatisfy { !$0.contains(";") && !$0.contains("<") })
     }
 
+    /// A page without network gets the letters of the interface from its own origin, and nothing else from there.
+    @Test func everyFontThatPagesAskForIsServed() {
+        let asked = AppTheme.baseStyle.matches(of: /url\((\/nocthly\/[^)]+)\)/).map { String($0.1) }
+        #expect(asked.count == 4 && Set(asked) == Set(AppTheme.fonts.keys))
+        #expect(AppTheme.fonts.values.allSatisfy { $0.isFileURL && FileManager.default.fileExists(atPath: $0.path) })
+    }
+
     @Test func scriptsTalkToTheHandlersThatExist() {
         #expect(AppScripts.controls.contains("messageHandlers?.\(AppScripts.controlsHandlerName)"))
     }

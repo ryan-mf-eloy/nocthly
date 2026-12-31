@@ -4,7 +4,7 @@ import SwiftUI
 
 /// The states of an app that are not its page, which only a real web view can draw.
 public enum AppViewScenes {
-    private static let size = CGSize(width: 560, height: 176)
+    private static let size = CGSize(width: NotchLayout.panelWidth, height: 116)
 
     public static func all() -> [SnapshotScene] {
         [
@@ -23,10 +23,19 @@ public enum AppViewScenes {
 
     private static func scene(_ name: String, _ stage: AppSession.Stage) -> SnapshotScene {
         SnapshotScene("app-view-\(name)", size: size) {
-            NCard { AppStageView(stage: stage) {} }
-                .padding(NTheme.Space.xl)
+            WidgetView(widget: widget) { _ in }
+                .environment(\.widgetAppView) { _ in AnyView(AppStageView(stage: stage) {}) }
+                .padding(NTheme.Space.inset)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .nocthlyEnvironment()
         }
+    }
+
+    private static var widget: WidgetModel {
+        WidgetModel(
+            title: L("Quadro da semana", "Board of the week"), serviceName: "Notion", serviceID: "notion",
+            content: .app(connectionID: UUID(), resourceURI: "ui://notion/board", input: .null, result: ToolResult(callID: "1", content: []))
+        )
     }
 
     private static func question(_ name: String, _ question: AppSession.Question) -> SnapshotScene {

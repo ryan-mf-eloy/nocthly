@@ -68,7 +68,7 @@ enum AppScripts {
           const style = `
             :host { all: initial; position: fixed; inset: auto; margin: 0; padding: 0; border: 0; background: none;
               overflow: visible; pointer-events: auto; z-index: 2147483647; color-scheme: dark;
-              font: 400 13px/1.3 -apple-system, system-ui, sans-serif; -webkit-user-select: none; user-select: none; }
+              font: 400 13px/1.3 Geist, -apple-system, system-ui, sans-serif; -webkit-user-select: none; user-select: none; }
             .box { box-sizing: border-box; background: rgb(28, 28, 30); color: #fff; border: 1px solid rgba(255, 255, 255, .12);
               border-radius: 10px; box-shadow: 0 8px 28px rgba(0, 0, 0, .55); animation: appear .12s ease-out; }
             .list { padding: 4px; overflow-y: auto; overscroll-behavior: contain; }

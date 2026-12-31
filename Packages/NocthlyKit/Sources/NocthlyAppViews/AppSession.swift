@@ -64,7 +64,6 @@ final class AppSession {
 
     private(set) var stage = Stage.loading
     private(set) var question: Question?
-    private(set) var hasBorder = false
     private(set) var contentHeight = AppPolicy.initialHeight
     private(set) var floatingHeight: CGFloat = 0
     private var visit: Visit?
@@ -102,7 +101,6 @@ final class AppSession {
             let host = MCPAppHost(
                 theme: .dark, styles: AppTheme.variables, width: width, maxHeight: Double(surroundings.maximumHeight), tool: tool
             )
-            hasBorder = resource.prefersBorder
             let visit = Visit(page: surroundings.makePage(), bridge: MCPAppBridge(host: host, input: input, result: result))
             self.visit = visit
             await stay(in: visit, resource)
