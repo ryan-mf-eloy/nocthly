@@ -11,7 +11,8 @@ import Testing
     /// A flow with every neighbour replaced.
     @MainActor
     final class Bench {
-        let folder = TemporaryFolder()
+        /// The general folder, and this Mac for when it is not there.
+        let folder = TemporaryFolder(), mac = TemporaryFolder()
         let capture: FakeCapture
         let stage = FakeStage()
         let system = FakeSystem()
@@ -26,7 +27,7 @@ import Testing
         let flow: CaptureFlow
 
         init(screen: PermissionStatus = .granted, repository: (any CapturesRepository)? = nil, holdsPauses: Bool = false) {
-            capture = FakeCapture(folder: folder.url)
+            capture = FakeCapture(mac: mac.url) { [reader = settings.reader] in reader().storageFolder }
             settings.settings.storage.folder = folder.url
             permissions = FakePermissions(screen: screen)
             var services = AppServices.demo()
@@ -69,6 +70,12 @@ import Testing
             try await drawArea()
             flow.picker?.confirm()
             #expect(await eventually { flow.isRecording })
+        }
+
+        /// Something in its place that no file can go into.
+        func breakFolder(_ url: URL) throws {
+            try FileManager.default.removeItem(at: url)
+            try Data().write(to: url)
         }
 
         func press(_ id: CapturePeeks.ActionID) throws {
@@ -267,8 +274,20 @@ import Testing
         try await bench.drawArea()
         #expect(await eventually { bench.peek != nil })
         let item = try #require(bench.captures.captures(limit: 1).first)
-        #expect(item.fileURL.deletingLastPathComponent().lastPathComponent == bench.folder.url.lastPathComponent)
+        #expect(item.fileURL.path.contains(bench.folder.url.lastPathComponent))
         #expect(bench.actions == [.reveal])
+        #expect(bench.capture.fallbacks.withLock { $0 } == 0, "the general folder is fine")
+    }
+
+    @Test func aDriveThatIsGoneIsToldOnce() async throws {
+        let bench = Bench()
+        try bench.breakFolder(bench.folder.url)
+        bench.flow.beginScreenshot()
+        try await bench.drawArea()
+        #expect(await eventually { bench.peek != nil })
+        #expect(bench.captures.captures(limit: 1).first?.fileURL.path.contains(bench.mac.url.lastPathComponent) == true)
+        #expect(bench.capture.fallbacks.withLock { $0 } == 1)
+        #expect(bench.actions == [.open, .text, .ask], "the app tells about the folder already")
     }
 
     @Test func capturesGoToTheGeneralFolderUnlessTheyHaveTheirOwn() async throws {
@@ -308,6 +327,24 @@ import Testing
         #expect(!bench.notch.state.isExpanded, "the panel of the first capture is not remembered by the second")
     }
 
+    @Test func thePanelStaysAwayFromTheNextCapture() async throws {
+        // The first one is still being kept when the second begins.
+        let slow = SlowCaptures()
+        let bench = Bench(repository: slow)
+        bench.notch.send(.open(.assistant(conversation: nil)))
+        bench.flow.beginScreenshot()
+        try await bench.drawArea()
+        #expect(await eventually { bench.flow.phase == .idle })
+        bench.flow.beginScreenshot(.window)
+        _ = try await bench.choosing()
+        slow.isHeld.withLock { $0 = false }
+        #expect(await eventually { bench.peek != nil })
+        #expect(!bench.notch.state.isExpanded)
+        #expect(bench.stage.showsOverlays)
+        bench.flow.cancel()
+        #expect(bench.notch.state.isExpanded, "and comes back after it")
+    }
+
     @Test func aSlowPictureDoesNotKeepTheOverlayUp() async throws {
         let bench = Bench()
         bench.capture.state.withLock { $0.holdsStills = true }
@@ -321,8 +358,8 @@ import Testing
 
     @Test func aPictureThatCannotBeSavedGoesToTheClipboard() async throws {
         let bench = Bench()
-        try FileManager.default.removeItem(at: bench.folder.url)
-        try Data().write(to: bench.folder.url)
+        try bench.breakFolder(bench.folder.url)
+        try bench.breakFolder(bench.mac.url)
         bench.settings.settings.capture.copiesToClipboard = false
         bench.flow.beginScreenshot()
         try await bench.drawArea()
@@ -375,6 +412,57 @@ import Testing
         bench.flow.beginScreenshot()
         #expect(await eventually { bench.peek != nil })
         #expect(bench.actions.contains(.allowScreen))
+    }
+
+    @Test func theCaptureGoesOnOnceItIsAllowed() async throws {
+        let bench = Bench(screen: .unknown)
+        bench.capture.state.withLock { $0.windows = .failure(.screenPermissionDenied) }
+        bench.flow.beginScreenshot(.window)
+        #expect(await eventually { bench.actions == [.allowScreen] })
+        bench.capture.state.withLock { $0.windows = .success([]) }
+        try bench.press(.allowScreen)
+        #expect(try await bench.choosing().mode == .window)
+        #expect(bench.flow.picker?.purpose == .screenshot)
+    }
+
+    @Test func aRecordingGoesOnOnceTheScreenIsAllowed() async throws {
+        let bench = Bench()
+        bench.capture.state.withLock { $0.start = .screenPermissionDenied }
+        bench.flow.beginRecording()
+        try await bench.drawArea()
+        bench.flow.picker?.confirm()
+        #expect(await eventually { bench.actions == [.allowScreen] && bench.flow.phase == .idle })
+        try bench.press(.allowScreen)
+        #expect(try await bench.choosing().purpose == .recording)
+    }
+
+    @Test func aRecordingGoesOnOnceTheMicrophoneIsAllowed() async throws {
+        let bench = Bench()
+        bench.settings.settings.capture.recordsMicrophone = true
+        bench.capture.state.withLock { $0.start = .microphonePermissionDenied }
+        bench.flow.beginRecording(.screen)
+        _ = try await bench.choosing()
+        bench.flow.picker?.confirm()
+        #expect(await eventually { bench.actions.contains(.allowMicrophone) && bench.flow.phase == .idle })
+        try bench.press(.allowMicrophone)
+        let picker = try await bench.choosing()
+        #expect(picker.purpose == .recording)
+        #expect(picker.mode == .screen)
+    }
+
+    @Test func anAnswerDoesNotStopWhatThePersonBeganMeanwhile() async throws {
+        let bench = Bench(screen: .unknown)
+        bench.capture.state.withLock { $0.windows = .failure(.screenPermissionDenied) }
+        bench.flow.beginScreenshot()
+        #expect(await eventually { bench.actions == [.allowScreen] })
+        bench.capture.state.withLock { $0.windows = .success([]) }
+        try bench.press(.allowScreen)
+        bench.flow.beginScreenshot(.window)
+        _ = try await bench.choosing()
+        #expect(await eventually { bench.permissions.requested.withLock(\.count) == 1 })
+        try await Task.sleep(for: .milliseconds(20))
+        #expect(bench.flow.phase == .choosing)
+        #expect(bench.flow.picker?.mode == .window)
     }
 
     @Test func anAreaCanBeCapturedWithoutTheListOfWindows() async throws {
@@ -519,6 +607,37 @@ import Testing
         #expect(bench.capture.state.withLock(\.started) == [Self.area, Self.area])
     }
 
+    @Test func aRecordingStartsWithoutTheDrive() async throws {
+        let bench = Bench()
+        try bench.breakFolder(bench.folder.url)
+        try await bench.startRecording()
+        #expect(bench.capture.state.withLock(\.recordingFolder) == bench.mac.url)
+        #expect(bench.capture.fallbacks.withLock { $0 } == 1)
+        #expect(bench.peek == nil)
+    }
+
+    @Test func aRecordingStartsWithoutItsOwnFolder() async throws {
+        let bench = Bench()
+        let gone = bench.folder.url.appending(path: "not-a-folder")
+        try Data().write(to: gone)
+        bench.settings.settings.capture.folder = gone
+        let item = try bench.folder.recording()
+        try await bench.startRecording()
+        #expect(bench.capture.state.withLock(\.recordingFolder)?.path.contains(bench.folder.url.lastPathComponent) == true)
+        bench.capture.state.withLock { $0.stop = .success(item) }
+        bench.flow.stopRecording()
+        #expect(await eventually { bench.peek?.title == CapturePeeks.savedElsewhere(item).title && !bench.flow.isRecording })
+        #expect(bench.settings.settings.capture.folder == gone, "it can come back")
+
+        // The next one, with the folder back, has nothing to tell.
+        try FileManager.default.removeItem(at: gone)
+        let next = try bench.folder.recording(named: "outra")
+        bench.capture.state.withLock { $0.stop = .success(next) }
+        try await bench.startRecording()
+        bench.flow.stopRecording()
+        #expect(await eventually { bench.peek?.title == CapturePeeks.recording(next).title })
+    }
+
     @Test func aRecordingThatEndsByItselfIsKeptAndExplained() async throws {
         let bench = Bench()
         let item = try bench.folder.recording()
@@ -627,6 +746,28 @@ import Testing
         #expect(bench.notch.state.phase == .expanded(.captures(capture: id)))
     }
 
+    @Test func quittingAsksAboutWhatIsOpenInThePanel() throws {
+        let bench = Bench()
+        let item = try bench.folder.screenshot(width: 400, height: 300)
+        let model = AnnotationEditorModel(
+            item: item, image: TestImage.captured(400, 300, scale: 1), services: .demo(), settings: bench.settings, notch: bench.notch,
+            drafts: bench.drafts, memory: EditorMemory(defaults: nil)
+        )
+        bench.notch.send(.open(.captures(capture: item.id)))
+        model.appear()
+        #expect(bench.flow.unsavedEditors == 0)
+        model.choose(.rectangle)
+        _ = model.pointerDown(at: CGPoint(x: 50, y: 50))
+        model.pointerDragged(to: CGPoint(x: 150, y: 120))
+        model.pointerUp()
+        #expect(bench.flow.unsavedEditors == 1)
+        model.disappear()
+        #expect(bench.flow.unsavedEditors == 1, "now it is a draft")
+        bench.notch.send(.close)
+        bench.flow.reviewDrafts()
+        #expect(bench.notch.state.route == .captures(capture: item.id))
+    }
+
     @Test func doneInTheWindowSaysThatTheImageIsReady() async throws {
         let bench = Bench()
         let item = try bench.folder.screenshot()
@@ -694,6 +835,22 @@ import Testing
         editor.undo()
         await editor.save()
         #expect(bench.system.images.count == 2, "what the person copied later stays")
+    }
+
+    /// It comes from the screen of the video, after the panel closed.
+    @Test func theNoticeOfACutWorks() async throws {
+        let bench = Bench()
+        let item = try bench.folder.recording()
+        bench.captures.save(item)
+        bench.notch.send(.show(CapturePeeks.cut(item)))
+        try bench.press(.copy)
+        #expect(await eventually { bench.copied.withLock { $0 } == [item.fileURL] })
+        bench.notch.send(.show(CapturePeeks.cut(item)))
+        try bench.press(.reveal)
+        #expect(await eventually { bench.system.revealed == [item.fileURL] })
+        bench.notch.send(.show(CapturePeeks.cut(item)))
+        try bench.press(.open)
+        #expect(await eventually { bench.notch.state.isExpanded && bench.notch.state.route == .captures(capture: item.id) })
     }
 
     @Test func otherNoticesAreNotItsBusiness() {

@@ -26,7 +26,7 @@ extension CaptureError: LocalizedError {
         case .screenPermissionDenied:
             L("O macOS não liberou a Gravação de Tela para o Nocthly.", "macOS has not allowed Screen Recording for Nocthly.")
         case .microphonePermissionDenied:
-            L("O microfone não está liberado. Libere nos Ajustes do Sistema ou grave sem ele.",
+            L("O Nocthly não pode usar o microfone. Permita nos Ajustes do Sistema ou grave sem ele.",
               "The microphone is not allowed. Allow it in System Settings or record without it.")
         case .windowUnavailable:
             L("Essa janela não está mais aberta.", "That window is no longer open.")

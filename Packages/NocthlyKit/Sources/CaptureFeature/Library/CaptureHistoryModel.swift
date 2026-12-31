@@ -327,9 +327,13 @@ final class CaptureHistoryModel {
         selectNeighbour(of: item)
         do {
             try await services.captures.delete(id: item.id, deletingFile: false)
-            let services = services
+            // Nothing can open it any more, and quitting would still ask about its changes.
+            let draft = drafts[item.id]
+            drafts.remove(item.id)
+            let (services, drafts) = (services, drafts)
             let message = L("Fora da lista. O arquivo ficou na pasta.", "Off the list. The file is still in its folder.")
             toast = NToastItem(message, duration: 6) {
+                if let draft { drafts.keep(draft, for: item.id) }
                 Task { try? await services.captures.save(item) }
             }
         } catch { fail(error) }
@@ -367,12 +371,18 @@ final class CaptureHistoryModel {
         } catch { fail(error) }
     }
 
+    /// Says so when it is not there: nothing is being saved, so this Mac is no answer.
     func openFolder(of settings: AppSettings) {
         let files = (services.capture as? any DetailedCaptureService)?.files ?? CaptureFiles()
-        let capture = settings.captureWithFolder
         // A drive that is stuck takes seconds to answer, so not here.
         Task {
-            do { services.system.open(try await Task.detached { try files.folder(for: capture) }.value) } catch { fail(error) }
+            do {
+                services.system.open(try await Task.detached {
+                    var capture = settings.capture
+                    capture.folder = settings.folder(for: .captures)
+                    return try files.folder(for: capture)
+                }.value)
+            } catch { fail(error) }
         }
     }
 

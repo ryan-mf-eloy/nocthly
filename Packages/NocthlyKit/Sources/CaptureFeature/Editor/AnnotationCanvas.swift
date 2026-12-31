@@ -158,37 +158,46 @@ final class AnnotationCanvasView: NSView, NSTextViewDelegate, TakesFingers {
         context.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.6))
         for part in shade where part.width > 0 && part.height > 0 { context.fill(part.offsetBy(dx: image.minX, dy: image.minY)) }
 
-        context.setStrokeColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.28))
-        context.setLineWidth(1)
+        let thirds = CGMutablePath()
         for third in 1...2 {
             let x = (rect.minX + rect.width * CGFloat(third) / 3).rounded() + 0.5
             let y = (rect.minY + rect.height * CGFloat(third) / 3).rounded() + 0.5
-            context.move(to: CGPoint(x: x, y: rect.minY))
-            context.addLine(to: CGPoint(x: x, y: rect.maxY))
-            context.move(to: CGPoint(x: rect.minX, y: y))
-            context.addLine(to: CGPoint(x: rect.maxX, y: y))
+            thirds.move(to: CGPoint(x: x, y: rect.minY))
+            thirds.addLine(to: CGPoint(x: x, y: rect.maxY))
+            thirds.move(to: CGPoint(x: rect.minX, y: y))
+            thirds.addLine(to: CGPoint(x: rect.maxX, y: y))
         }
-        context.strokePath()
-        context.setStrokeColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.9))
-        context.stroke(rect, width: 1)
+        draw(thirds, width: 1, opacity: 0.28, in: context)
+        draw(CGPath(rect: rect, transform: nil), width: 1, opacity: 0.9, in: context)
 
         // Heavier corners and middles are the places to grab.
-        context.setLineWidth(3)
+        let grips = CGMutablePath()
         let arm = min(18, rect.width / 4, rect.height / 4)
         for corner in RectHandle.corners {
             let point = corner.position(in: rect)
             let inward = CGPoint(x: point.x < rect.midX ? arm : -arm, y: point.y < rect.midY ? arm : -arm)
-            context.move(to: CGPoint(x: point.x, y: point.y + inward.y))
-            context.addLine(to: point)
-            context.addLine(to: CGPoint(x: point.x + inward.x, y: point.y))
+            grips.move(to: CGPoint(x: point.x, y: point.y + inward.y))
+            grips.addLine(to: point)
+            grips.addLine(to: CGPoint(x: point.x + inward.x, y: point.y))
         }
         for side in RectHandle.allCases where !side.isCorner {
             let point = side.position(in: rect)
             let isVertical = side == .left || side == .right
-            context.move(to: CGPoint(x: point.x - (isVertical ? 0 : arm / 2), y: point.y - (isVertical ? arm / 2 : 0)))
-            context.addLine(to: CGPoint(x: point.x + (isVertical ? 0 : arm / 2), y: point.y + (isVertical ? arm / 2 : 0)))
+            grips.move(to: CGPoint(x: point.x - (isVertical ? 0 : arm / 2), y: point.y - (isVertical ? arm / 2 : 0)))
+            grips.addLine(to: CGPoint(x: point.x + (isVertical ? 0 : arm / 2), y: point.y + (isVertical ? arm / 2 : 0)))
         }
-        context.strokePath()
+        draw(grips, width: 4, opacity: 1, in: context)
+    }
+
+    /// White, over a wider dark line.
+    private func draw(_ path: CGPath, width: CGFloat, opacity: CGFloat, in context: CGContext) {
+        for isUnder in [true, false] {
+            let tone: CGFloat = isUnder ? 0 : 1
+            context.addPath(path)
+            context.setStrokeColor(CGColor(srgbRed: tone, green: tone, blue: tone, alpha: isUnder ? opacity * 0.4 : opacity))
+            context.setLineWidth(isUnder ? width + 2 : width)
+            context.strokePath()
+        }
     }
 
     // MARK: Pointer

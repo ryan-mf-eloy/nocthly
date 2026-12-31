@@ -65,12 +65,18 @@ struct CaptureTile: View {
             .overlay(alignment: .bottomLeading) { duration }
             .overlay(alignment: .topTrailing) { unsaved }
             .clipShape(shape)
-            .overlay { shape.strokeBorder(border, lineWidth: isCurrent || isPicked ? 2 : NTheme.hairline) }
+            .overlay { edge }
             .contentShape(shape)
     }
 
-    private var border: Color {
-        isCurrent || isPicked ? NTheme.textPrimary : NTheme.line
+    /// The dark line inside the white one keeps it visible on a white picture.
+    @ViewBuilder private var edge: some View {
+        if isCurrent || isPicked {
+            shape.inset(by: 2).strokeBorder(.black.opacity(0.7), lineWidth: 2)
+            shape.strokeBorder(NTheme.textPrimary, lineWidth: 2)
+        } else {
+            shape.strokeBorder(NTheme.line, lineWidth: NTheme.hairline)
+        }
     }
 
     @ViewBuilder private var picture: some View {
@@ -142,6 +148,7 @@ struct CaptureTile: View {
                 if isPicked { NCheckmark(size: 9, color: NTheme.textOnLight) }
             }
             .frame(width: 18, height: 18)
+            .background { Circle().inset(by: -2).fill(.black.opacity(isPicked ? 0.7 : 0)) }
             .frame(width: NTheme.minimumTarget, height: NTheme.minimumTarget)
             .contentShape(Rectangle())
         }

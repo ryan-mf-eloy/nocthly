@@ -200,7 +200,7 @@ import Testing
 @Suite struct AnnotationEditorModelTests {
     @MainActor
     private final class Bench {
-        let folder = TemporaryFolder()
+        let folder = TemporaryFolder(), mac = TemporaryFolder()
         let capture: FakeCapture
         let captures = DemoCaptures()
         let notes = DemoNotes([])
@@ -216,7 +216,7 @@ import Testing
         var finishes = 0
 
         init(width: Int = 400, height: Int = 300) throws {
-            capture = FakeCapture(folder: folder.url)
+            capture = FakeCapture(mac: mac.url) { [reader = settings.reader] in reader().storageFolder }
             settings.settings.storage.folder = folder.url
             item = try folder.screenshot(width: width, height: height, text: "old words")
             captures.save(item)
@@ -554,6 +554,38 @@ import Testing
         #expect(bench.finishes == 0)
         #expect(bench.model.isDirty)
         #expect(bench.model.toast != nil)
+    }
+
+    /// Any click outside closes the panel, also right after "Pronto".
+    @Test func doneIsToldAfterThePanelCloses() async throws {
+        let bench = try Bench()
+        bench.draw(.rectangle)
+        bench.model.disappear()
+        await bench.model.finish()
+        #expect(bench.finishes == 0, "leaving the editor would open the panel again")
+        #expect(bench.notch.state.peeks.map(\.title) == [CapturePeeks.edited(bench.item).title])
+        #expect(bench.system.images.count == 1)
+        #expect(!bench.drafts.contains(bench.item.id))
+    }
+
+    @Test func aFailureAfterThePanelClosesIsNotSilent() async throws {
+        let bench = try Bench()
+        bench.draw(.rectangle)
+        bench.model.disappear()
+        try FileManager.default.removeItem(at: bench.folder.url)
+        await bench.model.finish()
+        #expect(bench.notch.state.peeks.map(\.title) == [CapturePeeks.notFinished(CaptureFileError.missing).title])
+        #expect(bench.drafts.contains(bench.item.id), "the work waits")
+    }
+
+    @Test func aCopyInAnotherFolderSaysSo() async throws {
+        let bench = try Bench()
+        let gone = bench.mac.url.appending(path: "not-a-folder")
+        try Data().write(to: gone)
+        bench.settings.settings.capture.folder = gone
+        await bench.model.saveCopy()
+        let copy = try #require(bench.captures.captures(limit: 9).first { $0.id != bench.item.id })
+        #expect(bench.model.toast?.message == CapturePeeks.savedElsewhere(copy).title)
     }
 
     @Test func aFailedSaveKeepsTheWork() async throws {

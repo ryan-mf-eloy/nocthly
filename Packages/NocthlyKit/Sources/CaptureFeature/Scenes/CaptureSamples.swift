@@ -94,7 +94,7 @@ struct CaptureSamples {
                 FoundWord(text: L("Fatura 2041", "Invoice 2041"), box: CGRect(x: 0.05, y: 0.155, width: 0.225, height: 0.075)),
             ],
             shots[2].item.fileURL: [
-                FoundWord(text: L("fatura", "invoice"), box: CGRect(x: 0.42, y: 0.488, width: 0.13, height: 0.055)),
+                FoundWord(text: L("fatura", "invoice"), box: CGRect(x: 0.385, y: 0.41, width: 0.14, height: 0.055)),
             ],
         ]
         return WordFinder { places[$0] ?? [] }

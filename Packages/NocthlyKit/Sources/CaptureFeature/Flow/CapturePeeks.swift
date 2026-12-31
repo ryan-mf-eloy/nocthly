@@ -82,13 +82,13 @@ enum CapturePeeks {
         )
     }
 
-    /// The chosen folder is gone, so the capture went to the standard one.
+    /// The folder chosen for captures is gone, so this one went to the general folder, which can be in a drive.
     static func savedElsewhere(_ item: CaptureItem) -> Peek {
-        let folder = item.fileURL.deletingLastPathComponent().lastPathComponent
+        let folder = item.fileURL.deletingLastPathComponent().pathComponents.suffix(2).joined(separator: "/")
         return Peek(
             symbol: "folder.badge.questionmark", title: L("Salva em outra pasta", "Saved to another folder"),
-            message: L("A pasta escolhida não está disponível. Usei “\(folder)”, em Imagens.",
-                       "The folder you chose is not available. I used “\(folder)” in Pictures."),
+            message: L("A pasta escolhida não está disponível. Usei “\(folder)”.",
+                       "The folder you chose is not available. I used “\(folder)”."),
             actions: [action(.reveal, L("Mostrar no Finder", "Show in Finder"), isPrimary: true)],
             route: .settings(.capture), duration: 12
         )
@@ -98,18 +98,18 @@ enum CapturePeeks {
 
     static func screenPermission() -> Peek {
         Peek(
-            symbol: "record.circle", title: L("Libere a Gravação de Tela para capturar", "Allow Screen Recording to capture"),
-            actions: [action(.allowScreen, L("Liberar", "Allow"), isPrimary: true)],
+            symbol: "record.circle", title: L("Permita a Gravação de Tela para capturar", "Allow Screen Recording to capture"),
+            actions: [action(.allowScreen, L("Permitir", "Allow"), isPrimary: true)],
             duration: 20
         )
     }
 
     static func microphonePermission() -> Peek {
         Peek(
-            symbol: "mic.slash", title: L("O microfone não está liberado", "The microphone is not allowed"),
+            symbol: "mic.slash", title: L("Falta permitir o microfone", "The microphone is not allowed"),
             actions: [
                 action(.recordWithoutMicrophone, L("Gravar sem ele", "Record without it"), isPrimary: true),
-                action(.allowMicrophone, L("Liberar", "Allow")),
+                action(.allowMicrophone, L("Permitir", "Allow")),
             ],
             duration: 20
         )
@@ -137,6 +137,11 @@ enum CapturePeeks {
                 + CaptureText.message(for: error),
             duration: 12
         )
+    }
+
+    /// Something asked for in the editor failed after the panel closed. The changes wait in a draft.
+    static func notFinished(_ error: any Error) -> Peek {
+        failure(L("A captura não ficou pronta", "The capture is not ready"), error)
     }
 
     static func notCut(_ error: any Error) -> Peek {

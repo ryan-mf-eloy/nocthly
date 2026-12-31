@@ -84,7 +84,7 @@ private func speaking<Result>(_ language: AppLanguage, _ body: () throws -> Resu
 
     @Test func anotherFolderIsNamed() {
         speaking(.portuguese) {
-            #expect(CapturePeeks.savedElsewhere(shot).message == "A pasta escolhida não está disponível. Usei “Nocthly”, em Imagens.")
+            #expect(CapturePeeks.savedElsewhere(shot).message == "A pasta escolhida não está disponível. Usei “tmp/Nocthly”.")
         }
     }
 
@@ -105,7 +105,7 @@ private func speaking<Result>(_ language: AppLanguage, _ body: () throws -> Resu
                 CapturePeeks.interrupted(RecordingInterruption(reason: .sourceClosed, item: video)), CapturePeeks.screenPermission(),
                 CapturePeeks.microphonePermission(), CapturePeeks.notCaptured(error), CapturePeeks.notRecorded(error),
                 CapturePeeks.recordingNotSaved(error), CapturePeeks.notSaved(error, isOnClipboard: true),
-                CapturePeeks.notSaved(error, isOnClipboard: false), CapturePeeks.notCopied(error),
+                CapturePeeks.notSaved(error, isOnClipboard: false), CapturePeeks.notFinished(error), CapturePeeks.notCopied(error),
             ]
             for peek in peeks {
                 #expect(!peek.title.isEmpty)

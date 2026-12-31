@@ -85,16 +85,25 @@ final class FakeCapture: DetailedCaptureService {
         var stills: [CaptureTarget] = []
         var started: [CaptureTarget] = []
         var startSettings: AppSettings.Capture?
+        /// Where the recording goes.
+        var recordingFolder: URL?
         var stops = 0
         var isHurried = false
     }
 
     let files: CaptureFiles
+    /// How many times the general folder gave way to this Mac.
+    let fallbacks = MutexBox(0)
     let state = MutexBox(State())
     let states = ChangeBroadcaster<RecordingState>()
     let interruptions = ChangeBroadcaster<RecordingInterruption>()
 
-    init(folder: URL) { files = CaptureFiles(defaultFolder: folder) }
+    /// - Parameters:
+    ///   - mac: where files go when nothing else takes them.
+    ///   - root: the general folder.
+    init(mac: URL, root: @escaping @Sendable () -> URL?) {
+        files = CaptureFiles(root: root, fallback: mac) { [fallbacks] in fallbacks.withLock { $0 += 1 } }
+    }
 
     func windows() async throws -> [CapturableWindow] { try state.withLock(\.windows).get() }
 
@@ -115,6 +124,8 @@ final class FakeCapture: DetailedCaptureService {
             return state.start
         }
         if let failure { throw failure }
+        let folder = try files.folder(for: settings)
+        state.withLock { $0.recordingFolder = folder }
         states.send(.recording(startedAt: Date(timeIntervalSince1970: 1000)))
     }
 
@@ -200,6 +211,20 @@ struct FailingCaptures: CapturesRepository {
     func save(_ item: CaptureItem) async throws { throw CocoaError(.fileWriteUnknown) }
     func delete(id: UUID, deletingFile: Bool) async throws { throw CocoaError(.fileWriteUnknown) }
     func changes() -> AsyncStream<Void> { AsyncStream { $0.finish() } }
+}
+
+/// Takes a capture only once it is let to.
+final class SlowCaptures: CapturesRepository {
+    let isHeld = MutexBox(true)
+    private let captures = DemoCaptures()
+
+    func captures(limit: Int) async throws -> [CaptureItem] { captures.captures(limit: limit) }
+    func save(_ item: CaptureItem) async throws {
+        while isHeld.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(1)) }
+        captures.save(item)
+    }
+    func delete(id: UUID, deletingFile: Bool) async throws { captures.delete(id: id, deletingFile: deletingFile) }
+    func changes() -> AsyncStream<Void> { captures.changes() }
 }
 
 /// Waits for work the code under test started by itself.
