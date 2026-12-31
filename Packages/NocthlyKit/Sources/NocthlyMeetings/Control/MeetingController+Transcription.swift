@@ -256,7 +256,7 @@ extension MeetingController {
         }
     }
 
-    /// The person can rename the meeting, tick tasks and delete images while it runs; those changes go to the repository.
+    /// The person can rename the meeting, move it to another project, tick tasks and delete images while it runs; those changes go to the repository.
     private func followEdits(of session: MeetingSession) async {
         for await _ in meetings.changes() {
             guard !Task.isCancelled, session.isRunning else { return }
@@ -272,6 +272,10 @@ extension MeetingController {
         var hasChanged = false
         if stored.meeting.title != session.record.meeting.title {
             session.record.meeting.title = stored.meeting.title
+            hasChanged = true
+        }
+        if stored.meeting.projectID != session.record.meeting.projectID {
+            session.record.meeting.projectID = stored.meeting.projectID
             hasChanged = true
         }
         let gone = shots.subtracting(stored.shots.map(\.id))

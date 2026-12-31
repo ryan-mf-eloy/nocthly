@@ -39,13 +39,14 @@ final class AssistantTurn {
         let choice = try await dependencies.router.choose(
             for: context.purpose, override: conversation?.model, needsImages: !context.images.isEmpty
         )
-        let scope = ToolScope(conversationID: conversationID, isReadOnly: context.purpose == .meetingAnswer)
+        let project = try await project(of: conversation, context: context)
+        let scope = ToolScope(conversationID: conversationID, isReadOnly: context.purpose == .meetingAnswer, project: project.map(ToolProject.init))
         // A model must not think it has tools it cannot reach.
         let reachesTools = choice.backend.id != .appleOnDevice
             && (!choice.backend.runsToolLoop || dependencies.bridge?.isReady() ?? true)
         // Fixed for the whole turn: changing the tools between steps would invalidate the provider's cache.
         let tools = reachesTools ? await dependencies.tools.tools(in: scope) : []
-        let system = SystemPrompt.text(settings: dependencies.settings(), purpose: context.purpose, hasTools: !tools.isEmpty)
+        let system = SystemPrompt.text(settings: dependencies.settings(), purpose: context.purpose, hasTools: !tools.isEmpty, project: project)
         // A backend's session only holds the messages it saw, so it is useless after another one answered.
         let lastBackend = messages.last { $0.role == .assistant }?.model?.backend
         let session = lastBackend == choice.backend.id ? conversation?.backendSessionID : nil
@@ -90,7 +91,7 @@ final class AssistantTurn {
         let isNew = existing?.title.isEmpty ?? true
         let title = isNew ? ConversationTitle.provisional(from: text) : nil
         if existing == nil {
-            let conversation = Conversation(id: id, title: title ?? "", createdAt: date, updatedAt: date)
+            let conversation = Conversation(id: id, title: title ?? "", createdAt: date, updatedAt: date, projectID: context.projectID)
             try await durably { try await repository.save(conversation) }
         } else {
             try await dependencies.updates.update(id) {
@@ -112,6 +113,14 @@ final class AssistantTurn {
         try await durably { try await repository.save(question, in: id) }
         messages.append(question)
         return isNew
+    }
+
+    /// The project whose limits apply. A meeting's answer follows the meeting, since its own conversation is thrown away.
+    /// - Throws: when it cannot be read. Going on without it would reach everything.
+    private func project(of conversation: Conversation?, context: AssistantContext) async throws -> Project? {
+        guard let id = context.purpose == .meetingAnswer ? context.projectID : conversation?.projectID else { return nil }
+        // Deleted since: nothing is in it any more.
+        return try await dependencies.projects.project(id: id) ?? Project(id: id, name: "", symbol: "", colorHex: "", connections: [])
     }
 
     private func finish(_ reason: StopReason, isNew: Bool, choice: ModelRouter.Choice) async throws {

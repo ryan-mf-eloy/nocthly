@@ -9,19 +9,23 @@ import CoreGraphics
 private final class Notes: NotesRepository {
     let items: MutexBox<[Note]>
     init(_ notes: [Note]) { items = MutexBox(notes) }
-    func notes(in projectID: UUID?) async throws -> [Note] { items.withLock { $0 } }
+    func notes(in projectID: UUID?) async throws -> [Note] {
+        items.withLock { $0 }.filter { projectID == nil || $0.projectID == projectID }
+    }
     func note(id: UUID) async throws -> Note? { items.withLock { $0.first { $0.id == id } } }
     func save(_ note: Note) async throws { items.withLock { list in list.removeAll { $0.id == note.id }; list.append(note) } }
     func delete(id: UUID) async throws { items.withLock { $0.removeAll { $0.id == id } } }
     func search(_ query: String, in projectID: UUID?, limit: Int) async throws -> [NoteSearchHit] {
-        Array(items.withLock { $0 }.filter { $0.body.localizedCaseInsensitiveContains(query) }.map { NoteSearchHit(note: $0, snippet: "…\(query)…") }.prefix(limit))
+        Array(try await notes(in: projectID).filter { $0.body.localizedCaseInsensitiveContains(query) }.map { NoteSearchHit(note: $0, snippet: "…\(query)…") }.prefix(limit))
     }
     func changes() -> AsyncStream<Void> { AsyncStream { _ in } }
 }
 
 private struct Meetings: MeetingsRepository {
     var records: [MeetingRecord]
-    func meetings(in projectID: UUID?, limit: Int) async throws -> [Meeting] { Array(records.map(\.meeting).prefix(limit)) }
+    func meetings(in projectID: UUID?, limit: Int) async throws -> [Meeting] {
+        Array(records.map(\.meeting).filter { projectID == nil || $0.projectID == projectID }.prefix(limit))
+    }
     func record(id: UUID) async throws -> MeetingRecord? { records.first { $0.meeting.id == id } }
     func save(_ meeting: Meeting) async throws {}
     func append(_ segments: [TranscriptSegment], to meetingID: UUID) async throws {}
@@ -30,7 +34,7 @@ private struct Meetings: MeetingsRepository {
     func delete(id: UUID) async throws {}
     func deleteShot(id: UUID, from meetingID: UUID) async throws {}
     func search(_ query: String, in projectID: UUID?, limit: Int) async throws -> [(meeting: Meeting, segment: TranscriptSegment)] {
-        Array(records.flatMap { record in
+        Array(records.filter { projectID == nil || $0.meeting.projectID == projectID }.flatMap { record in
             record.segments.filter { $0.text.localizedCaseInsensitiveContains(query) }.map { (meeting: record.meeting, segment: $0) }
         }.prefix(limit))
     }
@@ -92,8 +96,12 @@ private final class Capture: CaptureService {
         #expect(NativeTools.names.isSuperset(of: await tools().tools().map(\.name)))
     }
 
-    private func run(_ name: String, _ arguments: JSONValue = [:], in tools: NativeTools? = nil) async throws -> ToolResult {
-        try await (tools ?? self.tools()).call(ToolCall(id: "1", name: name, arguments: arguments))
+    private func run(
+        _ name: String, _ arguments: JSONValue = [:], in tools: NativeTools? = nil, project: UUID? = nil
+    ) async throws -> ToolResult {
+        try await (tools ?? self.tools()).call(
+            ToolCall(id: "1", name: name, arguments: arguments), in: ToolScope(project: project.map { ToolProject(id: $0) })
+        )
     }
 
     @Test func describesEveryToolOfTheSpecification() async {
@@ -158,6 +166,39 @@ private final class Capture: CaptureService {
         #expect(text.hasSuffix("[now] Others: e então"))
         #expect(!text.contains("Início"))
         #expect(try await run("meeting_current", ["minutes": 60], in: tools(live: live)).text.contains("Início"))
+    }
+
+    @Test func whatIsOutsideTheProjectDoesNotExist() async throws {
+        let project = UUID(), outside = "00000000-0000-0000-0000-000000000001"
+        let mine = Note(body: "# Orçamento do cliente", updatedAt: Self.noon, projectID: project)
+        notes.items.withLock { $0.append(mine) }
+        #expect(try await run("notes_search", ["query": "orçamento"], project: project).structured?["notes"]?.arrayValue?.count == 1)
+        #expect(try await run("notes_search", project: project).text.contains(mine.id.uuidString))
+        #expect(try await run("notes_search", project: project).structured?["notes"]?.arrayValue?.count == 1)
+        // The same answer as for an id that was made up.
+        let missing = try await run("notes_read", ["id": .string(UUID().uuidString)], project: project)
+        #expect(try await run("notes_read", ["id": .string(outside)], project: project) == missing)
+        #expect(try await run("notes_update", ["id": .string(outside), "body": "x"], project: project) == missing)
+        #expect(try await run("notes_read", ["id": .string(outside)]).text.contains("Total"))
+        #expect(try await run("notes_read", ["id": .string(mine.id.uuidString)], project: project).isError == false)
+
+        _ = try await run("notes_create", ["body": "# Nova"], project: project)
+        #expect(notes.items.withLock { $0.last?.projectID } == project)
+    }
+
+    @Test func meetingsOutsideTheProjectDoNotExistEither() async throws {
+        let project = UUID()
+        let mine = MeetingRecord(meeting: Meeting(title: "Kickoff", appName: "Zoom", projectID: project))
+        let other = MeetingRecord(
+            meeting: Meeting(title: "Salários", appName: "Zoom"),
+            segments: [TranscriptSegment(source: .me, text: "aumento de salário", start: 0, end: 1)]
+        )
+        let tools = tools(meetings: [mine, other], live: LiveMeeting(record: other, status: .listening))
+        #expect(try await run("meetings_search", in: tools, project: project).structured?["meetings"]?.arrayValue?.count == 1)
+        #expect(try await run("meetings_search", ["query": "salário"], in: tools, project: project).text == "No meeting matches \"salário\".")
+        #expect(try await run("meetings_search", ["id": .string(other.meeting.id.uuidString)], in: tools, project: project).isError)
+        #expect(try await run("meeting_current", in: tools, project: project).text == "No meeting is being assisted right now.")
+        #expect(try await run("meeting_current", in: tools).text.contains("Salários"))
     }
 
     @Test func readsTheCalendarInThePersonsTimeZone() async throws {

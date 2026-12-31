@@ -148,7 +148,12 @@ final class FakeMeetings: MeetingsRepository {
     func record(id: UUID) async throws -> MeetingRecord? { items.withLock { $0[id] } }
     func save(_ meeting: Meeting) async throws {
         try check()
-        items.withLock { $0[meeting.id, default: MeetingRecord(meeting: meeting)].meeting = meeting }
+        items.withLock { all in
+            var saved = meeting
+            // As the real one: moving it is another call.
+            if let known = all[meeting.id] { saved.projectID = known.meeting.projectID }
+            all[meeting.id, default: MeetingRecord(meeting: saved)].meeting = saved
+        }
         broadcaster.send(())
     }
     func append(_ segments: [TranscriptSegment], to meetingID: UUID) async throws {
@@ -174,6 +179,10 @@ final class FakeMeetings: MeetingsRepository {
         items.withLock { $0[meetingID]?.shots.removeAll { $0.id == id } }
         broadcaster.send(())
     }
+    func move(_ id: UUID, to project: UUID?) {
+        items.withLock { $0[id]?.meeting.projectID = project }
+        broadcaster.send(())
+    }
     func delete(id: UUID) async throws {
         items.withLock { $0[id] = nil }
         try? FileManager.default.removeItem(at: folder(for: id))
@@ -182,6 +191,19 @@ final class FakeMeetings: MeetingsRepository {
     func search(_ query: String, in projectID: UUID?, limit: Int) async throws -> [(meeting: Meeting, segment: TranscriptSegment)] { [] }
     func folder(for meetingID: UUID) -> URL { root.appending(path: meetingID.uuidString) }
     func changes() -> AsyncStream<Void> { broadcaster.stream() }
+}
+
+struct FakeProjects: ProjectsRepository {
+    let meetings: FakeMeetings
+    func projects() async throws -> [Project] { [] }
+    func project(id: UUID) async throws -> Project? { nil }
+    func save(_ project: Project) async throws {}
+    func delete(id: UUID) async throws {}
+    func items(in projectID: UUID, limit: Int) async throws -> [ProjectItem] { [] }
+    func assign(_ item: ProjectItemID, to projectID: UUID?) async throws {
+        if case .meeting(let id) = item { meetings.move(id, to: projectID) }
+    }
+    func changes() -> AsyncStream<Void> { AsyncStream { _ in } }
 }
 
 final class FakeNotes: NotesRepository {

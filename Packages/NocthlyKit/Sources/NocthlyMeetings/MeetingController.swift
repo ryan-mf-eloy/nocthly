@@ -10,6 +10,7 @@ public actor MeetingController: MeetingControlling {
     let detector: any MeetingDetecting
     let meetings: any MeetingsRepository
     let notes: any NotesRepository
+    let projects: any ProjectsRepository
     let text: any TextGenerating
     let answerer: MeetingAnswerer
     let capture: any CaptureService
@@ -55,7 +56,7 @@ public actor MeetingController: MeetingControlling {
     ///   - answerer: runs a read-only agent turn. See `MeetingAnswerer`.
     public init(
         transcriber: any MeetingTranscribing, detector: any MeetingDetecting, meetings: any MeetingsRepository,
-        notes: any NotesRepository, text: any TextGenerating, capture: any CaptureService,
+        notes: any NotesRepository, projects: any ProjectsRepository, text: any TextGenerating, capture: any CaptureService,
         screenTools: MeetingScreenTools, calendar: any CalendarService, settings: @escaping @Sendable () -> AppSettings,
         clock: any MeetingClock = SystemMeetingClock(), answerer: @escaping MeetingAnswerer
     ) {
@@ -63,6 +64,7 @@ public actor MeetingController: MeetingControlling {
         self.detector = detector
         self.meetings = meetings
         self.notes = notes
+        self.projects = projects
         self.text = text
         self.capture = capture
         self.screenTools = screenTools
@@ -84,6 +86,23 @@ public actor MeetingController: MeetingControlling {
         calls.stream { [weak self] in
             Task { await self?.updateDetection() }
         }
+    }
+
+    // MARK: Project
+
+    public func suggestedProject(for meeting: DetectedMeeting?, event: CalendarEvent?) async -> UUID? {
+        guard let past = try? await meetings.meetings(limit: 300) else { return nil }
+        let call = meeting ?? activeCall
+        return ProjectGuess.project(
+            for: .init(title: Self.title(event: event, call: call), eventID: event?.id, attendees: event?.attendees ?? []), past: past
+        )
+    }
+
+    public func setProject(_ id: UUID?) async {
+        guard let session = current, session.record.meeting.projectID != id else { return }
+        session.record.meeting.projectID = id
+        publish(session)
+        move(session, to: id)
     }
 
     // MARK: Start

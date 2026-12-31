@@ -30,6 +30,17 @@ final class MemoryConversations: ConversationsRepository {
     func changes() -> AsyncStream<Void> { AsyncStream { _ in } }
 }
 
+final class MemoryProjects: ProjectsRepository {
+    let items = MutexBox<[Project]>([])
+    func projects() async throws -> [Project] { items.withLock { $0 } }
+    func project(id: UUID) async throws -> Project? { items.withLock { $0.first { $0.id == id } } }
+    func save(_ project: Project) async throws {}
+    func delete(id: UUID) async throws {}
+    func items(in projectID: UUID, limit: Int) async throws -> [ProjectItem] { [] }
+    func assign(_ item: ProjectItemID, to projectID: UUID?) async throws {}
+    func changes() -> AsyncStream<Void> { AsyncStream { _ in } }
+}
+
 /// Plays prepared answers in order and records the requests.
 final class ScriptedBackend: AgentBackend {
     enum Step: Sendable { case event(AgentEvent), fail(AgentError), wait, run(@Sendable () async -> Void) }
@@ -98,12 +109,13 @@ final class ScriptedApprovals: ApprovalRequesting {
 }
 
 /// Tools that record their calls. Shared by the native and the connected fakes.
-final class ScriptedTools: ConnectionManaging {
+final class ScriptedTools: ConnectionManaging, NativeToolProvider {
     typealias Handler = @Sendable (ToolCall) async throws -> ToolResult
     private let list: [ToolDescriptor]
     private let configs: MutexBox<[ConnectionConfig]>
     private let handler: Handler
     private let called = MutexBox<[ToolCall]>([])
+    private let scoped = MutexBox<[ToolScope]>([])
 
     init(_ list: [ToolDescriptor], configs: [ConnectionConfig] = [], handler: @escaping Handler = { .text("result of \($0.name)", callID: $0.id) }) {
         self.list = list
@@ -112,10 +124,16 @@ final class ScriptedTools: ConnectionManaging {
     }
 
     var calls: [ToolCall] { called.withLock { $0 } }
+    /// Of the calls that arrived as the app's own.
+    var scopes: [ToolScope] { scoped.withLock { $0 } }
     func tools() async -> [ToolDescriptor] { list }
     func call(_ call: ToolCall) async throws -> ToolResult {
         called.withLock { $0.append(call) }
         return try await handler(call)
+    }
+    func call(_ call: ToolCall, in scope: ToolScope) async throws -> ToolResult {
+        scoped.withLock { $0.append(scope) }
+        return try await self.call(call)
     }
     func currentStates() async -> [ConnectionState] {
         configs.withLock { $0 }.map { ConnectionState(config: $0, status: .connected(toolCount: list.count), tools: list) }

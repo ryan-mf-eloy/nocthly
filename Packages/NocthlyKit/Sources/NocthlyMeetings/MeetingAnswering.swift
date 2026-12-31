@@ -27,7 +27,7 @@ public enum MeetingAnswering {
         _ request: MeetingAnswerRequest, with assistant: any AssistantService, in conversation: UUID,
         onPartial: (String) -> Void
     ) async throws -> MeetingAnswer {
-        let context = AssistantContext(notes: request.context, images: request.images, purpose: .meetingAnswer)
+        let context = AssistantContext(notes: request.context, images: request.images, purpose: .meetingAnswer, projectID: request.projectID)
         var text = "", sources: [String] = [], tools: [String: ToolDescriptor] = [:]
         for try await update in assistant.send(request.prompt, in: conversation, context: context) {
             switch update {

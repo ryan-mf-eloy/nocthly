@@ -81,6 +81,16 @@ struct ProjectStoreTests {
         #expect(try await conversations.conversations(limit: 1).first?.backendSessionID == nil)
     }
 
+    @Test func anAnswerThatEndsAfterTheMoveDoesNotBringTheOldSessionBack() async throws {
+        let talk = Conversation(title: "x", projectID: launch.id)
+        try await conversations.save(talk)
+        try await projects.assign(.conversation(talk.id), to: nil)
+        var late = talk
+        late.backendSessionID = "s1"
+        try await conversations.save(late)
+        #expect(try await conversations.conversation(id: talk.id)?.backendSessionID == nil)
+    }
+
     @Test func deletingAProjectKeepsWhatWasInIt() async throws {
         let note = Note(body: "Fica", projectID: launch.id)
         let talk = Conversation(title: "x", backendSessionID: "s1", projectID: launch.id)

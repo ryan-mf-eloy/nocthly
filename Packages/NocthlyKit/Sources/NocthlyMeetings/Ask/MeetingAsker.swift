@@ -19,7 +19,7 @@ struct MeetingAsker: Sendable {
         let context = MeetingContext(for: question, about: record, people: people, elapsed: elapsed)
         let request = MeetingAnswerRequest(
             meetingID: record.meeting.id, prompt: Self.prompt(question, people: people, isRunning: elapsed != nil),
-            context: context.blocks, images: images(context.shots, in: folder)
+            context: context.blocks, images: images(context.shots, in: folder), projectID: record.meeting.projectID
         )
         let progress = MutexBox("")
         do {
@@ -117,7 +117,8 @@ enum MentionAnswer {
                 "Question\n" + question,
                 "Meeting\nTitle: \(meeting.title)\nInvited: \(meeting.attendees.prefix(30).joined(separator: ", "))",
                 "Transcript of the last minutes\n" + TranscriptFormatter.text(transcript, people: people),
-            ] + (shown.isEmpty ? [] : ["Text on the shared screen\n" + shown])
+            ] + (shown.isEmpty ? [] : ["Text on the shared screen\n" + shown]),
+            projectID: meeting.projectID
         )
     }
 }

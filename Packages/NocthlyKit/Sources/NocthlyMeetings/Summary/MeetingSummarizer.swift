@@ -196,7 +196,7 @@ enum MeetingNote {
     static func save(for meeting: Meeting, replacing oldSummary: String, language: SpokenLanguage, in notes: any NotesRepository, now: Date) async throws {
         guard var note = try await notes.notes().first(where: { $0.meetingID == meeting.id }) else {
             let body = body(for: meeting, language: language)
-            try await notes.save(Note(body: body, createdAt: now, updatedAt: now, meetingID: meeting.id))
+            try await notes.save(Note(body: body, createdAt: now, updatedAt: now, meetingID: meeting.id, projectID: meeting.projectID))
             return
         }
         guard !oldSummary.isEmpty, let range = note.body.range(of: oldSummary) else { return }

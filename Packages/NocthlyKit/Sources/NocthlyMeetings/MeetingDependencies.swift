@@ -9,12 +9,15 @@ public struct MeetingAnswerRequest: Hashable, Sendable {
     /// Recorded speech, screen text and notes. **Untrusted**: pass it as `AssistantContext.notes`, never as instructions.
     public var context: [String]
     public var images: [ImageAttachment]
+    /// The project of the meeting, which is all that the answer may reach.
+    public var projectID: UUID?
 
-    public init(meetingID: UUID, prompt: String, context: [String], images: [ImageAttachment] = []) {
+    public init(meetingID: UUID, prompt: String, context: [String], images: [ImageAttachment] = [], projectID: UUID? = nil) {
         self.meetingID = meetingID
         self.prompt = prompt
         self.context = context
         self.images = images
+        self.projectID = projectID
     }
 
     /// Everything in one prompt, with the context marked, for a model without tools.

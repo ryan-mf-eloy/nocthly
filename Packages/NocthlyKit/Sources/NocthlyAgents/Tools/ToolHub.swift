@@ -7,11 +7,42 @@ public struct ToolScope: Hashable, Sendable {
     public var conversationID: UUID?
     /// Leaves out every tool that changes something, for answers written while a meeting runs.
     public var isReadOnly: Bool
+    /// `nil` reaches everything. Otherwise what is outside the project does not exist for the assistant.
+    public var project: ToolProject?
 
-    public init(conversationID: UUID? = nil, isReadOnly: Bool = false) {
+    public init(conversationID: UUID? = nil, isReadOnly: Bool = false, project: ToolProject? = nil) {
         self.conversationID = conversationID
         self.isReadOnly = isReadOnly
+        self.project = project
     }
+}
+
+/// What a project lets the assistant reach.
+public struct ToolProject: Hashable, Sendable {
+    public var id: UUID
+    /// The connections it may use. `nil` is all of them.
+    public var connections: Set<UUID>?
+
+    public init(id: UUID, connections: Set<UUID>? = nil) {
+        self.id = id
+        self.connections = connections
+    }
+
+    public init(_ project: Project) { self.init(id: project.id, connections: project.connections.map(Set.init)) }
+
+    /// For a caller nobody can place: a project with nothing in it.
+    static var none: ToolProject { ToolProject(id: UUID(), connections: []) }
+
+    func allows(_ tool: ToolDescriptor) -> Bool {
+        guard case .connection(let id, _) = tool.origin, let connections else { return true }
+        return connections.contains(id)
+    }
+}
+
+/// The app's own tools. They get the scope with each call, because they are the ones that keep it.
+public protocol NativeToolProvider: Sendable {
+    func tools() async -> [ToolDescriptor]
+    func call(_ call: ToolCall, in scope: ToolScope) async throws -> ToolResult
 }
 
 /// Every tool the assistant can use, and the only way to run one: policy, approval, execution, size limit.
@@ -26,7 +57,7 @@ public final class ToolHub: ToolProvider {
     /// token that program gets, and set again around everything that arrives with that token.
     @TaskLocal static var servedTurn: UUID?
 
-    private let native: any ToolProvider
+    private let native: any NativeToolProvider
     private let connections: (any ConnectionManaging)?
     private let approvals: any ApprovalRequesting
     private let settings: @Sendable () -> AppSettings
@@ -43,7 +74,7 @@ public final class ToolHub: ToolProvider {
     ///   - alwaysAllow: saves the person's "always allow" for one of the app's own tools. It must be visible in
     ///     `settings` when it returns. A connection keeps the choices about its own tools.
     public init(
-        native: any ToolProvider, connections: (any ConnectionManaging)? = nil, approvals: any ApprovalRequesting,
+        native: any NativeToolProvider, connections: (any ConnectionManaging)? = nil, approvals: any ApprovalRequesting,
         settings: @escaping @Sendable () -> AppSettings, alwaysAllow: @escaping @Sendable (ToolDescriptor) async -> Void
     ) {
         self.native = native
@@ -55,7 +86,7 @@ public final class ToolHub: ToolProvider {
 
     /// Reads and saves "always allow" in the app's settings.
     public convenience init(
-        native: any ToolProvider, connections: (any ConnectionManaging)? = nil, approvals: any ApprovalRequesting,
+        native: any NativeToolProvider, connections: (any ConnectionManaging)? = nil, approvals: any ApprovalRequesting,
         store: SettingsStore
     ) {
         self.init(native: native, connections: connections, approvals: approvals, settings: store.reader) { tool in
@@ -75,7 +106,7 @@ public final class ToolHub: ToolProvider {
 
     /// What a model is offered: every allowed tool, or the native ones plus a search when there are more than 40.
     public func tools(in scope: ToolScope) async -> [ToolDescriptor] {
-        let catalog = await catalog()
+        let catalog = await catalog(for: scope)
         func isOffered(_ tool: ToolDescriptor) -> Bool {
             if case .refuse = verdict(on: tool, in: catalog, scope: scope) { false } else { true }
         }
@@ -99,7 +130,7 @@ public final class ToolHub: ToolProvider {
 
     /// Runs a call from a model. Problems the model can react to, a denial included, come back as error results.
     public func run(_ call: ToolCall, in scope: ToolScope) async -> ToolResult {
-        let catalog = await catalog()
+        let catalog = await catalog(for: scope)
         if call.name == ToolSearch.findName {
             if let problem = ToolArguments.problem(in: call.arguments, schema: ToolSearch.find.inputSchema) {
                 return .text(problem, callID: call.id, isError: true)
@@ -128,7 +159,7 @@ public final class ToolHub: ToolProvider {
         case .run:
             break
         }
-        return await execute(inner, tool)
+        return await execute(inner, tool, in: scope)
     }
 
     /// The tool a call reaches and the call it receives, seeing through `use_tool`. `nil` when there is none.
@@ -140,7 +171,7 @@ public final class ToolHub: ToolProvider {
     /// Whether the call only reads and asks nothing, so it can run next to others.
     func runsUnattended(_ call: ToolCall, in scope: ToolScope) async -> Bool {
         if call.name == ToolSearch.findName { return true }
-        let catalog = await catalog()
+        let catalog = await catalog(for: scope)
         guard let (tool, _) = resolve(call, in: catalog) else { return true }
         if case .ask = verdict(on: tool, in: catalog, scope: scope) { return false }
         return tool.access == .read
@@ -160,7 +191,8 @@ public final class ToolHub: ToolProvider {
     private var bridgeScope: ToolScope? {
         serving.withLock { scopes in
             if let turn = Self.servedTurn { return scopes[turn] }
-            return ToolScope(isReadOnly: scopes.values.contains(where: \.isReadOnly))
+            let projects = Set(scopes.values.compactMap(\.project))
+            return ToolScope(isReadOnly: scopes.values.contains(where: \.isReadOnly), project: projects.count > 1 ? .none : projects.first)
         }
     }
 
@@ -223,11 +255,14 @@ public final class ToolHub: ToolProvider {
 
     // MARK: Execution
 
-    private func execute(_ call: ToolCall, _ tool: ToolDescriptor) async -> ToolResult {
-        let provider: any ToolProvider = tool.origin == .native ? native : connections ?? native
+    private func execute(_ call: ToolCall, _ tool: ToolDescriptor, in scope: ToolScope) async -> ToolResult {
         do {
             try Task.checkCancellation()
-            var result = try await provider.call(call)
+            var result = if tool.origin != .native, let connections {
+                try await connections.call(call)
+            } else {
+                try await native.call(call, in: scope)
+            }
             result.callID = call.id
             return limited(result)
         } catch is CancellationError {
@@ -257,6 +292,13 @@ public final class ToolHub: ToolProvider {
         var native: [ToolDescriptor]
         var connected: [ToolDescriptor]
         var services: [UUID: ConnectionConfig]
+    }
+
+    /// The tools of a scope. One that its project leaves out is as if it did not exist, also for whoever knows its name.
+    private func catalog(for scope: ToolScope) async -> Catalog {
+        var catalog = await catalog()
+        if let project = scope.project { catalog.connected.removeAll { !project.allows($0) } }
+        return catalog
     }
 
     private func catalog() async -> Catalog {

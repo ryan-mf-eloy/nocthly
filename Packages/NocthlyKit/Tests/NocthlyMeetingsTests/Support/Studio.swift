@@ -13,6 +13,7 @@ final class Studio: Sendable {
     let detector = FakeDetector()
     let meetings: FakeMeetings
     let notes = FakeNotes()
+    var projects: FakeProjects { FakeProjects(meetings: meetings) }
     let text: FakeText
     let capture = FakeCapture(windows: [
         WindowSnapshot(id: 7, title: "Zoom Meeting", bundleID: "us.zoom.xos", frame: CGRect(x: 0, y: 0, width: 1200, height: 800)),
@@ -48,7 +49,8 @@ final class Studio: Sendable {
             transcriber
         }
         control = MeetingController(
-            transcriber: heard, detector: detector, meetings: self.meetings, notes: notes, text: text, capture: capture,
+            transcriber: heard, detector: detector, meetings: self.meetings, notes: notes, projects: FakeProjects(meetings: self.meetings),
+            text: text, capture: capture,
             screenTools: capture.tools, calendar: calendar, settings: { box.withLock { $0 } }, clock: clock,
             answerer: { request, partial in
                 answers.withLock { $0.append(request) }

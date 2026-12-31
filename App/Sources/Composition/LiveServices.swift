@@ -51,6 +51,7 @@ final class LiveServices {
         settings.settings.ai.alwaysAllowedTools.removeAll { !NativeTools.names.contains($0) }
 
         let notes = NoteStore(database: database), conversations = ConversationStore(database: database)
+        let projects = ProjectStore(database: database)
         let meetingStore = MeetingStore(database: database)
         let secrets = KeychainSecretStore(), calendar = AppleCalendar(), approvals = ApprovalQueue()
         let attachments = NoteAttachments(database: database)
@@ -125,17 +126,17 @@ final class LiveServices {
             return connections.widget(for: call, tool: tool, result: result)
         }
         let assistant = AgentRuntime(
-            conversations: conversations, router: router, tools: hub, bridge: bridge, settings: settings.reader, widget: widget
+            conversations: conversations, projects: projects, router: router, tools: hub, bridge: bridge, settings: settings.reader, widget: widget
         )
 
         // Answers for the meeting are turns like any other, but they are not part of the history.
         let aside = ConversationStore(database: try NocthlyDatabase.inMemory())
         let meetingAssistant = AgentRuntime(
-            conversations: aside, router: router, tools: hub, bridge: bridge, settings: settings.reader, widget: widget
+            conversations: aside, projects: projects, router: router, tools: hub, bridge: bridge, settings: settings.reader, widget: widget
         )
         let meetings = MeetingController(
             transcriber: MeetingTranscriber(systemAudio: systemAudio), detector: MeetingDetector(), meetings: meetingStore, notes: notes,
-            text: text, capture: capture, screenTools: .system(watching: capture) { await permissions.status(of: .screenRecording) == .granted },
+            projects: projects, text: text, capture: capture, screenTools: .system(watching: capture) { await permissions.status(of: .screenRecording) == .granted },
             calendar: calendar, settings: settings.reader
         ) { request, onPartial in
             try await MeetingAnswering.answer(request, with: meetingAssistant, in: aside, onPartial: onPartial)
@@ -144,7 +145,7 @@ final class LiveServices {
 
         var services = AppServices(
             notes: notes, conversations: conversations, meetings: meetingStore, captures: CaptureStore(database: database),
-            projects: ProjectStore(database: database), clips: ClipStore(database: database),
+            projects: projects, clips: ClipStore(database: database),
             clipboard: DemoClipboard(ClipboardStatus()), media: DemoMedia(),
             connections: connections, assistant: assistant, text: text, backends: backends, meetingControl: meetings,
             capture: capture, calendar: calendar, permissions: permissions, secrets: secrets, approvals: approvals,

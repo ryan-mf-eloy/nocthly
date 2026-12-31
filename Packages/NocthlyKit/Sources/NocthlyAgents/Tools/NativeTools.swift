@@ -5,7 +5,7 @@ import CoreGraphics
 #endif
 
 /// Nocthly's own tools, over the notes, the meetings, the calendar and the screen.
-public struct NativeTools: ToolProvider {
+public struct NativeTools: NativeToolProvider {
     /// Reads that still ask before their first use in a conversation.
     static let askingOncePerConversation: Set<String> = ["screen_capture"]
 
@@ -129,14 +129,15 @@ public struct NativeTools: ToolProvider {
         ]
     }
 
-    public func call(_ call: ToolCall) async throws -> ToolResult {
-        switch call.name {
-        case "notes_search": try await searchNotes(call)
-        case "notes_read": try await readNote(call)
-        case "notes_create": try await createNote(call)
-        case "notes_update": try await updateNote(call)
-        case "meetings_search": try await searchMeetings(call)
-        case "meeting_current": await currentMeeting(call)
+    public func call(_ call: ToolCall, in scope: ToolScope) async throws -> ToolResult {
+        let project = scope.project?.id
+        return switch call.name {
+        case "notes_search": try await searchNotes(call, in: project)
+        case "notes_read": try await readNote(call, in: project)
+        case "notes_create": try await createNote(call, in: project)
+        case "notes_update": try await updateNote(call, in: project)
+        case "meetings_search": try await searchMeetings(call, in: project)
+        case "meeting_current": await currentMeeting(call, in: project)
         case "calendar_events": try await calendarEvents(call)
         case "reminder_create": try await createReminder(call)
         case "screen_capture": try await captureScreen(call)
@@ -146,12 +147,12 @@ public struct NativeTools: ToolProvider {
 
     // MARK: Notes
 
-    private func searchNotes(_ call: ToolCall) async throws -> ToolResult {
+    private func searchNotes(_ call: ToolCall, in project: UUID?) async throws -> ToolResult {
         let limit = limit(call, default: 10, max: 50)
         let query = text(call, "query")
         let found = query.isEmpty
-            ? try await notes.notes().prefix(limit).map { NoteSearchHit(note: $0, snippet: Self.excerpt($0.body)) }
-            : try await notes.search(query, limit: limit)
+            ? try await notes.notes(in: project).prefix(limit).map { NoteSearchHit(note: $0, snippet: Self.excerpt($0.body)) }
+            : try await notes.search(query, in: project, limit: limit)
         guard !found.isEmpty else {
             return .text(query.isEmpty ? "There are no notes yet." : "No note matches \"\(query)\".", callID: call.id)
         }
@@ -166,22 +167,22 @@ public struct NativeTools: ToolProvider {
         ])
     }
 
-    private func readNote(_ call: ToolCall) async throws -> ToolResult {
-        guard let note = try await note(call) else { return missingNote(call) }
+    private func readNote(_ call: ToolCall, in project: UUID?) async throws -> ToolResult {
+        guard let note = try await note(call, in: project) else { return missingNote(call) }
         return ToolResult(callID: call.id, content: [.text(note.body)], structured: noteSummary(note))
     }
 
-    private func createNote(_ call: ToolCall) async throws -> ToolResult {
+    private func createNote(_ call: ToolCall, in project: UUID?) async throws -> ToolResult {
         let body = text(call, "body")
         guard !body.isEmpty else { return .text("`body` cannot be empty.", callID: call.id, isError: true) }
         let date = now()
-        let note = Note(body: body, isPinned: call.arguments["pinned"]?.boolValue ?? false, createdAt: date, updatedAt: date)
+        let note = Note(body: body, isPinned: call.arguments["pinned"]?.boolValue ?? false, createdAt: date, updatedAt: date, projectID: project)
         try await notes.save(note)
         return ToolResult(callID: call.id, content: [.text("Created note [\(note.id)] \"\(note.title)\".")], structured: noteSummary(note))
     }
 
-    private func updateNote(_ call: ToolCall) async throws -> ToolResult {
-        guard var note = try await note(call) else { return missingNote(call) }
+    private func updateNote(_ call: ToolCall, in project: UUID?) async throws -> ToolResult {
+        guard var note = try await note(call, in: project) else { return missingNote(call) }
         let body = call.arguments["body"]?.stringValue, addition = call.arguments["append"]?.stringValue
         switch (body, addition) {
         case (let body?, nil): note.body = body
@@ -193,9 +194,10 @@ public struct NativeTools: ToolProvider {
         return ToolResult(callID: call.id, content: [.text("Saved note [\(note.id)] \"\(note.title)\".")], structured: noteSummary(note))
     }
 
-    private func note(_ call: ToolCall) async throws -> Note? {
-        guard let id = UUID(uuidString: text(call, "id")) else { return nil }
-        return try await notes.note(id: id)
+    /// `nil` also for a note outside the project: that it exists is already something to tell.
+    private func note(_ call: ToolCall, in project: UUID?) async throws -> Note? {
+        guard let id = UUID(uuidString: text(call, "id")), let note = try await notes.note(id: id) else { return nil }
+        return project == nil || note.projectID == project ? note : nil
     }
 
     private func missingNote(_ call: ToolCall) -> ToolResult {
@@ -208,16 +210,17 @@ public struct NativeTools: ToolProvider {
 
     // MARK: Meetings
 
-    private func searchMeetings(_ call: ToolCall) async throws -> ToolResult {
+    private func searchMeetings(_ call: ToolCall, in project: UUID?) async throws -> ToolResult {
         if let id = call.arguments["id"]?.stringValue {
-            guard let id = UUID(uuidString: id), let record = try await meetings.record(id: id) else {
+            guard let id = UUID(uuidString: id), let record = try await meetings.record(id: id),
+                  project == nil || record.meeting.projectID == project else {
                 return .text("No meeting has that id. Find it with meetings_search.", callID: call.id, isError: true)
             }
             return .text(describe(record, segments: record.segments), callID: call.id)
         }
         let limit = limit(call, default: 10, max: 30)
         let query = text(call, "query")
-        let recent = try await meetings.meetings(limit: query.isEmpty ? limit : 200)
+        let recent = try await meetings.meetings(in: project, limit: query.isEmpty ? limit : 200)
         if query.isEmpty {
             guard !recent.isEmpty else { return .text("There are no meetings yet.", callID: call.id) }
             return meetingList(recent, lines: recent.map { "- \(headline($0))\n  \(Self.excerpt($0.summary, 400))" }, call: call)
@@ -225,7 +228,7 @@ public struct NativeTools: ToolProvider {
         let byDescription = recent.filter {
             $0.title.localizedCaseInsensitiveContains(query) || $0.summary.localizedCaseInsensitiveContains(query)
         }.prefix(limit)
-        let said = try await meetings.search(query, limit: limit)
+        let said = try await meetings.search(query, in: project, limit: limit)
         guard !byDescription.isEmpty || !said.isEmpty else { return .text("No meeting matches \"\(query)\".", callID: call.id) }
         let lines = byDescription.map { "- \(headline($0))\n  \(Self.excerpt($0.summary, 400))" }
             + said.map { "- \(headline($0.meeting)), at \(Self.clock($0.segment.start)), \(Self.speaker($0.segment)): \($0.segment.text)" }
@@ -244,8 +247,8 @@ public struct NativeTools: ToolProvider {
         ])
     }
 
-    private func currentMeeting(_ call: ToolCall) async -> ToolResult {
-        guard let live = await liveMeeting() else { return .text("No meeting is being assisted right now.", callID: call.id) }
+    private func currentMeeting(_ call: ToolCall, in project: UUID?) async -> ToolResult {
+        guard let live = await liveMeeting(), project == nil || live.record.meeting.projectID == project else { return .text("No meeting is being assisted right now.", callID: call.id) }
         let record = live.record
         let window = Double(min(max(call.arguments["minutes"]?.intValue ?? 15, 1), 240)) * 60
         let latest = record.segments.last?.end ?? 0

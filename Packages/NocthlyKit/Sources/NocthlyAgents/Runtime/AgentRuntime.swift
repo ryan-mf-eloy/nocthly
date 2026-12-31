@@ -7,6 +7,7 @@ public final class AgentRuntime: AssistantService {
 
     struct Dependencies: Sendable {
         var conversations: any ConversationsRepository
+        var projects: any ProjectsRepository
         var updates: ConversationUpdates
         var router: ModelRouter
         var tools: ToolHub
@@ -28,12 +29,12 @@ public final class AgentRuntime: AssistantService {
     ///   - bridge: how command-line backends reach the tools. While it cannot listen they answer without any.
     ///   - widget: draws a tool result natively. `nil` results show as plain text.
     public init(
-        conversations: any ConversationsRepository, router: ModelRouter, tools: ToolHub, bridge: BridgeListener? = nil,
+        conversations: any ConversationsRepository, projects: any ProjectsRepository, router: ModelRouter, tools: ToolHub, bridge: BridgeListener? = nil,
         settings: @escaping @Sendable () -> AppSettings, widget: @escaping WidgetBuilder,
         retry: RetryPolicy = RetryPolicy(), now: @escaping @Sendable () -> Date = { Date() }
     ) {
         dependencies = Dependencies(
-            conversations: conversations, updates: ConversationUpdates(repository: conversations), router: router, tools: tools,
+            conversations: conversations, projects: projects, updates: ConversationUpdates(repository: conversations), router: router, tools: tools,
             bridge: bridge, settings: settings, widget: widget, retry: retry, now: now
         )
     }

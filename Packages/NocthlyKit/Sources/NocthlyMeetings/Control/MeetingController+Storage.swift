@@ -62,6 +62,11 @@ extension MeetingController {
         enqueue(in: session) { [meetings] in try await meetings.save(meeting) }
     }
 
+    func move(_ session: MeetingSession, to project: UUID?) {
+        let id = session.id
+        enqueue(in: session) { [projects] in try await projects.assign(.meeting(id), to: project) }
+    }
+
     func save(_ insight: MeetingInsight, of session: MeetingSession) {
         let id = session.id
         enqueue(in: session, insight: insight.id) { [meetings] in try await meetings.save(insight, in: id) }

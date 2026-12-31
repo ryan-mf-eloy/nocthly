@@ -5,6 +5,7 @@ import Testing
 
 @Suite struct AgentRuntimeTests {
     private let conversations: MemoryConversations
+    private let projects = MemoryProjects()
     private let id = UUID()
 
     /// Already titled, so no background title request takes one of the prepared answers.
@@ -16,7 +17,7 @@ import Testing
         widget: @escaping AgentRuntime.WidgetBuilder = { _, _, _ in nil }
     ) -> AgentRuntime {
         AgentRuntime(
-            conversations: conversations, router: ModelRouter(backends: [backend], settings: settings.reader),
+            conversations: conversations, projects: projects, router: ModelRouter(backends: [backend], settings: settings.reader),
             tools: ToolHub(tools, connections: connections, approvals: approvals, settings: settings), settings: settings.reader,
             widget: widget, retry: RetryPolicy { _ in }, now: { Date(timeIntervalSince1970: 1_798_642_800) }
         )
@@ -204,7 +205,7 @@ import Testing
         let tools = ScriptedTools([testTool("read")])
         let settings = SettingsBox()
         let runtime = AgentRuntime(
-            conversations: conversations, router: ModelRouter(backends: [looping], settings: settings.reader), tools: ToolHub(tools),
+            conversations: conversations, projects: projects, router: ModelRouter(backends: [looping], settings: settings.reader), tools: ToolHub(tools),
             settings: settings.reader, widget: { _, _, _ in nil }
         )
         let outcome = try await send(to: runtime)
@@ -244,7 +245,7 @@ import Testing
         let settings = SettingsBox()
         let widget = WidgetModel(title: "W", serviceName: "S", content: .document(markdown: "x"))
         let runtime = AgentRuntime(
-            conversations: conversations, router: ModelRouter(backends: [backend], settings: settings.reader), tools: hub,
+            conversations: conversations, projects: projects, router: ModelRouter(backends: [backend], settings: settings.reader), tools: hub,
             settings: settings.reader, widget: { _, _, result in result.structured == nil ? nil : widget }
         )
         let outcome = try await send(to: runtime)
@@ -269,7 +270,7 @@ import Testing
         }
         let backend = ScriptedBackend(.claudeCLI, runsToolLoop: true, [calls, .text("um"), .done()], [calls, .text("dois"), .done()])
         let runtime = AgentRuntime(
-            conversations: conversations, router: ModelRouter(backends: [backend], settings: settings.reader), tools: hub,
+            conversations: conversations, projects: projects, router: ModelRouter(backends: [backend], settings: settings.reader), tools: hub,
             settings: settings.reader, widget: { _, _, _ in nil }
         )
         _ = try await send(to: runtime, context: AssistantContext(purpose: .meetingAnswer))
@@ -300,7 +301,7 @@ import Testing
         let backend = ScriptedBackend(.codexCLI, runsToolLoop: true, [.done()], [.done()], [issue, .done()])
         let settings = SettingsBox()
         let runtime = AgentRuntime(
-            conversations: conversations, router: ModelRouter(backends: [backend], settings: settings.reader),
+            conversations: conversations, projects: projects, router: ModelRouter(backends: [backend], settings: settings.reader),
             tools: ToolHub(ScriptedTools([testTool("read")])), bridge: bridge, settings: settings.reader, widget: { _, _, _ in nil }
         )
         _ = try await send(to: runtime)
@@ -347,7 +348,7 @@ import Testing
             [.run { #expect(await write() == false) }, .text("dois"), .done()]
         )
         let runtime = AgentRuntime(
-            conversations: conversations, router: ModelRouter(backends: [backend], settings: settings.reader), tools: hub,
+            conversations: conversations, projects: projects, router: ModelRouter(backends: [backend], settings: settings.reader), tools: hub,
             settings: settings.reader, widget: { _, _, _ in nil }
         )
         let meeting = Task {
@@ -478,6 +479,66 @@ import Testing
         #expect(try await eventually { slow.requests.count == 2 })
         try await Task.sleep(for: .milliseconds(20))
         #expect(try await conversations.conversation(id: new)?.title == "Meu título")
+    }
+
+    // MARK: Projects
+
+    @Test func aConversationOnlyReachesTheServicesOfItsProject() async throws {
+        let notion = ConnectionConfig(name: "Notion", transport: .stdio(command: "a", arguments: [], environment: [:]))
+        let slack = ConnectionConfig(name: "Slack", transport: .stdio(command: "b", arguments: [], environment: [:]))
+        let connected = ScriptedTools([
+            testTool("notion_read", origin: .connection(id: notion.id, toolName: "read")),
+            testTool("slack_read", origin: .connection(id: slack.id, toolName: "read")),
+        ], configs: [notion, slack])
+        let project = Project(name: "Aurora", context: "Cliente de energia", connections: [notion.id])
+        projects.items.withLock { $0 = [project] }
+        let native = ScriptedTools([testTool("notes_search")])
+        let backend = ScriptedBackend(.anthropicAPI, [.call("1", "slack_read"), .call("2", "notion_read"), .done(.toolUse)], [.text("ok"), .done()])
+        let inside = UUID()
+        let outcome = try await send(
+            to: runtime(backend, tools: native, connections: connected), in: inside, context: AssistantContext(projectID: project.id)
+        )
+        #expect(backend.requests.first?.tools.map(\.name) == ["notes_search", "notion_read"])
+        #expect(backend.requests.first?.system.contains("Aurora") == true)
+        #expect(backend.requests.first?.system.contains("Cliente de energia") == true)
+        #expect(connected.calls.map(\.name) == ["notion_read"])
+        #expect(outcome.results.first { $0.callID == "1" }?.text == "There is no tool named \"slack_read\".")
+        #expect(try await conversations.conversation(id: inside)?.projectID == project.id)
+
+        // It keeps its project, whatever the screens are showing when the person goes on with it.
+        _ = try await send(to: runtime(backend, tools: native, connections: connected), in: inside)
+        #expect(backend.requests.last?.tools.map(\.name) == ["notes_search", "notion_read"])
+    }
+
+    @Test func theProjectGoesWithEveryCallOfTheAppsOwnTools() async throws {
+        let project = Project(name: "Aurora")
+        projects.items.withLock { $0 = [project] }
+        let native = ScriptedTools([testTool("notes_search")])
+        let backend = ScriptedBackend(.anthropicAPI, [.call("1", "notes_search"), .done(.toolUse)], [.text("ok"), .done()], [.call("2", "notes_search"), .done(.toolUse)], [.text("ok"), .done()])
+        let runtime = runtime(backend, tools: native)
+        let inside = Conversation(title: "T", projectID: project.id)
+        try await conversations.save(inside)
+        _ = try await send(to: runtime, in: inside.id)
+        _ = try await send(to: runtime)
+        #expect(native.scopes.map(\.project?.id) == [project.id, nil])
+    }
+
+    /// The conversation of a meeting's answer lives in a database of its own, which knows no project.
+    @Test func aMeetingsAnswerFollowsTheProjectOfTheMeeting() async throws {
+        let project = Project(name: "Aurora")
+        projects.items.withLock { $0 = [project] }
+        let native = ScriptedTools([testTool("notes_search")])
+        let backend = ScriptedBackend(.anthropicAPI, [.call("1", "notes_search"), .done(.toolUse)], [.text("ok"), .done()])
+        _ = try await send(to: runtime(backend, tools: native), context: AssistantContext(purpose: .meetingAnswer, projectID: project.id))
+        #expect(native.scopes.map(\.project?.id) == [project.id])
+    }
+
+    @Test func aProjectThatIsGoneReachesNothingInsteadOfEverything() async throws {
+        let service = ConnectionConfig(name: "Notion", transport: .stdio(command: "a", arguments: [], environment: [:]))
+        let connected = ScriptedTools([testTool("notion_read", origin: .connection(id: service.id, toolName: "read"))], configs: [service])
+        let backend = ScriptedBackend(.anthropicAPI, [.text("ok"), .done()])
+        _ = try await send(to: runtime(backend, connections: connected), in: UUID(), context: AssistantContext(projectID: UUID()))
+        #expect(backend.requests.first?.tools.isEmpty == true)
     }
 }
 

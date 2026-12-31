@@ -32,7 +32,9 @@ public struct ConversationStore: ConversationsRepository {
                 VALUES (?, ?, ?, ?, ?, ?, \(ProjectStore.existing))
                 ON CONFLICT (id) DO UPDATE SET
                     title = excluded.title, createdAt = excluded.createdAt, updatedAt = excluded.updatedAt,
-                    model = excluded.model, backendSessionID = excluded.backendSessionID
+                    model = excluded.model,
+                    -- An answer that ends after the conversation moved must not bring back the session of the other project.
+                    backendSessionID = CASE WHEN conversation.projectID IS excluded.projectID THEN excluded.backendSessionID END
                 """, arguments: [
                     conversation.id, conversation.title, conversation.createdAt.stored, conversation.updatedAt.stored,
                     try conversation.model.map(JSONColumn.encode), conversation.backendSessionID, conversation.projectID,
