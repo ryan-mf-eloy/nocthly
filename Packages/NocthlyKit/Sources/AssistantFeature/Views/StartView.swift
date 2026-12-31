@@ -22,11 +22,12 @@ struct StartView: View {
         }
         .padding(.horizontal, NTheme.Space.inset)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .nAnimation(.route, value: suggestions.isEmpty)
+        .nAnimation(.route, value: suggestions)
         .nAnimation(.route, value: session.models.canAnswer)
-        .task {
-            let now = session.now
-            suggestions = Suggestion.make(from: await Suggestion.Facts(services: session.services, now: now), now: now)
+        .task(id: thread.projectID) {
+            let now = session.now, project = session.services.projectDesk.project(thread.projectID)
+            let facts = await Suggestion.Facts(services: session.services, project: project, now: now)
+            if !Task.isCancelled { suggestions = Suggestion.make(from: facts, now: now) }
         }
     }
 
@@ -58,7 +59,7 @@ struct StartView: View {
     }
 
     private func ask(_ suggestion: Suggestion) {
-        session.accept(AssistantDraft(text: suggestion.question, context: AssistantContext(notes: suggestion.notes), sendsNow: true))
+        session.ask(suggestion)
         session.notch.returnKeyboard()
     }
 }

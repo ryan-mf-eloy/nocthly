@@ -43,6 +43,11 @@ struct ProjectMenuTests {
         #expect(NProject.menu(await desk([aurora]), selected: UUID()) { _ in }.first(where: \.isSelected)?.title == L("Nenhum", "None"))
     }
 
+    @Test func havingNoProjectCanMeanEverything() async {
+        let items = NProject.menu(await desk([aurora]), selected: nil, none: "Everything") { _ in }
+        #expect(items.first(where: \.isSelected)?.title == "Everything")
+    }
+
     @Test func anEmojiIsNotTakenForASymbol() {
         #expect(NProject.isSymbol("chart.bar") && !NProject.isSymbol("🏡") && !NProject.isSymbol(""))
     }

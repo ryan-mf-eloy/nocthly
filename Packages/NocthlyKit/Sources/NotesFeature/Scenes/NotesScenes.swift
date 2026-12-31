@@ -27,6 +27,12 @@ public enum NotesScenes {
                 if let id = model.document?.id { model.delete(id) }
             },
             scene("notes-conflict") { $0.conflictKept() },
+            // With projects: everything together, only one of them, one with no notes, and a note from outside it.
+            scene("notes-projects", projects: .everything),
+            scene("notes-project", projects: .one(DemoData.launchProjectID)),
+            scene("notes-project-new", repository: DemoNotes(NotesSamples.notes.filter { $0.projectID == nil }), projects: .one(DemoData.clientProjectID)),
+            scene("notes-project-outside", projects: .one(DemoData.clientProjectID)) { $0.select(NotesSamples.meetingNoteID) },
+            scene("notes-switcher", projects: .open),
             scene("notes-ai-ask") { model in
                 model.select(NotesSamples.draftID)
                 model.openAssist()
@@ -61,30 +67,37 @@ public enum NotesScenes {
     ///   - prepare: takes the screen to the state of the scene once the notes are there.
     private static func scene(
         _ name: String, route: UUID? = nil, repository: (any NotesRepository)? = nil, text: (any TextGenerating)? = nil,
-        backends: [any AgentBackend]? = nil, prepare: @escaping (NotesModel) -> Void = { _ in }
+        backends: [any AgentBackend]? = nil, projects: Projects = .none, prepare: @escaping (NotesModel) -> Void = { _ in }
     ) -> SnapshotScene {
         let size = NotchLayout.size(for: .notes(note: route))
         return SnapshotScene(name, size: size) {
-            NotesScene(prepare: prepare) {
+            NotesScene(showsProjects: projects != .none, prepare: prepare) {
                 var services = AppServices.demo()
                 services.notes = repository ?? DemoNotes(NotesSamples.notes)
+                if case .one(let id) = projects { services.projectDesk.use(id) }
                 if let text { services.text = text }
                 if let backends { services.backends = backends }
                 let notch = NotchModel()
                 notch.send(.open(.notes(note: route)))
                 return NotesModel(services: services, notch: notch, now: { DemoData.now })
             }
+            .environment(\.nShowsProjects, projects == .open)
             .frame(width: size.width, height: size.height)
         }
     }
+
+    /// How much of the projects a picture shows.
+    private enum Projects: Equatable { case none, everything, one(UUID), open }
 }
 
 private struct NotesScene: View {
+    let showsProjects: Bool
     let prepare: (NotesModel) -> Void
     @State private var model: NotesModel
     @State private var settings: SettingsStore
 
-    init(prepare: @escaping (NotesModel) -> Void, model: () -> NotesModel) {
+    init(showsProjects: Bool, prepare: @escaping (NotesModel) -> Void, model: () -> NotesModel) {
+        self.showsProjects = showsProjects
         self.prepare = prepare
         _model = State(initialValue: model())
         _settings = State(initialValue: Self.settings())
@@ -105,5 +118,6 @@ private struct NotesScene: View {
             .onChange(of: model.phase) { _, phase in
                 if phase == .ready { prepare(model) }
             }
+            .task { if showsProjects { await model.desk.reload() } }
     }
 }

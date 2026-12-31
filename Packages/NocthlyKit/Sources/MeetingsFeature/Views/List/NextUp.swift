@@ -74,6 +74,11 @@ private struct LiveLead: View {
                 SourceWaveforms(levels: live.levels, isActive: live.isListening, height: 12)
                 Text(state)
             }
+            // The header already names the one in use.
+            if let project = model.projects.project(live.meeting.projectID), project != model.projects.current {
+                NProjectMark(project, size: 10)
+                Text(project.name)
+            }
         } actions: {
             NButton(L("Abrir", "Open"), kind: .primary) { model.open(live.meetingID) }
         }

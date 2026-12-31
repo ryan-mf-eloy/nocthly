@@ -7,9 +7,11 @@ struct MeetingListView: View {
     let model: MeetingsModel
     @Bindable var list: MeetingListModel
     @State private var contentHeight: CGFloat = 0
+    /// Of the list of projects, while it is open.
+    @State private var listHeight: CGFloat = 0
 
     var body: some View {
-        NScreen(model.notch, title: L("Reuniões", "Meetings")) {
+        NScreen(model.notch) {
             NSearchField(
                 L("Buscar no que foi dito", "Search what was said"), text: $list.query, collapses: true,
                 onMove: { list.moveSelection(by: $0) }, onSubmit: { model.openSelection() }
@@ -17,12 +19,16 @@ struct MeetingListView: View {
             if model.live == nil {
                 NIconButton("waveform.badge.plus", label: L("Acompanhar agora", "Assist now")) { model.ask(MeetingStartRequest()) }
             }
+            NProjectStart(model.projects, notch: model.notch)
+        } accessory: {
+            NProjectHeading(L("Reuniões", "Meetings"), desk: model.projects, notch: model.notch) { listHeight = $0 }
         } content: {
             ZStack(alignment: .top) { content }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .nAnimation(.control, value: list.isSearching)
         }
         .fitsPanel(model.notch, height: fittingHeight)
+        .onChange(of: list.projectID) { Task { await list.followProject() } }
         .task(id: list.query) { await list.search() }
         .task { await list.followMeetings() }
         .task { await list.followCalendar() }
@@ -61,12 +67,12 @@ struct MeetingListView: View {
     /// A short list does not leave half of the panel empty.
     private var fittingHeight: CGFloat? {
         guard !list.isSearching, !isBlank, list.phase != .loading, contentHeight > 0 else { return nil }
-        let height = contentHeight + model.notch.headerHeight
+        let height = max(contentHeight, listHeight == 0 ? 0 : listHeight + 2 * NTheme.Space.m) + model.notch.headerHeight
         return height < NotchLayout.size(for: .meetings(meeting: nil)).height ? height : nil
     }
 }
 
-/// The very first time: how it begins, and the calendar if it is still closed.
+/// The very first time, also of a project: how it begins, and the calendar if it is still closed.
 private struct FirstMeeting: View {
     let model: MeetingsModel
     let list: MeetingListModel
@@ -74,7 +80,8 @@ private struct FirstMeeting: View {
     var body: some View {
         VStack(spacing: 0) {
             NEmptyState(
-                L("Entre em uma chamada e o Nocthly se oferece para acompanhar", "Join a call and Nocthly offers to assist"),
+                model.projects.current.map { L("Nenhuma reunião em \($0.name) ainda", "No meetings in \($0.name) yet") }
+                    ?? L("Entre em uma chamada e o Nocthly se oferece para acompanhar", "Join a call and Nocthly offers to assist"),
                 actionTitle: L("Acompanhar agora", "Assist now")
             ) { model.ask(MeetingStartRequest()) }
             if list.needsCalendar {

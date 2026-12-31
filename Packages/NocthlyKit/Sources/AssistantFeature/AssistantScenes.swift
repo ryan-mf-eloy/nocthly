@@ -33,12 +33,24 @@ public enum AssistantScenes {
             scene("assistant-history-no-match", AssistantSamples.withHistory(), isHistoryOpen: true, query: "xyz"),
             scene("assistant-history-empty", AppServices.demo(isEmpty: true), isHistoryOpen: true),
             scene("assistant-missing", AppServices.demo(), route: UUID()),
+            // With projects: a new conversation in the one in use, one that sees everything, and one of another project than
+            // the one in use. Then the past ones, together and of one project.
+            scene("assistant-project", AppServices.demo(), projects: .one(DemoData.launchProjectID)),
+            scene("assistant-project-everything", AppServices.demo(), projects: .everything),
+            scene("assistant-project-conversation", AppServices.demo(), route: DemoData.conversationID, projects: .one(DemoData.clientProjectID)),
+            scene("assistant-switcher", AppServices.demo(), projects: .open),
+            scene("assistant-history-projects", AssistantSamples.withHistory(), isHistoryOpen: true, projects: .everything),
+            scene("assistant-history-project", AssistantSamples.withHistory(), isHistoryOpen: true, projects: .one(DemoData.clientProjectID)),
+            scene("assistant-history-project-empty", AppServices.demo(), isHistoryOpen: true, projects: .one(DemoData.clientProjectID)),
         ]
     }
 
+    /// How much of the projects a picture shows.
+    private enum Projects: Equatable { case none, everything, one(UUID), open }
+
     private static func scene(
         _ name: String, _ services: AppServices, route: UUID? = nil, effort: ReasoningEffort? = nil, isHistoryOpen: Bool = false,
-        opensPicker: Bool = false, showsSteps: Bool = false, hasKeyboard: Bool = false, query: String = "",
+        opensPicker: Bool = false, showsSteps: Bool = false, hasKeyboard: Bool = false, query: String = "", projects: Projects = .none,
         prepare: (AssistantSession) -> Void = { _ in }
     ) -> SnapshotScene {
         let notch = NotchModel()
@@ -51,7 +63,9 @@ public enum AssistantScenes {
         )
         session.start()
         prepare(session)
-        let history = HistoryModel(repository: services.conversations, now: { DemoData.now })
+        let desk = services.projectDesk
+        if case .one(let id) = projects { desk.use(id) }
+        let history = HistoryModel(services: services, now: { DemoData.now })
         history.query = query
         return SnapshotScene(name, size: NotchLayout.size(for: .assistant(conversation: nil))) {
             AssistantRootView(
@@ -59,7 +73,9 @@ public enum AssistantScenes {
             )
             .environment(\.showsAssistantSteps, showsSteps)
             .environment(\.nHasKeyboard, hasKeyboard)
+            .environment(\.nShowsProjects, projects == .open)
             .nocthlyEnvironment()
+            .task { if projects != .none { await desk.reload() } }
         }
     }
 
@@ -244,17 +260,18 @@ private enum AssistantSamples {
     static func withHistory() -> AppServices {
         let services = AppServices.demo()
         let repository = DemoConversations(isEmpty: false)
-        let older: [(String, TimeInterval)] = [
-            (L("Resumo da reunião de ontem", "Summary of yesterday's meeting"), 7_200),
-            (L("Resposta para o cliente da Northwind sobre prazos e valores", "Reply to the Northwind client about dates and prices"), 90_000),
-            (L("Ideias para a página de preços", "Ideas for the pricing page"), 100_000),
-            (L("Erro de sincronização no iPhone", "Sync error on the iPhone"), 300_000),
-            (L("Roteiro do vídeo de demonstração", "Demo video script"), 420_000),
-            (L("Planilha de custos de dezembro", "December cost sheet"), 1_900_000),
+        let launch = DemoData.launchProjectID, client = DemoData.clientProjectID
+        let older: [(String, TimeInterval, UUID?)] = [
+            (L("Resumo da reunião de ontem", "Summary of yesterday's meeting"), 7_200, launch),
+            (L("Resposta para o cliente da Northwind sobre prazos e valores", "Reply to the Northwind client about dates and prices"), 90_000, client),
+            (L("Ideias para a página de preços", "Ideas for the pricing page"), 100_000, launch),
+            (L("Erro de sincronização no iPhone", "Sync error on the iPhone"), 300_000, nil),
+            (L("Roteiro do vídeo de demonstração", "Demo video script"), 420_000, launch),
+            (L("Planilha de custos de dezembro", "December cost sheet"), 1_900_000, client),
         ]
-        for (title, age) in older {
+        for (title, age, project) in older {
             let date = DemoData.now.addingTimeInterval(-age)
-            repository.save(Conversation(title: title, createdAt: date, updatedAt: date))
+            repository.save(Conversation(title: title, createdAt: date, updatedAt: date, projectID: project))
         }
         var changed = services
         changed.conversations = repository

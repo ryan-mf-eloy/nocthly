@@ -98,6 +98,19 @@ extension MeetingControlling {
     public func suggestedProject(for meeting: DetectedMeeting?, event: CalendarEvent?) async -> UUID? { nil }
     public func setProject(_ id: UUID?) async {}
 
+    /// Leaves out the events of other projects, as the meetings before them tell. One that nobody can place stays: it
+    /// goes into the project in use if the person assists it.
+    /// - Parameter project: `nil` leaves everything.
+    public func events(_ events: [CalendarEvent], in project: UUID?) async -> [CalendarEvent] {
+        guard let project else { return events }
+        var kept: [CalendarEvent] = []
+        for event in events {
+            let suggested = await suggestedProject(for: nil, event: event)
+            if suggested == nil || suggested == project { kept.append(event) }
+        }
+        return kept
+    }
+
     public func setSnapshots(_ isOn: Bool) async {}
 
     public func isInCall() async -> Bool {

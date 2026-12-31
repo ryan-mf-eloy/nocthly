@@ -6,7 +6,7 @@ import SwiftUI
 
 /// Every state of the meetings area at its real size, with a fixed clock.
 public enum MeetingsScenes {
-    public static func all() -> [SnapshotScene] { lists + consents + lives + images + pasts + compacts }
+    public static func all() -> [SnapshotScene] { lists + consents + lives + images + pasts + projects + compacts }
 
     // MARK: List
 
@@ -180,6 +180,31 @@ public enum MeetingsScenes {
         ]
     }
 
+    // MARK: Projects
+
+    /// Everything together, one project in use, one with nothing in it, and what one meeting says about its own.
+    private static var projects: [SnapshotScene] {
+        let control = SampleMeetingControl(places: MeetingSamples.places), launch = DemoData.launchProjectID, client = DemoData.clientProjectID
+        let live = MeetingSamples.live()
+        return [
+            scene("meetings-projects", Stage(control: control, projects: .everything)),
+            scene("meetings-project", Stage(control: control, projects: .one(launch))),
+            scene("meetings-project-searching", Stage(control: control, projects: .one(launch))) { $0.list.query = "beta" },
+            scene("meetings-project-empty", Stage(records: [], events: [], projects: .one(client))),
+            scene("meetings-switcher", Stage(control: control, projects: .open)),
+            // The meetings before it say another project than the one in use.
+            scene("meetings-consent-project", Stage(control: control, projects: .one(client))) { model in
+                model.receive(nil)
+                Task {
+                    await model.projects.reload()
+                    model.ask(MeetingStartRequest(call: MeetingSamples.call))
+                }
+            },
+            scene("meetings-live-project", Stage(control: SampleMeetingControl(current: live), route: liveRoute, projects: .one(launch))) { $0.receive(live) },
+            scene("meetings-past-project", Stage(route: .meetings(meeting: MeetingSamples.pastID), projects: .everything)) { $0.receive(nil) },
+        ]
+    }
+
     // MARK: Closed notch
 
     private static var compacts: [SnapshotScene] {
@@ -209,6 +234,9 @@ public enum MeetingsScenes {
 
     // MARK: Building
 
+    /// How much of the projects a picture shows.
+    private enum Projects: Equatable { case none, everything, one(UUID), open }
+
     private struct Stage {
         var control = SampleMeetingControl()
         var route = NotchRoute.meetings(meeting: nil)
@@ -218,6 +246,7 @@ public enum MeetingsScenes {
         var hasShots = false
         var isUnreadable = false
         var model = DemoModels.standard
+        var projects = Projects.none
     }
 
     private static func scene(_ name: String, _ stage: Stage, prepare: (MeetingsModel) -> Void = { _ in }) -> SnapshotScene {
@@ -234,6 +263,9 @@ public enum MeetingsScenes {
         settings.settings.general.userName = "Alex"
         settings.settings.ai.models[.assistant] = stage.model
 
+        let desk = services.projectDesk
+        if case .one(let id) = stage.projects { desk.use(id) }
+
         let notch = NotchModel()
         notch.send(.open(stage.route))
         let model = MeetingsModel(
@@ -241,7 +273,10 @@ public enum MeetingsScenes {
         )
         prepare(model)
         return SnapshotScene(name, size: NotchLayout.size(for: stage.route)) {
-            MeetingsRootView(model: model).nocthlyEnvironment()
+            MeetingsRootView(model: model)
+                .environment(\.nShowsProjects, stage.projects == .open)
+                .nocthlyEnvironment()
+                .task { if stage.projects != .none { await desk.reload() } }
         }
     }
 

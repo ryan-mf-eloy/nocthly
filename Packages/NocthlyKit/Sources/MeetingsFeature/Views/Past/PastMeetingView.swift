@@ -103,6 +103,10 @@ struct PastMeetingView: View {
             })
         }
         items.append(.separator)
+        if model.projects.hasProjects {
+            items += NProject.menu(model.projects, selected: meeting.projectID) { model.move(meeting, to: $0) }
+            items.append(.separator)
+        }
         items.append(NMenuItem(L("Apagar reunião", "Delete meeting"), symbol: "trash", isDestructive: true) { model.delete(meeting) })
         return items
     }
@@ -123,6 +127,12 @@ private struct PastTitle: View {
                         Text(MeetingText.moment(of: meeting, clock: model.clock)).nText(.caption, NTheme.textSecondary).lineLimit(1)
                         if !past.people.isEmpty {
                             NAvatarStack(past.people, side: 16, limit: 5).nTooltip(past.people.joined(separator: ", "))
+                        }
+                        if model.projects.project(meeting.projectID) != nil {
+                            NProjectChip(model.projects, selected: meeting.projectID, maximum: 160) { model.move(meeting, to: $0) }
+                                // The line is lower than a button.
+                                .padding(.vertical, -4)
+                                .transition(.opacity)
                         }
                     }
                     .frame(minHeight: 18)

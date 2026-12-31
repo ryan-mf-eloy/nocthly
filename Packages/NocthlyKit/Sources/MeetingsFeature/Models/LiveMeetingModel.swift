@@ -99,6 +99,13 @@ final class LiveMeetingModel {
         shots.onChange = { [weak self] in self?.arrange() }
     }
 
+    /// The answers it suggests follow at once.
+    func move(to project: UUID?) async {
+        guard meeting.projectID != project else { return }
+        meeting.projectID = project
+        await services.meetingControl.setProject(project)
+    }
+
     // MARK: Stream
 
     func receive(_ live: LiveMeeting) {

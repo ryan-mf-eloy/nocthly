@@ -37,10 +37,10 @@ public enum DemoData {
     }
 
     public static var notes: [Note] {
-        func note(_ number: Int, _ body: String, pinned: Bool = false, age: TimeInterval) -> Note {
+        func note(_ number: Int, _ body: String, pinned: Bool = false, age: TimeInterval, in project: UUID? = nil) -> Note {
             Note(
                 id: id(number), body: body, isPinned: pinned,
-                createdAt: now.addingTimeInterval(-age - 86_400), updatedAt: now.addingTimeInterval(-age)
+                createdAt: now.addingTimeInterval(-age - 86_400), updatedAt: now.addingTimeInterval(-age), projectID: project
             )
         }
         return [
@@ -87,19 +87,20 @@ public enum DemoData {
 
                 Details in the [plan](https://example.com/plan) and in [[Weekly goals]].
                 """
-            ), pinned: true, age: 40),
+            ), pinned: true, age: 40, in: launchProjectID),
             note(4, L("# Referência rápida\nAtalhos e endereços que sempre esqueço.", "# Quick reference\nShortcuts and addresses I always forget."), pinned: true, age: 3600),
-            note(5, L("# Metas da semana\n- [ ] Fechar contrato\n- [ ] Revisar métricas", "# Weekly goals\n- [ ] Close the contract\n- [ ] Review metrics"), age: 18_000),
+            note(5, L("# Metas da semana\n- [ ] Fechar contrato\n- [ ] Revisar métricas", "# Weekly goals\n- [ ] Close the contract\n- [ ] Review metrics"), age: 18_000, in: clientProjectID),
             note(6, "const res = await fetch(url, {\n  method: 'POST',\n})", age: 50_000),
-            note(7, L("# Notas da reunião, 14 jan\nDecidimos adiar o beta em uma semana.", "# Meeting notes, Jan 14\nWe decided to push the beta by one week."), age: 90_000),
-            note(8, L("# Tokens de design\nRaio 30, 16 e 10.", "# Design tokens\nRadius 30, 16 and 10."), age: 180_000),
+            note(7, L("# Notas da reunião, 14 jan\nDecidimos adiar o beta em uma semana.", "# Meeting notes, Jan 14\nWe decided to push the beta by one week."), age: 90_000, in: launchProjectID),
+            note(8, L("# Tokens de design\nRaio 30, 16 e 10.", "# Design tokens\nRadius 30, 16 and 10."), age: 180_000, in: clientProjectID),
         ]
     }
 
     public static var meeting: Meeting {
         Meeting(
             id: meetingID, title: L("Revisão de lançamento", "Launch review"), appName: "Zoom",
-            startedAt: now.addingTimeInterval(-1458), attendees: ["Marina Alves", "Theo Brandt", "Priya Nair"], calendarEventID: "e1"
+            startedAt: now.addingTimeInterval(-1458), attendees: ["Marina Alves", "Theo Brandt", "Priya Nair"], calendarEventID: "e1",
+            projectID: launchProjectID
         )
     }
 
@@ -133,7 +134,7 @@ public enum DemoData {
                 - **Marina:** review the pricing page by Tuesday
                 - **You:** send the test plan today
                 """
-            )
+            ), projectID: launchProjectID
         )
     }
 
@@ -173,7 +174,10 @@ public enum DemoData {
     }
 
     public static var conversation: Conversation {
-        Conversation(id: conversationID, title: L("Pendências do lançamento", "Launch blockers"), createdAt: now.addingTimeInterval(-600), updatedAt: now.addingTimeInterval(-60))
+        Conversation(
+            id: conversationID, title: L("Pendências do lançamento", "Launch blockers"), createdAt: now.addingTimeInterval(-600),
+            updatedAt: now.addingTimeInterval(-60), projectID: launchProjectID
+        )
     }
 
     public static var notionTool: ToolDescriptor {

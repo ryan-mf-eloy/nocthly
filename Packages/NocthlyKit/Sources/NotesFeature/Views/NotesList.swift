@@ -89,6 +89,7 @@ struct NotesList: View {
     private func row(_ item: NoteItem, at index: Int) -> some View {
         NoteRow(
             item: item,
+            project: model.project(of: item),
             document: model.document?.id == item.id ? model.document : nil,
             terms: model.terms,
             now: model.now(),

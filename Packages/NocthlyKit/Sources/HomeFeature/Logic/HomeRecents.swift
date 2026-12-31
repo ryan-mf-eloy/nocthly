@@ -14,6 +14,7 @@ nonisolated struct RecentItem: Hashable, Identifiable, Sendable {
     var kind: Kind
     var title: String
     var date: Date
+    var projectID: UUID?
 
     var route: NotchRoute {
         switch kind {
@@ -35,16 +36,18 @@ nonisolated struct RecentItem: Hashable, Identifiable, Sendable {
     }
 
     init(_ note: Note) {
-        self.init(id: note.id, kind: .note, title: note.title, date: note.updatedAt)
+        self.init(id: note.id, kind: .note, title: note.title, date: note.updatedAt, projectID: note.projectID)
     }
 
     init(_ conversation: Conversation) {
         let title = conversation.title.isEmpty ? L("Nova conversa", "New conversation") : conversation.title
-        self.init(id: conversation.id, kind: .conversation, title: title, date: conversation.updatedAt)
+        self.init(id: conversation.id, kind: .conversation, title: title, date: conversation.updatedAt, projectID: conversation.projectID)
     }
 
     init(_ meeting: Meeting) {
-        self.init(id: meeting.id, kind: .meeting, title: meeting.title, date: meeting.endedAt ?? meeting.startedAt)
+        self.init(
+            id: meeting.id, kind: .meeting, title: meeting.title, date: meeting.endedAt ?? meeting.startedAt, projectID: meeting.projectID
+        )
     }
 
     init(_ capture: CaptureItem) {
@@ -59,11 +62,12 @@ nonisolated struct RecentItem: Hashable, Identifiable, Sendable {
         }
     }
 
-    private init(id: UUID, kind: Kind, title: String, date: Date) {
+    private init(id: UUID, kind: Kind, title: String, date: Date, projectID: UUID? = nil) {
         self.id = id
         self.kind = kind
         self.title = title
         self.date = date
+        self.projectID = projectID
     }
 
     /// The newest of everything.

@@ -7,12 +7,16 @@ extension AppServices {
     @MainActor
     public static func demo(isEmpty: Bool = false) -> AppServices {
         let approvals = ApprovalQueue()
+        let notes = DemoNotes(isEmpty ? [] : DemoData.notes), conversations = DemoConversations(isEmpty: isEmpty)
+        let meetings = DemoMeetings(isEmpty ? [] : [
+            DemoData.record, MeetingRecord(meeting: DemoData.pastMeeting, segments: DemoData.segments, insights: DemoData.insights),
+        ])
         return AppServices(
-            notes: DemoNotes(isEmpty ? [] : DemoData.notes),
-            conversations: DemoConversations(isEmpty: isEmpty),
-            meetings: DemoMeetings(isEmpty ? [] : [DemoData.record, MeetingRecord(meeting: DemoData.pastMeeting, segments: DemoData.segments, insights: DemoData.insights)]),
+            notes: notes,
+            conversations: conversations,
+            meetings: meetings,
             captures: DemoCaptures(),
-            projects: DemoProjects(isEmpty ? [] : DemoData.projects, items: isEmpty ? [:] : DemoData.projectItems),
+            projects: DemoProjects(isEmpty ? [] : DemoData.projects, notes: notes, conversations: conversations, meetings: meetings),
             clips: DemoClips(isEmpty ? [] : DemoData.clips),
             clipboard: DemoClipboard(ClipboardStatus(state: isEmpty ? .off : .watching)),
             media: DemoMedia(isEmpty ? nil : DemoData.song),
@@ -52,7 +56,16 @@ public final class DemoNotes: NotesRepository {
         items.withLock { Array($0.values) }.filter { projectID == nil || $0.projectID == projectID }.sorted { ($0.isPinned ? 1 : 0, $0.updatedAt) > ($1.isPinned ? 1 : 0, $1.updatedAt) }
     }
     public func note(id: UUID) -> Note? { items.withLock { $0[id] } }
-    public func save(_ note: Note) { items.withLock { $0[note.id] = note }; broadcaster.send(()) }
+    /// One that exists keeps its project, here and below: only `ProjectsRepository.assign` moves it.
+    public func save(_ note: Note) {
+        items.withLock { all in
+            var note = note
+            if let known = all[note.id] { note.projectID = known.projectID }
+            all[note.id] = note
+        }
+        broadcaster.send(())
+    }
+    func move(_ id: UUID, to projectID: UUID?) { items.withLock { $0[id]?.projectID = projectID }; broadcaster.send(()) }
     public func delete(id: UUID) { items.withLock { $0[id] = nil }; broadcaster.send(()) }
     public func search(_ query: String, in projectID: UUID?, limit: Int) -> [NoteSearchHit] {
         notes(in: projectID).filter { $0.body.localizedCaseInsensitiveContains(query) }.prefix(limit).map { NoteSearchHit(note: $0, snippet: String($0.body.prefix(80))) }
@@ -72,7 +85,15 @@ public final class DemoConversations: ConversationsRepository {
         Array(items.withLock { Array($0.values) }.filter { projectID == nil || $0.projectID == projectID }.sorted { $0.updatedAt > $1.updatedAt }.prefix(limit))
     }
     public func conversation(id: UUID) -> Conversation? { items.withLock { $0[id] } }
-    public func save(_ conversation: Conversation) { items.withLock { $0[conversation.id] = conversation }; broadcaster.send(()) }
+    public func save(_ conversation: Conversation) {
+        items.withLock { all in
+            var conversation = conversation
+            if let known = all[conversation.id] { conversation.projectID = known.projectID }
+            all[conversation.id] = conversation
+        }
+        broadcaster.send(())
+    }
+    func move(_ id: UUID, to projectID: UUID?) { items.withLock { $0[id]?.projectID = projectID }; broadcaster.send(()) }
     public func delete(id: UUID) {
         items.withLock { $0[id] = nil }
         stored.withLock { $0[id] = nil }
@@ -109,9 +130,14 @@ public final class DemoMeetings: MeetingsRepository {
     }
     public func record(id: UUID) -> MeetingRecord? { items.withLock { $0[id] } }
     public func save(_ meeting: Meeting) {
-        items.withLock { $0[meeting.id, default: MeetingRecord(meeting: meeting)].meeting = meeting }
+        items.withLock { all in
+            var meeting = meeting
+            if let known = all[meeting.id] { meeting.projectID = known.meeting.projectID }
+            all[meeting.id, default: MeetingRecord(meeting: meeting)].meeting = meeting
+        }
         broadcaster.send(())
     }
+    func move(_ id: UUID, to projectID: UUID?) { items.withLock { $0[id]?.meeting.projectID = projectID }; broadcaster.send(()) }
     public func append(_ segments: [TranscriptSegment], to meetingID: UUID) {
         items.withLock { $0[meetingID]?.segments += segments }
         broadcaster.send(())
@@ -246,16 +272,19 @@ public final class DemoMeetingControl: MeetingControlling {
     private let liveBroadcaster = ChangeBroadcaster<LiveMeeting?>()
     private let mentionBroadcaster = ChangeBroadcaster<MeetingMention>()
     private let detection: DetectedMeeting?
-    public init(live: LiveMeeting?, detected: DetectedMeeting? = nil) {
+    private let projects: [String: UUID]
+    /// - Parameter projects: where the events of the calendar belong, by their id.
+    public init(live: LiveMeeting?, detected: DetectedMeeting? = nil, projects: [String: UUID] = ["e1": DemoData.launchProjectID]) {
         current = MutexBox(live)
         detection = detected
+        self.projects = projects
     }
     public func live() -> AsyncStream<LiveMeeting?> { liveBroadcaster.stream(startingWith: current.withLock { $0 }) }
     public func mentions() -> AsyncStream<MeetingMention> { mentionBroadcaster.stream() }
     public func detected() -> AsyncStream<DetectedMeeting?> {
         AsyncStream { continuation in continuation.yield(detection) }
     }
-    public func suggestedProject(for meeting: DetectedMeeting?, event: CalendarEvent?) -> UUID? { DemoData.launchProjectID }
+    public func suggestedProject(for meeting: DetectedMeeting?, event: CalendarEvent?) -> UUID? { event.flatMap { projects[$0.id] } }
     public func start(_ meeting: DetectedMeeting?, event: CalendarEvent?, project: UUID?) -> UUID {
         var live = DemoData.live
         live.record.meeting.projectID = project

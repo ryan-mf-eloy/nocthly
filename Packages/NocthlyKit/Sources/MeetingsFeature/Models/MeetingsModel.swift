@@ -166,11 +166,42 @@ final class MeetingsModel {
 
     func back() { notch.send(.open(.meetings(meeting: nil))) }
 
+    // MARK: Projects
+
+    var projects: ProjectDesk { services.projectDesk }
+
+    /// Only told where the meetings of every project are together.
+    func project(of meeting: Meeting) -> Project? { projects.current == nil ? projects.project(meeting.projectID) : nil }
+
+    /// Moves a finished meeting, and offers the way back for a few seconds.
+    func move(_ meeting: Meeting, to project: UUID?) {
+        guard meeting.projectID != project else { return }
+        let id = meeting.id, before = meeting.projectID
+        Task {
+            guard await assign(id, to: project) else { return }
+            let name = projects.project(project)?.name
+            show(.undoable(name.map { L("Agora em \($0)", "Now in \($0)") } ?? L("Fora do projeto", "Out of the project"), symbol: "checkmark", undo: { [weak self] in
+                Task { _ = await self?.assign(id, to: before) }
+            }))
+        }
+    }
+
+    private func assign(_ meeting: UUID, to project: UUID?) async -> Bool {
+        do {
+            try await services.projects.assign(.meeting(meeting), to: project)
+            return true
+        } catch {
+            show(.failure(error.localizedDescription))
+            return false
+        }
+    }
+
     /// Leaves the question in the assistant's field, together with what was already answered here.
     func continueInAssistant(_ exchange: AskModel.Exchange, about meeting: Meeting) {
         let subject = "Meeting \"\(MeetingText.title(of: meeting))\", id \(meeting.id.uuidString), started at \(meeting.startedAt.ISO8601Format())."
         let answered = "Answer already given to \"\(exchange.question)\": \(exchange.answer)"
-        services.handoff.ask(AssistantDraft(text: exchange.question, context: AssistantContext(notes: [subject, answered])), in: notch)
+        let context = AssistantContext(notes: [subject, answered], projectID: meeting.projectID)
+        services.handoff.ask(AssistantDraft(text: exchange.question, context: context), in: notch)
     }
 
     // MARK: Starting

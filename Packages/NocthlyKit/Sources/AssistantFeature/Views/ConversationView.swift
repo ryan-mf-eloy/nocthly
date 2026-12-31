@@ -9,6 +9,7 @@ struct ConversationView: View {
     let attacher: ImageAttacher
     var opensPicker = false
     let onNew: @MainActor () -> Void
+    let onFailure: @MainActor (any Error) -> Void
 
     var body: some View {
         let approvals = session.approvals(for: thread.id)
@@ -20,7 +21,8 @@ struct ConversationView: View {
                         .id(request.id)
                         .transition(.opacity.combined(with: .offset(y: 12)))
                 } else if thread.phase == .ready {
-                    ComposerView(thread: thread, session: session, attacher: attacher, opensPicker: opensPicker).transition(.opacity)
+                    ComposerView(thread: thread, session: session, attacher: attacher, opensPicker: opensPicker, onFailure: onFailure)
+                        .transition(.opacity)
                 }
             }
             // The conversation gives way to the field and to a decision.

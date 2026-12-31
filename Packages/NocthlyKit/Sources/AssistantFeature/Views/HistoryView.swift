@@ -10,6 +10,7 @@ struct HistoryView: View {
     let onNew: @MainActor () -> Void
     let onOpen: @MainActor (UUID) -> Void
     let onDelete: @MainActor (Conversation) -> Void
+    let onMove: @MainActor (Conversation, UUID?) -> Void
     let onFailure: @MainActor (any Error) -> Void
 
     var body: some View {
@@ -24,6 +25,7 @@ struct HistoryView: View {
         }
         .onExitCommand { escape() }
         .task { await model.follow() }
+        .onChange(of: model.projectID) { Task { await model.load() } }
     }
 
     /// The decision is in the conversation.
@@ -48,7 +50,9 @@ struct HistoryView: View {
             ) { Task { await model.load() } }
         case .loaded where model.isEmpty:
             NEmptyState(
-                L("Nenhuma conversa ainda", "No conversations yet"), symbol: "bubble.left",
+                model.desk.current.map { L("Nenhuma conversa em \($0.name)", "No conversations in \($0.name)") }
+                    ?? L("Nenhuma conversa ainda", "No conversations yet"),
+                symbol: "bubble.left",
                 actionTitle: L("Nova conversa", "New conversation"), action: onNew
             )
         case .loaded where model.groups.isEmpty:
@@ -85,9 +89,11 @@ struct HistoryView: View {
             NTextField(L("Título", "Title"), text: $model.newTitle, autofocus: true, onSubmit: rename)
         } else {
             HistoryRow(
-                conversation: conversation, time: model.time(of: conversation), isSelected: model.selection == conversation.id,
+                conversation: conversation, project: model.project(of: conversation), time: model.time(of: conversation),
+                desk: model.desk, isSelected: model.selection == conversation.id,
                 isRunning: session.isRunning(conversation.id), isUnread: session.unread.contains(conversation.id),
-                onOpen: { onOpen(conversation.id) }, onRename: { beginRenaming(conversation) }, onDelete: { onDelete(conversation) }
+                onOpen: { onOpen(conversation.id) }, onRename: { beginRenaming(conversation) },
+                onMove: { onMove(conversation, $0) }, onDelete: { onDelete(conversation) }
             )
         }
     }
@@ -112,13 +118,18 @@ struct HistoryView: View {
 
 private struct HistoryRow: View {
     let conversation: Conversation
+    /// Shown by its colour, in a list of every project.
+    let project: Project?
     let time: String
+    let desk: ProjectDesk
     let isSelected: Bool
     let isRunning: Bool
     let isUnread: Bool
     let onOpen: @MainActor () -> Void
     let onRename: @MainActor () -> Void
+    let onMove: @MainActor (UUID?) -> Void
     let onDelete: @MainActor () -> Void
+    @State private var isMoving = false
 
     var body: some View {
         NRow(title, isSelected: isSelected, action: onOpen) {
@@ -130,15 +141,21 @@ private struct HistoryRow: View {
                 } else if isUnread {
                     NStatusDot(NTheme.accent, label: L("Resposta nova", "New answer"))
                 }
+                if let project { NProjectDot(project) }
                 Text(time)
             }
         } actions: {
+            if desk.hasProjects { NIconButton("folder", label: moving) { isMoving = true } }
             NIconButton("pencil", label: L("Renomear \(title)", "Rename \(title)"), action: onRename)
             NIconButton("trash", label: L("Apagar \(title)", "Delete \(title)"), action: onDelete)
         }
+        .nProjectMenu(isPresented: $isMoving, desk, selected: conversation.projectID, onSelect: onMove)
         .accessibilityAction(named: L("Renomear", "Rename"), onRename)
         .accessibilityAction(named: L("Apagar", "Delete"), onDelete)
+        .accessibilityActions { if desk.hasProjects { Button(moving) { isMoving = true } } }
     }
+
+    private var moving: String { L("Mover para um projeto", "Move to a project") }
 
     private var title: String { conversation.title.isEmpty ? L("Nova conversa", "New conversation") : conversation.title }
 }

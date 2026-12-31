@@ -2,18 +2,24 @@ import NocthlyCore
 import NocthlyDesign
 import SwiftUI
 
-/// One line on the panel: what goes along, the text, which model answers, and the button that sends or stops.
+/// One line on the panel: what goes along, the text, what the answer can reach, which model answers, and the button that
+/// sends or stops.
 struct ComposerView: View {
     @Bindable var thread: AssistantThread
     let session: AssistantSession
     @Bindable var attacher: ImageAttacher
+    private let onFailure: @MainActor (any Error) -> Void
     @State private var isFocused = false
     @State private var isPickerOpen: Bool
 
-    init(thread: AssistantThread, session: AssistantSession, attacher: ImageAttacher, opensPicker: Bool = false) {
+    init(
+        thread: AssistantThread, session: AssistantSession, attacher: ImageAttacher, opensPicker: Bool = false,
+        onFailure: @escaping @MainActor (any Error) -> Void
+    ) {
         self.thread = thread
         self.session = session
         self.attacher = attacher
+        self.onFailure = onFailure
         _isPickerOpen = State(initialValue: opensPicker)
     }
 
@@ -57,12 +63,22 @@ struct ComposerView: View {
                 onKey: { use($0) }, onSubmit: { send() }
             )
             .padding(.vertical, 6)
+            project.frame(height: Self.height)
             if session.models.canAnswer { ModelButton(models: session.models, notch: session.notch, isOpen: $isPickerOpen).frame(height: Self.height) }
             NIconButton(
                 thread.isRunning ? "stop.fill" : "arrow.up", label: thread.isRunning ? L("Parar", "Stop") : L("Enviar", "Send"),
                 kind: !thread.isRunning && thread.draft.canSend ? .primary : .surface, side: Self.height
             ) { if thread.isRunning { thread.stop() } else { send() } }
                 .disabled(!thread.isRunning && !thread.draft.canSend)
+        }
+    }
+
+    /// The project of this conversation, which the one in use does not change.
+    private var project: some View {
+        NProjectChip(
+            session.services.projectDesk, selected: thread.projectID, none: L("Tudo", "Everything"), maximum: 130, alignment: .trailing
+        ) { id in
+            Task { do { try await thread.move(to: id) } catch { onFailure(error) } }
         }
     }
 

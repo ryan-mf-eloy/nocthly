@@ -50,7 +50,7 @@ public final class AssistantSession {
         self.notch = notch
         dependencies = AssistantThread.Dependencies(
             assistant: services.assistant, conversations: services.conversations, connections: services.connections,
-            widget: widget, now: now, settling: settling
+            projects: services.projects, desk: services.projectDesk, widget: widget, now: now, settling: settling
         )
         models = ModelChoices(backends: services.backends, settings: settings)
         fresh = AssistantThread(isNew: true, dependencies: dependencies)
@@ -112,17 +112,35 @@ public final class AssistantSession {
         return thread
     }
 
-    /// Takes what another screen wants to ask.
+    /// Takes what another screen wants to ask. It goes into the project it comes with, or else into the one in use.
     func accept(_ draft: AssistantDraft) {
-        let content = ComposerDraft(draft)
+        let content = ComposerDraft(draft), project = draft.context.projectID
         guard draft.sendsNow, content.canSend else {
             fresh.draft.add(content)
+            if let project { fresh.choose(project) }
             return
         }
+        send(content) { if let project { $0.choose(project) } else { $0.followProject() } }
+    }
+
+    /// A suggestion of the new conversation, asked in the project that conversation shows.
+    func ask(_ suggestion: Suggestion) {
+        let project = fresh.projectID
+        send(ComposerDraft(text: suggestion.question, notes: suggestion.notes)) { $0.choose(project) }
+    }
+
+    private func send(_ content: ComposerDraft, placing: (AssistantThread) -> Void) {
         // What the person was writing stays where it is.
         let thread = fresh.draft.isEmpty ? fresh : makeThread()
+        placing(thread)
         thread.draft = content
         thread.submit()
+    }
+
+    /// The person goes to a new conversation. A project chosen there before does not outlive an empty field.
+    func startNew() {
+        if fresh.draft.isEmpty { fresh.followProject() }
+        notch.write(in: .assistant(conversation: nil))
     }
 
     /// Forgets a conversation that is being deleted.

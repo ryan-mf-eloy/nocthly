@@ -65,14 +65,17 @@ private struct ResultRow: View {
     let action: @MainActor () -> Void
 
     var body: some View {
-        let age = time.age(of: result.item.date)
+        let age = time.age(of: result.item.date), project = model.project(of: result.item)
         NRow(attributed: title, subtitle: result.excerpt, isInline: true, isSelected: isSelected, action: action) {
             RecentMark(kind: result.item.kind).frame(width: 20)
         } trailing: {
-            Text(age)
+            HStack(spacing: NTheme.Space.s) {
+                if let project { NProjectDot(project) }
+                Text(age)
+            }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel([result.item.kindName, result.item.title, result.excerpt, age].compactMap(\.self).joined(separator: ", "))
+        .accessibilityLabel([result.item.kindName, result.item.title, result.excerpt, project?.name, age].compactMap(\.self).joined(separator: ", "))
     }
 
     private var title: AttributedString {

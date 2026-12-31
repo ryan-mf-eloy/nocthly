@@ -6,6 +6,8 @@ import SwiftUI
 /// take the place of the time.
 struct NoteRow: View {
     let item: NoteItem
+    /// Shown by its colour, in a list of every project.
+    let project: Project?
     /// The open note, whose first line changes while it is typed.
     let document: NoteDocument?
     let terms: [String]
@@ -58,6 +60,7 @@ struct NoteRow: View {
     private var details: some View {
         HStack(alignment: .firstTextBaseline, spacing: 5) {
             if item.note.isPinned { Image(systemName: "pin.fill").font(NTheme.Fonts.symbol(8.5)) }
+            if let project { NProjectDot(project) }
             Text(NoteDates.short(item.note.updatedAt, now: now)).nText(.caption)
         }
         .foregroundStyle(NTheme.textTertiary)
@@ -78,7 +81,7 @@ struct NoteRow: View {
 
     private var spokenText: String {
         [
-            title, item.note.isPinned ? L("fixada", "pinned") : nil, item.excerpt.flatMap { $0.isEmpty ? nil : $0 },
+            title, item.note.isPinned ? L("fixada", "pinned") : nil, item.excerpt.flatMap { $0.isEmpty ? nil : $0 }, project?.name,
             NoteDates.edited(item.note.updatedAt, now: now),
         ].compactMap(\.self).joined(separator: ", ")
     }

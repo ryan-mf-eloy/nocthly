@@ -32,6 +32,7 @@ final class MeetingListModel {
     private(set) var factsTurn = 0
     @ObservationIgnored private var hidden: Set<UUID> = []
     @ObservationIgnored private var liveID: UUID?
+    @ObservationIgnored let projects: ProjectDesk
     @ObservationIgnored private let services: AppServices
     @ObservationIgnored private let clock: MeetingsClock
 
@@ -42,7 +43,10 @@ final class MeetingListModel {
     init(services: AppServices, clock: MeetingsClock) {
         self.services = services
         self.clock = clock
+        projects = services.projectDesk
     }
+
+    var projectID: UUID? { projects.current?.id }
 
     var isEmpty: Bool { phase == .loaded && groups.isEmpty }
 
@@ -111,7 +115,11 @@ final class MeetingListModel {
         calendarAccess = await services.permissions.status(of: .calendar)
         let interval = AgendaDay.interval(clock: clock)
         // Without access the calendar is simply empty, and the screen says why.
-        let events = (try? await services.calendar.events(from: interval.start, to: interval.end)) ?? []
+        let all = (try? await services.calendar.events(from: interval.start, to: interval.end)) ?? []
+        let project = projectID
+        let events = await services.meetingControl.events(all, in: project)
+        // Another project may be in use by now, and it is being read too.
+        guard project == projectID else { return }
         if events != self.events { self.events = events }
     }
 
@@ -145,7 +153,17 @@ final class MeetingListModel {
         if let results { self.results = results.filter { isShown($0.meeting) } }
     }
 
-    private func isShown(_ meeting: Meeting) -> Bool { !hidden.contains(meeting.id) && meeting.id != liveID }
+    /// Another project is in use.
+    func followProject() async {
+        arrange()
+        if let results { self.results = results.filter { isShown($0.meeting) } }
+        await loadAgenda()
+        await search()
+    }
+
+    private func isShown(_ meeting: Meeting) -> Bool {
+        !hidden.contains(meeting.id) && meeting.id != liveID && (projectID == nil || meeting.projectID == projectID)
+    }
 
     private func arrange() {
         let groups = MeetingGroup.build(meetings.filter(isShown), clock: clock)
@@ -168,7 +186,7 @@ final class MeetingListModel {
         if results != nil { try? await Task.sleep(for: Self.typingPause) }
         guard !Task.isCancelled else { return }
         // Titles still answer when the transcripts cannot be read.
-        let hits = (try? await services.meetings.search(query, limit: Self.hitLimit)) ?? []
+        let hits = (try? await services.meetings.search(query, in: projectID, limit: Self.hitLimit)) ?? []
         guard !Task.isCancelled else { return }
         results = MeetingSearchResult.merge(
             query: query, meetings: meetings.filter(isShown), hits: hits.filter { isShown($0.meeting) }

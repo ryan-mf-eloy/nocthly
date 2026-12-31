@@ -31,6 +31,7 @@ final class HomeModel {
 
     let services: AppServices
     let notch: NotchModel
+    let desk: ProjectDesk
     private let settings: SettingsStore
     private let fixedNow: Date?
 
@@ -40,7 +41,22 @@ final class HomeModel {
         self.notch = notch
         self.settings = settings
         self.fixedNow = fixedNow
+        desk = services.projectDesk
     }
+
+    /// `nil` shows everything.
+    var projectID: UUID? { desk.current?.id }
+
+    /// Only told where things of every project are together.
+    func project(of item: RecentItem) -> Project? { projectID == nil ? desk.project(item.projectID) : nil }
+
+    /// What is looked for, and where.
+    struct Query: Equatable {
+        var question: String
+        var project: UUID?
+    }
+
+    var query: Query { Query(question: question, project: projectID) }
 
     /// The time to show, given the one a timeline proposes.
     func now(_ proposed: Date = Date()) -> Date { fixedNow ?? proposed }
@@ -143,6 +159,13 @@ final class HomeModel {
         }
     }
 
+    /// What comes next and what was touched lately are of the project in use.
+    func followProject() async {
+        async let recents: Void = loadRecents()
+        async let agenda: Void = loadAgenda()
+        _ = await (recents, agenda)
+    }
+
     /// Listens first, here and below, so a change made during the first reading is not missed.
     private func watchAgenda() async {
         let changes = services.calendar.changes()
@@ -157,8 +180,11 @@ final class HomeModel {
             return
         }
         do {
-            let start = now()
-            agenda = .events(try await services.calendar.events(from: start, to: start.addingTimeInterval(HomeAgenda.horizon)))
+            let start = now(), project = projectID
+            let events = try await services.calendar.events(from: start, to: start.addingTimeInterval(HomeAgenda.horizon))
+            let shown = await services.meetingControl.events(events, in: project)
+            // Another one may have been chosen meanwhile, and its own reading is on the way.
+            if project == projectID { agenda = .events(shown) }
         } catch {
             if !Task.isCancelled { agenda = .failed }
         }
@@ -175,14 +201,15 @@ final class HomeModel {
     }
 
     func loadRecents() async {
-        let limit = HomeRecents.limit
+        let limit = HomeRecents.limit, project = projectID
         // One more meeting than shown: the one being assisted is left out.
-        async let notes = try? services.notes.notes().map { RecentItem($0) }
-        async let conversations = try? services.conversations.conversations(limit: limit).map { RecentItem($0) }
-        async let meetings = try? services.meetings.meetings(limit: limit + 1).map { RecentItem($0) }
-        async let captures = try? services.captures.captures(limit: limit).map { RecentItem($0) }
+        async let notes = try? services.notes.notes(in: project).map { RecentItem($0) }
+        async let conversations = try? services.conversations.conversations(in: project, limit: limit).map { RecentItem($0) }
+        async let meetings = try? services.meetings.meetings(in: project, limit: limit + 1).map { RecentItem($0) }
+        // Captures belong to no project.
+        async let captures = project == nil ? try? services.captures.captures(limit: limit).map { RecentItem($0) } : []
         let loaded = await [notes, conversations, meetings, captures]
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, project == projectID else { return }
         let groups = loaded.compactMap(\.self)
         // What could be read is still worth showing.
         recents = groups.isEmpty ? .failed : .items(RecentItem.merged(groups, limit: limit, leavingOut: live?.record.meeting.id))
@@ -203,7 +230,7 @@ final class HomeModel {
         chosen = choices[min(max(current + step, 0), choices.count - 1)]
     }
 
-    /// Looks for the words in everything the person has.
+    /// Looks for the words in everything the person has, or has in the project.
     func search() async {
         let query = question.trimmingCharacters(in: .whitespacesAndNewlines), words = HomeSearch.words(in: query)
         chosen = nil
@@ -212,12 +239,12 @@ final class HomeModel {
             results = []
             return
         }
-        let limit = HomeSearch.limit, reach = HomeSearch.reach
-        async let notes = try? services.notes.search(query, limit: limit)
-        async let conversations = try? services.conversations.conversations(limit: reach)
-        async let meetings = try? services.meetings.meetings(limit: reach)
-        async let lines = try? services.meetings.search(query, limit: limit)
-        async let captures = try? services.captures.captures(limit: reach)
+        let limit = HomeSearch.limit, reach = HomeSearch.reach, project = projectID
+        async let notes = try? services.notes.search(query, in: project, limit: limit)
+        async let conversations = try? services.conversations.conversations(in: project, limit: reach)
+        async let meetings = try? services.meetings.meetings(in: project, limit: reach)
+        async let lines = try? services.meetings.search(query, in: project, limit: limit)
+        async let captures = project == nil ? try? services.captures.captures(limit: reach) : []
         let found = await Self.results(
             for: words, notes: notes ?? [], conversations: conversations ?? [], meetings: meetings ?? [], lines: lines ?? [],
             captures: captures ?? [], leavingOut: live?.record.meeting.id
@@ -249,7 +276,7 @@ final class HomeModel {
         let text = question.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         question = ""
-        services.handoff.ask(AssistantDraft(text: text, sendsNow: true), in: notch)
+        services.handoff.ask(AssistantDraft(text: text, context: AssistantContext(projectID: projectID), sendsNow: true), in: notch)
         // What was written is on its way: the keys go back to the app in front.
         notch.returnKeyboard()
     }
@@ -273,7 +300,7 @@ final class HomeModel {
 
     /// The assistant's field has room for pictures; Home's does not.
     func ask(withImage png: Data) {
-        let context = AssistantContext(images: [ImageAttachment(data: png, mimeType: "image/png")])
+        let context = AssistantContext(images: [ImageAttachment(data: png, mimeType: "image/png")], projectID: projectID)
         services.handoff.ask(AssistantDraft(text: question, context: context), in: notch)
         question = ""
     }
@@ -289,7 +316,8 @@ final class HomeModel {
     /// - Returns: the new note's id, once it exists.
     @discardableResult
     func createNote() async throws -> UUID {
-        let note = Note(body: question.trimmingCharacters(in: .whitespacesAndNewlines), createdAt: now(), updatedAt: now())
+        let body = question.trimmingCharacters(in: .whitespacesAndNewlines)
+        let note = Note(body: body, createdAt: now(), updatedAt: now(), projectID: projectID)
         try await services.notes.save(note)
         clear()
         notch.write(in: .notes(note: note.id))

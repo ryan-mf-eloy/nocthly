@@ -41,11 +41,15 @@ final class RecordingControl: MeetingControlling {
     struct Start: Hashable {
         var call: DetectedMeeting?
         var event: CalendarEvent?
+        var project: UUID?
     }
 
     let starts = MutexBox<[Start]>([])
     let stops = MutexBox(0)
     let snapshots = MutexBox<[Bool]>([])
+    let moves = MutexBox<[UUID?]>([])
+    /// Where the meetings before it went, by the title of an event or a call.
+    let places = MutexBox<[String: UUID]>([:])
     let current: MutexBox<LiveMeeting?>
     private let startedID: UUID
     private let answers: @Sendable (String) -> AsyncThrowingStream<String, any Error>
@@ -62,8 +66,13 @@ final class RecordingControl: MeetingControlling {
     func live() -> AsyncStream<LiveMeeting?> { AsyncStream { $0.yield(current.withLock { $0 }) } }
     func mentions() -> AsyncStream<MeetingMention> { AsyncStream { $0.finish() } }
     func detected() -> AsyncStream<DetectedMeeting?> { AsyncStream { $0.finish() } }
+    func suggestedProject(for meeting: DetectedMeeting?, event: CalendarEvent?) -> UUID? {
+        guard let title = event?.title ?? meeting?.title else { return nil }
+        return places.withLock { $0[title] }
+    }
+    func setProject(_ id: UUID?) { moves.withLock { $0.append(id) } }
     func start(_ meeting: DetectedMeeting?, event: CalendarEvent?, project: UUID?) -> UUID {
-        starts.withLock { $0.append(Start(call: meeting, event: event)) }
+        starts.withLock { $0.append(Start(call: meeting, event: event, project: project)) }
         return startedID
     }
     func stop() { stops.withLock { $0 += 1 } }
