@@ -137,7 +137,8 @@ public struct ClaudeCLIBackend: AgentBackend {
             Self.arguments(
                 model: request.model, session: session, systemFile: systemFile, toolsFile: toolsFile, version: version
             ),
-            environment: Self.environment, secrets: secrets, files: files
+            environment: request.keepsSession ? Self.environment : Self.environment.merging(Self.unsaved) { $1 },
+            secrets: secrets, files: files
         )
     }
 
@@ -181,6 +182,9 @@ public struct ClaudeCLIBackend: AgentBackend {
         "CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS": "0",
         "CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT": "0",
     ]
+
+    /// Keeps the conversation out of `~/.claude`. Unlike `--no-session-persistence`, older versions ignore it.
+    static let unsaved = ["CLAUDE_CODE_SKIP_PROMPT_HISTORY": "1"]
 
     static func toolConfiguration(_ command: BridgeCommand) -> String {
         let server: JSONValue = [

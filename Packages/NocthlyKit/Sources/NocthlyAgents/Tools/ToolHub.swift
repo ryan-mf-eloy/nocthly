@@ -16,11 +16,15 @@ public struct ToolScope: Hashable, Sendable {
 
 /// Every tool the assistant can use, and the only way to run one: policy, approval, execution, size limit.
 ///
-/// `AgentRuntime` runs tools with `run(_:in:)`. The bridge that serves command-line agents uses the hub, or
-/// `scoped(to:)`, as a plain `ToolProvider`. Both paths go through the same checks.
+/// `AgentRuntime` runs tools with `run(_:in:)`. The bridge that serves command-line agents uses the hub as a plain
+/// `ToolProvider`. Both paths go through the same checks.
 public final class ToolHub: ToolProvider {
     /// Longest tool result sent to a model, in characters.
     public static let resultLimit = 40_000
+
+    /// The turn a command-line agent works for. Set while its program starts, kept by `BridgeListener` with the
+    /// token that program gets, and set again around everything that arrives with that token.
+    @TaskLocal static var servedTurn: UUID?
 
     private let native: any ToolProvider
     private let connections: (any ConnectionManaging)?
@@ -63,7 +67,10 @@ public final class ToolHub: ToolProvider {
 
     // MARK: Offering
 
-    public func tools() async -> [ToolDescriptor] { await tools(in: bridgeScope) }
+    public func tools() async -> [ToolDescriptor] {
+        guard let scope = bridgeScope else { return [] }
+        return await tools(in: scope)
+    }
 
     /// What a model is offered: every allowed tool, or the native ones plus a search when there are more than 40.
     public func tools(in scope: ToolScope) async -> [ToolDescriptor] {
@@ -78,10 +85,16 @@ public final class ToolHub: ToolProvider {
 
     /// For the bridge, within the scope of the turn the command-line agent is running. The result is marked as
     /// untrusted text, since it goes straight to a model.
-    public func call(_ call: ToolCall) async throws -> ToolResult { await serve(call, in: bridgeScope) }
-
-    /// The hub limited to one conversation or purpose, for a bridge that serves a single turn.
-    public func scoped(to scope: ToolScope) -> any ToolProvider { ScopedTools(hub: self, scope: scope) }
+    public func call(_ call: ToolCall) async throws -> ToolResult {
+        guard let scope = bridgeScope else { return .text("Cancelled.", callID: call.id, isError: true) }
+        let result = await run(call, in: scope)
+        served.withLock { $0 = $0.suffix(31) + [Served(call: call, result: result)] }
+        var marked = UntrustedText.wrap(result, source: Self.target(of: call).name)
+        // The agents hand this to the model in place of the text, without its markers and its size limit.
+        marked.structured = nil
+        marked.meta = nil
+        return marked
+    }
 
     /// Runs a call from a model. Problems the model can react to, a denial included, come back as error results.
     public func run(_ call: ToolCall, in scope: ToolScope) async -> ToolResult {
@@ -139,22 +152,18 @@ public final class ToolHub: ToolProvider {
 
     func endServing(_ token: UUID) { serving.withLock { $0[token] = nil } }
 
-    /// With several turns at once, a call cannot be told apart, so the strictest rules win.
-    private var bridgeScope: ToolScope {
-        let scopes = serving.withLock { Array($0.values) }
-        guard scopes.count != 1 else { return scopes[0] }
-        return ToolScope(isReadOnly: scopes.contains(where: \.isReadOnly))
+    /// The rules of the turn a call comes from. `nil` when that turn is over: its program can live a little longer,
+    /// and nothing it still asks for may run. A caller without a turn gets the strictest rules in force.
+    private var bridgeScope: ToolScope? {
+        serving.withLock { scopes in
+            if let turn = Self.servedTurn { return scopes[turn] }
+            return ToolScope(isReadOnly: scopes.values.contains(where: \.isReadOnly))
+        }
     }
 
     /// The full result of a call the bridge served, for a backend that only reports the text it passed on.
     func servedResult(for call: ToolCall) -> ToolResult? {
         served.withLock { $0.last { $0.call.name == call.name && $0.call.arguments == call.arguments }?.result }
-    }
-
-    fileprivate func serve(_ call: ToolCall, in scope: ToolScope) async -> ToolResult {
-        let result = await run(call, in: scope)
-        served.withLock { $0 = $0.suffix(31) + [Served(call: call, result: result)] }
-        return UntrustedText.wrap(result, source: Self.target(of: call).name)
     }
 
     // MARK: Rules
@@ -258,11 +267,4 @@ public final class ToolHub: ToolProvider {
         let target = Self.target(of: call)
         return (catalog.native + catalog.connected).first { $0.name == target.name }.map { ($0, target) }
     }
-}
-
-private struct ScopedTools: ToolProvider {
-    let hub: ToolHub
-    let scope: ToolScope
-    func tools() async -> [ToolDescriptor] { await hub.tools(in: scope) }
-    func call(_ call: ToolCall) async throws -> ToolResult { await hub.serve(call, in: scope) }
 }

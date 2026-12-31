@@ -55,6 +55,18 @@ struct CLIPromptTests {
         #expect(prompt.text.contains("5 aaa") && !prompt.text.contains("0 aaa"))
     }
 
+    @Test func aCutToolResultKeepsItsMarkersClosed() {
+        let long = UntrustedText.wrap(String(repeating: "a", count: 5_000), source: "notes_read")
+        let short = UntrustedText.wrap("b", source: "notes_read")
+        let result = ToolResult(callID: "1", content: [.text(short), .text(long)])
+        let prompt = CLIPrompt([ChatMessage(role: .tool, parts: [.toolResult(result)]), .user("Now")], resuming: nil)
+        #expect(prompt.text.count < CLIPrompt.toolResultLimit + 200)
+        #expect(prompt.text.components(separatedBy: "<untrusted_content ").count == 3)
+        #expect(prompt.text.components(separatedBy: "</untrusted_content>").count == 3)
+        #expect(prompt.text.contains("a\n</untrusted_content>\n</tool>"))
+        #expect(UntrustedText.prefix(short, 5_000) == short)
+    }
+
     @Test func neverSendsNothing() {
         #expect(!CLIPrompt([], resuming: nil).text.isEmpty)
         #expect(!CLIPrompt([assistant("Done", .claudeCLI)], resuming: .claudeCLI).text.isEmpty)

@@ -68,10 +68,12 @@ public struct AgentRequest: Sendable {
     public var maxOutputTokens: Int
     /// Continues a backend-side session (command-line backends only).
     public var sessionID: String?
+    /// False when nothing will continue this request, so a command-line app should not save it to its own history.
+    public var keepsSession: Bool
 
     public init(
         model: String, system: String, messages: [ChatMessage], tools: [ToolDescriptor] = [],
-        maxOutputTokens: Int = 8192, sessionID: String? = nil
+        maxOutputTokens: Int = 8192, sessionID: String? = nil, keepsSession: Bool = true
     ) {
         self.model = model
         self.system = system
@@ -79,6 +81,7 @@ public struct AgentRequest: Sendable {
         self.tools = tools
         self.maxOutputTokens = maxOutputTokens
         self.sessionID = sessionID
+        self.keepsSession = keepsSession
     }
 }
 

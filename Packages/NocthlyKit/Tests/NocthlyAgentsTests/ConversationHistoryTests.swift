@@ -45,6 +45,19 @@ import Testing
         #expect(ConversationHistory.prepared(messages, budget: 100_000) == messages)
     }
 
+    @Test func bigImagesFitInOneRequest() {
+        func sent(_ bytes: Int) -> [ImageAttachment] {
+            let image = ImageAttachment(data: Data(count: bytes), mimeType: "image/png")
+            let history = ConversationHistory.prepared((0..<20).map { .user("\($0)", images: [image]) })
+            return history.flatMap(\.parts).compactMap { if case .image(let image) = $0 { image } else { nil } }
+        }
+        let big = sent(3_000_000)
+        #expect(!big.isEmpty)
+        // Claude refuses requests over 32 MB, and images travel as base64.
+        #expect(big.map(\.data.count).reduce(0, +) * 4 / 3 < 30_000_000)
+        #expect(sent(100_000).count == 20)
+    }
+
     @Test func theCutStaysInPlaceWhileTheConversationGrows() {
         let messages = (0..<60).map { ChatMessage.user("\($0)" + String(repeating: "x", count: 100)) }
         let starts = (20...60).map { ConversationHistory.trimmed(Array(messages.prefix($0)), budget: 2000).first?.id }

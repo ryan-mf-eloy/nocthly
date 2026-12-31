@@ -23,6 +23,8 @@ final class AssistantTurn {
     private var sessionID: String?
     /// Results reported by a backend that runs its own loop, until the message with their calls is saved.
     private var reported: [ToolResult] = []
+    /// What the bridge's calls say they belong to, for such a backend.
+    private var servedTurn: UUID?
 
     init(_ dependencies: AgentRuntime.Dependencies, conversationID: UUID, emit: @escaping (AssistantUpdate) -> Void) {
         self.dependencies = dependencies
@@ -45,13 +47,15 @@ final class AssistantTurn {
         let lastBackend = messages.last { $0.role == .assistant }?.model?.backend
         let session = lastBackend == choice.backend.id ? conversation?.backendSessionID : nil
 
-        let bridge = choice.backend.runsToolLoop ? dependencies.tools.beginServing(scope) : nil
-        defer { if let bridge { dependencies.tools.endServing(bridge) } }
+        servedTurn = choice.backend.runsToolLoop ? dependencies.tools.beginServing(scope) : nil
+        defer { if let servedTurn { dependencies.tools.endServing(servedTurn) } }
 
         for step in 1...Self.stepLimit {
             let request = AgentRequest(
                 model: choice.model.model, system: system, messages: outgoing(isLastStep: step == Self.stepLimit),
-                tools: tools, maxOutputTokens: Self.outputLimit, sessionID: session
+                tools: tools, maxOutputTokens: Self.outputLimit, sessionID: session,
+                // The conversation of a meeting's answer is thrown away as soon as it is written.
+                keepsSession: context.purpose != .meetingAnswer
             )
             let reason = try await answer(request, from: choice)
             let calls = messages.last?.role == .assistant ? messages.last?.toolCalls ?? [] : []
@@ -176,7 +180,8 @@ final class AssistantTurn {
             draft = AnswerDraft(model: choice.model, date: dependencies.now())
             do {
                 var stop: StopReason?
-                for try await event in choice.backend.stream(request) {
+                let events = ToolHub.$servedTurn.withValue(servedTurn) { choice.backend.stream(request) }
+                for try await event in events {
                     switch event {
                     case .completed(let reason): stop = reason
                     case .usage(let more):

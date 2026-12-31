@@ -5,7 +5,6 @@ import NocthlyCore
 enum ConversationHistory {
     /// About 100 thousand tokens. Models take more, but long histories are slow and expensive.
     static let budget = 400_000
-    private static let imageCost = 6_000
 
     static func prepared(_ messages: [ChatMessage], budget: Int = budget) -> [ChatMessage] {
         shortened(trimmed(completed(messages), budget: budget), budget: budget)
@@ -81,13 +80,17 @@ enum ConversationHistory {
     private static func cost(_ part: MessagePart) -> Int {
         switch part {
         case .text(let text): text.count
-        case .image: imageCost
+        case .image(let image): cost(image)
         case .reasoning(let text, let signature): text.count + (signature?.count ?? 0) / 4
         case .toolCall(let call): call.arguments.jsonString.count + call.name.count
         case .toolResult(let result):
             result.content.reduce(0) { total, item in
-                if case .image = item { total + imageCost } else { total + item.plainText.count }
+                if case .image(let image) = item { total + cost(image) } else { total + item.plainText.count }
             }
         }
     }
+
+    /// What an image costs in tokens, or more when it is big: a whole budget of them stays near 27 MB once encoded,
+    /// and Claude refuses requests over 32 MB.
+    private static func cost(_ image: ImageAttachment) -> Int { max(6_000, image.data.count / 50) }
 }

@@ -73,6 +73,8 @@ public final class BridgeListener: Sendable {
     private struct Token: Sendable {
         var value: String
         var session: String
+        /// The turn that asked for the token. See `ToolHub.servedTurn`.
+        var turn: UUID?
         var usesLeft: Int
         var expiresAt: ContinuousClock.Instant
     }
@@ -96,7 +98,8 @@ public final class BridgeListener: Sendable {
     private let state = MutexBox(State())
 
     /// - Parameter handler: called on the listener's own thread for each accepted connection. It must return
-    ///   quickly: start a task to serve the connection.
+    ///   quickly: start a task to serve the connection. Not a detached one, or `ToolHub` cannot tell which turn the
+    ///   calls belong to.
     public convenience init(socketURL: URL, handler: @escaping @Sendable (BridgeConnection) -> Void) {
         self.init(socketURL: socketURL, allowedUser: geteuid(), handshakeTimeout: .seconds(5), handler: handler)
     }
@@ -128,7 +131,9 @@ public final class BridgeListener: Sendable {
             let part = String(random.next() as UInt64, radix: 16)
             return String(repeating: "0", count: 16 - part.count) + part
         }.joined()
-        let token = Token(value: value, session: session, usesLeft: uses, expiresAt: .now + lifetime)
+        let token = Token(
+            value: value, session: session, turn: ToolHub.servedTurn, usesLeft: uses, expiresAt: .now + lifetime
+        )
         state.withLock { state in
             state.tokens.removeAll { $0.expiresAt <= .now }
             state.tokens.append(token)
@@ -149,17 +154,17 @@ public final class BridgeListener: Sendable {
     }
 
     /// Compares against every token in full, so the time taken says nothing about how close a guess was.
-    private func redeem(_ candidate: [UInt8]) -> String? {
+    private func redeem(_ candidate: [UInt8]) -> Token? {
         state.withLock { state in
             var match: Int?
             for (index, token) in state.tokens.enumerated() {
                 if Self.isEqual(candidate, Array(token.value.utf8)), token.expiresAt > .now { match = index }
             }
             guard let match else { return nil }
-            let session = state.tokens[match].session
+            let token = state.tokens[match]
             state.tokens[match].usesLeft -= 1
             if state.tokens[match].usesLeft <= 0 { state.tokens.remove(at: match) }
-            return session
+            return token
         }
     }
 
@@ -282,7 +287,7 @@ public final class BridgeListener: Sendable {
         var deadline: ContinuousClock.Instant
     }
 
-    private enum HandshakeStep { case waiting, refused, accepted(session: String) }
+    private enum HandshakeStep { case waiting, refused, accepted(Token) }
 
     /// Sleeps in `poll` until someone connects. Ends when `stop` closes the other end of the wake pipe.
     private func acceptLoop(_ listener: Int32, wake: Int32) {
@@ -303,13 +308,16 @@ public final class BridgeListener: Sendable {
                 switch step {
                 case .waiting where handshake.deadline > .now: return handshake
                 case .waiting, .refused: closeDescriptor(handshake.descriptor)
-                case .accepted(let session): accept(handshake.descriptor, session: session)
+                case .accepted(let token): accept(handshake.descriptor, token)
                 }
                 return nil
             }
             if descriptors[1].revents != 0 {
                 if let descriptor = acceptConnection(listener) {
                     pending.append(Handshake(descriptor: descriptor, deadline: .now + handshakeTimeout))
+                } else {
+                    // With no descriptors left, whoever is waiting stays in the queue and `poll` returns at once.
+                    Thread.sleep(forTimeInterval: 0.05)
                 }
             }
         }
@@ -346,13 +354,13 @@ public final class BridgeListener: Sendable {
             let count = read(handshake.descriptor, &byte, 1)
             if count < 0 { return errno == EAGAIN || errno == EINTR ? .waiting : .refused }
             if count == 0 { return .refused }
-            if byte == 0x0A { return redeem(handshake.line).map { .accepted(session: $0) } ?? .refused }
+            if byte == 0x0A { return redeem(handshake.line).map { .accepted($0) } ?? .refused }
             handshake.line.append(byte)
             if handshake.line.count > Self.tokenLineLimit { return .refused }
         }
     }
 
-    private func accept(_ descriptor: Int32, session: String) {
+    private func accept(_ descriptor: Int32, _ token: Token) {
         CLISystem.setNonBlocking(descriptor, false)
         let copy = CLISystem.descriptors.withLock { _ in
             let copy = dup(descriptor)
@@ -360,7 +368,7 @@ public final class BridgeListener: Sendable {
             return copy
         }
         guard copy >= 0 else { return closeDescriptor(descriptor) }
-        let connection = BridgeConnection(read: descriptor, write: copy, session: session) { [weak self] connection in
+        let connection = BridgeConnection(read: descriptor, write: copy, session: token.session) { [weak self] connection in
             self?.state.withLock { $0.connections[ObjectIdentifier(connection)] = nil }
         }
         let isListening = state.withLock { state in
@@ -368,6 +376,8 @@ public final class BridgeListener: Sendable {
             state.connections[ObjectIdentifier(connection)] = connection
             return true
         }
-        if isListening { handler(connection) } else { connection.close() }
+        guard isListening else { return connection.close() }
+        // Inherited by the task the handler starts to serve the connection.
+        ToolHub.$servedTurn.withValue(token.turn) { handler(connection) }
     }
 }

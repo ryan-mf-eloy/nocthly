@@ -67,6 +67,31 @@ struct CLIClaudeTests {
         #expect(try await eventually { fake.leftoverFiles.isEmpty })
     }
 
+    @Test func whatNobodyContinuesIsNotSaved() async throws {
+        for keepsSession in [true, false] {
+            let fake = try FakeCLI()
+            try fake.install("claude", transcripts: [["claude-turn.txt"]])
+            var request = FakeCLI.request()
+            request.keepsSession = keepsSession
+            _ = try await collect(backend(fake).stream(request))
+            let environment = try #require(try fake.recorded("environment", "claude").first?.objectValue)
+            #expect(environment["CLAUDE_CODE_SKIP_PROMPT_HISTORY"] == (keepsSession ? nil : "1"))
+            #expect(environment["DISABLE_AUTOUPDATER"] == "1")
+        }
+    }
+
+    @Test func theCommandOfTheBridgeIsAskedForInsideItsTurn() async throws {
+        let fake = try FakeCLI()
+        try fake.install("claude", transcripts: [["claude-turn.txt"]])
+        let seen = MutexBox<UUID?>(nil), turn = UUID()
+        let backend = ClaudeCLIBackend(runtime: fake.runtime) { _ in
+            seen.withLock { $0 = ToolHub.servedTurn }
+            return FakeCLI.bridge
+        }
+        _ = try await collect(ToolHub.$servedTurn.withValue(turn) { backend.stream(FakeCLI.request()) })
+        #expect(seen.withLock { $0 } == turn)
+    }
+
     @Test func olderVersionsDoNotGetNewerFlags() {
         let file = URL(filePath: "/tmp/a")
         let old = ClaudeCLIBackend.arguments(
