@@ -102,4 +102,17 @@ public struct MeetingWarning: Hashable, Sendable {
 public protocol MeetingTranscribing: Sendable {
     /// Captures both sources until the consuming task is cancelled.
     func transcribe(_ request: TranscriptionRequest) -> AsyncThrowingStream<TranscriptionUpdate, any Error>
+    /// Loads what the meeting will need, so that its first words come at once. Hears nothing, downloads nothing and
+    /// talks to nobody. Lasts until the task is cancelled, and a moment longer: the meeting may be about to begin.
+    func warmUp(_ request: TranscriptionRequest) async
+}
+
+extension MeetingTranscribing {
+    public func warmUp(_ request: TranscriptionRequest) async {}
+}
+
+/// Tells whether a key works, for the settings.
+public protocol TranscriptionKeyTesting: Sendable {
+    /// Opens a connection and closes it again, without any sound. Throws a `CloudSpeechProblem`.
+    func test(_ key: String, for engine: TranscriptionEngineID) async throws
 }

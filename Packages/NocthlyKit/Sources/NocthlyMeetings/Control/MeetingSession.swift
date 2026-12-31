@@ -48,6 +48,8 @@ final class MeetingSession {
     var isDraining = false
     /// Which transcription is the current one; a retry starts another.
     var run = 0
+    /// What the others were told turns the audio into text.
+    var engine: TranscriptionEngineID?
     /// Settled paragraphs already in the repository.
     var storedCount = 0
     var unsavedInsights: Set<UUID> = []
@@ -126,7 +128,7 @@ final class MeetingSession {
             record: record, status: status, volatile: isRunning ? assembler.volatile : [:],
             levels: isRunning ? levels : [:],
             warning: (storageProblem ?? transcriberProblem ?? modelProblem ?? screenProblem)?.warning, unanswered: unanswered,
-            snapshots: isRunning ? snapshots : .off
+            snapshots: isRunning ? snapshots : .off, continued: isRunning ? assembler.continued : [:]
         )
     }
 

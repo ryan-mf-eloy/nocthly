@@ -134,25 +134,37 @@ struct SpeakerTimelineTests {
 }
 
 struct AppleResultMapperTests {
+    private func events(
+        _ mapper: inout AppleResultMapper, _ text: String, _ start: Double, _ end: Double, isFinal: Bool, settled: Double,
+        origin: Double = 0
+    ) -> [TranscriptEvent] {
+        mapper.events(text: text, start: start, end: end, isFinal: isFinal, settledUntil: settled, origin: origin)
+    }
+
     @Test func timesCountFromTheMeeting() {
         var mapper = AppleResultMapper(source: .others)
-        let event = mapper.event(text: " Olá. ", start: 1, end: 2, isFinal: true, origin: 30)
-        #expect(event == TranscriptEvent(source: .others, text: "Olá.", start: 31, end: 32, isFinal: true))
+        let events = events(&mapper, " Olá. ", 1, 2, isFinal: true, settled: 2, origin: 30)
+        #expect(events == [TranscriptEvent(source: .others, text: "Olá.", start: 31, end: 32, isFinal: true)])
     }
 
     @Test func emptyResultClearsAGuess() {
         var mapper = AppleResultMapper(source: .me)
-        #expect(mapper.event(text: "", start: 0, end: 1, isFinal: true, origin: 0) == nil)
-        _ = mapper.event(text: "hm", start: 0, end: 1, isFinal: false, origin: 0)
-        let cleared = mapper.event(text: "", start: 0, end: 1, isFinal: true, origin: 0)
-        #expect(cleared?.isFinal == false)
-        #expect(mapper.event(text: "", start: 1, end: 2, isFinal: true, origin: 0) == nil)
+        #expect(events(&mapper, "", 0, 1, isFinal: true, settled: 1).isEmpty)
+        _ = events(&mapper, "hm", 1, 2, isFinal: false, settled: 1)
+        let cleared = events(&mapper, "", 1, 2, isFinal: true, settled: 2)
+        #expect(cleared.map(\.isFinal) == [false] && cleared.first?.text == "")
+        #expect(events(&mapper, "", 2, 3, isFinal: true, settled: 3).isEmpty)
     }
 
-    @Test func invalidTimesDoNotEscape() {
+    /// The analyzer may never repeat as final what it got right at once.
+    @Test func aGuessSettledByAPauseComesBeforeTheOneStillOpen() {
         var mapper = AppleResultMapper(source: .me)
-        let event = mapper.event(text: "a", start: .nan, end: .infinity, isFinal: false, origin: 5)
-        #expect(event?.start == 5)
-        #expect(event?.end == 5)
+        _ = events(&mapper, "bom dia", 0, 1, isFinal: false, settled: 0)
+        _ = events(&mapper, "vamos", 3, 4, isFinal: false, settled: 0)
+        let settled = mapper.settle(until: 2, origin: 10)
+        #expect(settled.map(\.text) == ["bom dia", "vamos"])
+        #expect(settled.map(\.isFinal) == [true, false])
+        #expect(settled.map(\.start) == [10, 13])
+        #expect(mapper.settleAll(origin: 10).map(\.isFinal) == [true])
     }
 }

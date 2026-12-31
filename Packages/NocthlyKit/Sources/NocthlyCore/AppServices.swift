@@ -37,6 +37,8 @@ public struct AppServices: Sendable {
     public var files: (any FileReading)?
     public var attachments: (any AttachmentsRepository)?
     public var dictation: (any DictationService)?
+    /// Tries the keys of the services that transcribe meetings.
+    public var transcriptionKeys: (any TranscriptionKeyTesting)?
     public var glossary: (any GlossaryRepository)?
     public var memories: (any MemoryRepository)?
     public var knowledge: (any KnowledgeService)?

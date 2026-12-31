@@ -1,6 +1,7 @@
 import CoreML
 import FluidAudio
 import Foundation
+import NocthlyCore
 
 /// Tells voices apart while the meeting runs.
 ///
@@ -22,6 +23,13 @@ actor SpeakerTracker: SpeakerTracking {
 
     func add(_ chunk: AudioChunk) throws -> TimeInterval {
         guard let diarizer else { return chunk.end }
+        // After a failure the recogniser hears its last seconds again. The diarizer already knows them.
+        var chunk = chunk
+        let known = Int(((heardUntil - chunk.start) * StreamTimeline.sampleRate).rounded())
+        if timeline != nil, known > 0 {
+            chunk = AudioChunk(samples: Array(chunk.samples.dropFirst(known)), start: heardUntil)
+            guard !chunk.samples.isEmpty else { return timeline?.end ?? 0 }
+        }
         if timeline == nil {
             timeline = SpeakerTimeline(origin: chunk.start)
         } else if chunk.start > heardUntil {

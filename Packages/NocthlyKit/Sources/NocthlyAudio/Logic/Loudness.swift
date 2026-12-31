@@ -1,19 +1,5 @@
 import Foundation
-
-enum Loudness {
-    static func rms(_ samples: some Collection<Float>) -> Float {
-        guard !samples.isEmpty else { return 0 }
-        return (samples.reduce(0) { $0 + $1 * $1 } / Float(samples.count)).squareRoot()
-    }
-
-    static func decibels(_ amplitude: Float) -> Float { amplitude > 0 ? 20 * log10(amplitude) : -.infinity }
-
-    /// 0…1 for a waveform: quiet rooms rest at 0 and normal speech fills most of the range.
-    static func level(rms: Float) -> Float {
-        let quiet: Float = -55, loud: Float = -12
-        return min(max((decibels(rms) - quiet) / (loud - quiet), 0), 1)
-    }
-}
+import NocthlyCore
 
 /// Smooths loudness and limits how often it is reported.
 struct LevelMeter: Sendable {

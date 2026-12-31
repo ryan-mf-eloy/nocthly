@@ -24,6 +24,23 @@ struct TranscriptAssemblerTests {
         #expect(transcript.segments.map(\.text) == ["Vamos passar pelo que falta para quinta."])
     }
 
+    /// Where it is shown while it may change is where it stays.
+    @Test func openTextKnowsTheParagraphItGoesOn() {
+        var transcript = TranscriptAssembler()
+        transcript.apply(volatile(.others, "O beta", 0, 1))
+        #expect(transcript.continued.isEmpty)
+        transcript.apply(final(.others, "O beta está pronto.", 0, 2))
+        let paragraph = transcript.segments[0].id
+        transcript.apply(volatile(.others, "falta o vídeo", 2.5, 3))
+        transcript.apply(volatile(.me, "eu gravo", 3, 4))
+        #expect(transcript.continued == [.others: paragraph])
+        transcript.apply(final(.others, "Falta o vídeo.", 2.5, 4))
+        #expect(transcript.segments.map(\.id) == [paragraph] && transcript.continued.isEmpty)
+        // After a pause it begins another one.
+        transcript.apply(volatile(.others, "Bom", 9, 10))
+        #expect(transcript.continued.isEmpty)
+    }
+
     @Test func aFinalOnlyClearsItsOwnSource() {
         var transcript = TranscriptAssembler()
         transcript.apply(volatile(.me, "Eu acho", 1, 2))

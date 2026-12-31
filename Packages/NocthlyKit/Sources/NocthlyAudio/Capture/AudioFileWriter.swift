@@ -1,6 +1,7 @@
 import AudioToolbox
 import AVFAudio
 import Foundation
+import NocthlyCore
 
 /// Writes one source as mono AAC. The file starts with the meeting, so its times match the transcript's.
 final class AudioFileWriter {
