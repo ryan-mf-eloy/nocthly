@@ -118,7 +118,7 @@ final class NotesModel {
     /// `nil` lists everything.
     var projectID: UUID? { desk.current?.id }
 
-    private func isListed(_ note: Note) -> Bool { projectID == nil || note.projectID == projectID }
+    func isListed(_ note: Note) -> Bool { projectID == nil || note.projectID == projectID }
 
     /// Only told where the notes of every project are together.
     func project(of item: NoteItem) -> Project? { projectID == nil ? desk.project(item.note.projectID) : nil }
@@ -495,7 +495,7 @@ final class NotesModel {
         // The open note may have just changed its title.
         document?.saveNow()
         let origin = document?.id
-        let target = link.target(in: items)
+        let target = link.target(in: items, near: document?.note.projectID)
         guard target == nil || target?.id != origin else { return }
         query = ""
         if let target {

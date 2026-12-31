@@ -65,9 +65,8 @@ public struct AssistantRootView: View {
 
     private func conversation(_ thread: AssistantThread) -> some View {
         NScreen(notch, title: thread.title.isEmpty ? L("Nova conversa", "New conversation") : thread.title) {
-            NProjectSwitcher(services.projectDesk, notch: notch)
-            let menu = menu(of: thread)
-            if !menu.isEmpty { NMenu(icon: "ellipsis", label: L("Mais ações", "More actions"), items: menu) }
+            // The project of the conversation is beside the field. The one in use has no say here, and would only compete with it.
+            NProjectStart(services.projectDesk, notch: notch)
             if shown != nil { NIconButton("plus", label: L("Nova conversa", "New conversation"), action: startNew) }
         } accessory: {
             NIconButton("sidebar.left", label: L("Conversas", "Conversations")) { isHistoryOpen = true }
@@ -86,16 +85,6 @@ public struct AssistantRootView: View {
         }
         .nAnimation(.control, value: thread.title)
         .nAnimation(.route, value: thread.id)
-    }
-
-    /// What is not worth a button of its own.
-    private func menu(of thread: AssistantThread) -> [NMenuItem] {
-        let desk = services.projectDesk
-        guard desk.hasProjects else { return [NProject.newItem(notch)] }
-        guard thread.phase == .ready, !thread.isEmpty else { return [] }
-        return NProject.menu(desk, selected: thread.projectID, none: L("Tudo", "Everything")) { project in
-            Task { do { try await thread.move(to: project) } catch { report(error) } }
-        }
     }
 
     private var past: some View {

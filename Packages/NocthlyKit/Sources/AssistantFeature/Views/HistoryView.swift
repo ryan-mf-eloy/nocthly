@@ -50,7 +50,7 @@ struct HistoryView: View {
             ) { Task { await model.load() } }
         case .loaded where model.isEmpty:
             NEmptyState(
-                model.desk.current.map { L("Nenhuma conversa em \($0.name)", "No conversations in \($0.name)") }
+                model.desk.current.map { L("Nenhuma conversa em \($0.name) ainda", "No conversations in \($0.name) yet") }
                     ?? L("Nenhuma conversa ainda", "No conversations yet"),
                 symbol: "bubble.left",
                 actionTitle: L("Nova conversa", "New conversation"), action: onNew
@@ -141,8 +141,8 @@ private struct HistoryRow: View {
                 } else if isUnread {
                     NStatusDot(NTheme.accent, label: L("Resposta nova", "New answer"))
                 }
-                if let project { NProjectDot(project) }
                 Text(time)
+                NProjectDot(project, in: desk)
             }
         } actions: {
             if desk.hasProjects { NIconButton("folder", label: moving) { isMoving = true } }

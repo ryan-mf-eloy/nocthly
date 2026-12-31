@@ -77,6 +77,25 @@ struct ProjectStoreTests {
         #expect(try await notes.note(id: note.id)?.projectID == nil)
     }
 
+    /// The note Nocthly writes holds the summary: left behind, the old project would go on knowing the meeting.
+    @Test func theNoteOfAMeetingMovesWithIt() async throws {
+        let other = Project(name: "Aurora"), meeting = Meeting(title: "Kickoff", appName: "Zoom", projectID: launch.id)
+        try await projects.save(other)
+        try await meetings.save(meeting)
+        let written = Note(body: "# Kickoff\n\nO orçamento subiu.", meetingID: meeting.id, projectID: launch.id)
+        try await notes.save(written)
+        try await projects.assign(.meeting(meeting.id), to: other.id)
+        #expect(try await notes.search("orçamento", in: launch.id, limit: 10).isEmpty)
+        #expect(try await notes.note(id: written.id)?.projectID == other.id)
+        // Undone, it comes back too.
+        try await projects.assign(.meeting(meeting.id), to: launch.id)
+        #expect(try await notes.note(id: written.id)?.projectID == launch.id)
+        // One the person put elsewhere stays there.
+        try await projects.assign(.note(written.id), to: nil)
+        try await projects.assign(.meeting(meeting.id), to: other.id)
+        #expect(try await notes.note(id: written.id)?.projectID == nil)
+    }
+
     /// The command-line agent remembers what it could see in the project before.
     @Test func aConversationThatMovesStartsItsSessionAgain() async throws {
         let talk = Conversation(title: "x", backendSessionID: "s1", projectID: launch.id)

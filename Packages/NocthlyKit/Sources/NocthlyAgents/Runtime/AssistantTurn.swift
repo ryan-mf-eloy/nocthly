@@ -26,6 +26,7 @@ final class AssistantTurn {
     private var reported: [ToolResult] = []
     /// What the bridge's calls say they belong to, for such a backend.
     private var servedTurn: UUID?
+    private var stillAllows: ToolHub.Check = { _ in true }
 
     init(_ dependencies: AgentRuntime.Dependencies, conversationID: UUID, emit: @escaping (AssistantUpdate) -> Void) {
         self.dependencies = dependencies
@@ -41,7 +42,7 @@ final class AssistantTurn {
         let choice = try await dependencies.router.choose(
             for: context.purpose, override: conversation?.model, needsImages: !context.images.isEmpty
         )
-        let project = try await project(of: conversation, context: context)
+        let project = try await Self.project(of: conversation, context: context, dependencies)
         let scope = ToolScope(conversationID: conversationID, isReadOnly: context.purpose == .meetingAnswer, project: project.map(ToolProject.init))
         // A model must not think it has tools it cannot reach.
         let reachesTools = choice.backend.id != .appleOnDevice
@@ -53,7 +54,11 @@ final class AssistantTurn {
         let lastBackend = messages.last { $0.role == .assistant }?.model?.backend
         let session = lastBackend == choice.backend.id ? conversation?.backendSessionID : nil
 
-        servedTurn = choice.backend.runsToolLoop ? dependencies.tools.beginServing(scope) : nil
+        let start = scope.project
+        stillAllows = { [dependencies, conversationID] tool in
+            await Self.allows(tool, since: start, in: conversationID, context: context, dependencies)
+        }
+        servedTurn = choice.backend.runsToolLoop ? dependencies.tools.beginServing(scope, while: stillAllows) : nil
         defer {
             if let servedTurn {
                 dependencies.tools.endServing(servedTurn)
@@ -119,10 +124,24 @@ final class AssistantTurn {
 
     /// The project whose limits apply. A meeting's answer follows the meeting, since its own conversation is thrown away.
     /// - Throws: when it cannot be read. Going on without it would reach everything.
-    private func project(of conversation: Conversation?, context: AssistantContext) async throws -> Project? {
+    private static func project(of conversation: Conversation?, context: AssistantContext, _ dependencies: AgentRuntime.Dependencies) async throws -> Project? {
         guard let id = context.purpose == .meetingAnswer ? context.projectID : conversation?.projectID else { return nil }
         // Deleted since: nothing is in it any more.
         return try await dependencies.projects.project(id: id) ?? Project(id: id, name: "", symbol: "", colorHex: "", connections: [])
+    }
+
+    /// Whether a turn that began in `start` may still run `tool`. Meanwhile the person can move the conversation, or take
+    /// a service from the project, and what a step reads after that stays in the conversation.
+    private static func allows(
+        _ tool: ToolDescriptor, since start: ToolProject?, in conversationID: UUID, context: AssistantContext, _ dependencies: AgentRuntime.Dependencies
+    ) async -> Bool {
+        do {
+            let conversation = try await dependencies.conversations.conversation(id: conversationID)
+            let now = try await project(of: conversation, context: context, dependencies).map(ToolProject.init)
+            return now?.id == start?.id && now?.allows(tool) ?? true
+        } catch {
+            return false
+        }
     }
 
     private func finish(_ reason: StopReason, isNew: Bool, choice: ModelRouter.Choice) async throws {
@@ -242,7 +261,7 @@ final class AssistantTurn {
     /// A result from a backend that runs its own loop. The bridge kept the full version of those it served.
     private func report(_ result: ToolResult) async {
         guard let call = draft.message.toolCalls.first(where: { $0.id == result.callID }) else { return }
-        var full = dependencies.tools.servedResult(for: call) ?? result
+        var full = servedTurn.flatMap { dependencies.tools.servedResult(for: call, in: $0) } ?? result
         full.callID = result.callID
         let target = await dependencies.tools.resolve(call)
         let widget = await dependencies.widget(target?.call ?? call, target?.tool, full)
@@ -311,13 +330,13 @@ final class AssistantTurn {
 
     private func run(_ calls: [ToolCall], scope: ToolScope, into results: inout [String: ToolResult]) async {
         guard !calls.isEmpty else { return }
-        let tools = dependencies.tools, widget = dependencies.widget
+        let tools = dependencies.tools, widget = dependencies.widget, stillAllows = stillAllows
         await withTaskGroup(of: (ToolResult, WidgetModel?).self) { group in
             for call in calls {
                 let target = await tools.resolve(call)
                 emit(.toolStarted(target?.call ?? call, target?.tool))
                 group.addTask {
-                    let result = await tools.run(call, in: scope)
+                    let result = await tools.run(call, in: scope, while: stillAllows)
                     return (result, await widget(target?.call ?? call, target?.tool, result))
                 }
             }

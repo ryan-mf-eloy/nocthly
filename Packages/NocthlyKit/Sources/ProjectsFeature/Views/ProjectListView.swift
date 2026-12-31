@@ -151,8 +151,8 @@ private struct FirstProject: View {
     var body: some View {
         VStack(alignment: .leading, spacing: NTheme.Space.xl) {
             Text(L(
-                "Reuniões, notas e conversas de um assunto, separadas do resto. O assistente só vê o que é dele.",
-                "The meetings, notes and conversations of one subject, apart from the rest. The assistant only sees what is in it."
+                "Separe um assunto do resto: as reuniões, as notas e as conversas dele. Dentro de um projeto, o assistente não vê os outros.",
+                "Keep one subject apart: its meetings, notes and conversations. Inside a project, the assistant does not see the others."
             ))
             .nText(.body, NTheme.textSecondary)
             .fixedSize(horizontal: false, vertical: true)

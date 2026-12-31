@@ -8,6 +8,7 @@ struct NoteRow: View {
     let item: NoteItem
     /// Shown by its colour, in a list of every project.
     let project: Project?
+    let desk: ProjectDesk
     /// The open note, whose first line changes while it is typed.
     let document: NoteDocument?
     let terms: [String]
@@ -60,8 +61,8 @@ struct NoteRow: View {
     private var details: some View {
         HStack(alignment: .firstTextBaseline, spacing: 5) {
             if item.note.isPinned { Image(systemName: "pin.fill").font(NTheme.Fonts.symbol(8.5)) }
-            if let project { NProjectDot(project) }
             Text(NoteDates.short(item.note.updatedAt, now: now)).nText(.caption)
+            NProjectDot(project, in: desk).padding(.leading, 3)
         }
         .foregroundStyle(NTheme.textTertiary)
         .fixedSize()

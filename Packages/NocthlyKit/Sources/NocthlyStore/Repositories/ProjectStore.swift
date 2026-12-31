@@ -76,7 +76,15 @@ public struct ProjectStore: ProjectsRepository {
         case .note(let id): (.notes, id, "UPDATE note SET projectID = \(Self.existing)")
         case .conversation(let id): (.conversations, id, "UPDATE conversation SET backendSessionID = NULL, projectID = \(Self.existing)")
         }
-        try await database.write([area, .projects]) { db in
+        let isMeeting = area == .meetings
+        try await database.write(isMeeting ? [.meetings, .notes, .projects] : [area, .projects]) { db in
+            if isMeeting {
+                // Its note is about it, summary included. One that was put in another place stays there.
+                try db.execute(sql: """
+                    UPDATE note SET projectID = \(Self.existing)
+                    WHERE meetingID = ? AND projectID IS (SELECT projectID FROM meeting WHERE id = note.meetingID)
+                    """, arguments: [projectID, id])
+            }
             try db.execute(sql: "\(change) WHERE id = ? AND projectID IS NOT ?", arguments: [projectID, id, projectID])
         }
     }

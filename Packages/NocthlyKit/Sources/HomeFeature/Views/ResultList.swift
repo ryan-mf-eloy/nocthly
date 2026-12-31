@@ -70,8 +70,8 @@ private struct ResultRow: View {
             RecentMark(kind: result.item.kind).frame(width: 20)
         } trailing: {
             HStack(spacing: NTheme.Space.s) {
-                if let project { NProjectDot(project) }
                 Text(age)
+                NProjectDot(project, in: model.desk)
             }
         }
         .accessibilityElement(children: .combine)

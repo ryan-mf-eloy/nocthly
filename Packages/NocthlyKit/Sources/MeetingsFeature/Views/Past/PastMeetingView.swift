@@ -135,8 +135,10 @@ private struct PastTitle: View {
                                 .transition(.opacity)
                         }
                     }
-                    .frame(minHeight: 18)
+                    .frame(maxWidth: .infinity, minHeight: 18, alignment: .leading)
                 }
+                // Before the space beside it, or the name of the project is cut while there is room for it.
+                .layoutPriority(1)
             }
             Spacer(minLength: 0)
             if !past.isEditing { parts.transition(.opacity) }

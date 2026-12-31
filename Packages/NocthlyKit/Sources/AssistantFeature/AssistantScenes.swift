@@ -38,7 +38,7 @@ public enum AssistantScenes {
             scene("assistant-project", AppServices.demo(), projects: .one(DemoData.launchProjectID)),
             scene("assistant-project-everything", AppServices.demo(), projects: .everything),
             scene("assistant-project-conversation", AppServices.demo(), route: DemoData.conversationID, projects: .one(DemoData.clientProjectID)),
-            scene("assistant-switcher", AppServices.demo(), projects: .open),
+            scene("assistant-switcher", AssistantSamples.withHistory(), isHistoryOpen: true, projects: .open),
             scene("assistant-history-projects", AssistantSamples.withHistory(), isHistoryOpen: true, projects: .everything),
             scene("assistant-history-project", AssistantSamples.withHistory(), isHistoryOpen: true, projects: .one(DemoData.clientProjectID)),
             scene("assistant-history-project-empty", AppServices.demo(), isHistoryOpen: true, projects: .one(DemoData.clientProjectID)),

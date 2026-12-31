@@ -102,6 +102,27 @@ private struct Shelf: ProjectsRepository {
         screen.close()
     }
 
+    @Test func aLinkFindsTheNoteOfItsOwnProjectFirst() async {
+        let mine = written("# Decisões\nda Aurora", age: 500, in: aurora), theirs = written("# Decisões\nda Casa", age: 10, in: casa)
+        let screen = await screen([written("a [[Decisões]]", in: aurora), mine, theirs])
+        screen.model.follow(NoteLink("Decisões"))
+        #expect(screen.model.document?.id == mine.id)
+        screen.close()
+        // One written on purpose still leads out of the project.
+        let other = await self.screen([written("a [[Decisões]]", in: aurora), theirs], using: aurora)
+        other.model.follow(NoteLink("Decisões"))
+        #expect(other.model.document?.id == theirs.id)
+        other.close()
+    }
+
+    @Test func linksAreOfferedToWhatTheListShows() async {
+        let screen = await screen([written("a", age: 1, in: aurora), written("plano da Aurora", age: 2, in: aurora), written("plano da Casa", age: 3, in: casa)])
+        #expect(screen.model.linkSuggestions(for: "plano").map(\.title) == ["plano da Aurora", "plano da Casa"])
+        use(aurora, on: screen)
+        #expect(screen.model.linkSuggestions(for: "plano").map(\.title) == ["plano da Aurora"])
+        screen.close()
+    }
+
     @Test func aSearchLooksInTheProject() async {
         let screen = await screen([written("plano a", age: 1, in: aurora), written("plano b", age: 2, in: casa)], using: casa)
         screen.model.query = "plano"

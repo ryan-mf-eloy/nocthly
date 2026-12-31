@@ -90,6 +90,7 @@ struct NotesList: View {
         NoteRow(
             item: item,
             project: model.project(of: item),
+            desk: model.desk,
             document: model.document?.id == item.id ? model.document : nil,
             terms: model.terms,
             now: model.now(),

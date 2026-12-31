@@ -115,7 +115,7 @@ extension NotesModel {
     }
 
     func linkSuggestions(for query: String) -> [EditorLinkSuggestion] {
-        NoteLink.suggestions(for: query, in: items.filter { $0.id != document?.id }, now: now())
+        NoteLink.suggestions(for: query, in: items.filter { $0.id != document?.id && isListed($0.note) }, now: now())
     }
 
     func performSlashAction(_ id: String) {
