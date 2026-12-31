@@ -17,7 +17,7 @@ struct StorageSection: View {
                     url: storage.folder, root: storage.chosen?.root, onChoose: { model.chooseFolder(for: .general) },
                     onReveal: { model.services.system.revealInFinder($0) }
                 )
-                if storage.isAvailable == false { offline.transition(.opacity) }
+                if let problem = storage.problem { offline(problem).transition(.opacity) }
                 if let offer = storage.offer {
                     MoveOffer(offer: offer, onMove: { model.bringFiles() }, onDismiss: { storage.dismissOffer() }).transition(.opacity)
                 }
@@ -31,16 +31,19 @@ struct StorageSection: View {
                 notes($settings.settings.storage.keepsNotes).setting(.noteFiles)
             }
         }
-        .task { await storage.load() }
         .task(id: storage.folder) { await storage.check() }
         .modifier(FolderPicking(model: model))
     }
 
-    /// Nothing is lost meanwhile: what is missing goes when the drive is back.
-    private var offline: some View {
-        HStack(spacing: NTheme.Space.s) {
+    /// Nothing is lost meanwhile. The app writes on this Mac what the folder does not take.
+    private func offline(_ problem: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: NTheme.Space.s) {
             NStatusDot(NTheme.warning, label: L("Atenção", "Attention"))
-            Text(L("\(storage.chosen?.name ?? "") fora do ar", "\(storage.chosen?.name ?? "") is offline")).nText(.body, NTheme.warning)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(problem).nText(.body, NTheme.warning)
+                CaptionText(L("Enquanto isso, os arquivos ficam neste Mac", "Meanwhile, files stay on this Mac"))
+            }
+            .accessibilityElement(children: .combine)
             Spacer(minLength: NTheme.Space.s)
             NButton(L("Usar este Mac", "Use this Mac"), size: .small) { storage.use(nil) }
         }
@@ -106,6 +109,7 @@ private struct PlaceTile: View {
         SurfaceButton(isSelected: isChosen, radius: NTheme.Radius.card, action: action) { isHovered in
             VStack(spacing: NTheme.Space.xs) {
                 mark
+                    .opacity(place.isInstalled || isHovered ? 1 : 0.42)
                     .frame(maxWidth: .infinity)
                     .frame(height: 56)
                     .background { surface(isHovered) }
@@ -117,7 +121,6 @@ private struct PlaceTile: View {
                     Text(second).nText(.caption, NTheme.textSecondary).lineLimit(1).truncationMode(.middle)
                 }
             }
-            .opacity(place.isInstalled || isHovered ? 1 : 0.42)
         }
         .accessibilityLabel([place.name, place.account].compactMap(\.self).joined(separator: ", "))
         .accessibilityValue(place.isInstalled ? "" : L("não instalado", "not installed"))

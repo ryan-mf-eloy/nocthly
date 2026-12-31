@@ -69,10 +69,11 @@ final class StealthModel {
     func run() async {
         guard !isRunning else { return }
         isRunning = true
-        defer { isRunning = false }
-        let result = await system.runStealthProbe()
+        // On its own: whoever looks at another section and comes back finds the test going on, or its result.
+        let result = await Task { await system.runStealthProbe() }.value
+        isRunning = false
         // Turned off meanwhile: the result is about windows that are gone.
-        guard !Task.isCancelled, isHidden else { return }
+        guard isHidden else { return }
         status = result
         didRun = true
     }

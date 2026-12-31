@@ -16,9 +16,43 @@ struct StorageTests {
     @Test func thisMacIsTheUsualPlace() async throws {
         let model = makeModel()
         #expect(model.storage.chosen == nil)
-        await model.storage.load()
+        await model.storage.check()
         #expect(model.storage.chosen?.id == StorageLocation.macID)
-        #expect(model.storage.isAvailable == true)
+        #expect(model.storage.isAvailable == true && model.storage.problem == nil)
+    }
+
+    /// Knowing where the files go must not write in the drive, which can make macOS ask the person.
+    @Test func onlyTheChosenFolderIsTriedAndOnlyOnce() async {
+        let storage = CountingStorage()
+        let model = makeModel { $0.storage = storage }
+        await model.storage.load()
+        #expect(storage.tried.withLock { $0 }.isEmpty && !model.storage.places.isEmpty)
+        await model.storage.check()
+        #expect(storage.tried.withLock { $0 } == [model.storage.folder])
+    }
+
+    @Test func aFolderThatIsGoneIsNotCalledThisMac() async {
+        let model = makeModel { $0.storage = CountingStorage(isAvailable: false) }
+        model.storage.use(URL(filePath: "/Volumes/Disk/Nocthly"))
+        await model.storage.check()
+        inLanguage(.english) {
+            #expect(model.storage.problem == "The folder is not available")
+        }
+    }
+
+    @Test func everyDriveThatGetsFilesIsNamed() async throws {
+        let model = makeModel()
+        await model.storage.load()
+        #expect(model.storage.drivesInUse.isEmpty)
+        // Only the captures, in a folder of their own.
+        model.settings.settings.capture.folder = try place("dropbox", in: model).folder
+        #expect(model.storage.drivesInUse == ["Dropbox"])
+        model.storage.use(try place("google-drive", in: model).folder)
+        #expect(model.storage.drivesInUse == ["Google Drive", "Dropbox"])
+        // Nothing else goes to the general folder.
+        model.settings.settings.storage.keepsMeetings = false
+        model.settings.settings.storage.keepsNotes = false
+        #expect(model.storage.drivesInUse == ["Dropbox"])
     }
 
     @Test func oneClickChoosesADriveAndThisMacGoesBack() async throws {
@@ -63,7 +97,7 @@ struct StorageTests {
         model.choose(try place("dropbox", in: model))
         #expect(model.storage.isAvailable == nil)
         await model.storage.check()
-        #expect(model.storage.isAvailable == false)
+        #expect(model.storage.problem?.contains("Dropbox") == true)
     }
 
     @Test func offersToBringTheFilesOnlyWhenItCan() async throws {
@@ -147,6 +181,18 @@ struct StorageTests {
         model.forgetNotesFolder()
         #expect(model.settings.settings.notes.mirrorFolder == nil)
         #expect(model.toast != nil)
+    }
+}
+
+private final class CountingStorage: StorageLocating {
+    let tried = MutexBox<[URL]>([])
+    let isAvailable: Bool
+    init(isAvailable: Bool = true) { self.isAvailable = isAvailable }
+
+    func locations() -> [StorageLocation] { [StorageLocation(id: StorageLocation.macID, name: "This Mac", root: URL(filePath: "/tmp"))] }
+    func isAvailable(_ folder: URL) -> Bool {
+        tried.withLock { $0.append(folder) }
+        return isAvailable
     }
 }
 

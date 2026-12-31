@@ -318,6 +318,10 @@ struct OnboardingAITests {
         #expect(secrets.secret(for: "openAIAPI") == nil)
         // `KeyBackend` only accepts "right".
         #expect(ai.problem != nil && secrets.secret(for: "anthropicAPI") == nil)
+        // The field cannot be read, so what was refused must not be in front of the next one.
+        #expect(ai.key.isEmpty)
+        ai.keyChanged(from: "sk-ant-api03-0123456789")
+        #expect(ai.problem != nil)
         #expect(ai.best == .mac)
     }
 

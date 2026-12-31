@@ -8,8 +8,8 @@ final class ProvidersModel {
     /// `nil` while unknown.
     private(set) var states: [BackendID: BackendAvailability] = [:]
     private(set) var models: [BackendID: [ModelInfo]] = [:]
+    /// Keys that were kept before and no longer work.
     private(set) var refusals: [BackendID: String] = [:]
-    private(set) var isChecking = false
 
     /// The provider whose key is being typed.
     private(set) var editing: BackendID?
@@ -65,15 +65,10 @@ final class ProvidersModel {
 
     var ready: [BackendID] { ids.filter(isReady) }
 
-    /// The one the assistant will use: the person's choice, or the first that is ready.
-    var current: BackendID? { settings.settings.ai.models[.assistant]?.backend ?? ready.first }
-
     // MARK: - Checking
 
     /// Asks every provider at the same time and shows each answer as it comes.
     func load() async {
-        isChecking = true
-        defer { isChecking = false }
         await withTaskGroup(of: (BackendID, BackendAvailability).self) { group in
             for backend in backends { group.addTask { (backend.id, await backend.availability()) } }
             for await (id, state) in group {
@@ -112,7 +107,10 @@ final class ProvidersModel {
 
     /// For a picker, which can ask before the page has finished checking.
     func models(of id: BackendID) async -> [ModelInfo] {
-        if models[id] == nil { await loadModels(of: id) }
+        guard models[id] == nil else { return models[id] ?? [] }
+        // Not checked yet is not the same as not ready.
+        if states[id] == nil, let backend = backend(id) { states[id] = await backend.availability() }
+        await loadModels(of: id)
         return models[id] ?? []
     }
 
@@ -156,27 +154,45 @@ final class ProvidersModel {
 
     /// Whether what was typed can be a key. Explains the problem when it cannot.
     func checkDraft() -> Bool {
-        guard editing != nil, !KeyCheck.clean(draft).isEmpty else { return false }
-        draftProblem = KeyCheck.problem(with: draft)
+        let pasted = PastedKey(draft)
+        guard editing != nil, !pasted.text.isEmpty else { return false }
+        draftProblem = pasted.mistake
         return draftProblem == nil
     }
 
-    /// The key goes to the service that made it, whatever the field it was pasted in.
+    /// The key goes to the service that made it, whatever the field it was pasted in, and stays only if that service
+    /// takes it: one that does not work must not replace one that does.
     /// - Returns: that service, or `nil` when nothing was saved.
     @discardableResult
     func saveDraft() async -> BackendID? {
         guard let field = editing, !isSaving, checkDraft() else { return nil }
-        let key = KeyCheck.clean(draft)
-        let owner = KeyCheck.owner(of: key).flatMap { backend($0)?.id } ?? field
+        let pasted = PastedKey(draft)
+        guard let backend = pasted.owner.flatMap(backend) ?? backend(field) else { return nil }
+        let owner = backend.id
         isSaving = true
         defer { isSaving = false }
-        guard await Self.store(key, for: owner, in: secrets) else {
+        let previous = await Self.stored(for: owner, in: secrets)
+        guard await Self.store(pasted.text, for: owner, in: secrets) else {
             draftProblem = L("Não deu para salvar nas Chaves do macOS.", "Could not save it in the macOS Keychain.")
             return nil
         }
+        let state = await backend.availability()
+        do {
+            models[owner] = try await backend.models()
+        } catch AgentError.unauthorized(let refused) where refused.usesKey {
+            _ = await Self.store(previous, for: owner, in: secrets)
+            // Another line may have been opened meanwhile.
+            guard editing == field else { return nil }
+            // Empty again, or the next one would be pasted after it.
+            draft = ""
+            draftProblem = L("O \(AIFamily(owner).name) não aceitou esta chave.", "\(AIFamily(owner).name) did not accept this key.")
+            return nil
+        } catch {
+            // Offline, or slow: that is no reason to doubt the key.
+        }
+        states[owner] = state
         refusals[owner] = nil
-        edit(nil)
-        await checkAgain(owner)
+        if editing == field { edit(nil) }
         if isReady(owner) { connected = owner }
         return owner
     }
@@ -194,7 +210,13 @@ final class ProvidersModel {
         await checkAgain(id)
     }
 
-    /// The Keychain can take a while to answer, so it is never called on the main thread.
+    // The Keychain can take a while to answer, so it is never called on the main thread.
+
+    @concurrent
+    private nonisolated static func stored(for id: BackendID, in secrets: any SecretStore) async -> String? {
+        (try? secrets.secret(for: id.rawValue)) ?? nil
+    }
+
     @concurrent
     private nonisolated static func store(_ key: String?, for id: BackendID, in secrets: any SecretStore) async -> Bool {
         do {
@@ -203,13 +225,5 @@ final class ProvidersModel {
         } catch {
             return false
         }
-    }
-
-    // MARK: - Choosing
-
-    /// The assistant uses this provider from now on, with its default model.
-    func use(_ id: BackendID) {
-        guard settings.settings.ai.models[.assistant]?.backend != id else { return }
-        settings.settings.ai.models[.assistant] = ModelRef(backend: id, model: "")
     }
 }

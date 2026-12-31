@@ -41,6 +41,16 @@ struct StealthTests {
         #expect(system.probes == 0)
     }
 
+    /// The page that started it went away with its tasks.
+    @Test func leavingThePageDoesNotLoseTheResult() async {
+        let system = FakeSystem()
+        let model = StealthModel(system: system, settings: SettingsStore(fileURL: nil), settling: .zero)
+        let page = Task { await model.load(canCapture: true) }
+        page.cancel()
+        await page.value
+        #expect(model.status == .hidden && !model.isRunning)
+    }
+
     @Test func turningItOnTestsAndTurningItOffDoesNot() async {
         let system = FakeSystem()
         let settings = SettingsStore(fileURL: nil)

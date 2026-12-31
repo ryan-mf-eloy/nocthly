@@ -14,8 +14,6 @@ public struct NShortcutRecorder: View {
         case regular
         /// For the right side of the row that matters most: keys to look at.
         case medium
-        /// The point of the screen, in its centre: keys as big as real ones.
-        case large
     }
 
     public enum Event: Hashable, Sendable {
@@ -33,43 +31,23 @@ public struct NShortcutRecorder: View {
     @State private var model: ShortcutRecorderModel
     private let store: HotkeyStore
     private let size: Size
-    private let isLit: Bool
-    private let onEvent: ((Event) -> Void)?
 
-    /// - Parameters:
-    ///   - isLit: draws the keys as pressed. Not in the regular size.
-    ///   - store: where the shortcut is kept; use `HotkeyStore.inMemory()` in snapshots.
-    ///   - onEvent: what happens while recording, for whoever wants to react.
-    public init(
-        hotkey: Hotkey, size: Size = .regular, isLit: Bool = false, store: HotkeyStore = .shared,
-        preview: Preview? = nil, onEvent: ((Event) -> Void)? = nil
-    ) {
+    /// - Parameter store: where the shortcut is kept; use `HotkeyStore.inMemory()` in snapshots.
+    public init(hotkey: Hotkey, size: Size = .regular, store: HotkeyStore = .shared, preview: Preview? = nil) {
         self.size = size
-        self.isLit = isLit
         self.store = store
-        self.onEvent = onEvent
         _model = State(initialValue: preview.map { ShortcutRecorderModel(hotkey: hotkey, store: store, preview: $0) }
             ?? ShortcutRecorderModel(hotkey: hotkey, store: store))
     }
 
     public var body: some View {
-        content
-            .onAppear { model.onEvent = onEvent }
+        RowRecorder(model: model, side: size == .medium ? 40 : nil)
             .onDisappear { model.stop() }
             .onChange(of: model.problem) { _, problem in
                 if let problem { AccessibilityNotification.Announcement(problem.message).post() }
             }
             .nAnimation(.control, value: model.isRecording)
             .nAnimation(.control, value: model.problem)
-    }
-
-    @ViewBuilder
-    private var content: some View {
-        switch size {
-        case .regular: RowRecorder(model: model, side: nil, isLit: false)
-        case .medium: RowRecorder(model: model, side: 40, isLit: isLit)
-        case .large: LargeRecorder(model: model, isLit: isLit)
-        }
     }
 }
 
@@ -116,7 +94,6 @@ private struct RecorderKeys: View {
     let model: ShortcutRecorderModel
     /// `nil` for the small caps of a list.
     let side: CGFloat?
-    let isLit: Bool
 
     var body: some View {
         let caps = model.isRecording ? model.held : model.caps
@@ -125,7 +102,7 @@ private struct RecorderKeys: View {
                 .nText(side == nil ? .caption : .body, model.isRecording ? NTheme.textPrimary : NTheme.textSecondary)
                 .transition(.opacity)
         } else if let side {
-            NKeycaps(caps.joined(), pressed: isLit || model.isRecording ? Set(caps) : [], side: side).transition(.opacity)
+            NKeycaps(caps.joined(), pressed: model.isRecording ? Set(caps) : [], side: side).transition(.opacity)
         } else {
             NShortcutHint(caps.joined()).transition(.opacity)
         }
@@ -135,7 +112,6 @@ private struct RecorderKeys: View {
 private struct RowRecorder: View {
     let model: ShortcutRecorderModel
     let side: CGFloat?
-    let isLit: Bool
 
     /// The room between the keys and the edge of what lights up under the pointer, which goes beyond the row.
     private var bleed: CGFloat { side == nil ? NTheme.Space.xs : NTheme.Space.s }
@@ -145,13 +121,13 @@ private struct RowRecorder: View {
             HStack(spacing: NTheme.Space.xs) {
                 sideButton
                 RecorderField(model: model) {
-                    RecorderKeys(model: model, side: side, isLit: isLit)
+                    RecorderKeys(model: model, side: side)
                         .padding(bleed)
                         .frame(minWidth: NTheme.minimumTarget, minHeight: max(side ?? 0, NTheme.minimumTarget - bleed * 2) + bleed * 2)
                 }
                 .padding(.trailing, -bleed)
             }
-            RecorderNote(model: model, alignment: .trailing).frame(maxWidth: 260, alignment: .trailing)
+            RecorderNote(model: model).frame(maxWidth: 260, alignment: .trailing)
         }
     }
 
@@ -170,39 +146,16 @@ private struct RowRecorder: View {
     }
 }
 
-private struct LargeRecorder: View {
-    let model: ShortcutRecorderModel
-    let isLit: Bool
-    private static let side: CGFloat = 58
-
-    var body: some View {
-        VStack(spacing: NTheme.Space.s) {
-            RecorderField(model: model) {
-                RecorderKeys(model: model, side: Self.side, isLit: isLit)
-                    .frame(minWidth: 160, minHeight: Self.side)
-                    .padding(NTheme.Space.m)
-            }
-            if model.isRecording || model.problem != nil {
-                RecorderNote(model: model, alignment: .center)
-            } else {
-                Text(L("Clique para trocar", "Click to change")).nText(.caption, NTheme.textTertiary).transition(.opacity)
-            }
-        }
-        .frame(maxWidth: .infinity)
-    }
-}
-
 /// What to do while recording, or what is wrong with the last combination.
 private struct RecorderNote: View {
     @Environment(\.nHasKeyboard) private var hasKeyboard
     let model: ShortcutRecorderModel
-    let alignment: TextAlignment
 
     var body: some View {
         if let problem = model.problem {
             Text(problem.message)
                 .nText(.caption, NTheme.warning)
-                .multilineTextAlignment(alignment)
+                .multilineTextAlignment(.trailing)
                 .fixedSize(horizontal: false, vertical: true)
                 .transition(.opacity)
         } else if model.isRecording, hasKeyboard {

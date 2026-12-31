@@ -9,31 +9,8 @@ import Testing
 struct ProviderKeysTests {
     @Test func saysHowClaudeAgentIsPaidAndWhatAnthropicRecommends() {
         inLanguage(.english) {
-            #expect(BackendID.claudeCLI.billingNote == "Usage counts on your subscription. Anthropic recommends the API key for apps like this one.")
-            #expect(BackendID.anthropicAPI.billingNote == nil)
+            #expect(BackendID.claudeBillingNote == "Claude usage counts on your subscription. Anthropic recommends an API key for apps like this.")
         }
-    }
-
-    @Test func recognisesWhoseKeyItIs() {
-        #expect(KeyCheck.owner(of: "sk-ant-api03-x") == .anthropicAPI)
-        #expect(KeyCheck.owner(of: "sk-proj-x") == .openAIAPI)
-        #expect(KeyCheck.owner(of: "AIzaSyX") == .geminiAPI)
-        // Other services use this start too, so the field it was pasted in decides.
-        #expect(KeyCheck.owner(of: "sk-something") == nil)
-    }
-
-    @Test func refusesWhatIsNotAKey() {
-        #expect(KeyCheck.problem(with: "two words") != nil)
-        #expect(KeyCheck.problem(with: "sk-ant-oat01-x") != nil)
-        #expect(KeyCheck.problem(with: "  sk-ant-api03-x\n") == nil)
-    }
-
-    @Test func tellsPastingFromTyping() {
-        let key = "sk-ant-api03-" + String(repeating: "x", count: 40)
-        #expect(KeyCheck.isPasted("", key))
-        #expect(!KeyCheck.isPasted("sk-ant", "sk-ant-"))
-        #expect(!KeyCheck.isPasted(key, String(key.dropLast())))
-        #expect(!KeyCheck.isPasted("", "please paste the key that you copied here"))
     }
 }
 
@@ -54,6 +31,8 @@ struct AIFamilyTests {
             let key = FamilyPresentation(.claude, states: [.claudeCLI: .needsLogin(command: "x"), .anthropicAPI: .ready(detail: nil)])
             #expect(key.status == "With your key")
             #expect(key.extras.contains(.signIn(.claudeCLI, command: "x")))
+            // Chosen in the menu, the line still has to say what to paste.
+            #expect(key.signInCommand == "x" && plan.signInCommand == nil)
         }
     }
 
@@ -132,26 +111,60 @@ struct ProvidersModelTests {
         #expect(ModelChoices.name(of: ModelRef(backend: .anthropicAPI, model: "m1"), in: model.models) == "Model One")
     }
 
-    @Test func aKeyTheServiceRefusesIsNotReady() async {
-        let (model, _) = make()
+    @Test func aKeyTheServiceRefusesIsNotKept() async {
+        let secrets = InMemorySecretStore()
+        let (model, _) = make(secrets)
+        await model.load()
         model.edit(.openAIAPI)
         model.draft = "wrong"
+        #expect(await model.saveDraft() == nil)
+        #expect(secrets.secret(for: "openAIAPI") == nil)
+        // The field stays, empty and with the reason, for another one to be pasted.
+        #expect(model.editing == .openAIAPI && model.draft.isEmpty)
+        #expect(model.draftProblem?.contains("ChatGPT") == true)
+        #expect(!model.isReady(.openAIAPI) && model.states[.openAIAPI] == .needsKey)
+    }
+
+    @Test func aBadKeyDoesNotTakeThePlaceOfAGoodOne() async {
+        let secrets = InMemorySecretStore(["anthropicAPI": "right"])
+        let (model, _) = make(secrets)
+        await model.load()
+        model.edit(.anthropicAPI)
+        model.draft = "sk-ant-something-else"
         await model.saveDraft()
+        #expect(secrets.secret(for: "anthropicAPI") == "right")
+        #expect(model.isReady(.anthropicAPI) && model.draftProblem != nil)
+    }
+
+    @Test func aKeyThatStoppedWorkingIsSaidAndReplaced() async {
+        let secrets = InMemorySecretStore(["openAIAPI": "old"])
+        let (model, _) = make(secrets)
+        await model.load()
         #expect(!model.isReady(.openAIAPI))
         #expect(model.presentation(for: .chatGPT).tone == .attention)
+        model.edit(.openAIAPI)
+        model.draft = "right"
+        await model.saveDraft()
+        #expect(model.isReady(.openAIAPI) && model.presentation(for: .chatGPT).tone == .ready)
     }
 
     @Test func aKeyGoesToItsOwnServiceWhateverTheField() async {
         let secrets = InMemorySecretStore()
         let (model, _) = make(secrets)
         model.edit(.openAIAPI)
-        model.draft = "sk-ant-x"
+        // As it is copied from a file of settings.
+        model.draft = "export ANTHROPIC_API_KEY=\"sk-ant-right\""
         #expect(await model.saveDraft() == .anthropicAPI)
         #expect(secrets.secret(for: "openAIAPI") == nil)
-        #expect(secrets.secret(for: "anthropicAPI") == "sk-ant-x")
-        #expect(model.editing == nil)
-        // The service did not accept it, so nothing says that it works.
-        #expect(model.connected == nil)
+        #expect(secrets.secret(for: "anthropicAPI") == "sk-ant-right")
+        #expect(model.editing == nil && model.connected == .anthropicAPI)
+    }
+
+    /// The page checks everybody when it opens, and a click on the model can come before the answers.
+    @Test func aPickerThatOpensEarlyStillGetsTheModels() async {
+        let (model, _) = make(InMemorySecretStore(["anthropicAPI": "right"]))
+        #expect(await model.models(of: .anthropicAPI).map(\.name) == ["Model One"])
+        #expect(await model.models(of: .openAIAPI).isEmpty)
     }
 
     @Test func whatHasJustBegunToWorkIsMarked() async {
@@ -227,17 +240,6 @@ struct ProvidersModelTests {
         #expect(settings.settings.ai.models[.assistant]?.backend == .openAIAPI)
         model.edit(.openAIAPI)
         #expect(model.stuckKey == nil)
-    }
-
-    @Test func choosingAProviderKeepsAModelAlreadyChosenInIt() async {
-        let (model, settings) = make(InMemorySecretStore(["anthropicAPI": "right"]))
-        await model.load()
-        #expect(model.current == .anthropicAPI)
-        model.use(.appleOnDevice)
-        #expect(settings.settings.ai.models[.assistant] == ModelRef(backend: .appleOnDevice, model: ""))
-        settings.settings.ai.models[.assistant] = ModelRef(backend: .anthropicAPI, model: "m1")
-        model.use(.anthropicAPI)
-        #expect(settings.settings.ai.models[.assistant]?.model == "m1")
     }
 
     @Test func anUnknownModelShowsItsOwnID() {

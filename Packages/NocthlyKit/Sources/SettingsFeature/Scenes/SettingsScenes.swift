@@ -15,16 +15,17 @@ public enum SettingsScenes {
     /// - Parameters:
     ///   - anchor: `.bottom` shows the end of a long page.
     ///   - moves: offers to bring the files when the general folder changes. It never ends.
+    ///   - saves: `false` when the disk does not take the settings.
     ///   - services: replaces some of the demo services.
     ///   - preferences: changes the settings the scene starts with.
     ///   - prepare: puts the models in the state to draw.
     private static func scene(
-        _ name: String, _ section: SettingsSection, anchor: UnitPoint? = nil, moves: Bool = false,
+        _ name: String, _ section: SettingsSection, anchor: UnitPoint? = nil, moves: Bool = false, saves: Bool = true,
         services change: (inout AppServices) -> Void = { _ in },
         preferences: (inout AppSettings) -> Void = { _ in },
         prepare: (SettingsModel) -> Void = { _ in }
     ) -> SnapshotScene {
-        let model = model(moves: moves, services: change, preferences: preferences)
+        let model = model(moves: moves, saves: saves, services: change, preferences: preferences)
         model.notch.send(.open(.settings(section)))
         prepare(model)
         return SnapshotScene("settings-\(name)", size: NotchLayout.size(for: .settings(section))) {
@@ -35,11 +36,11 @@ public enum SettingsScenes {
     }
 
     static func model(
-        moves: Bool = false, services change: (inout AppServices) -> Void, preferences: (inout AppSettings) -> Void
+        moves: Bool = false, saves: Bool = true, services change: (inout AppServices) -> Void, preferences: (inout AppSettings) -> Void
     ) -> SettingsModel {
         // Creating a store switches the interface to the language in it.
         let language = AppLanguage.current
-        let store = SettingsStore(fileURL: nil)
+        let store = SettingsStore(fileURL: saves ? nil : URL(filePath: "/dev/null/settings.json"))
         var settings = AppSettings()
         settings.general.language = language
         preferences(&settings)
@@ -73,6 +74,7 @@ public enum SettingsScenes {
             },
             scene("general-recording", .general) { _ in } prepare: { $0.recorderPreview = .recording(held: ["⌃", "⌥"]) },
             scene("general-no-shortcut", .general) { _ in } prepare: { $0.hotkeys.set(nil, for: .toggle) },
+            scene("general-not-saved", .general, saves: false),
             scene("general-login-refused", .general) { $0.system = SceneSystem(.hidden) } prepare: { $0.setLaunchAtLogin(true) },
             recorder,
         ]
@@ -162,6 +164,14 @@ public enum SettingsScenes {
                     DemoBackend(id: .appleOnDevice, state: .ready(detail: nil)),
                 ]
             },
+            // Another one was pasted, and the one that was there stays.
+            scene("ai-key-not-taken", .ai) { services in
+                services.backends = services.backends.map { $0.id == .openAIAPI ? SceneBackend(id: .openAIAPI, behaviour: .refusesKey) : $0 }
+            } prepare: { model in
+                model.providers.edit(.openAIAPI)
+                model.providers.draft = "sk-proj-sample"
+                Task { await model.saveKey() }
+            },
             scene("ai-signing-in", .ai) { _ in } prepare: { $0.providers.waitForSignIn(to: .codexCLI) },
             scene("ai-key-remove", .ai) { _ in } prepare: { $0.providers.removing = .anthropicAPI },
             scene("ai-key-stuck", .ai) { $0.secrets = SceneSecrets() } prepare: { model in
@@ -185,6 +195,8 @@ public enum SettingsScenes {
             scene("storage", .storage),
             scene("storage-drive", .storage) { _ in } preferences: { $0.storage.folder = drive },
             scene("storage-offline", .storage) { _ in } preferences: { $0.storage.folder = cloud.appending(path: "Dropbox/Nocthly") },
+            // A disk that is not connected. The service of the demos refuses every folder with this word.
+            scene("storage-gone", .storage) { _ in } preferences: { $0.storage.folder = URL(filePath: "/Volumes/Old Dropbox/Nocthly") },
             scene("storage-move", .storage, moves: true) { _ in } prepare: { $0.storage.use(drive) },
             scene("storage-moving", .storage, moves: true) { _ in } prepare: { model in
                 model.storage.use(drive)

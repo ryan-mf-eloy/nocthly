@@ -6,7 +6,7 @@ import Testing
 
 @Suite("Where the guide stands")
 struct GuideGeometryTests {
-    let card = CGSize(width: 272, height: 156)
+    let card = CGSize(width: 272, height: 176)
     /// A 14-inch MacBook Pro, without the menu bar.
     let area = CGRect(x: 0, y: 0, width: 1512, height: 945)
 

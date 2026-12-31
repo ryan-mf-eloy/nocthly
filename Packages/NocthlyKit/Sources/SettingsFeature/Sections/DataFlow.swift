@@ -26,8 +26,10 @@ struct DataFlow: View {
                 : L("Texto das reuniões", "Meeting text")),
             ("point.3.connected.trianglepath.dotted", L("Pedidos às ferramentas", "Requests to tools")),
         ]
-        if let drive = model.storage.chosen, drive.service != nil {
-            items.append(("folder", L("Arquivos, só no \(drive.name)", "Files, only to \(drive.name)")))
+        let drives = model.storage.drivesInUse
+        if !drives.isEmpty {
+            let names = drives.formatted(.list(type: .and).locale(AppLanguage.current.locale))
+            items.append(("folder", L("Arquivos, só no \(names)", "Files, only to \(names)")))
         }
         return items
     }

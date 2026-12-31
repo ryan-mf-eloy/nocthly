@@ -35,22 +35,37 @@ final class StorageModel {
     var folder: URL { settings.settings.storageFolder }
 
     /// The place the folder is in. Any other folder is on this Mac.
-    var chosen: StorageLocation? {
+    var chosen: StorageLocation? { drive(of: folder) ?? places.first { $0.service == nil } }
+
+    /// The names of the drives that get files. Captures and notes can have a folder of their own, in another one.
+    var drivesInUse: [String] {
+        // Only the start of each path matters, so the disk is not asked anything.
+        let folders = StorageArea.allCases.compactMap { settings.settings.folder(for: $0, exists: { _ in false }) }
+        return folders.compactMap { drive(of: $0)?.name }.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+    }
+
+    private func drive(of folder: URL) -> StorageLocation? {
         places.filter { place in place.service != nil && place.root.map { FolderText.contains($0, folder) } == true }
-            .max { ($0.root?.path.count ?? 0) < ($1.root?.path.count ?? 0) } ?? places.first { $0.service == nil }
+            .max { ($0.root?.path.count ?? 0) < ($1.root?.path.count ?? 0) }
+    }
+
+    /// What is wrong, when files cannot be written in the folder. Without its drive's app, or on a disk that is not
+    /// connected, only the folder can be blamed.
+    var problem: String? {
+        guard isAvailable == false else { return nil }
+        guard let drive = drive(of: folder) else { return L("A pasta não está disponível", "The folder is not available") }
+        return L("\(drive.name) fora do ar", "\(drive.name) is offline")
     }
 
     // MARK: - Reading
 
-    func load() async {
-        places = await storage.locations()
-        await check()
-    }
+    /// Only looks at names, so macOS asks nothing.
+    func load() async { places = await storage.locations() }
 
-    /// Runs again when the folder changes. The first time in a drive this takes as long as the question of macOS.
+    /// Also tries the folder. The first time in a drive this takes as long as the question of macOS.
     func check() async {
         let folder = folder
-        if !places.isEmpty { places = await storage.locations() }
+        await load()
         let isAvailable = await storage.isAvailable(folder)
         guard !Task.isCancelled, folder == self.folder else { return }
         self.isAvailable = isAvailable

@@ -29,7 +29,7 @@ struct AppFooter: View {
         switch state {
         case .idle, .failed:
             LinkButton(SettingID.updates.title, isExternal: false) { Task { await model.updates.check() } }
-                .accessibilityHint(model.updates.message)
+                .accessibilityHint(L("Pergunta ao GitHub", "Asks GitHub"))
         case .checking:
             Text(L("Procurando", "Looking")).nText(.caption, NTheme.textSecondary).nShimmer()
         case .upToDate:

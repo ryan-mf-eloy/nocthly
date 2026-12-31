@@ -29,7 +29,7 @@ struct GuideCard: View {
     @Environment(\.nocthlyReduceMotion) private var reduceMotion
 
     /// Of the drawing, the longest hint included. The window is larger by `margin`, for the shadow.
-    static let size = CGSize(width: 272, height: 156)
+    static let size = CGSize(width: 272, height: 176)
     static let margin: CGFloat = 32
 
     var body: some View {

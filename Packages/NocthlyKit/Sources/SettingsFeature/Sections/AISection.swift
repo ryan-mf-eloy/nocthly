@@ -14,7 +14,7 @@ struct AISection: View {
                 SettingsLines {
                     ForEach(providers.families) { ProviderRow(family: $0, model: model).setting($0.setting) }
                 }
-                if usesClaudeAgent, let note = BackendID.claudeCLI.billingNote { CaptionText(note).transition(.opacity) }
+                if usesClaudeAgent { CaptionText(BackendID.claudeBillingNote).transition(.opacity) }
             }
             .nAnimation(.control, value: usesClaudeAgent)
             SettingsGroup(L("Quem responde", "Who answers")) {

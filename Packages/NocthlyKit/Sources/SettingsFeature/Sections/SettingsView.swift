@@ -46,17 +46,27 @@ private struct SettingsBody: View {
                 .frame(width: 136)
                 .padding(.leading, NTheme.Space.inset)
                 .padding(.top, 6)
-            ZStack(alignment: .topLeading) {
-                if model.isSearching {
-                    SearchResults(model: model).transition(.opacity)
-                } else {
-                    page
-                        .id(section)
-                        .transition(reduceMotion ? .opacity : .asymmetric(insertion: .opacity.combined(with: .offset(y: 8)), removal: .opacity))
+            VStack(alignment: .leading, spacing: 0) {
+                if let problem = model.settings.saveProblem {
+                    // Said in every section: without it, a choice that will be lost looks like any other.
+                    ProblemText(L("As mudanças só valem até fechar o app. \(problem)", "Changes only last until the app closes. \(problem)"))
+                        .padding(.leading, SettingsPage<EmptyView>.bleed)
+                        .padding(.trailing, NTheme.Space.inset)
+                        .padding(.vertical, NTheme.Space.xs)
                 }
+                ZStack(alignment: .topLeading) {
+                    if model.isSearching {
+                        SearchResults(model: model).transition(.opacity)
+                    } else {
+                        page
+                            .id(section)
+                            .transition(reduceMotion ? .opacity : .asymmetric(insertion: .opacity.combined(with: .offset(y: 8)), removal: .opacity))
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
+        .nAnimation(.control, value: model.settings.saveProblem)
         .nAnimation(.page, value: section)
         .nAnimation(.control, value: model.isSearching)
     }
