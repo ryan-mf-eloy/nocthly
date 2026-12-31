@@ -24,20 +24,37 @@ nonisolated struct FileLook: Sendable {
 final class FileLooks {
     static let shared = FileLooks()
     private let looks = NSCache<NSString, Entry>()
+    private let read: @Sendable (URL) async -> FileLook
 
     private final class Entry {
         let look: FileLook
         init(_ look: FileLook) { self.look = look }
     }
 
-    init() { looks.countLimit = 200 }
+    /// - Parameter read: replaced where the files are invented.
+    init(read: @escaping @Sendable (URL) async -> FileLook = { await FileLook.of($0) }) {
+        self.read = read
+        looks.countLimit = 200
+    }
 
     func known(_ url: URL) -> FileLook? { looks.object(forKey: url.path as NSString)?.look }
 
     func look(at url: URL) async -> FileLook {
-        let look = await FileLook.of(url)
+        let look = await read(url)
         looks.setObject(Entry(look), forKey: url.path as NSString)
         return look
+    }
+}
+
+private nonisolated struct FileLooksKey: EnvironmentKey {
+    static let defaultValue: FileLooks? = nil
+}
+
+nonisolated extension EnvironmentValues {
+    /// `nil` for the files of this Mac.
+    var fileLooks: FileLooks? {
+        get { self[FileLooksKey.self] }
+        set { self[FileLooksKey.self] = newValue }
     }
 }
 
@@ -46,18 +63,21 @@ struct FileIcon: View {
     let url: URL
     let size: CGFloat
     @State private var look: FileLook?
+    @Environment(\.fileLooks) private var given
+
+    private var looks: FileLooks { given ?? .shared }
 
     var body: some View {
-        Image(nsImage: (look ?? FileLooks.shared.known(url))?.icon ?? Self.icon(ofType: url))
+        Image(nsImage: (look ?? looks.known(url))?.icon ?? Self.icon(ofType: url))
             .resizable().interpolation(.high)
             .frame(width: size, height: size)
             .saturation(isMissing ? 0 : 1)
             .opacity(isMissing ? 0.45 : 1)
-            .task(id: url) { look = await FileLooks.shared.look(at: url) }
+            .task(id: url) { look = await looks.look(at: url) }
             .accessibilityHidden(true)
     }
 
-    private var isMissing: Bool { (look ?? FileLooks.shared.known(url))?.isMissing == true }
+    private var isMissing: Bool { (look ?? looks.known(url))?.isMissing == true }
 
     /// By its name alone, so it can be drawn before anything is known.
     private static func icon(ofType url: URL) -> NSImage {

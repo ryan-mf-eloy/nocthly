@@ -39,6 +39,14 @@ struct ClipWordsTests {
         }
     }
 
+    @Test func theFolderOfAFileIsWhatPeopleCallIt() {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        #expect(ClipWords.place(of: home.appending(path: "Desktop/plan.pdf")) == "~/Desktop")
+        #expect(ClipWords.place(of: home.appending(path: "plan.pdf")) == "~")
+        #expect(ClipWords.place(of: URL(filePath: "/Volumes/Disk/plan.pdf")) == "/Volumes/Disk")
+        #expect(ClipWords.place(of: URL(filePath: home.path + "2/plan.pdf")) == home.path + "2")
+    }
+
     @Test func voiceOverHearsWhatTheEyeSees() {
         inLanguage(.english) {
             func words(_ clip: Clip) -> String { ClipWords.description(of: clip, face: ClipFace(clip), now: noon) }

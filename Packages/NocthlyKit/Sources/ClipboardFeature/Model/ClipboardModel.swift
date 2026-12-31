@@ -116,6 +116,7 @@ final class ClipboardModel {
 
     /// Follows what is copied until the task is cancelled.
     func follow() async {
+        ClipDrag.clean()
         // While the sign is on everything stays where it is. What changed meanwhile comes when it goes.
         for await _ in services.clips.changes() where sign == nil { await load() }
     }
@@ -151,7 +152,10 @@ final class ClipboardModel {
         if shown?.query != request.query || shown?.kind != request.kind || !plan.contains(selectedID) { selectedID = plan.tiles.first?.id }
         if !plan.contains(openID) { openID = nil }
         if !plan.contains(hoveredID) { hoveredID = nil }
-        if kinds.isEmpty { pictures.forgetAll() }
+        if kinds.isEmpty {
+            pictures.forgetAll()
+            ClipDrag.forget(nil)
+        }
         shown = request
         phase = .loaded
     }
@@ -232,6 +236,7 @@ final class ClipboardModel {
         if selectedID == clip.id { selectedID = next }
         if openID == clip.id { openID = nil }
         pictures.forget(clip.id)
+        ClipDrag.forget(clip.id)
         if grabbed?.id == clip.id { grabbed = nil }
         guard let payload else { return toast = NToastItem(L("Apagado", "Deleted"), symbol: "trash") }
         toast = NToastItem(L("Apagado", "Deleted"), symbol: "trash", duration: 6) {

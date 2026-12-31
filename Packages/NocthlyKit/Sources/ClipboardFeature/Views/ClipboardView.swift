@@ -7,6 +7,8 @@ import SwiftUI
 struct ClipboardView: View {
     @Bindable var model: ClipboardModel
     @State private var isSearchFocused = false
+    /// Of the clip seen large.
+    @State private var lookHeight: CGFloat?
     @Environment(\.nHasKeyboard) private var hasKeyboard
     @Environment(\.nocthlyReduceMotion) private var reduceMotion
 
@@ -27,7 +29,7 @@ struct ClipboardView: View {
                     .allowsHitTesting(model.open == nil)
                     .accessibilityHidden(model.open != nil)
                 if let open = model.open {
-                    ClipLargeView(tile: open, model: model, onKey: { handle($0) }) { copy(open.clip, asPlainText: $0) }
+                    ClipLargeView(tile: open, model: model, onKey: { handle($0) }, onHeight: { lookHeight = $0 }) { copy(open.clip, asPlainText: $0) }
                         .id(open.id)
                         .transition(.opacity.combined(with: .offset(x: reduceMotion ? 0 : 36)))
                 }
@@ -164,18 +166,20 @@ struct ClipboardView: View {
 
     /// As tall as what there is to see, with room for a menu.
     private var height: CGFloat? {
-        guard model.open == nil else { return nil }
+        guard model.open == nil else { return lookHeight.flatMap { fitting($0 + ClipLargeView.footer) } }
         let line = lineKind == nil ? 0 : ClipLine.height
         switch state {
         case .loading, .failed: return nil
         case .firstUse: return 268
         case .blocked: return 268
         case .paused, .empty, .nothingFound: return 250 + line
-        case .grid:
-            let usual = NotchLayout.size(for: .clipboard).height
-            let height = max(model.notch.notchSize.height, 30) + NTheme.Space.xs + line + model.plan.height + NTheme.Space.xl
-            return height >= usual ? nil : max(height, 280)
+        case .grid: return fitting(line + model.plan.height + NTheme.Space.xl)
         }
+    }
+
+    private func fitting(_ content: CGFloat) -> CGFloat? {
+        let height = max(model.notch.notchSize.height, 30) + NTheme.Space.xs + content
+        return height >= NotchLayout.size(for: .clipboard).height ? nil : max(height, 280)
     }
 
     // MARK: Acting

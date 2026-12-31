@@ -132,7 +132,7 @@ nonisolated enum ClipboardWords {
 
     static func consequence(_ shortening: ClipboardOptions.Shortening) -> String {
         let days = days(shortening.days)
-        return L("São de mais de \(days) atrás. Os fixados ficam. Não dá para desfazer.", "They are more than \(days) old. Pinned ones stay. This cannot be undone.")
+        return L("Foram copiados há mais de \(days). Os fixados ficam. Não dá para desfazer.", "They were copied more than \(days) ago. Pinned ones stay. This cannot be undone.")
     }
 }
 

@@ -34,10 +34,11 @@ public enum ClipboardScenes {
 
     private static var large: [SnapshotScene] {
         [
-            ("clipboard-large-text", ClipSamples.article), ("clipboard-large-image", ClipSamples.picture), ("clipboard-large-code", ClipSamples.code),
-            ("clipboard-large-color", ClipSamples.color), ("clipboard-large-link", ClipSamples.link), ("clipboard-large-files", ClipSamples.files),
-        ].map { name, id in
-            scene(name) { model in if let clip = model.plan[id]?.clip { model.look(at: clip) } }
+            ("clipboard-large-text", ClipSamples.article, panel.height), ("clipboard-large-image", ClipSamples.picture, panel.height),
+            ("clipboard-large-code", ClipSamples.code, 280), ("clipboard-large-color", ClipSamples.color, 280),
+            ("clipboard-large-link", ClipSamples.link, 280), ("clipboard-large-files", ClipSamples.files, 296),
+        ].map { name, id, height in
+            scene(name, height: height) { model in if let clip = model.plan[id]?.clip { model.look(at: clip) } }
         }
     }
 
@@ -83,8 +84,10 @@ public enum ClipboardScenes {
             await model.load()
             await prepare(model)
         }
+        let looks = FileLooks { await ClipSamples.look(at: $0) }
         return SnapshotScene(name, size: CGSize(width: panel.width, height: height)) {
             ClipboardRootView(model: model)
+                .environment(\.fileLooks, looks)
                 .environment(\.nHasKeyboard, isWriting)
                 .nocthlyEnvironment()
         }

@@ -11,7 +11,7 @@ enum ClipDrag {
     static func provider(for clip: Clip, payload: ClipPayload?, imageURL: URL?) -> NSItemProvider {
         switch clip.kind {
         case .image:
-            return imageURL.flatMap(image) ?? NSItemProvider()
+            return imageURL.flatMap { image(at: $0, of: clip.id) } ?? NSItemProvider()
         case .files:
             return clip.fileURLs.first.map { NSItemProvider(object: $0 as NSURL) } ?? NSItemProvider()
         case .link:
@@ -33,12 +33,17 @@ enum ClipDrag {
     }
 
     /// An image travels as a file with a name, which every app takes, and as a picture for those that want one.
-    private static func image(at url: URL) -> NSItemProvider? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil), let id = CGImageSourceGetType(source) as String? else { return nil }
-        let type = UTType(id) ?? .png
-        guard let copy = copy(of: url, as: type) else { return nil }
+    private static func image(at url: URL, of id: UUID) -> NSItemProvider? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil), let name = CGImageSourceGetType(source) as String? else { return nil }
+        let type = UTType(name) ?? .png
+        guard let copy = copy(of: url, as: type, for: id) else { return nil }
+        // Once for each drag, so that what was copied does not stay on the disk in a second place.
+        Task {
+            try? await Task.sleep(for: .seconds(lifetime + 1), tolerance: .seconds(60))
+            clean()
+        }
         let provider = NSItemProvider(object: copy as NSURL)
-        provider.registerDataRepresentation(forTypeIdentifier: id, visibility: .all) { done in
+        provider.registerDataRepresentation(forTypeIdentifier: type.identifier, visibility: .all) { done in
             do { done(try Data(contentsOf: url), nil) } catch { done(nil, error) }
             return nil
         }
@@ -52,10 +57,10 @@ enum ClipDrag {
     private static let lifetime: TimeInterval = 600
 
     /// The file of the history has no name and is not to be moved away. On the same disk a copy takes no time and no room.
-    static func copy(of url: URL, as type: UTType, in folder: URL = folder) -> URL? {
+    static func copy(of url: URL, as type: UTType, for id: UUID, in folder: URL = folder) -> URL? {
         let files = FileManager.default
         clean(folder)
-        let place = folder.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        let place = folder.appending(path: "\(id.uuidString)-\(UUID().uuidString)", directoryHint: .isDirectory)
         let copy = place.appending(path: L("Imagem copiada", "Copied image")).appendingPathExtension(for: type)
         do {
             try files.createDirectory(at: place, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -71,5 +76,13 @@ enum ClipDrag {
             let date = (try? place.resourceValues(forKeys: [.creationDateKey]))?.creationDate ?? .distantPast
             if now.timeIntervalSince(date) > lifetime { try? files.removeItem(at: place) }
         }
+    }
+
+    /// What was deleted from the history is not kept here either.
+    /// - Parameter id: `nil` for everything.
+    static func forget(_ id: UUID?, in folder: URL = folder) {
+        let files = FileManager.default
+        for place in (try? files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        where id.map({ place.lastPathComponent.hasPrefix($0.uuidString) }) ?? true { try? files.removeItem(at: place) }
     }
 }

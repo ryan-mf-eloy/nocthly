@@ -102,9 +102,26 @@ struct ClipboardWatcherTests {
     @Test func aMarkThatOnlyTheWholePasteboardHasCounts() async {
         let desk = Desk()
         await desk.start()
-        desk.board.copy([[PasteType.text: Data("oi".utf8)]], extraTypes: ["Pasteboard generator type"])
+        desk.board.copy([[PasteType.text: Data("oi".utf8)]], extraTypes: ["com.agilebits.onepassword"])
         await desk.wait(1)
         #expect(desk.refusal == .concealed)
+        #expect(desk.clips.all.isEmpty)
+    }
+
+    /// An app that writes snippets borrows the clipboard and gives it back. The person hears nothing about a password.
+    @Test func whatPassesByIsLeftOutWithoutAWord() async {
+        let desk = Desk()
+        await desk.start()
+        await desk.copy("tangerina")
+        await desk.copy("Atenciosamente, Ana", ["org.nspasteboard.TransientType": ""])
+        await desk.copy("tangerina")
+        #expect(desk.clips.texts == ["tangerina"])
+        #expect(desk.refusal == nil)
+        // The empty clipboard of right after is of the snippet, not of what was there before.
+        await desk.copy("Atenciosamente, Ana", ["org.nspasteboard.TransientType": ""])
+        desk.board.clear()
+        await desk.wait(2)
+        #expect(desk.clips.texts == ["tangerina"])
     }
 
     @Test func nothingIsReadFromAPasswordAppNorWithAPasswordFieldActive() async {
@@ -199,6 +216,16 @@ struct ClipboardWatcherTests {
         #expect(desk.refusal == .tooLarge)
     }
 
+    @Test func thousandsOfFilesAreNotReadToFindOutThatTheyAreMany() async {
+        let desk = Desk()
+        await desk.start()
+        desk.board.copy((0..<2_000).map { [PasteType.file: Data("file:///Users/ana/\($0)".utf8), PasteType.source: Data("com.apple.finder".utf8)] })
+        await desk.wait(1)
+        #expect(desk.refusal == .tooLarge)
+        #expect(desk.board.reads.isEmpty)
+        #expect(desk.clips.all.isEmpty)
+    }
+
     // MARK: Emptied
 
     @Test(arguments: [true, false]) func aCopyThatIsEmptiedSoonAfterWasAPassword(isEmptied: Bool) async {
@@ -223,6 +250,32 @@ struct ClipboardWatcherTests {
         await desk.start()
         await desk.copy("tangerina")
         await desk.wait(95)
+        desk.board.clear()
+        await desk.wait(2)
+        #expect(desk.clips.texts == ["tangerina"])
+        #expect(desk.refusal == nil)
+    }
+
+    /// A private window lets what was copied there go after some minutes. It says nothing when it copies.
+    @Test(arguments: [true, false]) func whatAPrivateWindowLetsGoIsTakenOut(isCounted: Bool) async {
+        let desk = Desk()
+        desk.world.frontApp = .safari
+        await desk.start()
+        await desk.copy("tangerina")
+        await desk.wait(480)
+        #expect(desk.clips.texts == ["tangerina"])
+        if isCounted { desk.board.clear() } else { desk.board.fill([]) }
+        await desk.wait(130)
+        #expect(desk.clips.all.isEmpty)
+        #expect(desk.refusal == .cleared)
+    }
+
+    @Test func whatABrowserLeavesOnTheClipboardStays() async {
+        let desk = Desk()
+        desk.world.frontApp = .safari
+        await desk.start()
+        await desk.copy("tangerina")
+        await desk.wait(610)
         desk.board.clear()
         await desk.wait(2)
         #expect(desk.clips.texts == ["tangerina"])

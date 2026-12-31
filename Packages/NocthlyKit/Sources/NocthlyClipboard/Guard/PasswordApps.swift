@@ -6,6 +6,21 @@ enum PasswordApps {
         return known.first { id.hasPrefix($0.id) }?.name
     }
 
+    /// Whether a page of a browser is one of a password manager: its extension, the list of the browser itself, or its site.
+    static func isPage(_ address: String) -> Bool {
+        let parts = address.lowercased().split(separator: "/", maxSplits: 2, omittingEmptySubsequences: false)
+        guard parts.count == 3, parts[1].isEmpty else { return false }
+        let host = parts[2].prefix { !"/?#".contains($0) }
+        // Pages of a site cannot copy as an extension, and the extensions that copy are nearly all password managers.
+        return parts[0].hasSuffix("-extension:") || sites.contains { host == $0 || $0.hasPrefix(".") && host.hasSuffix($0) }
+            && !["support", "www", "blog", "developer"].contains(host.prefix { $0 != "." })
+    }
+
+    private static let sites = [
+        "password-manager", "passwords.google.com", ".1password.com", ".1password.ca", ".1password.eu", "vault.bitwarden.com", "vault.bitwarden.eu",
+        "app.dashlane.com", "lastpass.com", "pass.proton.me", "app.nordpass.com", "keepersecurity.com", "keepersecurity.eu", "vault.zoho.com",
+    ]
+
     /// The start of each identifier, in lowercase.
     private static let known: [(id: String, name: String)] = [
         ("com.apple.passwords", "Passwords"),
@@ -38,6 +53,7 @@ enum PasswordApps {
         ("com.authy.", "Authy"),
         ("com.neilsardesai.step-two", "Step Two"),
         ("io.ente.auth", "Ente Auth"),
+        ("me.proton.authenticator", "Proton Authenticator"),
         ("com.yubico.yubioath", "Yubico Authenticator"),
         ("com.okta.mobile", "Okta Verify"),
     ]

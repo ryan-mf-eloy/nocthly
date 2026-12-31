@@ -26,7 +26,7 @@ nonisolated struct ClipFace: Hashable, Sendable {
     var isCut: Bool
 
     init(_ clip: Clip) {
-        minimum = clip.hasFormatting ? 128 : 100
+        minimum = 100
         give = 1
         isCut = false
         let height = ClipPlan.rowHeight
@@ -70,8 +70,14 @@ nonisolated struct ClipFace: Hashable, Sendable {
                 isCut = sample.isCut || sample.text.count > 80 || sample.text.count(where: \.isNewline) > 2
             }
         }
+        minimum = max(minimum, ClipFace.width(ofButtons: buttons(of: clip)) + 12)
         width = max(width, minimum)
     }
+
+    /// Under the pointer: pin, ask and delete, the text without formatting, and the way to see it larger. On a picture that
+    /// one has a corner of its own, where there is nothing to read.
+    func buttons(of clip: Clip) -> Int { 3 + (clip.hasFormatting ? 1 : 0) + (isCut && look != .image ? 1 : 0) }
+    static func width(ofButtons count: Int) -> CGFloat { NTheme.minimumTarget * CGFloat(count) + 4 }
 
     /// More than a tile can show. A page of text is not read to draw its first lines.
     static let sampleLength = 360
