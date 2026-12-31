@@ -116,7 +116,7 @@ public actor NowPlayingService: MediaService {
     private func follow(_ adapter: any MediaSource) async {
         await withTaskGroup(of: Bool.self) { group in
             group.addTask { [weak self] in
-                await adapter.follow { await self?.receive($0) }
+                await adapter.follow { [weak self] in await self?.receive($0) }
                 return true
             }
             group.addTask { await self.isSilent() }
