@@ -233,6 +233,23 @@ struct PrivacyTests {
         #expect(try home.read("meu.txt") == "meu")
     }
 
+    @Test func whatTheAssistantKnowsGoesInWordsAPersonReads() async throws {
+        let home = try TemporaryFolder(), launch = Project(name: "Lançamento")
+        try await ProjectStore(database: database).save(launch)
+        try await GlossaryStore(database: database).save(GlossaryTerm(term: "OKR", meaning: "Metas do trimestre", sounds: ["oquei erre"], projectID: launch.id))
+        try await MemoryStore(database: database).save(Memory(text: "Prefere reuniões\nde manhã"))
+        try await KnowledgeStore(database: database, files: nil).save(text: "Azul petróleo", titled: "Marca: cores", id: nil, projectID: nil)
+        var settings = AppSettings()
+        (settings.general.userName, settings.assistant.role, settings.ai.instructions) = ("Ana", "Cuido do produto", "Sem rodeios.")
+        let folder = try await DataExporter(database: database) { [settings] in settings }.export(to: home.url)
+        let place = "\(folder.lastPathComponent)/\(L("Assistente", "Assistant"))", page = try home.read("\(place)/\(L("Assistente", "Assistant")).md")
+        for line in ["Ana", "Cuido do produto", "\nSem rodeios.\n", "- **OKR** (Lançamento): Metas do trimestre", "- Prefere reuniões de manhã\n", "- Marca: cores\n"] {
+            #expect(page.contains(line), "\(line)")
+        }
+        #expect(try home.read("\(place)/\(L("Assistente", "Assistant")).json").contains("oquei erre"))
+        #expect(try home.read("\(place)/\(L("Conhecimento", "Knowledge"))/Marca- cores.md") == "Azul petróleo")
+    }
+
     @Test func aLongTextThatWasCopiedGoesWhole() async throws {
         let home = try TemporaryFolder(), whole = String(repeating: "a", count: 60_000) + "fim"
         let payload = ClipPayload(items: [.init(representations: [.init(type: "public.utf8-plain-text", data: Data(whole.utf8))])])

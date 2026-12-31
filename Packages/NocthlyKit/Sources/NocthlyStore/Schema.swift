@@ -296,36 +296,43 @@ enum Schema {
             kind TEXT NOT NULL,
             title TEXT NOT NULL,
             url TEXT,
+            -- As the person wrote it. Of files and folders only the passages are kept.
+            text TEXT,
             projectID BLOB REFERENCES project(id) ON DELETE CASCADE,
             state TEXT NOT NULL,
+            skippedCount INTEGER NOT NULL,
             createdAt REAL NOT NULL,
             updatedAt REAL NOT NULL
         );
-        -- One file of a source, to read again only what changed.
+        -- One file of a source, to read again only what changed. Also those that could not be read, or they would be tried each time.
         CREATE TABLE knowledge_file (
             pk INTEGER PRIMARY KEY,
             sourceID BLOB NOT NULL REFERENCES knowledge(id) ON DELETE CASCADE,
             path TEXT NOT NULL,
             modifiedAt REAL,
             byteCount INTEGER NOT NULL,
+            -- `KnowledgeSource.Problem`
+            problem TEXT,
             UNIQUE (sourceID, path)
         );
         CREATE TABLE passage (
             pk INTEGER PRIMARY KEY,
             fileID INTEGER NOT NULL REFERENCES knowledge_file(pk) ON DELETE CASCADE,
             place TEXT,
-            text TEXT NOT NULL
+            text TEXT NOT NULL,
+            -- The names of what it is in, which are only searched.
+            subject TEXT NOT NULL
         );
         CREATE INDEX passage_file ON passage(fileID);
         CREATE VIRTUAL TABLE passage_search USING fts5(
-            text, content='passage', content_rowid='pk',
+            text, subject, content='passage', content_rowid='pk',
             tokenize='unicode61 remove_diacritics 2', prefix='1 2 3'
         );
         CREATE TRIGGER passage_inserted AFTER INSERT ON passage BEGIN
-            INSERT INTO passage_search(rowid, text) VALUES (new.pk, new.text);
+            INSERT INTO passage_search(rowid, text, subject) VALUES (new.pk, new.text, new.subject);
         END;
         CREATE TRIGGER passage_deleted AFTER DELETE ON passage BEGIN
-            INSERT INTO passage_search(passage_search, rowid, text) VALUES ('delete', old.pk, old.text);
+            INSERT INTO passage_search(passage_search, rowid, text, subject) VALUES ('delete', old.pk, old.text, old.subject);
         END;
         """
 }

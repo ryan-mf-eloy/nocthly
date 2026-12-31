@@ -32,6 +32,9 @@ struct DataEraserTests {
             Clip(kind: .image, text: "segredocopiado"),
             payload: ClipPayload(items: [.init(representations: [.init(type: "public.png", data: pngBytes)])])
         )
+        try await GlossaryStore(database: database).save(GlossaryTerm(term: "segredotermo"))
+        try await MemoryStore(database: database).save(Memory(text: "segredomemoria"))
+        try await KnowledgeStore(database: database, files: nil).save(text: "segredoconhecimento", titled: "segredotexto", id: nil, projectID: nil)
     }
 
     /// Everything SQLite keeps on disk.
@@ -43,7 +46,7 @@ struct DataEraserTests {
     }
 
     /// What a crash left of a recording would come back as a video at the next launch.
-    @Test(arguments: [DataScope.everything, .meetings, .notes, .clips, .conversations])
+    @Test(arguments: DataScope.allCases)
     func onlyEverythingTakesTheUnfinishedRecordings(scope: DataScope) async throws {
         let calls = MutexBox(0)
         try await DataEraser(database: database, forgetRecordings: { calls.withLock { $0 += 1 } }).erase(scope)
@@ -52,15 +55,15 @@ struct DataEraserTests {
 
     @Test func countsEachScope() async throws {
         let count = try await DataEraser(database: database).count()
-        #expect(count == StoredDataCount(conversations: 1, meetings: 1, notes: 3, captures: 1, connections: 1, clips: 1, projects: 1))
-        #expect(DataScope.allCases.map { count[$0] } == [1, 1, 3, 1, 9])
+        #expect(count == StoredDataCount(conversations: 1, meetings: 1, notes: 3, captures: 1, connections: 1, clips: 1, projects: 1, terms: 1, memories: 1, knowledge: 1))
+        #expect(DataScope.allCases.map { count[$0] } == [1, 1, 3, 1, 3, 12])
     }
 
     @Test func erasesConversations() async throws {
         let changes = ConversationStore(database: database).changes()
         try await DataEraser(database: database).erase(.conversations)
         #expect(await receivesChange(changes))
-        #expect(try await DataEraser(database: database).count() == StoredDataCount(meetings: 1, notes: 3, captures: 1, connections: 1, clips: 1, projects: 1))
+        #expect(try await DataEraser(database: database).count() == StoredDataCount(meetings: 1, notes: 3, captures: 1, connections: 1, clips: 1, projects: 1, terms: 1, memories: 1, knowledge: 1))
         #expect(try await database.read { try Int.fetchOne($0, sql: "SELECT count(*) FROM message") } == 0)
         #expect(try storedBytes().range(of: Data("segredomensagem".utf8)) == nil)
     }
@@ -69,14 +72,26 @@ struct DataEraserTests {
         #expect(app.exists("Clips"))
         try await DataEraser(database: database).erase(.clips)
         let left = try await DataEraser(database: database).count()
-        #expect(left == StoredDataCount(conversations: 1, meetings: 1, notes: 3, captures: 1, connections: 1, projects: 1))
+        #expect(left == StoredDataCount(conversations: 1, meetings: 1, notes: 3, captures: 1, connections: 1, projects: 1, terms: 1, memories: 1, knowledge: 1))
         #expect(!app.exists("Clips"))
         #expect(try storedBytes().range(of: Data("segredocopiado".utf8)) == nil)
     }
 
+    @Test func erasesWhatTheAssistantKnows() async throws {
+        let changes = MemoryStore(database: database).changes()
+        try await DataEraser(database: database).erase(.personal)
+        #expect(await receivesChange(changes))
+        let left = try await DataEraser(database: database).count()
+        #expect(left == StoredDataCount(conversations: 1, meetings: 1, notes: 3, captures: 1, connections: 1, clips: 1, projects: 1))
+        #expect(try await KnowledgeStore(database: database, files: nil).search("segredoconhecimento", in: nil, limit: 1).isEmpty)
+        for word in ["segredotermo", "segredomemoria", "segredoconhecimento", "segredotexto"] {
+            #expect(try storedBytes().range(of: Data(word.utf8)) == nil, "\(word)")
+        }
+    }
+
     @Test func erasesMeetingsWithTheirFiles() async throws {
         try await DataEraser(database: database).erase(.meetings)
-        #expect(try await DataEraser(database: database).count() == StoredDataCount(conversations: 1, notes: 3, captures: 1, connections: 1, clips: 1, projects: 1))
+        #expect(try await DataEraser(database: database).count() == StoredDataCount(conversations: 1, notes: 3, captures: 1, connections: 1, clips: 1, projects: 1, terms: 1, memories: 1, knowledge: 1))
         #expect(!app.exists("Meetings"))
         #expect(try await NoteStore(database: database).notes().allSatisfy { $0.meetingID == nil })
         #expect(try await MeetingStore(database: database).search("segredotranscrito", limit: 1).isEmpty)

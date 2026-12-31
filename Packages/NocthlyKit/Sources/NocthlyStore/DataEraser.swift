@@ -31,7 +31,8 @@ public struct DataEraser: DataErasing {
             func count(_ table: String) throws -> Int { try Int.fetchOne(db, sql: "SELECT count(*) FROM \(table)") ?? 0 }
             return StoredDataCount(
                 conversations: try count("conversation"), meetings: try count("meeting"), notes: try count("note"),
-                captures: try count("capture"), connections: try count("connection"), clips: try count("clip"), projects: try count("project")
+                captures: try count("capture"), connections: try count("connection"), clips: try count("clip"), projects: try count("project"),
+                terms: try count("term"), memories: try count("memory"), knowledge: try count("knowledge")
             )
         }
     }
@@ -42,6 +43,7 @@ public struct DataEraser: DataErasing {
         let erasesMeetings = isEverything || scope == .meetings
         let erasesNotes = isEverything || scope == .notes
         let erasesClips = isEverything || scope == .clips
+        let erasesPersonal = isEverything || scope == .personal
 
         // One thing that cannot be removed, e.g. a secret in a locked keychain, does not keep the rest.
         var failure: (any Error)?
@@ -68,6 +70,10 @@ public struct DataEraser: DataErasing {
             if erasesClips {
                 try db.execute(sql: "DELETE FROM clip")
                 try NocthlyDatabase.forgetWords(in: "clip_search", db)
+            }
+            if erasesPersonal {
+                for table in ["term", "memory", "knowledge"] { try db.execute(sql: "DELETE FROM \(table)") }
+                try NocthlyDatabase.forgetWords(in: "passage_search", db)
             }
             if isEverything {
                 try db.execute(sql: "DELETE FROM project")
