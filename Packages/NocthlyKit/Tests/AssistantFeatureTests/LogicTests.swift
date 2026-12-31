@@ -343,6 +343,11 @@ struct ToolTests {
         #expect(ActionVerb(toolName: "chat_postMessage") == .send)
         // Words inside other words do not count.
         #expect(ActionVerb(toolName: "addendum_settings") == nil)
+        #expect(ActionVerb(toolName: "pull_request_review_write") == .review)
+        #expect(ActionVerb(toolName: "pull_request_read") == .read)
+        #expect(ActionVerb(toolName: "transitionJiraIssue") == .update)
+        #expect(ActionVerb(toolName: "save_issue") == .save)
+        #expect(ActionVerb(toolName: "uncomplete-tasks") == .reopen)
         #expect(ApprovalText.verb(for: request("frobnicate", [:])) == L("Permitir", "Allow"))
         // What asks first does more than read, whatever its name says.
         #expect(ApprovalText.verb(for: request("list_delete_all", [:], access: .destructive)) == L("Permitir", "Allow"))

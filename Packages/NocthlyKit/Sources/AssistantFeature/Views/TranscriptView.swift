@@ -15,6 +15,14 @@ struct TranscriptView: View {
     private static let pageSize = 12
 
     var body: some View {
+        ScrollViewReader { scroller in
+            transcript.environment(\.widgetReveal, { id in
+                withAnimation(NMotion.route.animation(reduced: reduceMotion)) { scroller.scrollTo(id) }
+            })
+        }
+    }
+
+    @ViewBuilder private var transcript: some View {
         let turns = thread.turns.suffix(shownTurns)
         NScroll(position: $position) {
             VStack(alignment: .leading, spacing: NTheme.Space.xl) {

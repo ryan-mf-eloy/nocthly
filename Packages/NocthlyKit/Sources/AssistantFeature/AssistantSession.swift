@@ -50,7 +50,8 @@ public final class AssistantSession {
         self.notch = notch
         dependencies = AssistantThread.Dependencies(
             assistant: services.assistant, conversations: services.conversations, connections: services.connections,
-            projects: services.projects, desk: services.projectDesk, widget: widget, now: now, settling: settling
+            projects: services.projects, desk: services.projectDesk, widget: widget, actions: services.widgetActions, live: LiveTools(), now: now,
+            settling: settling
         )
         models = ModelChoices(backends: services.backends, settings: settings)
         fresh = AssistantThread(isNew: true, dependencies: dependencies)
@@ -71,6 +72,9 @@ public final class AssistantSession {
             },
             Task { [weak self, changes = services.conversations.changes()] in
                 for await _ in changes { await self?.refreshThreads() }
+            },
+            Task { [live = dependencies.live, states = services.connections.states()] in
+                for await states in states { live.take(states) }
             },
         ]
     }
@@ -164,13 +168,16 @@ public final class AssistantSession {
         thread.onStart = { [weak self] in self?.didStart($0) }
         thread.onToolStart = { [weak self] in self?.matchApprovals() }
         thread.onEnd = { [weak self] in self?.didEnd($0) }
+        thread.widgets?.isWaiting = { [weak self, weak thread] draft in
+            self?.approvals.contains { thread?.widgetAction(waitingFor: $0) === draft } == true
+        }
     }
 
     private func keep(_ thread: AssistantThread) {
         threads.append(thread)
         while threads.count > Self.keptThreads,
               let index = threads.firstIndex(where: {
-                  !$0.isRunning && $0.draft.isEmpty && !unread.contains($0.id) && $0 !== thread
+                  !$0.isRunning && $0.draft.isEmpty && $0.widgets?.isBusy != true && !unread.contains($0.id) && $0 !== thread
               }) {
             threads.remove(at: index)
         }
@@ -232,7 +239,7 @@ public final class AssistantSession {
 
     /// The thread an approval belongs to. `nil` when something else asked, such as an app inside a widget.
     func thread(waitingFor request: ApprovalRequest) -> AssistantThread? {
-        running.first { $0.waitingTool(for: request) != nil }
+        running.first { $0.waitingTool(for: request) != nil } ?? threads.first { $0.widgetAction(waitingFor: request) != nil }
     }
 
     /// Those of the conversation on screen come first; otherwise the oldest does.
@@ -271,7 +278,7 @@ public final class AssistantSession {
         let service = (thread ?? fresh).catalog.service(of: request).iconID ?? (request.tool.origin == .native ? nil : request.destination)
         return Peek(
             id: request.id, symbol: "hand.raised", service: service,
-            title: ApprovalText.question(for: request), message: ToolText.mainValue(of: request.call.arguments) ?? "",
+            title: thread?.widgetAction(waitingFor: request).map { $0.sentence + "?" } ?? ApprovalText.question(for: request), message: ToolText.mainValue(of: request.call.arguments) ?? "",
             actions: [
                 Peek.Action(id: PeekAction.review, title: L("Ver", "Review"), isPrimary: true),
                 Peek.Action(id: PeekAction.deny, title: L("Agora não", "Not now")),

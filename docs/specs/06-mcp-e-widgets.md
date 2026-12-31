@@ -78,9 +78,37 @@ O widget fica sobre o painel como o texto em volta: sem moldura, sem cartão, se
 | Tabela, campos, lista | fios finos, números à direita, valores longos dobrados | o resto |
 
 - `WidgetModel` guarda sempre o suficiente para ser lido sem `detail`, `about` ou `figure`: conversas antigas continuam abrindo.
-- Uma linha com endereço é um link inteiro, com uma seta que aparece. Listas crescem no lugar ("Mais 12").
+- Uma linha com endereço é um link inteiro, com uma seta que aparece. Quando há o que fazer com ela, a linha abre no lugar e mostra as ações, com a saída para o serviço dentro. Listas crescem no lugar ("Mais 12").
 - As linhas entram uma vez, em sequência; nada se anima de novo enquanto a resposta é escrita.
 - O conteúdo é de fora: endereços passam pelo `LinkPolicy`, imagens de lugares desconhecidos esperam um clique e os limites de tamanho do mapeador valem para os campos novos. Uma imagem dentro do texto (`data:`) só vale inteira e com o tipo dos seus bytes; o resto vira `[image left out]`.
+
+## Ações
+
+O que dá para fazer com a coisa que está na tela, ali mesmo: aprovar um pull request, responder um convite, mudar o status de uma tarefa. Uma `WidgetAction` é uma chamada já preenchida a uma ferramenta da mesma conexão de onde a coisa veio.
+
+| Serviço | Coisa | Ações |
+|---|---|---|
+| GitHub | pull request | rodar de novo o que falhou, aprovar, mesclar (squash, merge ou rebase), comentar, pedir mudanças, fechar, reabrir |
+| GitHub | issue | comentar, fechar, reabrir, atribuir a mim |
+| Linear, ClickUp | tarefa | mudar status, comentar, atribuir a mim |
+| Jira | tarefa | mudar status (só se o servidor listar as transições), comentar, atribuir a mim |
+| Todoist, Asana | tarefa | concluir, comentar, reabrir, atribuir a mim |
+| Gmail | conversa | responder (vira rascunho), arquivar, excluir |
+| Google Calendar | evento | sim, talvez, não |
+| Notion | página | comentar |
+| Slack | conversa | responder ali |
+
+**Quando existe.** `ActionRules` é uma tabela por serviço: para cada tipo de coisa, os nomes que a ferramenta pode ter e de onde sai cada argumento. A ação só aparece se a conexão tem a ferramenta agora, se o esquema dela aceita esses argumentos, se a pessoa não a bloqueou e se o estado permite (ninguém aprova o próprio pull request, reabre o que está aberto ou mescla um rascunho). Isso é decidido quando o cartão é desenhado, outra vez a cada mudança da conexão, e outra vez ao rodar. Uma conversa antiga de uma conexão que sumiu continua legível, sem ações.
+
+**O que vai.** `Things` lê a identidade nos dados do resultado (dono, repositório, número, commit, conversa, agenda) e nunca no `Row.id`, que pode ter sufixo. Falta algo, como os status possíveis, quem é a pessoa, o último e-mail ou o commit de uma linha de lista: a ação leva uma `question` a uma ferramenta que só lê, feita quando a pessoa abre a ação. Mesclar leva o commit visto, e o GitHub recusa se alguém enviou outro no meio.
+
+**Na tela.** `ActionPanel` fica logo abaixo do título da coisa; na agenda, os convites ficam sob a linha do tempo; numa mensagem de um canal, o botão aparece sob o ponteiro. Até três à mão, as outras atrás de "mais". Um clique troca o mesmo lugar pela confirmação: o que vai acontecer, com o nome real da coisa, o serviço, a conta e o que mais segue junto, e nunca o título que veio de fora quando há um nome. Se precisa de texto, o campo pega o teclado emprestado e o devolve ao confirmar ou voltar. Depois vem o trabalho, o resultado e o novo estado no próprio cartão, ou o motivo em palavras do serviço com "Tentar de novo" e "Abrir no…". O texto escrito não se perde ao voltar, ao falhar nem ao fechar o painel: `WidgetDesk` é da conversa, não da tela.
+
+**Aprovação.** O clique na confirmação é a aprovação de uma ferramenta que escreve. A que o servidor marca como destrutiva, e a que a pessoa pôs em "Perguntar", passam também pela `ApprovalQueue`: o cartão mostra que falta permitir, e o pedido usa as mesmas palavras do cartão. Tudo passa por `ToolHub.perform`: esquema, política, projeto da conversa e tamanho valem como para o modelo. Nada do conteúdo do cartão dispara uma ação.
+
+**Depois.** Cada ação feita vira um `WidgetDeed`, guardado com a conversa, apagado e exportado com ela. Os cartões são redesenhados com o que já foi feito, e o modelo recebe a lista junto da próxima mensagem da pessoa, como dado: o que foi feito, quando, em qual conta e por quem.
+
+Fora da lista: o que não tem ferramenta confirmada na documentação do serviço ou no esquema. No Slack, resultados de busca não têm ações, porque o canal só vem dentro do texto.
 
 ## Prévia da ação
 

@@ -133,7 +133,8 @@ final class LiveServices {
             return connections.widget(for: call, tool: tool, result: result)
         }
         let assistant = AgentRuntime(
-            conversations: conversations, projects: projects, router: router, tools: hub, bridge: bridge, settings: settings.reader, widget: widget
+            conversations: conversations, projects: projects, router: router, tools: hub, bridge: bridge, settings: settings.reader, widget: widget,
+            deeds: { conversation in (try? await conversations.deeds(in: conversation)) ?? [] }
         )
 
         // Answers for the meeting are turns like any other, but they are not part of the history.
@@ -169,6 +170,10 @@ final class LiveServices {
             handoff: AssistantHandoff()
         )
         services.permissionCenter = permissionCenter
+        services.widgetActions = WidgetActions(
+            tools: hub, connections: connections, conversations: conversations, projects: projects, deeds: conversations,
+            complete: { try connections.completed($0, with: $1) }, read: { try connections.outcome(of: $0, $1) }
+        )
         services.exporter = DataExporter(database: database, settings: reader)
         services.storageMover = StorageMover(database: database, exporter: exporter, mirror: mirror, settings: reader)
         self.services = services

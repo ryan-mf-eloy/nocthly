@@ -29,6 +29,7 @@ struct ConversationView: View {
             .layoutPriority(1)
         }
         .environment(\.widgetProject, thread.projectID)
+        .environment(\.widgetDesk, thread.widgets)
         .nAnimation(.route, value: approvals.first?.id)
         .task { await thread.load() }
     }

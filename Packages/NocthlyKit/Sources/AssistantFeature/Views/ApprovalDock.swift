@@ -44,7 +44,7 @@ struct ApprovalDock: View {
         }
         .onExitCommand { if hasKeyboard { answer(.deny) } }
         .task {
-            AccessibilityNotification.Announcement(ApprovalText.question(for: request)).post()
+            AccessibilityNotification.Announcement(question).post()
             // Someone who was writing keeps the decision out of the way of the keyboard until they click.
             if thread.draft.isEmpty { isFocused = true }
             try? await Task.sleep(for: Self.arming)
@@ -58,6 +58,10 @@ struct ApprovalDock: View {
         .accessibilityLabel(L("Pedido de aprovação", "Approval request"))
     }
 
+    /// Of the action of a widget that asks for it, which knows what it is doing by more than the name of a tool.
+    private var draft: WidgetActionDraft? { session.thread(waitingFor: request)?.widgetAction(waitingFor: request) }
+    private var question: String { draft.map { $0.sentence + "?" } ?? ApprovalText.question(for: request) }
+
     private var isDestructive: Bool { request.tool.access == .destructive }
     private var service: ToolService { thread.catalog.service(of: request) }
 
@@ -65,7 +69,7 @@ struct ApprovalDock: View {
         HStack(spacing: NTheme.Space.s) {
             // The drawing below begins with it.
             if preview == nil { ServiceIcon(id: service.iconID, name: service.name, size: 18).accessibilityHidden(true) }
-            Text(ApprovalText.question(for: request))
+            Text(question)
                 .nText(.title, NTheme.textPrimary)
                 .lineLimit(2)
                 .accessibilityAddTraits(.isHeader)
@@ -132,7 +136,8 @@ struct ApprovalDock: View {
     private var buttons: some View {
         HStack(spacing: NTheme.Space.s) {
             if isDestructive {
-                Text(L("Não dá para desfazer", "This cannot be undone")).nText(.caption, NTheme.danger)
+                // The service says it of all that its tool does. Of this one thing more is known.
+                if draft?.canBeUndone != true { Text(L("Não dá para desfazer", "This cannot be undone")).nText(.caption, NTheme.danger) }
             } else {
                 NMenu(icon: "ellipsis", label: L("Mais opções", "More options"), items: [
                     NMenuItem(L("Sempre permitir", "Always allow"), symbol: "checkmark.shield", detail: L("Não pergunta mais por esta ação", "Stops asking for this action")) {
@@ -145,7 +150,7 @@ struct ApprovalDock: View {
             if takesKeys { NShortcutHint(isDestructive ? "↵" : "esc").transition(.opacity) }
             NButton(L("Agora não", "Not now"), kind: isDestructive ? .primary : .ghost) { answer(.deny) }
             if takesKeys, !isDestructive { NShortcutHint("↵").transition(.opacity) }
-            NButton(ApprovalText.verb(for: request), kind: isDestructive ? .danger : .primary) { answer(.allowOnce) }
+            NButton(draft?.confirmation ?? ApprovalText.verb(for: request), kind: isDestructive ? .danger : .primary) { answer(.allowOnce) }
                 .keyboardShortcut(isDestructive ? nil : KeyboardShortcut(.return, modifiers: .command))
         }
     }

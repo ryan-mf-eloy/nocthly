@@ -38,14 +38,13 @@ public final class WidgetActions: WidgetActing {
         return try complete(action, result)
     }
 
-    public func perform(_ action: WidgetAction, input: String?, in conversationID: UUID?) async throws -> WidgetModel? {
+    public func perform(_ action: WidgetAction, input: String?, in conversationID: UUID?) async throws -> WidgetDeed {
         // Its arguments still lack what the question brings.
         guard action.question == nil else { throw WidgetActionError.unknown }
         var done = action
         done.arguments = action.arguments(with: input)
         let result = try await run(action.tool, done.arguments, of: action, in: conversationID, isReadOnly: false)
         let widget = try read(done, result)
-        guard let conversationID else { return widget }
 
         var said = input
         if case .choice(_, let options)? = action.input { said = options.first { $0.id == input }?.title ?? input }
@@ -54,11 +53,10 @@ public final class WidgetActions: WidgetActing {
         var row = widget?.row(of: action.thing), event = widget?.event(of: action.thing)
         row?.actions = nil
         event?.actions = nil
+        let deed = WidgetDeed(date: now(), action: done, said: said, service: config?.name ?? "", account: config?.account, row: row, event: event)
         // It is done, whether or not this can be kept.
-        try? await kept.save(
-            WidgetDeed(date: now(), action: done, said: said, service: config?.name ?? "", account: config?.account, row: row, event: event), in: conversationID
-        )
-        return widget
+        if let conversationID { try? await kept.save(deed, in: conversationID) }
+        return deed
     }
 
     public func deeds(in conversationID: UUID) async -> [WidgetDeed] { (try? await kept.deeds(in: conversationID)) ?? [] }
@@ -75,8 +73,10 @@ public final class WidgetActions: WidgetActing {
 
     /// `nil` when nothing limits the conversation.
     private func project(of conversationID: UUID?) async throws -> ToolProject? {
-        guard let conversationID, let id = try await conversations.conversation(id: conversationID)?.projectID else { return nil }
-        // Deleted since: nothing is in it any more.
+        guard let conversationID else { return nil }
+        // Deleted since: nothing is in either of them any more.
+        guard let conversation = try await conversations.conversation(id: conversationID) else { return .nothing }
+        guard let id = conversation.projectID else { return nil }
         return try await projects.project(id: id).map(ToolProject.init) ?? .nothing
     }
 }

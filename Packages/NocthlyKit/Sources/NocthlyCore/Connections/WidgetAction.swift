@@ -128,8 +128,8 @@ public protocol WidgetActing: Sendable {
     /// - Parameters:
     ///   - input: what was written or chosen for `action.input`.
     ///   - conversationID: the assistant learns there, in its next turn, what was done.
-    /// - Returns: the thing as it is now, when the service tells.
-    func perform(_ action: WidgetAction, input: String?, in conversationID: UUID?) async throws -> WidgetModel?
+    /// - Returns: what was done, with the thing as it is now when the service tells.
+    func perform(_ action: WidgetAction, input: String?, in conversationID: UUID?) async throws -> WidgetDeed
     /// What was done on the widgets of a conversation, the oldest first.
     func deeds(in conversationID: UUID) async -> [WidgetDeed]
 }

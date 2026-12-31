@@ -21,6 +21,9 @@ public enum AssistantScenes {
             // More than fits, with a blank line where it is cut.
             approval("assistant-approval-long", AssistantSamples.longApproval),
             approval("assistant-approval-note", AssistantSamples.noteApproval),
+            action("assistant-actions"),
+            // The service says that its tool destroys, so the click on the card is not enough.
+            action("assistant-actions-approval", waits: true),
             running("assistant-error-key", [], error: AgentError.missingKey(.anthropicAPI)),
             running("assistant-error-limit", AssistantSamples.writing, error: AgentError.rateLimited(retryAfter: 20)),
             running("assistant-cut", AssistantSamples.writing + [.finished(.maxTokens)]),
@@ -97,6 +100,21 @@ public enum AssistantScenes {
         }
     }
 
+    private static func action(_ name: String, waits: Bool = false) -> SnapshotScene {
+        var services = AppServices.demo()
+        services.assistant = SampleAssistant(updates: AssistantSamples.pullRequest)
+        services.connections = DemoConnections([AssistantSamples.github])
+        services.widgetActions = SampleActing(approvals: services.approvals)
+        return scene(name, services) { session in
+            let thread = session.fresh, action = AssistantSamples.rerun
+            session.accept(AssistantDraft(text: AssistantSamples.pullRequestQuestion, sendsNow: true))
+            guard waits else { return }
+            let place = WidgetDesk.Place(card: "pull", connectionID: action.connectionID, thing: action.thing)
+            thread.widgets?.open(action, at: place, title: "", serviceID: "github")
+            thread.widgets?.confirm(place)
+        }
+    }
+
     private static func composer(_ name: String, _ draft: AssistantDraft) -> SnapshotScene {
         scene(name, AppServices.demo()) { $0.accept(draft) }
     }
@@ -167,6 +185,68 @@ private enum AssistantSamples {
             .toolStarted(message, DemoData.slackTool),
             .toolFinished(.interrupted(.notAllowed, "The person did not allow this action.", callID: message.id), nil),
         ]
+    }
+
+    // MARK: A card with actions
+
+    static var pullRequestQuestion: String { L("Como está o pull request do gráfico?", "How is the chart pull request doing?") }
+
+    private static let githubID = UUID()
+
+    private static func githubTool(_ name: String, _ title: String, _ access: ToolAccess) -> ToolDescriptor {
+        ToolDescriptor(
+            name: "github_\(name)", title: title, description: "", inputSchema: ["type": "object"], access: access,
+            origin: .connection(id: githubID, toolName: name)
+        )
+    }
+
+    private static var rerunTool: ToolDescriptor { githubTool("actions_run_trigger", L("Rodar o CI", "Run CI"), .destructive) }
+
+    static var github: ConnectionState {
+        ConnectionState(
+            config: ConnectionConfig(
+                id: githubID, name: "GitHub", catalogID: "github", account: "marina-alves",
+                transport: .http(url: URL(string: "https://api.githubcopilot.com/mcp/")!), auth: .oauth
+            ),
+            status: .connected(toolCount: 5),
+            tools: [rerunTool] + ["pull_request_review_write", "add_issue_comment", "merge_pull_request", "update_pull_request"].map { githubTool($0, $0, .write) }
+        )
+    }
+
+    private static func pullAction(_ kind: WidgetAction.Kind, _ tool: String, _ arguments: JSONValue = [:], input: WidgetAction.Input? = nil) -> WidgetAction {
+        WidgetAction(kind: kind, connectionID: githubID, tool: tool, arguments: arguments, input: input, thing: "aurora/app#87", name: "aurora/app#87")
+    }
+
+    static var rerun: WidgetAction { pullAction(.rerun, "actions_run_trigger", ["method": "rerun_failed_jobs", "owner": "aurora", "repo": "app", "run_id": 98_712]) }
+
+    static var pullRequest: [AssistantUpdate] {
+        let call = ToolCall(id: "pull", name: "github_pull_request_read", arguments: ["owner": "aurora", "repo": "app", "pullNumber": 87])
+        let text = WidgetAction.Input.text(argument: "body", isRequired: true)
+        let row = WidgetModel.Row(
+            id: "87", title: L("Gráfico de uso na tela inicial", "Usage chart on the home screen"), url: URL(string: "https://example.com/87"),
+            detail: .issue(.init(key: "#87", state: .open, assignees: ["Theo Brandt"], isPullRequest: true, checks: .failed, review: .waiting)),
+            thing: "aurora/app#87", actions: [
+                pullAction(.approve, "pull_request_review_write", input: .text(argument: "body", isRequired: false)), pullAction(.merge, "merge_pull_request"),
+                pullAction(.comment, "add_issue_comment", input: text), pullAction(.requestChanges, "pull_request_review_write", input: text),
+                pullAction(.close, "update_pull_request"), rerun,
+            ]
+        )
+        return [
+            .toolStarted(call, githubTool("pull_request_read", L("Ler pull request", "Read pull request"), .read)),
+            .toolFinished(.text("#87", callID: call.id), WidgetModel(
+                title: "#87", serviceName: "GitHub", serviceID: "github", connectionID: githubID, account: "marina-alves", content: .document(markdown: ""),
+                openURL: row.url, place: "aurora/app", about: row
+            )),
+            .message(ChatMessage(role: .assistant, parts: [.text(L(
+                "Está pronto para revisão, mas um teste de tela falhou. Parece instável: os outros **41 passaram**.",
+                "It is ready for review, but one screen test failed. It looks flaky: the other **41 passed**."
+            ))], createdAt: DemoData.now, model: DemoModels.standard)),
+            .finished(.endTurn),
+        ]
+    }
+
+    static var rerunApproval: ApprovalRequest {
+        ApprovalRequest(tool: rerunTool, call: ToolCall(id: "rerun", name: rerunTool.name, arguments: rerun.arguments), destination: "GitHub")
     }
 
     static var destructiveApproval: ApprovalRequest {
@@ -302,5 +382,15 @@ private struct SampleAssistant: AssistantService {
             if let error { continuation.finish(throwing: error) }
             if case .finished = updates.last { continuation.finish() }
         }
+    }
+}
+
+/// Asks for the approval and leaves it there.
+private struct SampleActing: WidgetActing {
+    let approvals: any ApprovalRequesting
+
+    func perform(_ action: WidgetAction, input: String?, in conversationID: UUID?) async throws -> WidgetDeed {
+        _ = await approvals.decide(AssistantSamples.rerunApproval)
+        throw WidgetActionError.notApproved
     }
 }

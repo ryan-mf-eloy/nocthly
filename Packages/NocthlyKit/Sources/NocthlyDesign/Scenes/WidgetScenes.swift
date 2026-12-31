@@ -3,7 +3,7 @@ import SwiftUI
 
 /// What the services answer, as it sits in a conversation, and what is about to be sent to them.
 enum WidgetScenes {
-    static func all() -> [SnapshotScene] { agenda + work + talk + pages + pictures + numbers + data + previews }
+    static func all() -> [SnapshotScene] { agenda + work + actions + talk + pages + pictures + numbers + data + previews }
 
     // MARK: - Agenda
 
@@ -40,6 +40,40 @@ enum WidgetScenes {
             widget("issues", WidgetSamples.issues, 280),
             widget("pull-requests", WidgetSamples.pullRequests, 210),
             widget("issue", WidgetSamples.issue, 260),
+        ]
+    }
+
+    // MARK: - What can be done
+
+    private static var actions: [SnapshotScene] {
+        let pull = ActionSamples.pullRequest, all = ActionSamples.pullActions()
+        let subject = L("Contrato da Atlas, versão final", "Atlas contract, final version")
+        return [
+            action("pull-request", pull, 236),
+            action("pull-request-approve", pull, 310, ActionSamples.desk(.approve, of: all)),
+            action("pull-request-changes", pull, 330, ActionSamples.desk(.requestChanges, of: all, text: L(
+                "O rosto cobre a hora quando a reunião começa agora. Dá para deslocar o texto?", "The face covers the time when a meeting starts now. Can the text move aside?"
+            ))),
+            action("pull-request-merge", pull, 300, ActionSamples.desk(.merge, of: all)),
+            action("pull-request-merging", pull, 300, ActionSamples.desk(.merge, of: all, .working)),
+            action("pull-request-refused", pull, 330, ActionSamples.desk(.merge, of: all, .failed(
+                "Head branch was modified. Review and try the merge again.", canRetry: true
+            ))),
+            action("pull-request-merged", pull, 236, ActionSamples.desk(after: [ActionSamples.deed(.approve), ActionSamples.deed(.merge)])),
+            action("pull-requests-open", ActionSamples.pullRequests, 260, ActionSamples.desk(after: [ActionSamples.deed(.approve, on: "nocthly/app#212")])),
+            action("issues-status", ActionSamples.issues, 420, ActionSamples.desk(.setStatus, of: ActionSamples.taskActions, serviceID: "linear", choice: "4")),
+            action("mail-answer", ActionSamples.conversation, 440, ActionSamples.desk(.reply, of: ActionSamples.mailActions, title: subject, serviceID: "gmail", text: L(
+                "Oi, Carla. Está tudo certo, assino hoje.", "Hi Carla, all good, I am signing it today."
+            ))),
+            action("mail-archived", ActionSamples.conversation, 330, ActionSamples.desk(after: [ActionSamples.deed(.archive, on: ActionSamples.mail)])),
+            action("agenda-invitation", ActionSamples.agenda, 290),
+            action("agenda-answering", ActionSamples.agenda, 330, ActionSamples.desk(
+                .accept, of: ActionSamples.eventActions, title: L("Revisão do lançamento", "Launch review"), serviceID: "google-calendar"
+            )),
+            action("agenda-answered", ActionSamples.agenda, 290, ActionSamples.desk(after: [ActionSamples.deed(.accept, on: ActionSamples.event)])),
+            action("messages-reply", ActionSamples.messages, 460, ActionSamples.desk(
+                .reply, of: [ActionSamples.messages.about?.actions?.first].compactMap(\.self), serviceID: "slack", text: L("Aprovado, pode subir.", "Approved, go ahead.")
+            )),
         ]
     }
 
@@ -116,6 +150,10 @@ enum WidgetScenes {
         _ name: String, _ model: WidgetModel, _ height: CGFloat, now: Date = WidgetSamples.now, entrance: Double? = nil
     ) -> SnapshotScene {
         scene(name, height, now: now, entrance: entrance) { WidgetView(widget: model) { _ in } }
+    }
+
+    private static func action(_ name: String, _ model: WidgetModel, _ height: CGFloat, _ desk: WidgetDesk = ActionSamples.desk()) -> SnapshotScene {
+        scene("action-\(name)", height) { WidgetView(widget: model) { _ in }.environment(\.widgetDesk, desk) }
     }
 
     private static func preview(

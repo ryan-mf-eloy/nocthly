@@ -63,6 +63,15 @@ struct WidgetDeedTests {
         #expect(widget(open).row(of: "acme/app#42")?.openActions.first?.kind == .rerun, "what failed comes first")
     }
 
+    @Test func aMailThatLeftCannotLeaveAgain() {
+        let row = WidgetModel.Row(
+            id: "1", title: "Contrato", detail: .mail(.init(sender: "Ana")), thing: "t1", actions: [WidgetAction.Kind.reply, .archive, .trash].map { action($0, on: "t1") }
+        )
+        let widget = WidgetModel(title: "", serviceName: "Gmail", connectionID: connection, content: .list([row]))
+        #expect(widget.after([deed(.archive, on: "t1")]).row(of: "t1")?.openActions.map(\.kind) == [.reply, .trash])
+        #expect(widget.after([deed(.trash, on: "t1")]).row(of: "t1")?.openActions.map(\.kind) == [.reply])
+    }
+
     @Test func anAnswerToAnInvitationCanChange() {
         var event = CalendarEvent(id: "e", title: "Café", start: .distantPast, end: .distantPast, reply: .pending)
         event.actions = [WidgetAction.Kind.accept, .maybe, .decline].map { action($0, on: "e") }

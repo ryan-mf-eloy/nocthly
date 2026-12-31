@@ -3,7 +3,8 @@ import NocthlyCore
 
 /// What a tool does, in the words a person would use. Told by its name, which servers write in English.
 nonisolated enum ActionVerb: CaseIterable, Sendable {
-    case send, reply, comment, create, update, delete, archive, move, schedule, share, publish, close, merge, run, search, read
+    case send, reply, comment, create, update, save, delete, archive, move, schedule, share, publish, approve, review, assign, close, reopen, merge, run
+    case search, read
 
     private var words: Set<String> {
         switch self {
@@ -11,16 +12,21 @@ nonisolated enum ActionVerb: CaseIterable, Sendable {
         case .reply: ["reply", "respond"]
         case .comment: ["comment"]
         case .create: ["create", "add", "insert", "new"]
-        case .update: ["update", "edit", "modify", "patch", "set", "change", "rename"]
+        case .update: ["update", "edit", "modify", "patch", "set", "change", "rename", "transition", "label", "unlabel"]
+        case .save: ["save", "write"]
         case .delete: ["delete", "remove", "trash", "erase", "destroy"]
         case .archive: ["archive"]
         case .move: ["move"]
         case .schedule: ["schedule"]
         case .share: ["share", "invite"]
         case .publish: ["publish", "upload", "deploy"]
+        case .approve: ["approve"]
+        case .review: ["review"]
+        case .assign: ["assign"]
         case .close: ["close", "complete", "resolve"]
+        case .reopen: ["reopen", "uncomplete"]
         case .merge: ["merge"]
-        case .run: ["run", "execute"]
+        case .run: ["run", "rerun", "execute", "trigger"]
         case .search: ["search", "find", "query", "lookup"]
         case .read: ["read", "get", "fetch", "list", "view", "retrieve", "show", "events", "current", "capture"]
         }
@@ -45,13 +51,18 @@ nonisolated enum ActionVerb: CaseIterable, Sendable {
         case .comment: L("Comentar", "Comment")
         case .create: L("Criar", "Create")
         case .update: L("Atualizar", "Update")
+        case .save: L("Salvar", "Save")
         case .delete: L("Apagar", "Delete")
         case .archive: L("Arquivar", "Archive")
         case .move: L("Mover", "Move")
         case .schedule: L("Agendar", "Schedule")
         case .share: L("Compartilhar", "Share")
         case .publish: L("Publicar", "Publish")
+        case .approve: L("Aprovar", "Approve")
+        case .review: L("Revisar", "Review")
+        case .assign: L("Atribuir", "Assign")
         case .close: L("Concluir", "Close")
+        case .reopen: L("Reabrir", "Reopen")
         case .merge: L("Mesclar", "Merge")
         case .run: L("Executar", "Run")
         case .search: L("Buscar", "Search")
@@ -107,7 +118,7 @@ nonisolated enum ActionText {
         case .read: L("Lendo o \(service)", "Reading \(service)")
         case .send, .reply, .comment: L("Enviando pelo \(service)", "Sending with \(service)")
         case .create: L("Criando no \(service)", "Creating in \(service)")
-        case .update, .move, .close, .archive, .merge: L("Atualizando o \(service)", "Updating \(service)")
+        case .update, .save, .move, .approve, .review, .assign, .close, .reopen, .archive, .merge: L("Atualizando o \(service)", "Updating \(service)")
         case .delete: L("Apagando no \(service)", "Deleting in \(service)")
         case .schedule, .share, .publish, .run, nil: L("Usando o \(service)", "Using \(service)")
         }

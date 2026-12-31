@@ -110,8 +110,7 @@ struct FileMark: View {
 
 /// A page to read: its picture and name, where it lives, and the text.
 struct PageReader: View {
-    let title: String
-    let page: WidgetModel.Page?
+    let row: WidgetModel.Row
     let support: String?
     let serviceID: String?
     let markdown: String
@@ -120,13 +119,14 @@ struct PageReader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: NTheme.Space.m) {
             HStack(alignment: .firstTextBaseline, spacing: NTheme.Space.s) {
-                if let emoji = page?.emoji { Text(emoji).font(NTheme.Fonts.symbol(17)).accessibilityHidden(true) }
+                if let emoji = row.page?.emoji { Text(emoji).font(NTheme.Fonts.symbol(17)).accessibilityHidden(true) }
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(title).nText(.heading, NTheme.textPrimary).fixedSize(horizontal: false, vertical: true)
+                    Text(row.title).nText(.heading, NTheme.textPrimary).fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
                     if let support, !support.isEmpty { Text(support).nText(.caption, NTheme.textTertiary).lineLimit(1) }
                 }
             }
+            ActionPanel(row: row, onOpen: onOpen)
             if !text.allSatisfy(\.isWhitespace) {
                 Collapsible(limit: 220) { MarkdownView(text, onOpen: onOpen) }
             }
@@ -135,7 +135,7 @@ struct PageReader: View {
     }
 
     /// Pages often begin with their own title again.
-    private var text: String { Self.withoutTitle(markdown, title) }
+    private var text: String { Self.withoutTitle(markdown, row.title) }
 
     nonisolated static func withoutTitle(_ markdown: String, _ title: String) -> String {
         let text = markdown.drop(while: \.isWhitespace)

@@ -74,7 +74,14 @@ extension WidgetModel.Row {
     }
 
     fileprivate mutating func show(_ deed: WidgetDeed) {
-        guard let thing, thing == deed.action.thing, case .issue(var issue)? = detail else { return }
+        guard let thing, thing == deed.action.thing else { return }
+        // Where a mail is now is not among what is known of it, so what was done to it leaves its actions.
+        switch deed.action.kind {
+        case .archive: actions?.removeAll { $0.kind == .archive }
+        case .trash: actions?.removeAll { [.archive, .trash].contains($0.kind) }
+        default: break
+        }
+        guard case .issue(var issue)? = detail else { return }
         if case .issue(let now)? = deed.row?.detail {
             (issue.state, issue.stateName, issue.colorHex, issue.assignees) = (now.state, now.stateName, now.colorHex, now.assignees)
             issue.checks = now.checks ?? issue.checks
