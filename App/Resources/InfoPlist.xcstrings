@@ -70,6 +70,23 @@
         }
       }
     },
+    "NSAppleEventsUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Nocthly mostra o que toca na Música e no Spotify e obedece aos botões do player."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nocthly shows what plays in Music and Spotify and follows the buttons of its player."
+          }
+        }
+      }
+    },
     "NSRemindersFullAccessUsageDescription": {
       "extractionState": "manual",
       "localizations": {

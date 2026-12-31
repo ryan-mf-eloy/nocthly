@@ -24,6 +24,8 @@ targets:
       - path: App/Sources
       - path: App/Resources
         excludes: ["*.entitlements", "Info.plist"]
+      - path: Vendor/mediaremote-adapter/bin/mediaremote-adapter.pl
+        buildPhase: resources
     dependencies:
       - package: NocthlyKit
         product: NocthlyCore
@@ -56,6 +58,11 @@ targets:
         codeSign: true
         copy:
           destination: executables
+      # Loaded by /usr/bin/perl, never by the app: what it reads is closed to anything but programs of Apple.
+      - target: MediaRemoteAdapter
+        embed: true
+        link: false
+        codeSign: true
     info:
       path: App/Resources/Info.plist
       properties:
@@ -73,6 +80,7 @@ targets:
         NSCalendarsFullAccessUsageDescription: O Nocthly mostra seus próximos eventos e identifica a reunião em curso.
         NSRemindersFullAccessUsageDescription: O Nocthly cria lembretes a partir das tarefas que você escolher.
         NSFileProviderDomainUsageDescription: O Nocthly guarda reuniões e capturas na pasta que você escolheu neste drive.
+        NSAppleEventsUsageDescription: O Nocthly mostra o que toca na Música e no Spotify e obedece aos botões do player.
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.nocthly.Nocthly
@@ -95,6 +103,42 @@ targets:
         CODE_SIGN_IDENTITY: "-"
         SKIP_INSTALL: YES
         SWIFT_STRICT_CONCURRENCY: complete
+  # See Vendor/mediaremote-adapter/README.md. The settings do what its CMakeLists.txt does.
+  MediaRemoteAdapter:
+    type: framework
+    platform: macOS
+    sources:
+      - path: Vendor/mediaremote-adapter/include
+        headerVisibility: project
+      - path: Vendor/mediaremote-adapter/src
+        headerVisibility: project
+        # The client that pretends to play music. Only scripts/ci-media.sh uses it.
+        excludes: ["test/*.m"]
+    dependencies:
+      - sdk: AppKit.framework
+      - sdk: CoreFoundation.framework
+      - sdk: Foundation.framework
+      - sdk: ImageIO.framework
+      - sdk: UniformTypeIdentifiers.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.nocthly.MediaRemoteAdapter
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        SKIP_INSTALL: YES
+        DEFINES_MODULE: NO
+        HEADER_SEARCH_PATHS: ["$(SRCROOT)/Vendor/mediaremote-adapter/include", "$(SRCROOT)/Vendor/mediaremote-adapter/src"]
+        USE_HEADERMAP: NO
+        GCC_C_LANGUAGE_STANDARD: gnu17
+        CLANG_ENABLE_OBJC_ARC: YES
+        # Without modules, only the frameworks above are linked. One header mentions MediaPlayer, and nothing uses it.
+        CLANG_ENABLE_MODULES: NO
+        # The script finds the functions by name.
+        GCC_SYMBOLS_PRIVATE_EXTERN: NO
+        DEAD_CODE_STRIPPING: NO
+        # It is the code of others, kept as it is.
+        GCC_WARN_INHIBIT_ALL_WARNINGS: YES
 schemes:
   Nocthly:
     build:

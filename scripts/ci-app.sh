@@ -13,4 +13,5 @@ grep -E 'error:|BUILD (SUCCEEDED|FAILED)' artifacts/logs/app.log | sort -u | hea
 app=build/DerivedData/Build/Products/Release/Nocthly.app
 codesign -d -r- "$app" 2>&1 || true
 lipo -archs "$app/Contents/MacOS/Nocthly"
+scripts/ci-media.sh "$app" || exit 1
 ditto -c -k --keepParent "$app" artifacts/Nocthly.app.zip

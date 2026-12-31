@@ -40,6 +40,7 @@ done
 [ -f "$app/Contents/MacOS/nocthly-bridge" ] && codesign --force --sign "$identity" ${options[@]+"${options[@]}"} "$timestamp" "$app/Contents/MacOS/nocthly-bridge"
 codesign --force --sign "$identity" ${options[@]+"${options[@]}"} "$timestamp" --entitlements App/Resources/Nocthly.entitlements "$app"
 codesign --verify --strict --verbose=2 "$app"
+scripts/ci-media.sh "$app"
 
 if [ -n "${NOTARY_KEY_P8:-}" ]; then
   printf '%s' "$NOTARY_KEY_P8" > "$RUNNER_TEMP/notary.p8"

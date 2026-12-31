@@ -31,6 +31,8 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>O Nocthly mostra o que toca na Música e no Spotify e obedece aos botões do player.</string>
 	<key>NSAudioCaptureUsageDescription</key>
 	<string>O Nocthly transcreve o áudio das reuniões que você pedir para acompanhar.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
