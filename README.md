@@ -129,7 +129,7 @@ Asked one at a time, when you use what needs them. When it takes a trip to Syste
 | Saving tasks | Reminders |
 | Keeping files in the folder of a drive | Access to that drive |
 | Keeping what you copied, if this macOS asks | Reading what other apps copy |
-| Controlling Music, Spotify, TV, QuickTime Player or VLC, only when the usual way does not reach them or you choose official ways only | Automation |
+| Controlling Music, Spotify, TV, QuickTime Player or VLC, only when the usual way does not reach them or you choose official methods only | Automation |
 
 ## Hiding, honestly
 
@@ -149,7 +149,7 @@ Every window asks macOS to leave it out of captures, and the app **tests on your
 | Files | The folder you chose | When they are saved. In the folder of a drive, that drive uploads them |
 | Audio | Nowhere. Discarded by default | |
 | What you copied | Nowhere. The assistant cannot see it | An item goes to the AI only when you ask about it |
-| What is playing | Nowhere. The assistant cannot see it | When Spotify itself is asked what plays, because the usual way does not say or you chose official ways only, the cover is fetched from Spotify's own server |
+| What is playing | Nowhere. The assistant cannot see it | When Spotify itself is asked what plays, because the usual way does not say or you chose official methods only, the cover is fetched from Spotify's own server |
 
 The other requests carry none of your content: your provider's list of models, your connections when the app opens, to know their tools, the speech models (from Apple or, if you choose the multilingual engine, from Hugging Face), the pictures in a service's results, and the releases page on GitHub when you look for an update.
 

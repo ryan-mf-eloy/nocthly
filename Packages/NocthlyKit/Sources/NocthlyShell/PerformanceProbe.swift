@@ -24,6 +24,8 @@ public final class PerformanceProbe: NSObject {
     /// Only the time with the notch closed, with whatever is on: what is copied, what plays.
     public func rest(notch: NotchModel, seconds: Double = 30) async -> Report {
         var report = Report()
+        // What starts with the app, such as looking at the folders and cleaning, is not rest.
+        try? await Task.sleep(for: .seconds(25))
         await rest(notch, for: seconds, into: &report)
         return report
     }

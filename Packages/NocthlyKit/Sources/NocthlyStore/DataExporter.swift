@@ -81,6 +81,11 @@ public struct DataExporter: DataExporting {
                 var entry = ExportManifest.Entry(root: folder.path, folder: place.lastPathComponent, baseName: place.lastPathComponent)
                 try MeetingFolder(record: record, images: images, userName: userName).write(&entry)
                 _ = try SafeFile.create(data, named: L("Reunião", "Meeting"), extension: "json", in: place)
+                // Only there when the person keeps the audio.
+                let files = try? FileManager.default.contentsOfDirectory(at: images, includingPropertiesForKeys: nil)
+                for audio in files ?? [] where audio.pathExtension == "m4a" {
+                    try FileManager.default.copyItem(at: audio, to: place.appending(path: audio.lastPathComponent))
+                }
             }
         }
     }

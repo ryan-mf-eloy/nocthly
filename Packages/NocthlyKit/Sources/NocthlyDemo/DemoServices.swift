@@ -165,6 +165,7 @@ public final class DemoMeetings: MeetingsRepository {
     }
     public func search(_ query: String, in projectID: UUID?, limit: Int) -> [(meeting: Meeting, segment: TranscriptSegment)] {
         let records = items.withLock { Array($0.values) }.filter { projectID == nil || $0.meeting.projectID == projectID }
+            .sorted { $0.meeting.startedAt > $1.meeting.startedAt }
         return Array(records.flatMap { record in
             record.segments.filter { $0.text.localizedCaseInsensitiveContains(query) }.map { (meeting: record.meeting, segment: $0) }
         }.prefix(limit))

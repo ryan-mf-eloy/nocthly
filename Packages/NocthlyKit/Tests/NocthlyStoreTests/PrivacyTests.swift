@@ -202,6 +202,7 @@ struct PrivacyTests {
         try await meetings.save(meeting)
         try await meetings.append([TranscriptSegment(source: .me, text: "molybdenum", start: 0, end: 1)], to: meeting.id)
         try pngBytes.write(to: meetings.folder(for: meeting.id).appending(path: "a.png"))
+        try Data("som".utf8).write(to: meetings.folder(for: meeting.id).appending(path: "others.m4a"))
         try await meetings.save(MeetingShot(fileName: "a.png", time: 3), in: meeting.id)
         let image = try NoteAttachments(database: database).save(ImageAttachment(data: pngBytes, mimeType: "image/png"))
         for item in ["pão", "café"] { try await notes.save(Note(body: "# Compras\n\(item)\n![](\(image))")) }
@@ -222,6 +223,7 @@ struct PrivacyTests {
         for word in ["Vai na quinta", "molybdenum", "Compras", "tungstenio", "copiado", "Lançamento", "Servidor"] { #expect(text.contains(word), "\(word)") }
         #expect(!text.contains("segredo"))
         #expect(files.filter { $0.hasSuffix(".png") }.count == 2)
+        #expect(try files.filter { $0.hasSuffix("others.m4a") }.map(home.read) == ["som"])
         // Two notes with one name are two files, and what they show is beside them.
         let written = files.filter { $0.contains("Compras") }
         #expect(written.count == 2)

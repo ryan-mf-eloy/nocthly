@@ -39,7 +39,7 @@ Customizadas: HTTP com OAuth, cabeçalho ou sem autenticação; stdio com comand
 
 ## Conexão
 
-- **Cabeçalhos:** o texto colado pode trazer vários. O `Authorization`, ou o primeiro, é a chave e tem campo; os outros seguem com ela no Keychain, uma linha cada (`X-Team: 7`), e ficam quando só a chave muda. Se falta o valor de um deles, a tela diz qual.
+- **Cabeçalhos:** o texto colado pode trazer vários. O `Authorization`, ou o primeiro, é a chave e tem campo; os outros seguem com ela no Keychain, uma linha cada (`X-Team: 7`), e ficam quando só a chave muda. Se falta o valor de um deles, a tela diz qual. `Host`, `Content-Type`, `Accept` e os cabeçalhos do MCP nunca saem do texto colado.
 - **Mais permissões:** quando uma ferramenta pede mais do que o login deu (`insufficient_scope`), a conexão mostra "Entrar de novo" e o clique pede o que já tinha mais o que falta. Nunca abre o navegador sozinha, e quem recusa segue com o login anterior.
 - Recusa que chega de outro servidor de login (`iss` diferente) não tem o texto mostrado (RFC 9207).
 - OAuth com PKCE, retorno em `http://127.0.0.1:<porta>/callback` e navegador padrão. Tokens no Keychain.
@@ -80,7 +80,7 @@ O widget fica sobre o painel como o texto em volta: sem moldura, sem cartão, se
 - `WidgetModel` guarda sempre o suficiente para ser lido sem `detail`, `about` ou `figure`: conversas antigas continuam abrindo.
 - Uma linha com endereço é um link inteiro, com uma seta que aparece. Listas crescem no lugar ("Mais 12").
 - As linhas entram uma vez, em sequência; nada se anima de novo enquanto a resposta é escrita.
-- O conteúdo é de fora: endereços passam pelo `LinkPolicy`, imagens de lugares desconhecidos esperam um clique e os limites de tamanho do mapeador valem para os campos novos.
+- O conteúdo é de fora: endereços passam pelo `LinkPolicy`, imagens de lugares desconhecidos esperam um clique e os limites de tamanho do mapeador valem para os campos novos. Uma imagem dentro do texto (`data:`) só vale inteira e com o tipo dos seus bytes; o resto vira `[image left out]`.
 
 ## Prévia da ação
 

@@ -93,7 +93,10 @@ extension MeetingsFeatureSuite {
                 #expect(mixed.destination == .providers([.init(id: "anthropicAPI", name: BackendID.anthropicAPI.displayName)]))
                 #expect(mixed.sound.contains("Zoom"))
                 #expect(mixed.text.contains("the images you save") && mixed.text.contains(BackendID.anthropicAPI.displayName))
-                #expect(mixed.text.contains("your connections"))
+                #expect(mixed.text.contains("your notes and connections"))
+                // The summary reads all of it, so nobody is told that only a part goes.
+                #expect(mixed.text.contains("The text of the meeting") && mixed.notice(in: .english).contains("reads the text of the meeting"))
+                #expect(mixed.notice(in: .portuguese).contains("lê o texto da reunião"))
                 #expect(inLanguage(.portuguese) { mixed.text }.contains("vão para a API do Claude,"))
                 #expect(mixed.audio.contains("discarded"))
                 #expect(!mixed.notice(in: .english).contains("images"))

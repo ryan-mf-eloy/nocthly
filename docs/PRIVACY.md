@@ -45,7 +45,7 @@ These requests carry nothing of yours beyond the key or sign-in of that service,
 - your connections, when Nocthly opens or the network returns, to sign in and ask which tools they have;
 - the speech models, from Apple or, with the multilingual engine, from Hugging Face;
 - pictures in the results of a connected service;
-- the cover of a song, from Spotify, only when Spotify itself is asked what plays, because the usual way does not say or you chose official ways only;
+- the cover of a song, from Spotify, only when Spotify itself is asked what plays, because the usual way does not say or you chose official methods only;
 - the releases page on GitHub, only when you press "Check for updates".
 
 Meeting audio is transcribed on your Mac and never leaves it. Each AI service and each connection handles what it receives under its own terms.

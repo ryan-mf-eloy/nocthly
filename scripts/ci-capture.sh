@@ -104,9 +104,9 @@ rest() { # rest <name> <keeps what is copied: true or false> <plays music: true 
   fi
   NOCTHLY_PERF=rest "$bin" > "artifacts/logs/perf-$1.json" 2> "artifacts/logs/rest-$1.log" & pid=$!
   # The player is read by a program of its own, whose cost is not in what the app measures.
-  sleep 6; helper=$(pgrep -P "$pid" -f mediaremote-adapter.pl | head -1)
+  sleep 28; helper=$(pgrep -P "$pid" -f mediaremote-adapter.pl | head -1)
   before=$(ps -o time= -p "${helper:-0}" 2>/dev/null); sleep 25; after=$(ps -o time= -p "${helper:-0}" 2>/dev/null)
-  for _ in $(seq 1 30); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
+  for _ in $(seq 1 60); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
   kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
   $3 && pkill -f "^$player_app/"
   python3 - "$1" "artifacts/logs/perf-$1.json" "$before" "$after" <<'PYTHON' || true
