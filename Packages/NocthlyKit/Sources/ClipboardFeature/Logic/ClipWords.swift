@@ -74,6 +74,13 @@ nonisolated enum ClipWords {
         return "\(width) × \(height)"
     }
 
+    /// Only of a text one would not count at a glance.
+    static func length(of text: String) -> String? {
+        guard text.utf8.count > 200 else { return nil }
+        let count = text.count.formatted(.number.locale(AppLanguage.current.locale))
+        return L("\(count) caracteres", "\(count) characters")
+    }
+
     static func bytes(_ count: Int) -> String { Int64(count).formatted(.byteCount(style: .file).locale(AppLanguage.current.locale)) }
 
     // MARK: What was left out

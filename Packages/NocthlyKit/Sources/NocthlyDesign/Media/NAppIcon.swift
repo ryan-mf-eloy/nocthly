@@ -29,8 +29,8 @@ public struct NAppIcon: View {
 }
 
 /// The icons of the apps on this Mac, asked for once each.
-public final class AppIcons {
-    public static let shared = AppIcons()
+final class AppIcons {
+    static let shared = AppIcons()
 
     private var icons: [String: NSImage?] = [:]
 

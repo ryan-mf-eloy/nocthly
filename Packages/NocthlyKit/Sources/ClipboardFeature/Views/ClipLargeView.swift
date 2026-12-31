@@ -58,7 +58,7 @@ struct ClipLargeView: View {
     private var facts: String {
         let size: String? = switch tile.face.look {
         case .image: [ClipWords.size(of: clip), ClipWords.bytes(clip.byteCount)].compactMap(\.self).joined(separator: "  ·  ")
-        case .text, .code: clip.text.utf8.count > 200 ? L("\(clip.text.count.formatted()) caracteres", "\(clip.text.count.formatted()) characters") : nil
+        case .text, .code: ClipWords.length(of: clip.text)
         default: nil
         }
         let day = ClipWords.heading(.day(model.calendar.startOfDay(for: clip.copiedAt)), now: model.now(), calendar: model.calendar)

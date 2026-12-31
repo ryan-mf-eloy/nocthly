@@ -22,6 +22,8 @@ nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
     case imageFormat, opensEditor, copies, screenshotPointer, quality, systemSound, microphone, frameRate, recordingPointer, captureFolder
     // Notas
     case textSize, notesFolder
+    // Copiados
+    case clipboardHistory, clipboardPause, clipboardDays, clipboardSecrets, clipboardApps, clipboardErasure
     // Privacidade
     case hiding, closesInCalls, dataFlow, permissions, allowedTools, erasure, updates, licences, introduction
 
@@ -35,6 +37,7 @@ nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
         case .imageFormat, .opensEditor, .copies, .screenshotPointer, .quality, .systemSound, .microphone, .frameRate, .recordingPointer,
              .captureFolder: .capture
         case .textSize, .notesFolder: .notes
+        case .clipboardHistory, .clipboardPause, .clipboardDays, .clipboardSecrets, .clipboardApps, .clipboardErasure: .clipboard
         case .hiding, .closesInCalls, .dataFlow, .permissions, .allowedTools, .erasure, .updates, .licences, .introduction: .privacy
         }
     }
@@ -116,6 +119,12 @@ nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
         case .captureFolder: Words("Pasta das capturas", "Captures folder", "salvar onde local save where location")
         case .textSize: Words("Tamanho da letra", "Text size", "fonte texto maior font bigger")
         case .notesFolder: Words("Pasta das notas", "Notes folder", "espelho markdown obsidian cofre mirror vault")
+        case .clipboardHistory: Words("Guardar o que eu copio", "Keep what I copy", "histórico área de transferência colar ligar desligar clipboard history paste turn on off")
+        case .clipboardPause: Words("Pausar", "Pause", "parar copiados suspender hora stop hour hold")
+        case .clipboardDays: Words("Apagar depois de", "Erase after", "dias prazo guardar por tempo limite itens days keep for limit items")
+        case .clipboardSecrets: Words("O que parece segredo", "What looks like a secret", "senha chave token cartão password key card")
+        case .clipboardApps: Words("Apps de fora", "Apps left out", "excluir ignorar senhas 1password bitwarden aplicativos exclude ignore passwords applications")
+        case .clipboardErasure: Words("Apagar o histórico", "Erase the history", "limpar excluir copiados clear delete remove")
         case .hiding: Words("Ocultar o Nocthly", "Hide Nocthly", "invisível compartilhar tela captura testar invisible share screen capture test stealth")
         case .closesInCalls: Words("Fechar quando uma chamada começar", "Close when a call starts", "recolher reunião collapse meeting")
         case .dataFlow: Words("O que sai deste Mac", "What leaves this Mac", "dados local nuvem envia data cloud sends")

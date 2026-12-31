@@ -86,3 +86,16 @@ struct SceneUpdates: UpdateChecking {
         return nil
     }
 }
+
+/// The apps of a Mac that has only what comes with it.
+nonisolated enum SceneApps {
+    static var all: [MacApp] {
+        [
+            MacApp(id: "com.apple.iCal", name: L("Calendário", "Calendar"), isOpen: true), MacApp(id: "com.apple.mail", name: "Mail", isOpen: true),
+            MacApp(id: "com.apple.Safari", name: "Safari", isOpen: true), MacApp(id: "com.apple.AddressBook", name: L("Contatos", "Contacts")),
+            MacApp(id: "com.apple.FaceTime", name: "FaceTime"), MacApp(id: "com.apple.MobileSMS", name: L("Mensagens", "Messages")),
+            MacApp(id: "com.apple.Notes", name: L("Notas", "Notes")), MacApp(id: "com.apple.Passwords", name: L("Senhas", "Passwords")),
+            MacApp(id: "com.apple.Terminal", name: "Terminal"),
+        ]
+    }
+}

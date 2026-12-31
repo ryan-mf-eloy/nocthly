@@ -32,6 +32,9 @@ extension DemoData {
         ]
     }
 
+    /// Bundle identifiers of the apps nothing is ever kept from.
+    public static let passwordApps: Set<String> = ["com.apple.Passwords", "com.apple.keychainaccess"]
+
     public static var clips: [(clip: Clip, payload: ClipPayload)] {
         let mail = Clip.Source(bundleID: "com.apple.mail", name: "Mail"), safari = Clip.Source(bundleID: "com.apple.Safari", name: "Safari")
         let figma = Clip.Source(bundleID: "com.figma.Desktop", name: "Figma"), finder = Clip.Source(bundleID: "com.apple.finder", name: "Finder")
@@ -204,6 +207,7 @@ public final class DemoClipboard: ClipboardService {
     public func resume() { set(ClipboardStatus(state: .watching)) }
     public func copy(_ id: UUID, asPlainText: Bool) { copied.withLock { $0.append((id, asPlainText)) } }
     @MainActor public func openSettings() {}
+    public func alwaysLeavesOut(_ bundleID: String) -> Bool { DemoData.passwordApps.contains(bundleID) }
 }
 
 public final class DemoMedia: MediaService {

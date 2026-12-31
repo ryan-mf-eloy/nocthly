@@ -7,7 +7,7 @@ import SwiftUI
 /// Every state of the settings that is worth looking at. The first run has its own, in `OnboardingScenes`.
 public enum SettingsScenes {
     public static func all() -> [SnapshotScene] {
-        general + search + appearance + ai + storage + meetings + captures + notes + privacy + licences + OnboardingScenes.all()
+        general + search + appearance + ai + storage + meetings + captures + notes + clipboard + privacy + licences + OnboardingScenes.all()
     }
 
     // MARK: - Building
@@ -241,6 +241,33 @@ public enum SettingsScenes {
                 settings.notes.mirrorFolder = .homeDirectory.appending(path: "Documents/Vault/Nocthly")
                 settings.notes.fontSize = 22
             },
+        ]
+    }
+
+    private static var clipboard: [SnapshotScene] {
+        func on(_ settings: inout AppSettings) {
+            settings.clipboard.isEnabled = true
+            settings.clipboard.excludedApps = ["com.apple.MobileSMS"]
+        }
+        func answers(_ state: ClipboardStatus.State) -> (inout AppServices) -> Void { { $0.clipboard = DemoClipboard(.init(state: state)) } }
+        func hasApps(_ model: SettingsModel) { model.clipboard.find = { SceneApps.all } }
+        return [
+            scene("clipboard", .clipboard, preferences: on, prepare: hasApps),
+            scene("clipboard-off", .clipboard, services: answers(.off), prepare: hasApps),
+            scene("clipboard-paused", .clipboard, services: answers(.paused(until: DemoData.now.addingTimeInterval(3_600))), preferences: on, prepare: hasApps),
+            scene("clipboard-blocked", .clipboard, services: answers(.blocked), preferences: on, prepare: hasApps),
+            scene("clipboard-apps", .clipboard, preferences: on, prepare: { model in
+                hasApps(model)
+                model.clipboard.isChoosing = true
+            }),
+            scene("clipboard-shorter", .clipboard, preferences: on, prepare: { model in
+                hasApps(model)
+                model.clipboard.shortening = .init(days: 1, count: 42)
+            }),
+            scene("clipboard-erase", .clipboard, anchor: .bottom, preferences: on, prepare: { model in
+                hasApps(model)
+                model.erasure.asking = .clips
+            }),
         ]
     }
 
