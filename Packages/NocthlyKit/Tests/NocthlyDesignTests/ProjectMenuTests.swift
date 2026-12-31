@@ -48,6 +48,15 @@ struct ProjectMenuTests {
         #expect(items.first(where: \.isSelected)?.title == "Everything")
     }
 
+    @Test func theSwitcherLeadsToTheProjectsWhateverIsInUse() async {
+        let desk = await desk([aurora]), notch = NotchModel()
+        let switcher = NProjectSwitcher(desk, notch: notch)
+        for (current, route) in [(nil, NotchRoute.projects(project: nil)), (aurora, .projects(project: aurora.id))] as [(Project?, NotchRoute)] {
+            switcher.items(current).first { $0.symbol == "arrow.up.forward" }?.action()
+            #expect(notch.state.route == route)
+        }
+    }
+
     @Test func anEmojiIsNotTakenForASymbol() {
         #expect(NProject.isSymbol("chart.bar") && !NProject.isSymbol("🏡") && !NProject.isSymbol(""))
     }

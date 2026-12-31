@@ -56,11 +56,11 @@ private struct HistoryRow: View {
             HStack(spacing: NTheme.Space.m) {
                 let people = facts?.people ?? meeting.attendees
                 if !people.isEmpty { NAvatarStack(people, side: 18, limit: 3) }
-                if let project = model.project(of: meeting) { NProjectDot(project) }
                 Text(MeetingDigest.telling(facts, of: meeting)).font(NTheme.Fonts.number(11, weight: .regular))
                     .foregroundStyle(facts.map { $0.openTasks > 0 } == true ? NTheme.textPrimary : NTheme.textSecondary)
                     .contentTransition(.opacity)
                     .frame(width: HistoryGrid.number, alignment: .trailing)
+                NProjectDot(model.project(of: meeting), in: model.projects)
             }
         } actions: {
             if model.projects.hasProjects { NIconButton("folder", label: moving) { isMoving = true } }
@@ -127,7 +127,7 @@ private struct SearchResultRows: View {
             ) {
                 WhenLabel(meeting: result.meeting, clock: model.clock)
             } trailing: {
-                if let project = model.project(of: result.meeting) { NProjectDot(project) }
+                NProjectDot(model.project(of: result.meeting), in: model.projects)
             }
             ForEach(result.moments) { moment in
                 QuietButton(action: { model.open(result.id, at: moment.start, query: list.query) }) { passage(moment, isHovered: $0) }

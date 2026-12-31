@@ -36,11 +36,14 @@ public enum ProjectsScenes {
     ) -> SnapshotScene {
         let notch = NotchModel(), route = NotchRoute.projects(project: project)
         notch.send(.open(route))
-        services.projectDesk.use(inUse)
+        let desk = services.projectDesk
+        desk.use(inUse)
         let session = ProjectsSession(services: services, notch: notch, now: { DemoData.now })
         prepare(session)
         return SnapshotScene(name, size: NotchLayout.size(for: route)) {
             ProjectsRootView(session: session).environment(\.nHasKeyboard, hasKeyboard).nocthlyEnvironment()
+                // The app does it when it opens.
+                .task { await desk.reload() }
         }
     }
 }

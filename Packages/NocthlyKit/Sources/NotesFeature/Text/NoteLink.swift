@@ -19,14 +19,15 @@ nonisolated struct NoteLink: Hashable, Sendable {
         label = written.isEmpty ? full : written
     }
 
-    /// The note the link points to. Case, accents and Markdown marks do not matter; between notes with the same
-    /// title, the most recently edited one wins.
-    func target(in items: [NoteItem]) -> Note? {
+    /// The note the link points to. Case, accents and Markdown marks do not matter. Between notes with the same title, one
+    /// of the project the link is in wins, then the most recently edited.
+    func target(in items: [NoteItem], near projectID: UUID? = nil) -> Note? {
         // "Versão 2#beta" may be the whole title of a note.
         for wanted in [full, title] where !wanted.isEmpty {
             let key = Self.key(wanted)
             let same = items.filter { $0.headline.title.map(Self.key) == key }
-            if let match = same.max(by: { $0.note.updatedAt < $1.note.updatedAt }) { return match.note }
+            func rank(_ item: NoteItem) -> (Int, Date) { (item.note.projectID == projectID ? 1 : 0, item.note.updatedAt) }
+            if let match = same.max(by: { rank($0) < rank($1) }) { return match.note }
         }
         return nil
     }

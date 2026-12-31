@@ -27,16 +27,25 @@ public struct NProjectMark: View {
     }
 }
 
-/// The colour of a project where its name does not fit, such as in a list of everything.
+/// The colour of a project where its name does not fit: at the end of each row, in a list of everything. Nothing at all
+/// while the list is of one project.
 public struct NProjectDot: View {
-    private let project: Project
+    private let project: Project?
+    private let desk: ProjectDesk
 
-    public init(_ project: Project) { self.project = project }
+    /// - Parameter project: what has none keeps the place empty, so that the rows line up.
+    public init(_ project: Project?, in desk: ProjectDesk) {
+        self.project = project
+        self.desk = desk
+    }
 
     public var body: some View {
-        Circle().fill(NProject.color(project)).frame(width: 6, height: 6)
-            .accessibilityElement()
-            .accessibilityLabel(L("Projeto \(project.name)", "Project \(project.name)"))
+        if desk.hasProjects, desk.current == nil {
+            Circle().fill(project.map(NProject.color) ?? .clear).frame(width: 6, height: 6)
+                .accessibilityElement()
+                .accessibilityLabel(project.map { L("Projeto \($0.name)", "Project \($0.name)") } ?? "")
+                .accessibilityHidden(project == nil)
+        }
     }
 }
 
@@ -131,16 +140,15 @@ public struct NProjectSwitcher: View {
         }
     }
 
-    private func items(_ current: Project?) -> [NMenuItem] {
+    func items(_ current: Project?) -> [NMenuItem] {
         var items: [NMenuItem] = [.project(nil, title: L("Tudo", "Everything"), isSelected: current == nil) { desk.use(nil) }]
         items += desk.projects.map { project in .project(project, isSelected: project.id == current?.id) { desk.use(project.id) } }
-        items.append(.separator)
-        if let current {
-            items.append(NMenuItem(L("Abrir \(current.name)", "Open \(current.name)"), symbol: "arrow.up.forward") {
-                notch.send(.open(.projects(project: current.id)))
-            })
-        }
-        return items + [NProject.newItem(notch)]
+        let open = current.map { L("Abrir \($0.name)", "Open \($0.name)") } ?? L("Ver projetos", "See projects")
+        return items + [
+            .separator,
+            NMenuItem(open, symbol: "arrow.up.forward") { notch.send(.open(.projects(project: current?.id))) },
+            NProject.newItem(notch),
+        ]
     }
 
     /// Of the open list, without scrolling. Its lines have only a title.

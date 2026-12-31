@@ -64,10 +64,15 @@ public final class ToolHub: ToolProvider {
     private let alwaysAllow: @Sendable (ToolDescriptor) async -> Void
 
     private struct Grant: Hashable { var conversationID: UUID, tool: String }
-    private struct Served { var call: ToolCall, result: ToolResult }
+    /// Asked right before a tool runs, since an answer and an approval take time and the project can change meanwhile.
+    typealias Check = @Sendable (ToolDescriptor) async -> Bool
+    private struct Turn {
+        var scope: ToolScope
+        var stillAllows: Check
+        var served: [(call: ToolCall, result: ToolResult)] = []
+    }
     private let grants = MutexBox<Set<Grant>>([])
-    private let served = MutexBox<[Served]>([])
-    private let serving = MutexBox<[UUID: ToolScope]>([:])
+    private let serving = MutexBox<[UUID: Turn]>([:])
 
     /// - Parameters:
     ///   - connections: the connected services, if any.
@@ -100,8 +105,8 @@ public final class ToolHub: ToolProvider {
     // MARK: Offering
 
     public func tools() async -> [ToolDescriptor] {
-        guard let scope = bridgeScope else { return [] }
-        return await tools(in: scope)
+        guard let turn = bridgeTurn else { return [] }
+        return await tools(in: turn.scope)
     }
 
     /// What a model is offered: every allowed tool, or the native ones plus a search when there are more than 40.
@@ -118,9 +123,14 @@ public final class ToolHub: ToolProvider {
     /// For the bridge, within the scope of the turn the command-line agent is running. The result is marked as
     /// untrusted text, since it goes straight to a model.
     public func call(_ call: ToolCall) async throws -> ToolResult {
-        guard let scope = bridgeScope else { return .text("Cancelled.", callID: call.id, isError: true) }
-        let result = await run(call, in: scope)
-        served.withLock { $0 = $0.suffix(31) + [Served(call: call, result: result)] }
+        guard let turn = bridgeTurn else { return .text("Cancelled.", callID: call.id, isError: true) }
+        let result = await run(call, in: turn.scope, while: turn.stillAllows)
+        if let id = Self.servedTurn {
+            serving.withLock { turns in
+                guard let served = turns[id]?.served else { return }
+                turns[id]?.served = served.suffix(31) + [(call, result)]
+            }
+        }
         var marked = UntrustedText.wrap(result, source: Self.target(of: call).name)
         // The agents hand this to the model in place of the text, without its markers and its size limit.
         marked.structured = nil
@@ -130,6 +140,10 @@ public final class ToolHub: ToolProvider {
 
     /// Runs a call from a model. Problems the model can react to, a denial included, come back as error results.
     public func run(_ call: ToolCall, in scope: ToolScope) async -> ToolResult {
+        await run(call, in: scope, while: { _ in true })
+    }
+
+    func run(_ call: ToolCall, in scope: ToolScope, while stillAllows: Check) async -> ToolResult {
         let catalog = await catalog(for: scope)
         if call.name == ToolSearch.findName {
             if let problem = ToolArguments.problem(in: call.arguments, schema: ToolSearch.find.inputSchema) {
@@ -159,7 +173,7 @@ public final class ToolHub: ToolProvider {
         case .run:
             break
         }
-        return await execute(inner, tool, in: scope)
+        return await execute(inner, tool, in: scope, while: stillAllows)
     }
 
     /// The tool a call reaches and the call it receives, seeing through `use_tool`. `nil` when there is none.
@@ -178,9 +192,9 @@ public final class ToolHub: ToolProvider {
     }
 
     /// Tells the hub which turn the bridge's calls belong to, until `endServing`.
-    func beginServing(_ scope: ToolScope) -> UUID {
+    func beginServing(_ scope: ToolScope, while stillAllows: @escaping Check = { _ in true }) -> UUID {
         let token = UUID()
-        serving.withLock { $0[token] = scope }
+        serving.withLock { $0[token] = Turn(scope: scope, stillAllows: stillAllows) }
         return token
     }
 
@@ -188,17 +202,21 @@ public final class ToolHub: ToolProvider {
 
     /// The rules of the turn a call comes from. `nil` when that turn is over: its program can live a little longer,
     /// and nothing it still asks for may run. A caller without a turn gets the strictest rules in force.
-    private var bridgeScope: ToolScope? {
-        serving.withLock { scopes in
-            if let turn = Self.servedTurn { return scopes[turn] }
-            let projects = Set(scopes.values.compactMap(\.project))
-            return ToolScope(isReadOnly: scopes.values.contains(where: \.isReadOnly), project: projects.count > 1 ? .nothing : projects.first)
+    private var bridgeTurn: Turn? {
+        serving.withLock { turns in
+            if let turn = Self.servedTurn { return turns[turn] }
+            let scopes = turns.values.map(\.scope), checks = turns.values.map(\.stillAllows)
+            let projects = Set(scopes.compactMap(\.project))
+            return Turn(scope: ToolScope(isReadOnly: scopes.contains(where: \.isReadOnly), project: projects.count > 1 ? .nothing : projects.first)) { tool in
+                for check in checks where await !check(tool) { return false }
+                return true
+            }
         }
     }
 
-    /// The full result of a call the bridge served, for a backend that only reports the text it passed on.
-    func servedResult(for call: ToolCall) -> ToolResult? {
-        served.withLock { $0.last { $0.call.name == call.name && $0.call.arguments == call.arguments }?.result }
+    /// The full result of a call the bridge served in this turn, for a backend that only reports the text it passed on.
+    func servedResult(for call: ToolCall, in turn: UUID) -> ToolResult? {
+        serving.withLock { $0[turn]?.served.last { $0.call.name == call.name && $0.call.arguments == call.arguments }?.result }
     }
 
     // MARK: Rules
@@ -255,9 +273,16 @@ public final class ToolHub: ToolProvider {
 
     // MARK: Execution
 
-    private func execute(_ call: ToolCall, _ tool: ToolDescriptor, in scope: ToolScope) async -> ToolResult {
+    private func execute(_ call: ToolCall, _ tool: ToolDescriptor, in scope: ToolScope, while stillAllows: Check) async -> ToolResult {
         do {
             try Task.checkCancellation()
+            guard await stillAllows(tool) else {
+                try Task.checkCancellation()
+                return .text(
+                    "The project of this conversation changed, so this can no longer be used. Answer with what you already have, and say that the next question will use the project as it is now.",
+                    callID: call.id, isError: true
+                )
+            }
             var result = if tool.origin != .native, let connections {
                 try await connections.call(call)
             } else {
@@ -297,7 +322,9 @@ public final class ToolHub: ToolProvider {
     /// The tools of a scope. One that its project leaves out is as if it did not exist, also for whoever knows its name.
     private func catalog(for scope: ToolScope) async -> Catalog {
         var catalog = await catalog()
-        if let project = scope.project { catalog.connected.removeAll { !project.allows($0) } }
+        guard let project = scope.project else { return catalog }
+        catalog.connected.removeAll { !project.allows($0) }
+        if let connections = project.connections { catalog.services = catalog.services.filter { connections.contains($0.key) } }
         return catalog
     }
 

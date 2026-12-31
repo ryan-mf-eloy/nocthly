@@ -542,6 +542,44 @@ import Testing
         #expect(native.scopes.map(\.project?.id) == [project.id, nil])
     }
 
+    /// Whatever the answer still reads or writes after that would come from the project it left.
+    @Test(arguments: [false, true]) func aConversationThatMovesMidAnswerUsesNothingMoreOfItsOldProject(throughTheBridge: Bool) async throws {
+        let aurora = Project(name: "Aurora"), launch = Project(name: "Launch")
+        projects.items.withLock { $0 = [aurora, launch] }
+        for start in [aurora.id, nil] {
+            let inside = Conversation(title: "T", projectID: start)
+            try await conversations.save(inside)
+            let move: ScriptedBackend.Step = .run { [conversations] in
+                try? await conversations.save(Conversation(id: inside.id, title: "T", projectID: launch.id))
+            }
+            let native = ScriptedTools([testTool("notes_search")]), hub = ToolHub(native)
+            let ask: ScriptedBackend.Step = .run { _ = try? await hub.call(ToolCall(id: "b", name: "notes_search", arguments: [:])) }
+            let backend = throughTheBridge
+                ? ScriptedBackend(.claudeCLI, runsToolLoop: true, [ask, move, ask, .text("ok"), .done()])
+                : ScriptedBackend(.anthropicAPI, [.call("1", "notes_search"), .done(.toolUse)], [move, .call("2", "notes_search"), .done(.toolUse)], [.text("ok"), .done()])
+            let settings = SettingsBox()
+            let runtime = AgentRuntime(
+                conversations: conversations, projects: projects, router: ModelRouter(backends: [backend], settings: settings.reader), tools: hub,
+                settings: settings.reader, widget: { _, _, _ in nil }
+            )
+            let outcome = try await send(to: runtime, in: inside.id)
+            #expect(outcome.finished == .endTurn)
+            #expect(native.scopes.map(\.project?.id) == [start], "only the call from before the move")
+        }
+    }
+
+    @Test func anActionApprovedAfterTheConversationMovedDoesNotRun() async throws {
+        let aurora = Project(name: "Aurora")
+        projects.items.withLock { $0 = [aurora] }
+        try await conversations.save(Conversation(id: id, title: "T", projectID: aurora.id))
+        let approvals = MovingApprovals { [conversations, id] in try? await conversations.save(Conversation(id: id, title: "T")) }
+        let native = ScriptedTools([testTool("notes_create", .write)])
+        let backend = ScriptedBackend(.anthropicAPI, [.call("1", "notes_create"), .done(.toolUse)], [.text("ok"), .done()])
+        let outcome = try await send(to: runtime(backend, tools: native, approvals: approvals))
+        #expect(native.calls.isEmpty)
+        #expect(outcome.results.first?.isError == true)
+    }
+
     /// The conversation of a meeting's answer lives in a database of its own, which knows no project.
     @Test func aMeetingsAnswerFollowsTheProjectOfTheMeeting() async throws {
         let project = Project(name: "Aurora")
@@ -558,6 +596,15 @@ import Testing
         let backend = ScriptedBackend(.anthropicAPI, [.text("ok"), .done()])
         _ = try await send(to: runtime(backend, connections: connected), in: UUID(), context: AssistantContext(projectID: UUID()))
         #expect(backend.requests.first?.tools.isEmpty == true)
+    }
+}
+
+/// Says yes, after something else happened.
+private struct MovingApprovals: ApprovalRequesting {
+    let move: @Sendable () async -> Void
+    func decide(_ request: ApprovalRequest) async -> ApprovalDecision {
+        await move()
+        return .allowOnce
     }
 }
 
