@@ -74,7 +74,7 @@ private struct LiveHeader: View {
 
     var body: some View {
         NPanelHeader(model.notch) {
-            NIconButton("chevron.left", label: L("Voltar para Reuniões", "Back to Meetings"), action: back)
+            NIconButton("chevron.left", label: backLabel, action: back)
                 .keyboardShortcut("[", modifiers: .command)
             if let service = CallService.id(of: live.meeting) { ServiceIcon(id: service, name: live.meeting.appName, size: 15) }
             EditableTitle(title: MeetingText.title(of: live.meeting), style: .label) { title in Task { await live.rename(title) } }
@@ -89,6 +89,10 @@ private struct LiveHeader: View {
         .padding(.horizontal, NTheme.Space.inset - 6)
         .onAppear { model.notch.setBack(id: backID, title: L("Reuniões", "Meetings"), action: back) }
         .onDisappear { model.notch.clearBack(id: backID) }
+    }
+
+    private var backLabel: String {
+        live.shots.place == .folded ? L("Voltar para Reuniões", "Back to Meetings") : L("Voltar para a reunião", "Back to the meeting")
     }
 
     private func back() { if !live.shots.stepBack() { model.back() } }

@@ -230,5 +230,10 @@ extension MeetingsFeatureSuite {
             #expect(sources.map(\.title) == ["Métricas: beta", "Revisão", "Linear"])
             #expect(sources.map(\.serviceID) == ["notion", "google-calendar", "linear"])
         }
+
+        /// Written in the language of the day of the meeting, and read in the one of today.
+        @Test func whatIsPartOfNocthlyHasItsOwnMark() {
+            #expect(AnswerSource.parse(["Notas", "Notes", "Reuniões", "Agenda", "Calendar"]).map(\.serviceID) == ["notes", "notes", "meetings", "calendar", "calendar"])
+        }
     }
 }

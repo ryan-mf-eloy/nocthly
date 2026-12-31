@@ -35,7 +35,8 @@ public nonisolated enum MeetingPeeks {
     ///
     /// The waiting notice and the answered one have different ids, because a notice leaves on the timer of its id.
     public static func called(_ mention: MeetingMention) -> Peek {
-        let answer = mention.insight.detail?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        // Read out loud, as in the meeting itself.
+        let answer = SpokenAnswer(mention.insight.detail ?? "").text
         let question = mention.question.trimmingCharacters(in: .whitespacesAndNewlines)
         let open = Peek.Action(id: ActionID.open, title: L("Ver na reunião", "See in meeting"))
         let waiting = mention.isUnanswered ? MeetingText.noAnswer : L("Chamaram você. Buscando uma resposta…", "You were called. Looking for an answer…")

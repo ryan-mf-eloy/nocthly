@@ -31,15 +31,16 @@ struct CallSnapshotReader: Sendable {
         }
     }
 
-    /// The meeting's name, when the person already allowed Screen Recording. Never asks for it.
-    static func title(of meeting: DetectedMeeting) -> String? {
+    /// The meeting with its name, and in a browser with its service in place of the browser, when the person already
+    /// allowed Screen Recording. Never asks for it.
+    static func named(_ meeting: DetectedMeeting) -> DetectedMeeting {
         let pids = Set(NSRunningApplication.runningApplications(withBundleIdentifier: meeting.bundleID).map(\.processIdentifier))
         // Without the permission the titles are simply not there.
         let titles = ScreenWindow.onScreen().filter { $0.layer == 0 && pids.contains($0.owner) }.map(\.title).filter { !$0.isEmpty }
-        guard !titles.isEmpty else { return nil }
-        return MeetingTitle.find(
-            in: titles, appName: meeting.appName,
-            isBrowser: MeetingApps.browsers.contains { $0.bundleID == meeting.bundleID }
-        )
+        let isBrowser = MeetingApps.browsers.contains { $0.bundleID == meeting.bundleID }
+        var named = meeting
+        named.title = MeetingTitle.find(in: titles, appName: meeting.appName, isBrowser: isBrowser)
+        if isBrowser, let service = MeetingTitle.service(in: titles) { named.appName = service }
+        return named
     }
 }

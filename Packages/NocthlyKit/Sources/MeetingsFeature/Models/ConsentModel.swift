@@ -5,10 +5,16 @@ import Observation
 /// The step before listening.
 @Observable
 final class ConsentModel {
+    /// What the person changed here. `nil` follows the settings.
+    struct Choices: Hashable, Sendable {
+        var keepsImages: Bool?
+        var noticeLanguage: AppLanguage?
+    }
+
     let form: ConsentForm
     let service: String?
     private(set) var disclosure: MeetingDisclosure
-    var noticeLanguage: AppLanguage
+    var noticeLanguage: AppLanguage { didSet { choices.noticeLanguage = noticeLanguage } }
     /// Whose sound is heard: the person's and everybody else's.
     static let sounds: [PermissionKind] = [.microphone, .systemAudio]
     private(set) var isStarting = false
@@ -17,20 +23,32 @@ final class ConsentModel {
     @ObservationIgnored private let services: AppServices
     /// What the meeting begins with when nothing is said here.
     @ObservationIgnored private let usuallyKeepsImages: Bool
+    @ObservationIgnored private var choices: Choices { didSet { if choices != oldValue { onChoice(choices) } } }
+    @ObservationIgnored private let onChoice: @MainActor (Choices) -> Void
 
-    init(request: MeetingStartRequest, services: AppServices, settings: AppSettings) {
+    init(
+        request: MeetingStartRequest, services: AppServices, settings: AppSettings, choices: Choices = Choices(),
+        onChoice: @escaping @MainActor (Choices) -> Void = { _ in }
+    ) {
         form = ConsentForm(request: request)
         service = CallService.id(of: request)
         disclosure = MeetingDisclosure(settings: settings, request: request)
         usuallyKeepsImages = settings.meetings.capturesSharedScreen
-        noticeLanguage = settings.meetings.locale.map { $0.lowercased().hasPrefix("pt") ? .portuguese : .english } ?? AppLanguage.current
+        noticeLanguage = choices.noticeLanguage
+            ?? settings.meetings.locale.map { $0.lowercased().hasPrefix("pt") ? .portuguese : .english } ?? AppLanguage.current
         self.services = services
+        self.choices = choices
+        self.onChoice = onChoice
+        if let keepsImages = choices.keepsImages { disclosure.keepsImages = keepsImages }
     }
 
     /// For this meeting only.
     var keepsImages: Bool {
         get { disclosure.keepsImages }
-        set { disclosure.keepsImages = newValue }
+        set {
+            disclosure.keepsImages = newValue
+            choices.keepsImages = newValue
+        }
     }
 
     var notice: String { disclosure.notice(in: noticeLanguage) }

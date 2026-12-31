@@ -54,9 +54,7 @@ public struct MeetingDetector: MeetingDetecting {
             for change in debouncer.update(CallFinder.find(in: snapshot, current: debouncer.current), at: time) {
                 switch change {
                 case .ended: announce(nil)
-                case .started(var meeting):
-                    meeting.title = CallSnapshotReader.title(of: meeting)
-                    announce(meeting)
+                case .started(let meeting): announce(CallSnapshotReader.named(meeting))
                 }
             }
             timer?.cancel()

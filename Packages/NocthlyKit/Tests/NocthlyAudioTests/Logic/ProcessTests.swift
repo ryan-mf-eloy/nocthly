@@ -253,4 +253,12 @@ struct MeetingTitleTests {
         #expect(MeetingTitle.find(in: ["Meet - abc-defg-hij"], appName: "Google Chrome", isBrowser: true) == nil)
         #expect(MeetingTitle.find(in: ["Team meetings: a guide"], appName: "Safari", isBrowser: true) == nil)
     }
+
+    @Test(arguments: [
+        ("Meet - abc-defg-hij - Google Chrome", "Google Meet"), ("Weekly – Google Meet", "Google Meet"), ("Weekly | Microsoft Teams", "Microsoft Teams"),
+        ("Weekly - Zoom", "Zoom"), ("Meet the team - Example", nil), ("Notes about Zoom - Google Docs", nil), ("", nil),
+    ])
+    func aBrowserHasTheNameOfTheService(title: String, service: String?) {
+        #expect(MeetingTitle.service(in: ["Inbox - Gmail", title]) == service)
+    }
 }

@@ -182,8 +182,11 @@ final class MeetingsModel {
             open(live.meetingID)
             return
         }
-        consent = ConsentModel(request: request, services: services, settings: settings.settings)
-        desk.keepAsking(request, at: clock.now())
+        let now = clock.now(), choices = desk.choices(for: request, at: now)
+        consent = ConsentModel(request: request, services: services, settings: settings.settings, choices: choices) { [desk, clock] in
+            desk.keepAsking(request, choices: $0, at: clock.now())
+        }
+        desk.keepAsking(request, choices: choices, at: now)
         if isReady, case .meetings(nil) = notch.state.route, let consent { screen = .consent(consent) }
     }
 

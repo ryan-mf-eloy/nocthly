@@ -9,13 +9,19 @@ struct ShareWords: Hashable, Sendable {
     /// The buttons of a call are there: leave, microphone, camera.
     let showsCallControls: Bool
 
-    init(_ text: String) {
-        let folded = " " + SpeechText.normalized(text) + " "
-        func says(_ phrases: [String]) -> Bool { phrases.contains { folded.contains(" \($0) ") } }
+    /// - Parameters:
+    ///   - text: read in the whole window.
+    ///   - inner: read in the part that may be a shared screen. What it says there about sharing and about buttons are the
+    ///     words of a document or of a conversation, not of the app around it.
+    init(_ text: String, outside inner: String = "") {
+        func padded(_ text: String) -> String { " " + SpeechText.normalized(text) + " " }
+        let all = padded(text), part = inner.isEmpty ? "" : padded(inner)
+        func says(_ phrases: [String]) -> Bool { phrases.contains { all.occurrences(of: " \($0) ") > part.occurrences(of: " \($0) ") } }
         // Words alone would lose the brackets of "Marina (Presenting)".
-        let raw = SpeechText.fold(text)
-        saysPersonShares = says(Self.own)
-        saysSomebodyShares = !saysPersonShares && (says(Self.others) || Self.labels.contains { raw.contains($0) })
+        let raw = SpeechText.fold(text), rawPart = SpeechText.fold(inner)
+        saysPersonShares = Self.own.contains { all.contains(" \($0) ") }
+        saysSomebodyShares = !saysPersonShares
+            && (says(Self.others) || Self.labels.contains { raw.occurrences(of: $0) > rawPart.occurrences(of: $0) })
         showsCallControls = Self.controls.count { says($0) } >= 2
     }
 
@@ -50,6 +56,10 @@ struct ShareWords: Hashable, Sendable {
     }
 }
 
+extension String {
+    fileprivate func occurrences(of phrase: String) -> Int { components(separatedBy: phrase).count - 1 }
+}
+
 /// Decides whether a window shows what somebody else shares. Mistakes go one way: an image that is missing costs
 /// little, a picture of people nobody agreed to costs a lot.
 enum ShareJudge {
@@ -79,10 +89,14 @@ enum ShareJudge {
     static func judge(
         _ reading: WindowReading, text: String, windowText: String, window: MeetingWindowPicker.Candidate, people: [String]
     ) -> Verdict {
-        let words = ShareWords(windowText)
+        var words = ShareWords(windowText)
         if words.saysPersonShares { return .own }
+        if !window.isCertain, !window.isShare {
+            // The window of an app that has calls and also conversations. Only what is around the picture tells which it is.
+            if reading.stage != nil { words = ShareWords(windowText, outside: text) }
+            guard words.showsCallControls || reading.stage != nil && words.saysSomebodyShares else { return .nothing }
+        }
         let isNamed = window.isShare || words.saysSomebodyShares
-        guard window.isCertain || isNamed || words.showsCallControls else { return .nothing }
         let count = ShareWords.count(in: text, people: people)
         guard let stage = reading.stage else {
             return isNamed && reading.ink >= 0.1 && count >= fewestWordsWithoutStage ? .shared : .nothing

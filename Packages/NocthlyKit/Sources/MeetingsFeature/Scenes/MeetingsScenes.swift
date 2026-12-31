@@ -100,7 +100,13 @@ public enum MeetingsScenes {
             }),
             live("meetings-live-asked", uncalled, control: waiting) { model, live in live.ask.ask(question) },
             live("meetings-live-answering", uncalled, control: answering) { model, live in live.ask.ask(question) },
-            live("meetings-live-history", MeetingSamples.live()) { _, live in live.showsHistory = true },
+            // The answer was put away, and the clock brings it back.
+            live("meetings-live-history", MeetingSamples.live()) { _, live in
+                Task {
+                    await live.dismissFocus()
+                    live.showsHistory = true
+                }
+            },
             live("meetings-live-starting", empty(.preparing(progress: nil))),
             live("meetings-live-downloading", empty(.preparing(progress: 0.42))),
             live("meetings-live-silent", empty(.listening)),

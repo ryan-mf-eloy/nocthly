@@ -83,12 +83,11 @@ final class InsightsModel {
             desk.didRemind(insight.id)
             notify(.done(L("Tarefa criada nos Lembretes", "Added to Reminders")))
         } catch {
-            let permissions = services.permissions
-            if await permissions.status(of: .reminders) == .granted {
+            if await services.permissions.status(of: .reminders) == .granted {
                 notify(.failure(error.localizedDescription))
             } else {
-                notify(.missing(error.localizedDescription, button: L("Abrir Ajustes", "Open Settings")) {
-                    await permissions.openSettings(for: .reminders)
+                notify(.missing(error.localizedDescription, button: L("Permitir", "Allow")) { [weak self, services] in
+                    if await services.permissionCenter.ask(.reminders) { await self?.remind(insight, meetingTitle: meetingTitle) }
                 })
             }
         }

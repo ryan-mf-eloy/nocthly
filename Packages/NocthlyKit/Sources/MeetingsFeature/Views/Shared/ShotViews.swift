@@ -57,7 +57,7 @@ private struct RemoveMark: View {
     }
 }
 
-/// The last three images, one over the other. A new one lands on top.
+/// The last three images, one over the other. A new one lands on top. While the strip has them, the way back.
 struct ShotStack: View {
     let shots: ShotsModel
     let namespace: Namespace.ID
@@ -66,9 +66,13 @@ struct ShotStack: View {
     private static let places: [CGSize] = [.zero, CGSize(width: 7, height: -1), CGSize(width: -7, height: -1)]
 
     var body: some View {
-        QuietButton(cornerRadius: NTheme.Radius.control) { shots.unfold() } label: { isHovered in
+        QuietButton(cornerRadius: NTheme.Radius.control) { if isUnfolded { shots.fold() } else { shots.unfold() } } label: { isHovered in
             ZStack {
-                if shots.place != .strip {
+                if isUnfolded {
+                    Image(systemName: "chevron.down").font(NTheme.Fonts.symbol(11, weight: .medium))
+                        .foregroundStyle(isHovered ? NTheme.textPrimary : NTheme.textSecondary)
+                        .transition(.opacity)
+                } else {
                     ForEach(cards, id: \.shot.id) { card in
                         ShotPicture(shot: card.shot, folder: shots.folder, width: 70, radius: NTheme.Radius.small)
                             .overlay {
@@ -83,14 +87,16 @@ struct ShotStack: View {
                     }
                 }
             }
-            .frame(width: 92, height: 54)
+            .frame(width: isUnfolded ? NTheme.minimumTarget : 92, height: isUnfolded ? NTheme.minimumTarget : 54)
             .nAnimation(.route, value: cards.map(\.shot.id))
             .nAnimation(.press, value: isHovered)
         }
         .accessibilityLabel(L("Imagens da reunião", "Images of the meeting"))
         .accessibilityValue("\(shots.all.count)")
-        .accessibilityHint(L("Mostra todas", "Shows all of them"))
+        .accessibilityHint(isUnfolded ? L("Recolhe as imagens", "Folds the images") : L("Mostra todas", "Shows all of them"))
     }
+
+    private var isUnfolded: Bool { shots.place == .strip }
 
     private var cards: [(shot: MeetingShot, depth: Int)] {
         shots.all.suffix(3).reversed().enumerated().map { (shot: $0.element, depth: $0.offset) }

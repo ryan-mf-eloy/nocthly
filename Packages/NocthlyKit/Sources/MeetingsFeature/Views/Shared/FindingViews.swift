@@ -18,7 +18,9 @@ struct FindingRow: View {
             QuietButton { onMoment(insight.time) } label: { _ in text }
                 .accessibilityHint(L("Mostra o momento na transcrição", "Shows the moment in the transcript"))
             if let owner = insight.owner, !owner.isEmpty {
-                NAvatar(name: owner, side: 16, isMe: isMine(owner), colors: people.colors).padding(.top, 6).nTooltip(owner)
+                // The same initial as beside what they said.
+                NAvatar(name: isMine(owner) ? people.me : owner, side: 16, isMe: isMine(owner), colors: people.colors)
+                    .padding(.leading, NTheme.Space.s).padding(.top, 6).nTooltip(owner)
             }
         }
         .overlay(alignment: .topTrailing) { if isHovered || hasFocus { tools.transition(.opacity) } }

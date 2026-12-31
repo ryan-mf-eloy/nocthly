@@ -25,15 +25,31 @@ enum MeetingTitle {
         return nil
     }
 
-    /// Drops the parts that name the app or the service: "Weekly | Microsoft Teams" is "Weekly".
-    private static func clean(_ title: String, appName: String) -> String? {
-        let ignored = generic.union([appName.lowercased()])
-        let parts = title
+    /// The service of a call in a browser: "Meet – Weekly" is Google Meet. Only a whole part of the title counts, since any
+    /// page may mention a service.
+    /// - Parameter titles: front to back.
+    static func service(in titles: [String]) -> String? {
+        titles.lazy.compactMap { title in parts(of: title).lazy.compactMap { pages[$0.lowercased()] }.first }.first
+    }
+
+    private static let pages = [
+        "meet": "Google Meet", "google meet": "Google Meet", "zoom": "Zoom", "zoom meeting": "Zoom", "zoom webinar": "Zoom",
+        "reunião zoom": "Zoom", "reunião do zoom": "Zoom", "microsoft teams": "Microsoft Teams", "webex": "Webex", "cisco webex meetings": "Webex",
+        "whereby": "Whereby", "jitsi meet": "Jitsi Meet",
+    ]
+
+    private static func parts(of title: String) -> [String] {
+        title
             .replacing(/\s+[|–—·•-]\s+/, with: "\u{1F}")
             .split(separator: "\u{1F}")
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty && !ignored.contains($0.lowercased()) && !isNoise($0) }
-        guard let name = parts.first, name.count >= 3 else { return nil }
+    }
+
+    /// Drops the parts that name the app or the service: "Weekly | Microsoft Teams" is "Weekly".
+    private static func clean(_ title: String, appName: String) -> String? {
+        let ignored = generic.union([appName.lowercased()])
+        let names = parts(of: title).filter { !$0.isEmpty && !ignored.contains($0.lowercased()) && !isNoise($0) }
+        guard let name = names.first, name.count >= 3 else { return nil }
         return String(name.prefix(120))
     }
 

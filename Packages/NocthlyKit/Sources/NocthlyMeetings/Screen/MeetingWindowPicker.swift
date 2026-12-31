@@ -38,8 +38,11 @@ enum MeetingWindowPicker {
         let subject = subject(title ?? "")
         func rank(_ window: WindowSnapshot) -> (candidate: Candidate, score: Int)? {
             guard window.layer == 0, window.frame.width >= 480, window.frame.height >= 300, belongs(window, to: bundleID) else { return nil }
-            let isShare = saysShare(window.title), isMeeting = saysMeeting(window.title)
-            let isSubject = !subject.isEmpty && Self.subject(window.title).similarity(to: subject) >= 0.5
+            // In a browser, the document about the meeting is one tab away from the meeting and has the same name.
+            let isCallApp = callApps.contains(window.bundleID), page = isCallApp ? nil : page(window.title)
+            guard isCallApp || page != nil else { return nil }
+            let isShare = isCallApp && saysShare(window.title), isMeeting = isCallApp ? saysMeeting(window.title) : page == .meeting
+            let isSubject = !subject.isEmpty && !channelApps.contains(window.bundleID) && Self.subject(window.title).similarity(to: subject) >= 0.5
             guard !isElsewhere(window.title) || isShare else { return nil }
             guard isShare || isMeeting || isSubject || callWindows.contains(window.bundleID) else { return nil }
             return (Candidate(id: window.id, isCertain: isMeeting || isSubject, isShare: isShare), (isShare ? 4 : 0) + (isSubject ? 2 : 0) + (isMeeting ? 1 : 0))
@@ -90,16 +93,50 @@ enum MeetingWindowPicker {
         "com.logmein.GoToMeeting", "com.hnc.Discord", "com.skype.skype", "com.bluejeansnet.Blue", "org.jitsi.jitsi-meet",
     ]
 
+    /// Those and the ones that give a call a window of its own.
+    private static let callApps = callWindows.union(["us.zoom.xos", "com.tinyspeck.slackmacgap"])
+
+    /// The call is named after the channel, and so is the window with its messages.
+    private static let channelApps: Set<String> = ["com.hnc.Discord", "com.tinyspeck.slackmacgap"]
+
     /// Those and the ones whose other windows are private conversations: only looked at when the person asks.
     private static let meetingApps = callWindows.union(["us.zoom.xos", "net.whatsapp.WhatsApp", "ru.keepcoder.Telegram"])
 
     private static func saysMeeting(_ title: String) -> Bool {
         let title = SpeechText.fold(title)
+        if title.contains("microsoft teams"), ["meeting |", "reuniao |", "meeting with ", "reuniao com "].contains(where: title.contains) { return true }
         return [
             "zoom meeting", "zoom webinar", "reuniao zoom", "reuniao do zoom", "google meet", "meet - ", "meet – ", "meet.google", "whereby",
-            "jitsi", "huddle", "around.co", "gather.town", "webex meeting", "reuniao webex", "meeting |", "reuniao |", "meeting with ", "reuniao com ",
+            "jitsi", "huddle", "around.co", "gather.town", "webex meeting", "reuniao webex",
         ].contains { title.contains($0) }
     }
+
+    private enum Page {
+        /// Its title is the one of a call.
+        case meeting
+        /// Of a service that has other pages. It is the call when it also has its name.
+        case service
+    }
+
+    /// Any page may mention a service, such as the message with the invitation. The one of a call has it as a whole part
+    /// of its title: "Meet – Weekly", "Weekly | Microsoft Teams".
+    private static func page(_ title: String) -> Page? {
+        let parts = SpeechText.fold(SpeechText.tidy(title)).replacing(/\s+[|–—·•-]\s+|:\s+/, with: "\n").split(separator: "\n").map(String.init)
+        guard parts.allSatisfy({ !otherPages.contains($0) && !$0.contains("@") && !$0.hasSuffix(" mail") }) else { return nil }
+        if parts.contains(where: { meetingPages.contains($0) || $0.hasPrefix("meet.google.com") || $0.hasPrefix("huddle ") }) { return .meeting }
+        return parts.contains(where: servicePages.contains) ? .service : nil
+    }
+
+    private static let meetingPages: Set<String> = [
+        "meet", "google meet", "zoom meeting", "zoom webinar", "reuniao zoom", "reuniao do zoom", "whereby", "jitsi meet", "huddle", "gather",
+        "around", "webex meeting", "webex meetings", "reuniao webex",
+    ]
+    private static let servicePages: Set<String> = ["microsoft teams", "zoom", "webex", "cisco webex", "cisco webex meetings"]
+    /// Where a message or a document can have exactly one of those names.
+    private static let otherPages: Set<String> = [
+        "gmail", "outlook", "mail", "inbox", "google docs", "google sheets", "google slides", "google drive", "google calendar", "google agenda",
+        "documentos google", "planilhas google", "apresentacoes google", "youtube", "notion", "figma",
+    ]
 
     private static func saysTeams(_ title: String) -> Bool { SpeechText.fold(title).contains("microsoft teams") }
 
