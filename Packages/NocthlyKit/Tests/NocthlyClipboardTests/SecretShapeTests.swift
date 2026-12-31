@@ -61,6 +61,11 @@ struct SecretShapeTests {
         "DB_PASSWORD=${DB_PASSWORD}", "API_KEY=your-api-key-here-123", "postgres://user:password@localhost:5432/app2", "max_tokens: 4096",
         "export ANTHROPIC_API_KEY=sk-ant-xxxxxxxxxxxxxxxxxxxxxxxx", "sk-ant-…", "AKIA", "sk-cube-grid sk-cube-wrapper sk-folding-cube-container",
         "-----BEGIN CERTIFICATE-----", "-----BEGIN PUBLIC KEY-----", "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl ana",
+        // As `ssh-keygen` and the pages of GitHub have it: with the computer or the e-mail at the end.
+        "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl ana@exemplo.com",
+        "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl ana@MacBook-Pro.local\n",
+        "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBEmKSENjQEezOmxkZMy7opKgwFB9nkt5YRrYMjNuG5N87uRgg6CLrbo5wAdT/y6v0mKV0U2w0WZ2YB/++Tpockg= ana@exemplo.com",
+        "sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAICFo/k5LU8863u66YC9eUO2170QduohPURkQnbLa/dczAAAABHNzaDo= ana@exemplo.com",
         // Talking about secrets without telling them
         "A senha é obrigatória.", "Senha alterada: 10h30min", "Esqueci minha senha", "Sua senha expira em 12/05/2026", "Senha: A123, guichê 4",
         "The password must have at least 8 characters.", "Password: min. 8 characters", "Token expires: 2026-01-01", "O segredo: descansar bem.",
