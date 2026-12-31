@@ -5,12 +5,36 @@ import NocthlyCore
 /// loses ordinary things is of no use, and what comes from a password manager was left out before this.
 enum SecretShape {
     static func reason(for text: String) -> ClipRefusal.Reason? {
-        let bytes = Array(text.utf8)
+        let bytes = plain(text)
         if hasPrivateKey(bytes) { return .privateKey }
         if ServiceToken.isPresent(in: bytes) { return .token }
         if CardNumber.isPresent(in: bytes) { return .cardNumber }
-        if let reason = LabelledSecret.reason(in: bytes) { return reason }
-        return PasswordWord.looksRight(text) ? .looksLikePassword : nil
+        if let reason = LabelledSecret.reason(in: bytes) ?? RecoveryKey.reason(in: bytes) { return reason }
+        return areCredentials(bytes) ? .looksLikePassword : nil
+    }
+
+    /// Pages write a space that does not break a line between the groups of a number or a key.
+    private static func plain(_ text: String) -> [UInt8] {
+        var bytes = Array(text.utf8)
+        for space in ["\u{a0}", "\u{202f}"] as [StaticString] {
+            var start = 0, parts: [ArraySlice<UInt8>] = []
+            while let found = bytes.firstRange(of: space, from: start) {
+                parts.append(bytes[start..<found.lowerBound])
+                start = found.upperBound
+            }
+            if start > 0 { bytes = Array((parts + [bytes[start...]]).joined(separator: [0x20])) }
+        }
+        return bytes
+    }
+
+    /// One password, some of them, or one with the e-mail it belongs to.
+    private static func areCredentials(_ bytes: [UInt8]) -> Bool {
+        guard bytes.count <= 1_000 else { return false }
+        let words = bytes.split(whereSeparator: \.isBlank).map { String(decoding: $0, as: UTF8.self) }
+        let secrets = words.count(where: PasswordWord.looksRight)
+        if secrets > 0, secrets == words.count { return true }
+        guard words.count <= 8 else { return false }
+        return secrets > 0 && words.contains(where: PasswordWord.isAccount) || words.contains(where: PasswordWord.isAccountWithPassword)
     }
 
     /// The first line of a private key is enough, whatever its kind.

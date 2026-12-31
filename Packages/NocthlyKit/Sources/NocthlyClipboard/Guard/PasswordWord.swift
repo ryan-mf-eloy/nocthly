@@ -88,10 +88,15 @@ enum PasswordWord {
         return all.count { $0.isLower } >= 14 && all.contains(where: \.isDigit) && all.contains(where: \.isUpper)
     }
 
-    /// "Summer2026!", "Casa@2024", "P@ssw0rd": what people make up, and what the lists of leaked passwords are full of.
+    /// "Summer2026!", "Casa@2024", "P@ssw0rd", "senha123": what people make up, and what the lists of leaked passwords are
+    /// full of.
     private static func isFromPerson(_ word: String) -> Bool {
         let bytes = Array(word.utf8)
         let name = bytes.prefix(while: \.isLetter), rest = bytes[name.endIndex...]
+        if ["senha", "mudar", "admin", "qwerty", "password"].contains(String(decoding: name, as: UTF8.self).lowercased()) {
+            let digits = rest.prefix(while: \.isDigit)
+            if digits.count >= 3, rest[digits.endIndex...].allSatisfy({ "!@#$%&*".utf8.contains($0) }) { return true }
+        }
         if name.count >= 3, name.dropFirst().allSatisfy(\.isLower) {
             let signs = rest.prefix { "!@$*&".utf8.contains($0) }, digits = rest[signs.endIndex...].prefix(while: \.isDigit)
             if !signs.isEmpty, digits.count >= 2, rest[digits.endIndex...].allSatisfy({ "!@#$%&*".utf8.contains($0) }) { return true }
@@ -110,7 +115,26 @@ enum PasswordWord {
         if word.contains("://") || word.contains("%20") || isAccount(word) { return true }
         let lowercased = word.lowercased()
         if starts.contains(where: lowercased.hasPrefix) || isUUID(word) || isFile(lowercased) || isCode(word, shape) { return true }
-        return isName(word, shape) || isVersion(word) || isCell(word) || isPath(word)
+        return isName(word, shape) || isVersion(word) || isPackage(word) || isCell(word) || isQuery(word) || isPath(word)
+    }
+
+    /// react@18.3.1, @nocthly/kit@1.2.3-rc.1
+    private static func isPackage(_ word: String) -> Bool {
+        guard let at = word.lastIndex(of: "@"), at != word.startIndex else { return false }
+        let name = word[..<at].utf8, version = word[word.index(after: at)...].split(separator: ".")
+        return version.count >= 3 && version.prefix(2).allSatisfy { $0.utf8.allSatisfy(\.isDigit) } && name.contains(where: \.isLower)
+            && name.allSatisfy { $0.isLower || $0.isDigit || "@/-_.".utf8.contains($0) }
+    }
+
+    /// lat=-23.55&lng=-46.63, ?tab=code&q=Nocthly2, spotify:track:6rqhFgbbKwnb9MLmUQDhG6
+    private static func isQuery(_ word: String) -> Bool {
+        let parts = word.drop { $0 == "?" }.split(separator: "&", omittingEmptySubsequences: false)
+        if parts.count > 1, parts.allSatisfy({ part in
+            let name = part.utf8.prefix { $0.isAlphanumeric || $0 == UInt8(ascii: "_") }
+            return !name.isEmpty && name.endIndex != part.endIndex && part[name.endIndex] == "="
+        }) { return true }
+        let names = word.split(separator: ":", omittingEmptySubsequences: false)
+        return names.count > 2 && names.prefix(2).allSatisfy { $0.utf8.count >= 3 && $0.utf8.allSatisfy(\.isLower) }
     }
 
     /// iPadOS18.2b3, Nocthly-1.4.0-beta2
@@ -138,15 +162,28 @@ enum PasswordWord {
 
     private static let starts = [
         "www.", "mailto:", "tel:", "data:", "urn:", "magnet:", "geo:", "~/", "./", "../", "\\\\", "=", "r$", "us$", "0x", "rgb", "hsl", "sha1-", "sha256-", "sha384-", "sha512-", "sha1:", "sha256:", "sha512:", "md5:",
+        // What services call their customers, orders and requests. It says who, and opens nothing.
+        "cus_", "pi_", "ch_", "pm_", "price_", "prod_", "sub_", "in_", "evt_", "acct_", "txn_", "seti_", "user_", "org_", "team_", "prj_", "dpl_",
+        "msg_", "asst_", "thread_", "run_", "req_", "resp_", "chatcmpl-", "call_", "toolu_",
     ]
 
-    /// maria@example.com, deploy@Server01, @maria2024@mastodon.social
+    /// maria@example.com:Summer2026!, as lists of accounts are written.
+    static func isAccountWithPassword(_ word: String) -> Bool {
+        guard let at = word.firstIndex(of: "@"), let colon = word[at...].firstIndex(of: ":") else { return false }
+        return isAccount(word[..<colon]) && looksRight(String(word[word.index(after: colon)...]))
+    }
+
+    /// maria@example.com, deploy@Server01, @maria2024@mastodon.social, ana@10.0.0.2
     static func isAccount(_ word: some StringProtocol) -> Bool {
         let parts = word.split(separator: "@", omittingEmptySubsequences: false)
-        guard parts.count == 2, let host = parts.last, let first = host.utf8.first, first.isLetter, !parts[0].isEmpty else { return false }
+        guard parts.count == 2, let host = parts.last, !parts[0].isEmpty else { return false }
         guard host.utf8.allSatisfy({ $0.isAlphanumeric || ".-:".utf8.contains($0) }) else { return false }
+        let labels = host.prefix { $0 != ":" }.split(separator: ".", omittingEmptySubsequences: false)
+        guard let first = labels.first?.utf8.first, let end = labels.last?.utf8, first.isLetter else {
+            return labels.count == 4 && labels.allSatisfy { (1...3).contains($0.utf8.count) && $0.utf8.allSatisfy(\.isDigit) }
+        }
         // With a domain it is an address. Without one it is a machine, if both sides read as names.
-        return host.contains(".") || WordShape(parts[0]).averageRun >= 3 && WordShape(host).averageRun >= 3
+        return labels.count > 1 ? end.count >= 2 && end.allSatisfy(\.isLetter) : WordShape(parts[0]).averageRun >= 3 && WordShape(host).averageRun >= 3
     }
 
     private static func isUUID(_ word: String) -> Bool {
@@ -185,7 +222,7 @@ enum PasswordWord {
     /// What is next to each other in code, in patterns and in JSON, and hardly ever in a password.
     private static let signs = [
         "()", "[]", "{}", "({", "))", ").", "->", "=>", "::", "</", "/>", "..<", "...", "\\d", "\\s", "\\w", "\\n", "\\u", "a-z", "A-Z", "0-9",
-        "\":", "\",", "${", "$(", "$0.", "$1.", "$0)", "$1)", "[$", "($", "(?",
+        "\":", "\",", "${", "$(", "$0.", "$1.", "$0)", "$1)", "[$", "($", "(?", "-[",
     ]
 
     /// Parts with slashes, dots, hyphens or underlines between them, each of them a word, a number or a short code.

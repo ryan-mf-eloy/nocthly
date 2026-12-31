@@ -48,6 +48,22 @@ struct ClipFaceTests {
             #expect(ClipFace(clip("a", kind)).minimum >= 84)
             #expect(ClipFace(clip("a", kind, isFormatted: true)).minimum >= 112)
         }
+        // What does not fit has one more, to see it larger, beside the others and never over the text.
+        let long = String(repeating: "word ", count: 100)
+        for (isFormatted, count) in [(false, 4), (true, 5)] {
+            let clip = clip(long, isFormatted: isFormatted), face = ClipFace(clip)
+            #expect(face.buttons(of: clip) == count)
+            #expect(face.minimum >= CGFloat(count) * 28)
+        }
+        let picture = Clip(kind: .image, pixelWidth: 1_600, pixelHeight: 900)
+        #expect(ClipFace(picture).buttons(of: picture) == 3, "on a picture it has a corner of its own")
+    }
+
+    @Test func aPictureTakesTheHeightItHasAtThatWidth() {
+        func height(_ width: Int?, _ height: Int?) -> CGFloat { ClipLargeView.height(ofPicture: Clip(kind: .image, pixelWidth: width, pixelHeight: height)) }
+        #expect(height(64, 64) == 72, "a small one is not blown up")
+        #expect(height(1_264, 400) == 208)
+        #expect(height(nil, nil) == .infinity)
     }
 }
 

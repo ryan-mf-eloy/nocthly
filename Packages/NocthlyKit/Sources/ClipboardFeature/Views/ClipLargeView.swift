@@ -7,6 +7,8 @@ struct ClipLargeView: View {
     let tile: ClipPlan.Tile
     let model: ClipboardModel
     let onKey: @MainActor (KeyPress) -> KeyPress.Result
+    /// How tall it is without the footer, for a panel that is not taller than it needs.
+    let onHeight: @MainActor (CGFloat) -> Void
     let onCopy: @MainActor (_ asPlainText: Bool) -> Void
     @FocusState private var isFocused: Bool
 
@@ -26,14 +28,24 @@ struct ClipLargeView: View {
 
     @ViewBuilder private var content: some View {
         switch tile.face.look {
-        case .text: LongText(text: clip.text, language: nil, isCode: false)
-        case .code(_, let language): LongText(text: clip.text, language: language, isCode: true)
-        case .link(let link, let title): LinkLook(link: link, title: title, address: clip.text)
-        case .color(let value): ColorLook(value: value, name: clip.text)
-        case .image: PictureLook(clip: clip, file: { model.services.clips.imageURL(for: clip.id) }).padding(.horizontal, NTheme.Space.inset)
-        case .files(let files): FilesLook(files: files, onReveal: model.reveal)
+        case .text: LongText(text: clip.text, language: nil, isCode: false, onHeight: onHeight)
+        case .code(_, let language): LongText(text: clip.text, language: language, isCode: true, onHeight: onHeight)
+        case .link(let link, let title): LinkLook(link: link, title: title, address: clip.text, onHeight: onHeight)
+        case .color(let value): ColorLook(value: value, name: clip.text).onAppear { onHeight(0) }
+        case .image:
+            PictureLook(clip: clip, file: { model.services.clips.imageURL(for: clip.id) }).padding(.horizontal, NTheme.Space.inset)
+                .onAppear { onHeight(Self.height(ofPicture: clip)) }
+        case .files(let files): FilesLook(files: files, onHeight: onHeight, onReveal: model.reveal)
         }
     }
+
+    /// As tall as it is with the width of the panel, and no larger than its pixels.
+    nonisolated static func height(ofPicture clip: Clip) -> CGFloat {
+        guard let width = clip.pixelWidth, let height = clip.pixelHeight, width > 0 else { return .infinity }
+        return CGFloat(height) * min((NotchLayout.panelWidth - NTheme.Space.inset * 2) / CGFloat(width), 1) + NTheme.Space.s
+    }
+
+    static let footer: CGFloat = 60
 
     // MARK: Where it came from and what to do with it
 
@@ -49,7 +61,7 @@ struct ClipLargeView: View {
         }
         .padding(.horizontal, NTheme.Space.inset)
         .padding(.top, NTheme.Space.m)
-        .padding(.bottom, NTheme.Space.l)
+        .frame(height: Self.footer, alignment: .top)
         .nAnimation(.control, value: isCopied)
     }
 
@@ -71,6 +83,7 @@ private struct LongText: View {
     let text: String
     let language: String?
     let isCode: Bool
+    let onHeight: @MainActor (CGFloat) -> Void
 
     /// Longer than this, the layout of one text would stop the panel.
     private static let limit = 20_000
@@ -93,6 +106,7 @@ private struct LongText: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, NTheme.Space.inset)
             .padding(.vertical, NTheme.Space.m)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { onHeight($0) }
         }
     }
 }
@@ -110,9 +124,10 @@ private struct PictureLook: View {
         ZStack {
             if let image {
                 Image(decorative: image, scale: 2).resizable().aspectRatio(contentMode: .fit)
+                    // Before the frame, which is larger than the picture on two of its sides.
+                    .clipShape(RoundedRectangle(cornerRadius: NTheme.Radius.card, style: .continuous))
                     // A small picture is not blown up beyond what it has.
                     .frame(maxWidth: CGFloat(clip.pixelWidth ?? image.width), maxHeight: CGFloat(clip.pixelHeight ?? image.height))
-                    .clipShape(RoundedRectangle(cornerRadius: NTheme.Radius.card, style: .continuous))
                     .transition(.opacity)
             } else if isMissing {
                 NEmptyState(L("Esta imagem não abriu", "This image could not be opened"), symbol: "photo")
@@ -172,6 +187,7 @@ private struct LinkLook: View {
     let link: ClipLink
     let title: String
     let address: String
+    let onHeight: @MainActor (CGFloat) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: NTheme.Space.m) {
@@ -182,37 +198,51 @@ private struct LinkLook: View {
         .textSelection(.enabled)
         .suppressesSystemMenu()
         .padding(.horizontal, NTheme.Space.inset)
-        .padding(.bottom, NTheme.Space.xl)
+        .padding(.vertical, NTheme.Space.m)
+        // Measured as it wants to be, and not as it was squeezed into the panel of before.
+        .fixedSize(horizontal: false, vertical: true)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { onHeight($0) }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 }
 
 private struct FilesLook: View {
     let files: [URL]
+    let onHeight: @MainActor (CGFloat) -> Void
     let onReveal: @MainActor (URL) -> Void
 
     var body: some View {
         NScroll {
             LazyVStack(spacing: 0) {
-                ForEach(Array(files.enumerated()), id: \.offset) { _, file in
-                    NRow(file.lastPathComponent, subtitle: Self.place(of: file)) {
-                        onReveal(file)
-                    } leading: {
-                        FileIcon(url: file, size: 28)
-                    } trailing: {
-                        Image(systemName: "folder").font(NTheme.Fonts.symbol(12)).foregroundStyle(NTheme.textTertiary)
-                    }
-                    .accessibilityHint(L("Mostra no Finder", "Shows it in the Finder"))
-                }
+                ForEach(Array(files.enumerated()), id: \.offset) { _, file in FileRow(file: file) { onReveal(file) } }
             }
             .padding(.horizontal, NTheme.Space.inset)
             .padding(.vertical, NTheme.Space.s)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { onHeight($0) }
         }
     }
+}
 
-    /// The folder as people say it: "~/Desktop".
-    private static func place(of file: URL) -> String {
-        let folder = file.deletingLastPathComponent().path, home = FileManager.default.homeDirectoryForCurrentUser.path
-        return folder == home || folder.hasPrefix(home + "/") ? "~" + folder.dropFirst(home.count) : folder
+/// A file and where it is. One that was moved or deleted says so, and there is nothing to show in the Finder.
+private struct FileRow: View {
+    let file: URL
+    let onReveal: @MainActor () -> Void
+    @State private var look: FileLook?
+    @Environment(\.fileLooks) private var given
+
+    private var looks: FileLooks { given ?? .shared }
+
+    var body: some View {
+        let isMissing = (look ?? looks.known(file))?.isMissing == true, place = ClipWords.place(of: file)
+        NRow(
+            file.lastPathComponent, subtitle: isMissing ? L("Não está mais em \(place)", "No longer in \(place)") : place,
+            action: isMissing ? nil : onReveal
+        ) {
+            FileIcon(url: file, size: 28)
+        } trailing: {
+            if !isMissing { Image(systemName: "folder").font(NTheme.Fonts.symbol(12)).foregroundStyle(NTheme.textTertiary) }
+        }
+        .accessibilityHint(isMissing ? "" : L("Mostra no Finder", "Shows it in the Finder"))
+        .task(id: file) { look = await looks.look(at: file) }
     }
 }

@@ -21,7 +21,11 @@ struct ClipTile: View {
             surface
                 .modifier(Grab(clip: clip, model: model, onClick: tap))
                 .overlay(alignment: .bottomTrailing) { actions }
-                .overlay(alignment: .topTrailing) { enlarge }
+                .overlay(alignment: .topTrailing) {
+                    if tile.face.isCut, isPicture {
+                        enlarge.background(.black.opacity(0.62), in: Circle()).padding(4).modifier(Shown(isOn: showsActions))
+                    }
+                }
                 .onHover { isOver in
                     if isOver { model.hoveredID = clip.id } else if model.hoveredID == clip.id { model.hoveredID = nil }
                 }
@@ -60,6 +64,8 @@ struct ClipTile: View {
         }
     }
 
+    private var isPicture: Bool { tile.face.look == .image }
+
     /// An image or a colour has no ground of its own for what is written on it.
     private var isFilled: Bool {
         switch tile.face.look {
@@ -69,8 +75,7 @@ struct ClipTile: View {
     }
 
     @ViewBuilder private var shade: some View {
-        let isImage = tile.face.look == .image
-        if isImage || (isFilled && isActive && sign == nil) {
+        if isPicture || (isFilled && isActive && sign == nil) {
             LinearGradient(colors: [.black.opacity(0), .black.opacity(isActive ? 0.5 : 0.3), .black.opacity(isActive ? 0.8 : 0.62)], startPoint: .top, endPoint: .bottom)
                 .frame(height: 52)
                 .allowsHitTesting(false)
@@ -88,7 +93,7 @@ struct ClipTile: View {
                 HStack(spacing: 5) {
                     if let source = clip.source { NAppIcon(source.bundleID, name: source.name, size: 14) }
                     Text(ClipWords.moment(of: clip, now: model.now(), calendar: model.calendar))
-                        .font(NTheme.Fonts.number(11, weight: .regular)).foregroundStyle(ink.opacity(0.62)).lineLimit(1)
+                        .font(NTheme.Fonts.number(11, weight: .regular)).foregroundStyle(ink.opacity(isFilled ? 0.86 : 0.62)).lineLimit(1)
                 }
                 .transition(.opacity)
             }
@@ -107,10 +112,11 @@ struct ClipTile: View {
 
     // MARK: Under the pointer
 
-    private var buttonsWidth: CGFloat { NTheme.minimumTarget * (clip.hasFormatting ? 4 : 3) }
+    private var buttonsWidth: CGFloat { ClipFace.width(ofButtons: tile.face.buttons(of: clip)) }
 
     private var actions: some View {
         HStack(spacing: 0) {
+            if tile.face.isCut, !isPicture { enlarge }
             NIconButton(clip.isPinned ? "pin.fill" : "pin", label: clip.isPinned ? L("Soltar", "Unpin") : L("Fixar", "Pin")) {
                 Task { await model.togglePin(clip) }
             }
@@ -121,21 +127,18 @@ struct ClipTile: View {
             NIconButton("trash", label: L("Apagar", "Delete")) { Task { await model.delete(clip) } }
         }
         .padding(2)
-        .opacity(showsActions ? 1 : 0)
-        .allowsHitTesting(showsActions)
-        .accessibilityHidden(true)
+        .modifier(Shown(isOn: showsActions))
     }
 
     /// Only for what does not fit in the tile.
-    @ViewBuilder private var enlarge: some View {
-        if tile.face.isCut {
-            NIconButton("arrow.up.left.and.arrow.down.right", label: L("Ver maior", "See it larger")) { model.look(at: clip) }
-                .background(.black.opacity(0.62), in: Circle())
-                .padding(4)
-                .opacity(showsActions ? 1 : 0)
-                .allowsHitTesting(showsActions)
-                .accessibilityHidden(true)
-        }
+    private var enlarge: some View {
+        NIconButton("arrow.up.left.and.arrow.down.right", label: L("Ver maior", "See it larger")) { model.look(at: clip) }
+    }
+
+    /// Buttons that come with the pointer. VoiceOver has them as actions of the tile.
+    private struct Shown: ViewModifier {
+        let isOn: Bool
+        func body(content: Content) -> some View { content.opacity(isOn ? 1 : 0).allowsHitTesting(isOn).accessibilityHidden(true) }
     }
 
     private var showsActions: Bool { isActive && sign == nil }

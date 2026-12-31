@@ -308,7 +308,7 @@ struct ClipboardModelTests {
         let source = folder.appending(path: "image")
         try Data([1, 2, 3]).write(to: source)
         let drags = folder.appending(path: "drags", directoryHint: .isDirectory)
-        let copy = try #require(ClipDrag.copy(of: source, as: .png, in: drags))
+        let copy = try #require(ClipDrag.copy(of: source, as: .png, for: UUID(), in: drags))
         #expect(copy.pathExtension == "png")
         #expect(try Data(contentsOf: copy) == Data([1, 2, 3]))
         ClipDrag.clean(drags, now: Date().addingTimeInterval(60))
@@ -316,6 +316,21 @@ struct ClipboardModelTests {
         ClipDrag.clean(drags, now: Date().addingTimeInterval(3_600))
         #expect(!FileManager.default.fileExists(atPath: copy.path))
         #expect(FileManager.default.fileExists(atPath: source.path))
+    }
+
+    @Test func whatIsDeletedDoesNotStayInTheCopiesOfADrag() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "clip-drag-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let source = folder.appending(path: "image"), drags = folder.appending(path: "drags", directoryHint: .isDirectory)
+        try Data([1, 2, 3]).write(to: source)
+        let ids = [UUID(), UUID()]
+        let copies = try ids.map { try #require(ClipDrag.copy(of: source, as: .png, for: $0, in: drags)) }
+        func exists() -> [Bool] { copies.map { FileManager.default.fileExists(atPath: $0.path) } }
+        ClipDrag.forget(ids[0], in: drags)
+        #expect(exists() == [false, true])
+        ClipDrag.forget(nil, in: drags)
+        #expect(exists() == [false, false])
     }
 }
 

@@ -1,6 +1,7 @@
-import Foundation
+import AppKit
 import NocthlyCore
 import NocthlyDemo
+import UniformTypeIdentifiers
 
 /// A day and a bit of somebody's copies, all of it invented.
 enum ClipSamples {
@@ -54,6 +55,11 @@ enum ClipSamples {
             link(18, "https://www.figma.com/design/k3/Painel", L("Painel, terceira versão", "Panel, third version"), safari, minutes: 4_400),
             text(19, L("Obrigado pela conversa de hoje!", "Thanks for the talk today!"), mail, minutes: 4_420),
         ]
+    }
+
+    /// The files are invented too: all of them are there but the last one.
+    static func look(at file: URL) -> FileLook {
+        FileLook(icon: NSWorkspace.shared.icon(for: UTType(filenameExtension: file.pathExtension) ?? .data), isMissing: file.pathExtension == "srt")
     }
 
     static func some(_ ids: [UUID]) -> [Sample] { all.filter { ids.contains($0.clip.id) } }

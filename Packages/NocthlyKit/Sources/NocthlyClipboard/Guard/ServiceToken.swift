@@ -97,6 +97,7 @@ enum ServiceToken {
         Shape("sntryu_", .hex, 40), Shape("glsa_", .word, 32), Shape("glc_", .wide, 40), Shape("NRAK-", .alphanumeric, 24),
         Shape("sbp_", .hex, 32), Shape("sb_secret_", .word, 20), Shape("dop_v1_", .hex, 40), Shape("doo_v1_", .hex, 40),
         Shape("hvs.", .word, 24), Shape("hvb.", .word, 24), Shape("dapi", .hex, 32), Shape("PMAK-", .word, 40),
+        Shape("tskey-", .word, 20),
         // Clouds
         Shape("AIza", .word, 35), Shape("GOCSPX-", .word, 20), Shape("ya29.", .word, 30),
         // Work

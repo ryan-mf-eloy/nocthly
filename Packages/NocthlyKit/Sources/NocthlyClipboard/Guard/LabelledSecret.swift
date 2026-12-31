@@ -10,24 +10,63 @@ enum LabelledSecret {
             var start = 0
             while let found = lowercased.firstRange(of: label.name, from: start) {
                 start = found.upperBound
-                guard let value = value(after: found, in: bytes, label) else { continue }
-                if label.isForPeople ? isPassword(value) : isKey(value) { return label.isForPeople ? .looksLikePassword : .token }
+                guard label.kind.isAllowed(at: found, in: bytes), let value = value(after: found, in: bytes, label.kind) else { continue }
+                switch label.kind {
+                case .people, .short:
+                    if isPassword(value), value.count > 10 || !isOfMeeting(found, in: lowercased) { return .looksLikePassword }
+                case .program: if isKey(value) { return .token }
+                case .variable: if isKeyOfEnvironment(value) { return .token }
+                case .anything: if PasswordWord.looksRight(String(value)) { return .token }
+                }
             }
         }
-        if hasPasswordInAddress(bytes) || hasLoginOfCommand(bytes, lowercased) { return .looksLikePassword }
+        if hasPasswordInAddress(bytes) || hasPasswordInCommand(bytes) { return .looksLikePassword }
         return nil
+    }
+
+    /// What opens a meeting is sent to everybody who comes, a few lines from its address.
+    private static func isOfMeeting(_ label: Range<Int>, in bytes: [UInt8]) -> Bool {
+        let around = Array(bytes[max(label.lowerBound - 500, 0)..<min(label.upperBound + 500, bytes.count)])
+        return meetings.contains { around.firstRange(of: $0) != nil }
+    }
+
+    private static let meetings: [StaticString] = ["zoom.us/", "teams.microsoft.com/", "teams.live.com/", "meet.google.com/", "webex.com/"]
+
+    private enum Kind {
+        /// Written by people, who choose passwords with words in them and put words around them.
+        case people
+        /// The same, when it is not the end of another word nor the result of a test.
+        case short
+        /// Written by programs. In code the same place often has the name of something.
+        case program
+        /// The end of the name of a variable of the environment, as in ENCRYPTION_KEY=….
+        case variable
+        /// Also the name of a thousand other things, so what comes after has to look like a secret by itself.
+        case anything
+
+        func isAllowed(at range: Range<Int>, in bytes: [UInt8]) -> Bool {
+            let before = range.lowerBound > 0 ? bytes[range.lowerBound - 1] : 0x20
+            let after = range.upperBound < bytes.count ? bytes[range.upperBound] : 0x20
+            switch self {
+            case .people, .program: return true
+            case .short, .anything:
+                let isShouted = bytes[range].allSatisfy(\.isUpper)
+                return !before.isAlphanumeric && !"?&".utf8.contains(before) && (!isShouted || after == UInt8(ascii: "="))
+            case .variable: return after == UInt8(ascii: "=") && bytes[range].allSatisfy { !$0.isLower }
+            }
+        }
     }
 
     private struct Label: Sendable {
         let name: StaticString
-        /// Written by people, who choose passwords with words in them and put words around them. The others are written by
-        /// programs, and in code the same place often has the name of something.
-        var isForPeople = false
+        var kind = Kind.program
     }
 
     private static let labels: [Label] = [
-        Label(name: "senha", isForPeople: true), Label(name: "password", isForPeople: true), Label(name: "passwd", isForPeople: true),
-        Label(name: "passphrase", isForPeople: true), Label(name: "passwort", isForPeople: true), Label(name: "contrase\u{f1}a", isForPeople: true),
+        Label(name: "senha", kind: .people), Label(name: "password", kind: .people), Label(name: "passwd", kind: .people),
+        Label(name: "passphrase", kind: .people), Label(name: "passwort", kind: .people), Label(name: "contrase\u{f1}a", kind: .people),
+        Label(name: "pass", kind: .short), Label(name: "pwd", kind: .short), Label(name: "psk", kind: .short),
+        Label(name: "_key", kind: .variable), Label(name: "key", kind: .anything), Label(name: "chave", kind: .anything),
         Label(name: "secret"), Label(name: "token"), Label(name: "api_key"), Label(name: "api-key"), Label(name: "apikey"),
         Label(name: "api key"), Label(name: "access_key"), Label(name: "access-key"), Label(name: "accesskey"), Label(name: "accountkey"),
         Label(name: "private_key"), Label(name: "private-key"), Label(name: "privatekey"), Label(name: "secret_key"),
@@ -37,14 +76,15 @@ enum LabelledSecret {
 
     // MARK: What is after the label
 
-    /// The word after "senha:", `"password": "`, "TOKEN=", "senha do wifi é" and the like.
-    private static func value(after label: Range<Int>, in bytes: [UInt8], _ kind: Label) -> Substring? {
+    /// The word after "senha:", `"password": "`, "TOKEN=", "senha do wifi é", "--password" and the like.
+    private static func value(after label: Range<Int>, in bytes: [UInt8], _ kind: Kind) -> Substring? {
         let line = String(decoding: bytes[label.upperBound...].prefix(240).prefix { $0 != 0x0A && $0 != 0x0D }, as: UTF8.self)
         var rest = line[...]
-        if bytes[label.upperBound - 1] != 0x20 {
-            // "Bearer" has its value right after. The others need a sign between the two.
+        let isOption = bytes[..<label.lowerBound].suffix(2).elementsEqual("--".utf8) && rest.first == " "
+        // "Bearer" and the options of a command have their value right after. The others need a sign between the two.
+        if bytes[label.upperBound - 1] != 0x20, !isOption {
             rest = rest.drop { "\"'`]*".contains($0) }
-            if kind.isForPeople { rest = rest.droppingConnectors() }
+            if kind == .people || kind == .short { rest = rest.droppingConnectors() }
             guard let after = rest.droppingSeparator() else { return nil }
             rest = after
         }
@@ -57,7 +97,12 @@ enum LabelledSecret {
         guard value.count >= 6, isLiteral(value) else { return false }
         let bytes = value.utf8, hasLetter = bytes.contains(where: \.isLetter), hasDigit = bytes.contains(where: \.isDigit)
         if hasLetter { return hasDigit || bytes.dropLast().contains { "@#$%&!".utf8.contains($0) } }
-        return bytes.count >= 8 && bytes.allSatisfy(\.isDigit)
+        return bytes.allSatisfy(\.isDigit)
+    }
+
+    private static func isKeyOfEnvironment(_ value: Substring) -> Bool {
+        let key = value.hasPrefix("base64:") ? value.dropFirst(7) : value
+        return key.utf8.count >= 16 && key.utf8.allSatisfy { $0.isAlphanumeric || "+/=-_".utf8.contains($0) } && isKey(key)
     }
 
     private static func isKey(_ value: Substring) -> Bool {
@@ -69,7 +114,7 @@ enum LabelledSecret {
 
     /// Something written out, and not the name of what has it, an example or a date.
     private static func isLiteral(_ value: Substring) -> Bool {
-        guard let first = value.first, !"$<{[(%/~.\\&".contains(first), !value.contains(where: { "(<>{}[…".contains($0) }),
+        guard let first = value.first, !"$<{[(%/~.\\&-".contains(first), !value.contains(where: { "(<>{}[…".contains($0) }),
               !value.contains("://"), !value.contains("***"), !PasswordWord.isAccount(value), value.utf8.count <= 512
         else { return false }
         let lowercased = value.lowercased()
@@ -93,31 +138,76 @@ enum LabelledSecret {
             guard let at = authority.lastIndex(of: UInt8(ascii: "@")),
                   let colon = authority[..<at].firstIndex(of: UInt8(ascii: ":")), colon + 1 < at
             else { continue }
-            let password = String(decoding: authority[(colon + 1)..<at], as: UTF8.self)
-            if password.count >= 4, !"$<{[*".contains(password.prefix(1)), !["password", "senha", "pass", "secret"].contains(password.lowercased()) {
-                return true
-            }
+            if isWritten(authority[(colon + 1)..<at]) { return true }
         }
         return false
     }
 
-    /// curl -u user:password
-    private static func hasLoginOfCommand(_ bytes: [UInt8], _ lowercased: [UInt8]) -> Bool {
-        guard lowercased.firstRange(of: "curl ") != nil else { return false }
-        return ([" -u ", " --user "] as [StaticString]).contains { option in
-            guard let found = bytes.firstRange(of: option) else { return false }
-            let login = bytes[found.upperBound...].prefix { !$0.isBlank }.filter { !"\"'".utf8.contains($0) }
-            guard let colon = login.firstIndex(of: UInt8(ascii: ":")) else { return false }
-            let password = login[(colon + 1)...]
-            return password.count >= 4 && password.first != UInt8(ascii: "$") && password.first != UInt8(ascii: "<")
+    private struct Command: Sendable {
+        let name: StaticString
+        let option: StaticString
+        /// What comes after the option is "user:password".
+        var hasUser = false
+    }
+
+    private static let commands: [Command] = [
+        Command(name: "curl", option: " -u ", hasUser: true), Command(name: "curl", option: " --user ", hasUser: true),
+        Command(name: "sshpass", option: " -p "), Command(name: "sshpass", option: " -p"), Command(name: "docker login", option: " -p "),
+        // With a space after it, it asks for the password.
+        Command(name: "mysql", option: " -p"),
+    ]
+
+    private static func hasPasswordInCommand(_ bytes: [UInt8]) -> Bool {
+        commands.contains { command in
+            var start = 0
+            while let name = bytes.firstRange(of: command.name, from: start) {
+                start = name.upperBound
+                let rest = Array(bytes[start..<endOfCommand(from: start, in: bytes)])
+                var index = 0
+                while let option = rest.firstRange(of: command.option, from: index) {
+                    index = option.upperBound
+                    var value = rest[index...].prefix { !$0.isBlank }
+                    if command.hasUser { value = value.drop { $0 != UInt8(ascii: ":") }.dropFirst() }
+                    if isWritten(value) { return true }
+                }
+            }
+            return false
+        } || hasPasswordForSudo(bytes)
+    }
+
+    /// echo 'password' | sudo -S
+    private static func hasPasswordForSudo(_ bytes: [UInt8]) -> Bool {
+        var start = 0
+        while let sudo = bytes.firstRange(of: "sudo -S", from: start) {
+            start = sudo.upperBound
+            let before = bytes[..<sudo.lowerBound], line = Array(before[(before.lastIndex(of: 0x0A) ?? 0)...])
+            guard let echo = line.firstRange(of: "echo "), let pipe = line.lastIndex(of: UInt8(ascii: "|")), echo.upperBound < pipe else { continue }
+            if isWritten(line[echo.upperBound..<pipe]) { return true }
         }
+        return false
+    }
+
+    /// The end of the line, or of the last one when a backslash joins them.
+    private static func endOfCommand(from start: Int, in bytes: [UInt8]) -> Int {
+        bytes[start...].indices.first { bytes[$0] == 0x0A && bytes[$0 - 1] != UInt8(ascii: "\\") } ?? bytes.count
+    }
+
+    /// The password itself, and not the variable that has it or the word that stands for it in a manual.
+    private static func isWritten(_ password: ArraySlice<UInt8>) -> Bool {
+        // "-p3306:3306" are the ports of a container.
+        guard !password.contains(UInt8(ascii: ":")) || !password.allSatisfy({ $0.isDigit || $0 == UInt8(ascii: ":") }) else { return false }
+        let password = String(decoding: password, as: UTF8.self).trimmingCharacters(in: CharacterSet(charactersIn: "\"' "))
+        return password.count >= 4 && !"$<{[*".contains(password.prefix(1)) && !["password", "senha", "pass", "secret"].contains(password.lowercased())
     }
 }
 
 private extension Substring {
     /// "do wifi", "da Netflix", "for the guests": what a password is of, up to three words.
     func droppingConnectors() -> Substring {
-        let connectors: Set<Substring> = ["do", "da", "de", "dos", "das", "for", "of", "to", "para", "no", "na", "wifi", "wi-fi"]
+        let connectors: Set<Substring> = [
+            "do", "da", "de", "dos", "das", "for", "of", "to", "para", "no", "na", "wifi", "wi-fi", "nova", "atual", "inicial", "mestra", "mestre",
+            "padr\u{e3}o", "provis\u{f3}ria", "tempor\u{e1}ria",
+        ]
         var rest = self
         for turn in 0..<4 {
             let trimmed = rest.drop { $0 == " " }

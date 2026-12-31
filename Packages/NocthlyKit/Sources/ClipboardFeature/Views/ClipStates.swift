@@ -11,7 +11,7 @@ struct ClipFirstUse: View {
 
     var body: some View {
         VStack(spacing: NTheme.Space.xxl) {
-            HStack(alignment: .top, spacing: 0) {
+            HStack(alignment: .top, spacing: NTheme.Space.xxl) {
                 ForEach(Array(promises.enumerated()), id: \.offset) { index, promise in
                     VStack(spacing: NTheme.Space.m) {
                         Image(systemName: promise.symbol).font(NTheme.Fonts.symbol(30, weight: .ultraLight)).foregroundStyle(NTheme.textPrimary)

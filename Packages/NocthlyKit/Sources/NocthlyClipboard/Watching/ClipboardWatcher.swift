@@ -16,6 +16,8 @@ public final class ClipboardWatcher: ClipboardService {
         static let settling: TimeInterval = 0.1
         /// How long a password manager waits before it empties the clipboard, with some room.
         static let clearing: TimeInterval = 90
+        /// The same for a browser: what is copied in a private window lasts 5 minutes in Chrome and 8 in Safari.
+        static let clearingOfBrowser: TimeInterval = 600
         /// For an app that copies as it goes away.
         static let leaving: TimeInterval = 1
         static let day: TimeInterval = 86_400
@@ -60,7 +62,7 @@ public final class ClipboardWatcher: ClipboardService {
     private var lastLook = Date.distantPast
 
     /// The last thing kept, while it is the newest and the app that copied it may still empty the clipboard.
-    private var newest: (id: UUID, date: Date)?
+    private var newest: (id: UUID, until: Date)?
     private var lastPruning = Date.distantPast
     private var copiesSincePruning = 0
 
@@ -151,7 +153,7 @@ public final class ClipboardWatcher: ClipboardService {
         guard pasteboard.access != .allowed else { return }
         let rules = ClipGuard(settings), types = pasteboard.types
         let around = ClipGuard.Circumstances(apps: suspects(at: time.now()), isSecureInputOn: world.isSecureInputOn)
-        guard rules.refusal(ofTypes: types) == nil, rules.refusal(in: around, at: time.now()) == nil, !types.contains(PasteType.remote) else { return }
+        guard rules.mark(in: types) == nil, rules.refusal(in: around, at: time.now()) == nil, !types.contains(PasteType.remote) else { return }
         for item in pasteboard.items {
             guard let type = item.types.first(where: { [PasteType.text, PasteType.file, PasteType.url].contains($0) }) else { continue }
             if item.data(for: type) == nil { refusedAccess = pasteboard.access }
@@ -319,8 +321,10 @@ public final class ClipboardWatcher: ClipboardService {
         lastLook = now
         if pasteboard.changeCount != seen {
             await take(from: source, apps: apps)
-        } else if let newest, now.timeIntervalSince(newest.date) > Pace.clearing {
+        } else if let newest, now > newest.until {
             self.newest = nil
+            // What a browser lets expire may be gone without a change being counted.
+            if pasteboard.types.isEmpty { await takeOut(newest.id) }
         }
         // The one that did not tell yet that it came to the front.
         changeFront(to: world.frontApp)
@@ -351,13 +355,15 @@ public final class ClipboardWatcher: ClipboardService {
         // password copied there says nothing of itself.
         guard !types.contains(PasteType.fromHistory), !types.contains(PasteType.remote) else { return leave() }
         let now = time.now(), rules = ClipGuard(settings)
-        if let reason = rules.refusal(ofTypes: types) { return leave(ClipRefusal(reason: reason, date: now)) }
+        if let mark = rules.mark(in: types) { return leave(mark == .secret ? ClipRefusal(reason: .concealed, date: now) : nil) }
         var around = ClipGuard.Circumstances(apps: apps, isSecureInputOn: isSecure)
         if let refusal = rules.refusal(in: around, at: now) { return leave(refusal) }
         let access = pasteboard.access
         if access == .denied { return block(access) }
 
         let items = pasteboard.items
+        // Before asking anything of each of them.
+        guard items.count <= ClipReader.Limit.items else { return leave(ClipRefusal(reason: .tooLarge, date: now)) }
         around.declaredSource = Self.note(PasteType.source, in: items)
         around.page = Self.note(PasteType.page, in: items)
         if let refusal = rules.refusal(in: around, at: now) { return leave(refusal) }
@@ -382,7 +388,8 @@ public final class ClipboardWatcher: ClipboardService {
             // Switched off, or paused, while it was being looked at.
             guard isOn, let saved = try? await clips.save(result.clip, payload: result.payload) else { return }
             copiesSincePruning += 1
-            if seen == count { newest = (saved.id, now) }
+            let isBrowser = source.map { ClipGuard.isBrowser($0.bundleID) } ?? false
+            if seen == count { newest = (saved.id, now + (isBrowser ? Pace.clearingOfBrowser : Pace.clearing)) }
         }
     }
 

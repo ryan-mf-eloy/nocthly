@@ -64,7 +64,24 @@ struct SecretShapeTests {
         // Talking about secrets without telling them
         "A senha é obrigatória.", "Senha alterada: 10h30min", "Esqueci minha senha", "Sua senha expira em 12/05/2026", "Senha: A123, guichê 4",
         "The password must have at least 8 characters.", "Password: min. 8 characters", "Token expires: 2026-01-01", "O segredo: descansar bem.",
-        "Secret Santa: Ana2 e Beto", "#BlackFriday2026", "Terça às 15h30, na sala 2B.", "Reunião movida para quinta-feira.", "🎂", "日本語のテキスト2026Ab",
+        "Secret Santa: Ana2 e Beto", "Senha: P0045", "Senha de atendimento: 0123", "--- PASS: TestParseV2 (0.00s)", "Test pass: 128, fail: 0",
+        "https://example.com/list?pass=2&key=nome2026", "Chave Pix: 8c1ed6ce-2b1a-4c5e-9d1f-0a9b8c7d6e5f", "Chave Pix: 11987654321",
+        "key: feature_flag_v2_enabled", "cache_key = 'v2:users:123'", "PWD=/Users/ana/app2", "docker login ghcr.io -u ana --password-stdin",
+        "mysql -u root -p loja2", "docker run -d --name mysql -p3306:3306 mysql:8", "mkdir -p build2/x", "echo $SENHA | sudo -S apt update", "sshpass -p \"$SENHA2\" ssh ana@host",
+        "Tópico: Reunião semanal\nhttps://us02web.zoom.us/j/81234567890\n\nID da reunião: 812 3456 7890\nSenha: 7hJk2L",
+        "ID da reunião: 256 123 456 789\nSenha: 482913\nhttps://teams.microsoft.com/meet/256?p=aB3", "ana@exemplo.com\n(11) 98765-4321",
+        "ana@exemplo.com Ana2026", "ana@exemplo.com\nbia@exemplo.com", "ana@exemplo.com\nPedido#12345", "maria@example.com:8080", "ana@10.0.0.2",
+        // Lists of words and of codes
+        "janeiro fevereiro marco abril maio junho julho agosto setembro outubro novembro dezembro",
+        "january february march april may june july august september october november december",
+        "red orange yellow green blue purple pink brown black white gray silver", "one two three four five six seven eight nine ten eleven twelve",
+        "The brief will present your idea, the reason, the plan and what you need to decide.", "this that with from", "amor casa bola gato",
+        "SKU-49302\nSKU-49303\nSKU-49304\nSKU-49305", "A1B2C\nD3E4F\nG5H6I\nJ7K8L\nM9N0P", "AB12-CD34-EF56", "2026-0001-0002-0003-0004",
+        "RO49 AAAA 1B31 0075 9384 0000", "AT61 1904 3002 3457 3201", "h264 h265 mpeg webm",
+        // What services call their things, and packages
+        "cus_NffrFeUfNV2Hib", "pi_3MtwBwLkdIwHu7ix28a3tqPa", "user_2NNEqL2nrIRdJ194ndJqAHwEfxC", "chatcmpl-9XhGpQ2mVb9LtRwAbC3dE5fG",
+        "react@18.3.1", "@nocthly/kit@1.2.3", "spotify:track:6rqhFgbbKwnb9MLmUQDhG6", "lat=-23.5505&lng=-46.6333", "text-[#1DA1F2]",
+        "w-[calc(100%-2rem)]", "#BlackFriday2026", "Terça às 15h30, na sala 2B.", "Reunião movida para quinta-feira.", "🎂", "日本語のテキスト2026Ab",
     ]
 
     @Test(arguments: everyday) func keeps(_ text: String) {
@@ -83,7 +100,7 @@ struct SecretShapeTests {
     static let secrets: [Secret] = {
         func token(_ name: String, _ text: String) -> Secret { Secret(reason: .token, name: name, text: text) }
         func password(_ name: String, _ text: String) -> Secret { Secret(reason: .looksLikePassword, name: name, text: text) }
-        let word = Letters.all + "-_"
+        let word = Letters.all + "-_", base32 = Letters.upper + "234567"
         let github = made("ghp_", 36), webToken = made("eyJ", 33) + "." + made("eyJ", 60) + "." + made("", 43, of: word)
         let body = made("", 64, of: Letters.all + "+/")
         return [
@@ -124,6 +141,34 @@ struct SecretShapeTests {
             password("said in a message", "a senha é flamengo1981"), password("wifi", "Rede: Casa 2\nSenha do wifi: abacate77"),
             password("English message", "The wifi password is tangerine42, enjoy!"), password("Brazilian note", "Netflix\nlogin: ana\nsenha: Gato#Azul"),
             password("login in .env", "DB_USER=app\nDB_PASSWORD=hunter2hunter2\n"), password("only digits, said so", "Senha: 48291037"),
+            password("six digits, said so", "A senha é 102030"), password("a new one", "Senha provisória: Mudar#26"),
+            password("short name", "User: ana\nPass: Gato2024"), password("short name in .env", "DB_USER=app\nDB_PASS=hunter2"),
+            password("network file", "network={\n  ssid=\"casa\"\n  psk=gato20241\n}"), password("leaked", "senha123"),
+            password("with its e-mail", "ana@exemplo.com\nGato2024!"), password("in a list of accounts", "ana@exemplo.com:Gato2024!"),
+            password("two of them", "x7KpQ2mVb9LtRw\nR9mQ2xLw7VbTkp"), password("like an address", "P@ssw0rd.2024"),
+            password("space of a page", "Senha:\u{a0}abacate77"), password("sshpass", "sshpass -p 'gato2024' ssh ana@host"),
+            password("sudo", "echo 'gato2024' | sudo -S apt update"), password("docker", "docker login -u ana -p gato2024"),
+            password("mysql", "mysql -u root -pgato2024 loja"), password("option", "tool login --user ana --password gato2024"),
+            password("next to an invitation, and too long for one", "https://zoom.us/j/812\nSenha do cofre: x7KpQ2mVb9LtRw"),
+            password("far from an invitation", "https://zoom.us/j/812\n" + String(repeating: "Uma linha da pauta.\n", count: 40) + "Senha: gato2024"),
+
+            Secret(reason: .privateKey, name: "12 words", text: "legal winner thank year wave sausage worth useful legal winner thank yellow"),
+            Secret(
+                reason: .privateKey, name: "12 words, numbered",
+                text: "1. Legal\n2. Winner\n3. Thank\n4. Year\n5. Wave\n6. Sausage\n7. Worth\n8. Useful\n9. Legal\n10. Winner\n11. Thank\n12. Yellow"
+            ),
+            Secret(
+                reason: .privateKey, name: "24 words in a note",
+                text: "Minha carteira:\nletter advice cage absurd amount doctor acoustic avoid letter advice cage absurd "
+                    + "amount doctor acoustic avoid letter advice cage absurd amount doctor acoustic bless"
+            ),
+            token("setup link", "otpauth://totp/Example:ana?secret=\(made("", 16, of: base32))"), token("setup key", "K5" + made("", 14, of: base32)),
+            token("setup key in groups", "jbsw y3dp ehpk 3pxp k5xw 2zlo mfzx aylt"), token("password for an app", "xkqz\u{a0}rbvd\u{a0}plmw\u{a0}tnhc"),
+            token("Wi-Fi code", "WIFI:S:Casa;T:WPA;P:gato2024;;"), token("Tailscale", made("tskey-auth-", 30)),
+            token("backup codes", "GitHub recovery codes\n4f3a2-9c8d1\n77e0b-1a2b3\n0c9e1-d47f2\n5b8a3-e61c0"),
+            token("key of a disk", (1...6).map { made("", 4, of: Letters.upper + Letters.digits, seed: $0) }.joined(separator: "-")),
+            token("BitLocker", (1...8).map { made("", 6, of: Letters.digits, seed: $0) }.joined(separator: "-")),
+            token("key of an app", "ENCRYPTION_KEY=\(made("", 64, of: Letters.hex))"), token("key said so", "Chave: \(made("", 24))"),
             password("database", "postgres://app:s3gr3d0x@db.example.com:5432/app"), password("curl login", "curl -u ana:abacate77 https://api.example.com"),
         ]
     }()

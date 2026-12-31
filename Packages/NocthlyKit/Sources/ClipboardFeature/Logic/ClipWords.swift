@@ -108,10 +108,10 @@ nonisolated enum ClipWords {
         case .token: (L("Uma chave não foi guardada", "A key was not kept"), L("Dá acesso a um serviço", "It opens a service"))
         case .cardNumber: (L("Um cartão não foi guardado", "A card was not kept"), L("É um número de cartão válido", "It is a valid card number"))
         case .looksLikePassword: (L("Isto não foi guardado", "This was not kept"), L("Parece uma senha", "It looks like a password"))
+        // Password managers do it, and so do private windows, whatever was copied there.
         case .cleared: (
-            L("Uma senha saiu daqui", "A password was taken out"),
-            app.map { L("O \($0) apagou a cópia logo depois", "\($0) cleared the copy soon after") }
-                ?? L("O app apagou a cópia logo depois", "The app cleared the copy soon after")
+            L("Um item saiu daqui", "An item was taken out"),
+            app.map { L("O \($0) apagou a cópia", "\($0) cleared the copy") } ?? L("O app apagou a cópia", "The app cleared the copy")
         )
         case .tooLarge: (L("Isto não foi guardado", "This was not kept"), L("É grande demais", "It is too large"))
         }
@@ -123,6 +123,12 @@ nonisolated enum ClipWords {
         case .privateKey, .token, .cardNumber, .looksLikePassword: true
         case .concealed, .passwordApp, .passwordField, .excludedApp, .cleared, .tooLarge: false
         }
+    }
+
+    /// The folder of a file as people say it: "~/Desktop".
+    static func place(of file: URL) -> String {
+        let folder = file.deletingLastPathComponent().path, home = FileManager.default.homeDirectoryForCurrentUser.path
+        return folder == home || folder.hasPrefix(home + "/") ? "~" + folder.dropFirst(home.count) : folder
     }
 
     static func paused(until date: Date?) -> String {
