@@ -123,8 +123,11 @@ private struct EventLead: View {
             HeroTime(date: event.start, clock: model.clock)
         } detail: {
             if let wait = MeetingText.wait(for: event, clock: model.clock) { Text(wait).contentTransition(.numericText()) }
-            if !event.attendees.isEmpty { NAvatarStack(event.attendees, side: 16, limit: 5) }
+            if let failure = NReply.failure(of: event, in: model.services) {
+                Text(failure).foregroundStyle(NTheme.warning).nTooltip(failure)
+            } else if !event.attendees.isEmpty { NAvatarStack(event.attendees, side: 16, limit: 5) }
         } actions: {
+            if event.isInvitation { NReply(event, in: model.services).id(event.id).padding(.trailing, NTheme.Space.s) }
             if isClose, event.isMeeting {
                 NButton(L("Acompanhar", "Assist"), symbol: "waveform", kind: event.joinURL == nil ? .primary : .secondary) {
                     model.ask(MeetingStartRequest(call: call, event: event))
@@ -215,9 +218,7 @@ private struct HangingEvent: View {
     var body: some View {
         QuietButton(action: action) { isHovered in
             VStack(alignment: .leading, spacing: NTheme.Space.xs) {
-                NotchShape(topRadius: 3, bottomRadius: 7)
-                    .fill(Color.readable(hex: event.colorHex).opacity(isSelected ? 1 : isHovered ? 0.7 : 0.4))
-                    .frame(width: width, height: isSelected ? 18 : 14)
+                notch(isHovered: isHovered).frame(width: width, height: isSelected ? 18 : 14)
                 Text(MeetingText.timeParts(event.start, clock: clock).digits)
                     .font(NTheme.Fonts.number(11, weight: .regular))
                     .foregroundStyle(isSelected || isHovered ? NTheme.textPrimary : NTheme.textTertiary)
@@ -230,5 +231,17 @@ private struct HangingEvent: View {
         .nAnimation(.control, value: isSelected)
         .accessibilityLabel("\(event.title), \(MeetingText.time(event.start, clock: clock))")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    /// Only a line around it while nobody said whether the person goes.
+    @ViewBuilder
+    private func notch(isHovered: Bool) -> some View {
+        let shape = NotchShape(topRadius: 3, bottomRadius: 7)
+        let color = Color.readable(hex: event.colorHex).opacity(isSelected ? 1 : isHovered ? 0.7 : 0.4)
+        if event.isUnanswered {
+            shape.fill(color.opacity(0.2)).overlay { shape.stroke(color, style: StrokeStyle(lineWidth: 1, dash: [2, 2])) }
+        } else {
+            shape.fill(color)
+        }
     }
 }

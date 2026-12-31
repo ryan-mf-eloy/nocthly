@@ -36,6 +36,25 @@ public enum DemoData {
         ]
     }
 
+    /// Of nobody: one account of the Mac, one that was signed in to here, and what is only on this Mac.
+    public static var calendars: [CalendarAccount] {
+        [
+            CalendarAccount(id: "mac.google", route: .mac, serviceID: "google-calendar", name: "luiza@example.com", calendars: [
+                .init(id: "g1", name: L("Trabalho", "Work"), colorHex: "#7C7CFF"),
+                .init(id: "g2", name: L("Time de produto", "Product team"), colorHex: "#33B679"),
+                .init(id: "g3", name: L("Feriados no Brasil", "Holidays in Brazil"), colorHex: "#F6BF26"),
+            ]),
+            CalendarAccount(id: id(500).uuidString, route: .outlook, serviceID: "outlook", name: "luiza@northwind.example", calendars: [
+                .init(id: "\(id(500).uuidString)/1", name: L("Calendário", "Calendar"), colorHex: "#28A8EA"),
+                .init(id: "\(id(500).uuidString)/2", name: L("Plantão", "On call"), colorHex: "#E67C73"),
+            ]),
+            CalendarAccount(id: "mac.local", route: .mac, name: L("Neste Mac", "On this Mac"), calendars: [
+                .init(id: "l1", name: L("Pessoal", "Personal"), colorHex: "#FF7A45"),
+                .init(id: "l2", name: L("Aniversários", "Birthdays"), colorHex: "#A79BFF"),
+            ]),
+        ]
+    }
+
     public static var notes: [Note] {
         func note(_ number: Int, _ body: String, pinned: Bool = false, age: TimeInterval, in project: UUID? = nil) -> Note {
             Note(

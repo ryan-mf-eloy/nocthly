@@ -47,7 +47,12 @@ private final class Calendar: CalendarService {
     let list: [CalendarEvent]
     let ranges = MutexBox<[ClosedRange<Date>]>([])
     let reminders = MutexBox<[String]>([])
-    init(_ list: [CalendarEvent] = []) { self.list = list }
+    let known: [CalendarAccount]
+    init(_ list: [CalendarEvent] = [], accounts: [CalendarAccount] = []) {
+        self.list = list
+        known = accounts
+    }
+    func accounts() -> [CalendarAccount] { known }
     func events(from start: Date, to end: Date) async throws -> [CalendarEvent] {
         ranges.withLock { $0.append(start...end) }
         return list
@@ -216,6 +221,12 @@ private final class Capture: CaptureService {
             midnight.addingTimeInterval(14 * 3600)...midnight.addingTimeInterval(15 * 3600),
         ])
         #expect(try await run("calendar_events", ["start": "amanhã"]).isError)
+        // What is missing is not free time, and nobody's address is told.
+        let account = CalendarAccount(id: "a", route: .outlook, name: "luiza@example.com", problem: "x")
+        for list in [[], [event]] {
+            let text = try await run("calendar_events", in: tools(calendar: Calendar(list, accounts: [account]))).text
+            #expect(text.contains("could not be read now") && !text.contains("luiza"))
+        }
         #expect(try await run("calendar_events", ["start": "2026-12-30", "end": "2026-12-01"]).isError)
     }
 

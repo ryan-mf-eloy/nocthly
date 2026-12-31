@@ -34,7 +34,7 @@ extension AppServices {
             ],
             meetingControl: DemoMeetingControl(live: isEmpty ? nil : DemoData.live),
             capture: DemoCapture(),
-            calendar: DemoCalendar(isEmpty ? [] : DemoData.events),
+            calendar: DemoCalendar(isEmpty ? [] : DemoData.events, accounts: isEmpty ? [] : DemoData.calendars),
             permissions: DemoPermissions(),
             secrets: InMemorySecretStore(isEmpty ? [:] : ["anthropicAPI": "demo"]),
             approvals: approvals,
@@ -46,6 +46,9 @@ extension AppServices {
             handoff: AssistantHandoff()
         )
         services.exporter = DemoExporter()
+        if let calendar = services.calendar as? DemoCalendar {
+            services.calendarDesk = CalendarDesk(calendar, own: DemoCalendarSignIn(calendar), permissions: services.permissions)
+        }
         return services
     }
 }
@@ -389,12 +392,56 @@ public struct DemoUpdates: UpdateChecking {
     }
 }
 
-public struct DemoCalendar: CalendarService {
-    private let items: [CalendarEvent]
-    public init(_ events: [CalendarEvent]) { items = events }
-    public func events(from start: Date, to end: Date) -> [CalendarEvent] { items }
-    public func changes() -> AsyncStream<Void> { AsyncStream { _ in } }
+public final class DemoCalendar: CalendarService {
+    private let items: MutexBox<[CalendarEvent]>
+    private let list: MutexBox<[CalendarAccount]>
+    private let broadcaster = ChangeBroadcaster<Void>()
+
+    public init(_ events: [CalendarEvent], accounts: [CalendarAccount] = []) {
+        items = MutexBox(events)
+        list = MutexBox(accounts)
+    }
+
+    public func events(from start: Date, to end: Date) -> [CalendarEvent] { items.withLock { $0 } }
+    public func changes() -> AsyncStream<Void> { broadcaster.stream() }
     public func addReminder(title: String, notes: String?, due: Date?) {}
+    public func accounts() -> [CalendarAccount] { list.withLock { $0 } }
+    public func hasOwnAccounts() -> Bool { accounts().contains { $0.route != .mac } }
+
+    public func reply(_ reply: EventReply, to event: CalendarEvent) {
+        items.withLock { items in for index in items.indices where items[index].id == event.id { items[index].reply = reply } }
+        broadcaster.send(())
+    }
+
+    func change(_ change: (inout [CalendarAccount]) -> Void) {
+        list.withLock(change)
+        broadcaster.send(())
+    }
+}
+
+/// Signs in to an account that nobody has, after a moment.
+struct DemoCalendarSignIn: CalendarConnecting {
+    let calendar: DemoCalendar
+    init(_ calendar: DemoCalendar) { self.calendar = calendar }
+
+    var routes: [CalendarAccount.Route] { [.google, .outlook] }
+
+    func signIn(_ route: CalendarAccount.Route, again accountID: String?) async throws -> String {
+        try await Task.sleep(for: .seconds(1.6))
+        let id = accountID ?? UUID().uuidString
+        calendar.change { accounts in
+            if let index = accounts.firstIndex(where: { $0.id == id }) { return accounts[index].problem = nil }
+            accounts.append(CalendarAccount(
+                id: id, route: route, serviceID: route == .google ? "google-calendar" : "outlook", name: "luiza.prado@example.com",
+                calendars: [.init(id: "\(id)/1", name: L("Pessoal", "Personal"), colorHex: "#33B679")]
+            ))
+        }
+        return id
+    }
+
+    func approvalPage(for route: CalendarAccount.Route) -> URL? { route == .outlook ? URL(string: "https://example.com/approve") : nil }
+    func remove(_ accountID: String) { calendar.change { $0.removeAll { $0.id == accountID } } }
+    func removeAll() { calendar.change { $0.removeAll { $0.route != .mac } } }
 }
 
 public struct DemoPermissions: PermissionsService {

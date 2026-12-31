@@ -10,6 +10,11 @@ public enum HomeScenes {
             // At rest, with the keyboard in another app: no caret, and the keys that bring it.
             scene("home-next-event", HomeSamples.services(events: [HomeSamples.nextCall], captures: HomeSamples.captures)),
             scene("home-later-event", HomeSamples.services(events: [HomeSamples.laterCall])),
+            // Somebody asks whether the person goes: three notches to answer, the one that was given, and one that did not get there.
+            scene("home-invitation", HomeSamples.services(events: [HomeSamples.invitation(.pending)])),
+            scene("home-invitation-answered", HomeSamples.services(events: [HomeSamples.invitation(.tentative)])),
+            scene("home-invitation-failed", HomeSamples.refusing(HomeSamples.invitation(.pending))),
+            scene("home-invitation-mac", HomeSamples.services(events: [HomeSamples.macInvitation])),
             scene("home-free", HomeSamples.services(events: [])),
             scene("home-meeting", HomeSamples.services(live: DemoData.live)),
             scene("home-recording", HomeSamples.services(recordingSince: DemoData.now.addingTimeInterval(-74))),
@@ -129,6 +134,30 @@ private enum HomeSamples {
         )
     }
 
+    static func invitation(_ reply: EventReply) -> CalendarEvent {
+        var event = nextCall
+        event.start += 1200
+        event.end += 1200
+        event.reply = reply
+        return event
+    }
+
+    /// Only the calendar of the Mac can answer it.
+    static var macInvitation: CalendarEvent {
+        var event = laterCall
+        event.awaitsReply = true
+        event.url = URL(filePath: "/System/Applications/Calendar.app")
+        return event
+    }
+
+    static func refusing(_ event: CalendarEvent) -> AppServices {
+        var services = services(events: [event])
+        let desk = CalendarDesk(BrokenCalendar(), permissions: services.permissions)
+        desk.answer(.accepted, to: event)
+        services.calendarDesk = desk
+        return services
+    }
+
     static var laterCall: CalendarEvent {
         CalendarEvent(
             id: "later", title: L("Weekly de design", "Design weekly"),
@@ -181,6 +210,7 @@ private struct BrokenCalendar: CalendarService {
     func events(from start: Date, to end: Date) throws -> [CalendarEvent] { throw Broken() }
     func changes() -> AsyncStream<Void> { AsyncStream { _ in } }
     func addReminder(title: String, notes: String?, due: Date?) throws { throw Broken() }
+    func reply(_ reply: EventReply, to event: CalendarEvent) throws { throw CalendarFailure.tooSlow }
 }
 
 private struct BrokenNotes: NotesRepository {

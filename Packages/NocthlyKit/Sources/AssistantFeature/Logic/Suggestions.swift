@@ -103,7 +103,7 @@ extension Suggestion.Facts {
             if project == nil || meeting?.record.meeting.projectID == project?.id { live = meeting }
             break
         }
-        if await services.permissions.status(of: .calendar) == .granted {
+        if await services.calendarAccess() == .granted {
             events = (try? await services.calendar.events(from: now, to: now.addingTimeInterval(12 * 3600))) ?? []
             if let project {
                 let places = await services.meetingControl.suggestedProjects(for: events)

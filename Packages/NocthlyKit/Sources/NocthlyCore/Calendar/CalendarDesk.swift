@@ -1,8 +1,8 @@
 import Foundation
 import Observation
 
-/// The accounts of the agenda and the one that is being added, for the screens. Adding goes on while the panel is closed:
-/// the person is in System Settings or in the browser.
+/// The accounts of the agenda, the one that is being added and the answers to invitations, for the screens. All of it goes
+/// on while the panel is closed: the person is in System Settings or in the browser.
 @MainActor
 @Observable
 public final class CalendarDesk {
@@ -21,6 +21,7 @@ public final class CalendarDesk {
     public private(set) var phase = Phase.idle
     /// `nil` until they were read.
     public private(set) var accounts: [CalendarAccount]?
+    private var answers: [CalendarEvent.ID: Answer] = [:]
     /// An account arrived. The shell says so when nobody is looking.
     @ObservationIgnored public var onArrival: (CalendarAccount) -> Void = { _ in }
 
@@ -61,9 +62,14 @@ public final class CalendarDesk {
     /// For `.task` of a screen that shows them: it ends with the task.
     public func watch() async {
         let changes = calendar.changes()
+        await look()
+        for await _ in changes { await reload() }
+    }
+
+    /// Asks every account anew.
+    public func look() async {
         await calendar.refresh()
         await reload()
-        for await _ in changes { await reload() }
     }
 
     public func reload() async {
@@ -71,7 +77,54 @@ public final class CalendarDesk {
         if !Task.isCancelled, found != accounts { accounts = found }
     }
 
+    // MARK: Answering
+
+    private struct Answer {
+        var reply: EventReply
+        /// What the calendar said when it was given, and still says until it is asked again.
+        var old: EventReply?
+        var isSending = true
+        var failure: String?
+        var task: Task<Void, Never>?
+    }
+
+    /// What the person just answered, or what the calendar says. `nil` when it cannot be answered here.
+    public func reply(to event: CalendarEvent) -> EventReply? {
+        guard let answer = answers[event.id], answer.failure == nil, event.reply == answer.old else { return event.reply }
+        return answer.reply
+    }
+
+    public func isSending(_ event: CalendarEvent) -> Bool { answers[event.id]?.isSending ?? false }
+
+    /// Why the last answer did not get there.
+    public func failure(of event: CalendarEvent) -> String? { answers[event.id]?.failure }
+
+    /// It is on screen at once. When it does not get there, what was before comes back.
+    public func answer(_ reply: EventReply, to event: CalendarEvent) {
+        guard let old = event.reply, reply != self.reply(to: event) else { return }
+        // One after the other, or the first could get there last.
+        let previous = answers[event.id]?.task
+        let task = Task {
+            await previous?.value
+            guard self.answers[event.id]?.reply == reply else { return }
+            var failure: String?
+            do { try await self.calendar.reply(reply, to: event) } catch { failure = error.localizedDescription }
+            guard self.answers[event.id]?.reply == reply else { return }
+            self.answers[event.id]?.isSending = false
+            self.answers[event.id]?.failure = failure
+        }
+        answers[event.id] = Answer(reply: reply, old: old, task: task)
+    }
+
     // MARK: Adding
+
+    /// One is on its way: the person is in System Settings or in the browser.
+    public var isAdding: Bool {
+        switch phase {
+        case .inSettings, .signingIn: true
+        case .idle, .arrived, .nothingCame, .failed: false
+        }
+    }
 
     /// - Parameter open: opens the page of System Settings.
     public func addToMac(open: (URL) -> Void) {

@@ -52,6 +52,13 @@ public struct CalendarEvent: Codable, Hashable, Identifiable, Sendable {
     }
 }
 
+extension CalendarEvent {
+    /// Somebody asks whether the person goes. It may be answered already.
+    public var isInvitation: Bool { reply != nil || awaitsReply == true }
+    /// Nobody said yet whether the person goes.
+    public var isUnanswered: Bool { reply == .pending || awaitsReply == true }
+}
+
 public protocol CalendarService: Sendable {
     /// Without the calendars that the person hid, and each meeting once. A slow account does not hold the others:
     /// `changes()` tells when its events are here.

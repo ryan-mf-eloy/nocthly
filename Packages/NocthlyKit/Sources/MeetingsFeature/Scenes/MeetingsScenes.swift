@@ -14,6 +14,7 @@ public enum MeetingsScenes {
         [
             scene("meetings-list", Stage()),
             scene("meetings-list-later", Stage(events: Array(MeetingSamples.events.dropFirst()))),
+            scene("meetings-list-invitation", Stage(events: MeetingSamples.invitations)),
             scene("meetings-list-picked", Stage()) { model in if let event = MeetingSamples.events.last { model.list.pick(event) } },
             scene("meetings-list-detected", Stage(control: SampleMeetingControl(call: MeetingSamples.call))),
             scene("meetings-list-live", Stage(control: SampleMeetingControl(current: MeetingSamples.live()))),

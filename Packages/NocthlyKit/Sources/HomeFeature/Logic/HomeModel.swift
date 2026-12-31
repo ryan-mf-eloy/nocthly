@@ -175,7 +175,7 @@ final class HomeModel {
     }
 
     func loadAgenda() async {
-        let status = await services.permissions.status(of: .calendar)
+        let status = await services.calendarAccess()
         guard status == .granted || status == .unknown else {
             agenda = .needsPermission(canAsk: status == .notDetermined)
             return

@@ -85,6 +85,13 @@ public struct AppServices: Sendable {
         get { GuidedPermissions(center: permissionCenter) }
         set { permissionCenter = PermissionCenter(newValue) }
     }
+
+    /// What there is of an agenda to show. An account that was signed in to here needs nothing from the Mac.
+    public func calendarAccess() async -> PermissionStatus {
+        let status = await permissionCenter.service.status(of: .calendar)
+        if status != .granted, await calendar.hasOwnAccounts() { return .granted }
+        return status
+    }
 }
 
 /// Pending approvals, shared between the agent runtime that waits and the UI that answers.

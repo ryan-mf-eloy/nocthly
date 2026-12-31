@@ -456,6 +456,26 @@ struct HomeModelTests {
         #expect(model.results.isEmpty)
     }
 
+    /// An account that was signed in to here needs nothing from the Mac.
+    @Test func theAgendaIsThereWithoutThePermissionOfTheMac() async {
+        struct Nothing: PermissionsService {
+            func status(of kind: PermissionKind) -> PermissionStatus { .notDetermined }
+            func request(_ kind: PermissionKind) -> PermissionStatus { .denied }
+            func openSettings(for kind: PermissionKind) {}
+        }
+        var services = AppServices.demo()
+        services.permissions = Nothing()
+        services.calendar = DemoCalendar(DemoData.events, accounts: [DemoData.calendars[0]])
+        let locked = model(services)
+        await locked.loadAgenda()
+        #expect(locked.agenda == .needsPermission(canAsk: true))
+
+        services.calendar = DemoCalendar(DemoData.events, accounts: [DemoData.calendars[1]])
+        let model = model(services)
+        await model.loadAgenda()
+        #expect(model.agenda == .events(DemoData.events))
+    }
+
     @Test func theNextEventIsNotOneOfAnotherProject() async {
         var services = AppServices.demo()
         services.meetingControl = DemoMeetingControl(live: nil, projects: ["e1": DemoData.launchProjectID, "e3": DemoData.clientProjectID])

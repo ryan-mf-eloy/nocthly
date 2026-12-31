@@ -115,7 +115,7 @@ final class MeetingListModel {
     }
 
     func loadAgenda() async {
-        calendarAccess = await services.permissions.status(of: .calendar)
+        calendarAccess = await services.calendarAccess()
         let interval = AgendaDay.interval(clock: clock)
         // Without access the calendar is simply empty, and the screen says why.
         let all = (try? await services.calendar.events(from: interval.start, to: interval.end)) ?? []

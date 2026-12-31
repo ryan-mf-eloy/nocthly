@@ -12,6 +12,12 @@ private final class Agenda: CalendarService {
     func addReminder(title: String, notes: String?, due: Date?) {}
     func accounts() -> [CalendarAccount] { all.withLock { $0 } }
     func refresh() { refreshes.withLock { $0 += 1 } }
+    let replies = MutexBox<[EventReply]>([])
+    let refusal = MutexBox<CalendarFailure?>(nil)
+    func reply(_ reply: EventReply, to event: CalendarEvent) throws {
+        replies.withLock { $0.append(reply) }
+        if let refusal = refusal.withLock({ $0 }) { throw refusal }
+    }
     func add(_ account: CalendarAccount, silently: Bool = false) {
         all.withLock { $0.append(account) }
         if !silently { broadcaster.send(()) }
@@ -104,6 +110,41 @@ private func account(_ id: String, _ route: CalendarAccount.Route = .mac) -> Cal
         desk.signIn(.outlook)
         try await until { desk.phase != .signingIn(.outlook) }
         #expect(desk.phase == .idle)
+    }
+
+    @Test func anAnswerIsShownAtOnceAndUntilTheCalendarSaysTheSame() async throws {
+        let agenda = Agenda(), desk = desk(agenda)
+        var event = CalendarEvent(id: "e", title: "", start: .now, end: .now, reply: .pending)
+        #expect(desk.reply(to: event) == .pending)
+        desk.answer(.accepted, to: event)
+        #expect(desk.reply(to: event) == .accepted && desk.isSending(event))
+        // The last one is the one that counts, and it gets there last.
+        desk.answer(.tentative, to: event)
+        try await until { !desk.isSending(event) }
+        #expect(agenda.replies.withLock { $0.last } == .tentative)
+        #expect(desk.reply(to: event) == .tentative)
+        // Changed somewhere else later on.
+        event.reply = .declined
+        #expect(desk.reply(to: event) == .declined)
+        // What nobody can answer here stays as it is.
+        event.reply = nil
+        desk.answer(.accepted, to: event)
+        #expect(desk.reply(to: event) == nil)
+    }
+
+    @Test func anAnswerThatFailedPutsTheOldOneBackAndSaysWhy() async throws {
+        let agenda = Agenda(), desk = desk(agenda), event = CalendarEvent(id: "e", title: "", start: .now, end: .now, reply: .accepted)
+        agenda.refusal.withLock { $0 = .tooSlow }
+        desk.answer(.declined, to: event)
+        try await until { !desk.isSending(event) }
+        #expect(desk.reply(to: event) == .accepted)
+        #expect(desk.failure(of: event) == CalendarFailure.tooSlow.errorDescription)
+
+        agenda.refusal.withLock { $0 = nil }
+        desk.answer(.declined, to: event)
+        #expect(desk.failure(of: event) == nil)
+        try await until { !desk.isSending(event) }
+        #expect(desk.reply(to: event) == .declined)
     }
 
     @Test func thePageOfTheMacHasAnotherAddress() throws {
