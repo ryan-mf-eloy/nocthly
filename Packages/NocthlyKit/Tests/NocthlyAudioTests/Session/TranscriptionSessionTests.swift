@@ -149,6 +149,7 @@ struct TranscriptionSessionTests {
             await FakeCapture.untilCancelled()
         }
         let meeting = Meeting(capture)
+        while capture.opened.withLock({ $0.isEmpty }) { try await Task.sleep(for: .milliseconds(2)) }
         try await Task.sleep(for: .milliseconds(50))
         #expect(capture.opened.withLock { $0 } == [.me])
         gate.continuation.yield()

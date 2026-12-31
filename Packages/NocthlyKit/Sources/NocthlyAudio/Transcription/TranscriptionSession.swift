@@ -169,7 +169,9 @@ actor TranscriptionSession {
     private func start(_ id: AudioSource) {
         guard let ring = sources[id]?.ring else { return }
         let report: @Sendable (CaptureEvent) -> Void = { event in
-            Task { await self.handle(event, from: id) }
+            // Read here: what is heard until the task runs already belongs to the meeting.
+            let time = MeetingClock.hostTime
+            Task { await self.handle(event, from: id, at: time) }
         }
         sources[id]?.capture = Task { [capture] in
             do {
@@ -181,14 +183,14 @@ actor TranscriptionSession {
         }
     }
 
-    private func handle(_ event: CaptureEvent, from id: AudioSource) {
+    private func handle(_ event: CaptureEvent, from id: AudioSource, at time: UInt64) {
         guard !isStopping else { return }
         if id == .me {
             if event == .opening { limitMicrophoneLead() } else { settleMicrophone() }
         }
         if event == .started, !isListening {
             isListening = true
-            listeningOffset.withLock { $0 = clock.seconds(atHostTime: MeetingClock.hostTime) }
+            listeningOffset.withLock { $0 = clock.seconds(atHostTime: time) }
             emit(.listening)
         }
         if event != .opening { warn(event.warning, about: .capture(id)) }

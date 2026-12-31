@@ -117,12 +117,13 @@ struct NotesMirrorTests {
 
     @Test func externalEditsUpdateTheNote() async throws {
         let note = try await mirrored("Plano\num")
+        let now = Date()
         try folder.write("---\ntags: [x]\nnocthly_id: \(note.id)\n---\nPlano novo\ndois\n", to: "Plano.md", age: 10)
         let report = try await mirror.sync()
         #expect(report.imported == 1 && report.written == 0)
         let updated = try #require(try await notes.note(id: note.id))
         #expect(updated.body == "Plano novo\ndois")
-        #expect(abs(updated.updatedAt.timeIntervalSinceNow + 10) < 5)
+        #expect(abs(updated.updatedAt.timeIntervalSince(now) + 10) < 5)
         #expect(folder.files == ["Plano.md"], "the file is not renamed while another app has it open")
 
         // The other app's fields survive the app's next edit, which also applies the name.
@@ -134,11 +135,12 @@ struct NotesMirrorTests {
 
     @Test func importsFilesThatCarryAnID() async throws {
         let id = UUID()
+        let now = Date()
         try folder.write(document(id, "Nota de outro Mac"), to: "sub/pasta/qualquer nome.md", age: 100)
         #expect(try await mirror.sync().imported == 1)
         let note = try #require(try await notes.note(id: id))
         #expect(note.body == "Nota de outro Mac")
-        #expect(abs(note.updatedAt.timeIntervalSinceNow + 100) < 5)
+        #expect(abs(note.updatedAt.timeIntervalSince(now) + 100) < 5)
         #expect(note.createdAt <= note.updatedAt)
     }
 

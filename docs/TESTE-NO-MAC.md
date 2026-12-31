@@ -1,0 +1,77 @@
+# Teste no Mac
+
+O CI compila, testa e fotografa o app em um Mac virtual. Ele não tem notch, microfone, chamadas, suas contas nem tela de 120 Hz. Este roteiro cobre o que só um Mac de verdade mostra. Reserve cerca de 40 minutos.
+
+Para cada item, anote **ok**, **falhou** (com o que apareceu) ou **não testei**. O que passar vira `pronto` no [ROADMAP](ROADMAP.md).
+
+## Antes
+
+1. Baixe `Nocthly.app.zip` do CI (aba Actions, execução mais recente, artefato `app`) ou abra `Nocthly.xcodeproj` no Xcode 26 e rode.
+2. Baixado do CI, o app não é notarizado. Abra uma vez, depois vá em Ajustes do Sistema > Privacidade e Segurança > **Abrir Mesmo Assim**.
+3. Para as permissões não serem pedidas de novo a cada versão, assine com um certificado seu: `scripts/make-signing-cert.sh` explica e cria um.
+
+## 1. Notch (5 min)
+
+- [ ] Fechado, não dá para distinguir o app do notch: sem borda, sem sombra, sem linha cinza embaixo.
+- [ ] `⌃⌥N` abre na hora e fecha igual. Aperte várias vezes seguidas, no meio da animação: ela muda de direção sem pular.
+- [ ] A animação é lisa a 120 Hz, no fundo preto e no gradiente (Ajustes > Aparência).
+- [ ] Digitando em outro app, abrir o painel não tira o app da frente, e fechar devolve o cursor ao mesmo lugar.
+- [ ] Cliques fora do painel chegam ao app de trás. Clique ao lado do notch fechado também chega à barra de menus.
+- [ ] Com um monitor externo: aparece na tela certa, e desconectar o cabo com o painel aberto não o perde.
+- [ ] Em tela cheia (vídeo, apresentação) o painel abre por cima e some ao fechar.
+- [ ] `⌃⌥⌘N` esconde tudo na hora.
+
+## 2. Ocultação (8 min)
+
+- [ ] Ajustes > Privacidade > Verificar agora. Anote o resultado e a versão do macOS.
+- [ ] Zoom: compartilhe a **tela inteira**, abra o painel, e confira em outro aparelho que ele não aparece. Repita compartilhando só uma janela.
+- [ ] O mesmo no Google Meet (Chrome e Safari) e no Microsoft Teams.
+- [ ] `⌘⇧3`, `⌘⇧5` com gravação e o QuickTime não mostram o painel.
+- [ ] Durante o compartilhamento: abra menus, confirmações, o editor de notas e a barra de busca. Nada disso aparece.
+- [ ] Um seletor de arquivo (Ajustes > Notas > Pasta) avisa antes de abrir durante a reunião.
+- [ ] Os pontos laranja e roxo do macOS continuam visíveis. É esperado: nenhum app pode escondê-los.
+
+## 3. Reunião (10 min)
+
+Faça uma chamada com outra pessoa, ou com você em outro aparelho, e **avise que está transcrevendo**.
+
+- [ ] Ao entrar na chamada, o Nocthly percebe e pergunta. Nada é ouvido antes de você confirmar.
+- [ ] As permissões de Microfone e de Áudio do Sistema aparecem uma vez, com o motivo.
+- [ ] Você e as outras pessoas aparecem separados na transcrição, em até uns 2 segundos.
+- [ ] Alguém diz o seu nome com uma pergunta: o aviso cai do notch com uma sugestão de resposta.
+- [ ] O botão de imagem guarda a janela da reunião, sem o Nocthly.
+- [ ] Encerrar gera resumo, decisões e tarefas. Uma tarefa vira lembrete no app Lembretes.
+- [ ] Trocar de fone no meio da chamada não para a transcrição.
+- [ ] Português e inglês misturados: teste o motor multilíngue (Ajustes > Reuniões; baixa cerca de 860 MB).
+
+## 4. IA e contas (8 min)
+
+- [ ] Chave de API: cole, pergunte algo, veja a resposta correr. A chave aparece só como "configurada".
+- [ ] `claude`, `codex` ou `agy` instalados e logados: aparecem como prontos e respondem. O uso conta na sua assinatura.
+- [ ] Sem login, o app mostra o comando para o Terminal, e nunca uma tela de login própria.
+- [ ] "Crie um lembrete para amanhã às 9h" pede aprovação antes.
+- [ ] Notion, Granola, Linear e Higgsfield: um clique, login no navegador, volta sozinho. Pergunte algo que esteja lá e veja o widget.
+- [ ] Um servidor customizado e o Obsidian (plugin Local REST API), se você usa.
+
+## 5. Notas e capturas (6 min)
+
+- [ ] Digite, use `/`, `[[`, `⌘B`, cole uma imagem, marque uma tarefa. Acentos e o teclado de emoji funcionam.
+- [ ] Feche o painel no meio de uma frase e abra de novo: nada se perdeu.
+- [ ] Espelho em uma pasta do Obsidian: editar de um lado aparece do outro.
+- [ ] `⌃⌥4`: área, janela (espaço) e tela. Desenhe, desfoque, copie, salve.
+- [ ] `⌃⌥5`: grave 10 segundos com microfone e áudio do sistema, corte o começo, confira o som.
+
+## 6. Leveza (3 min)
+
+- [ ] Monitor de Atividade, com o notch fechado por alguns minutos: CPU perto de 0%, memória abaixo de 150 MB.
+- [ ] Para medir melhor, no Terminal:
+
+```bash
+NOCTHLY_PERF=1 /Applications/Nocthly.app/Contents/MacOS/Nocthly
+```
+
+Mostra o tempo de abertura, o maior intervalo entre quadros, a CPU e a memória, e fecha o app.
+
+## O que mandar de volta
+
+A lista marcada, a versão do macOS, o modelo do Mac e, para o que falhou, uma foto da tela com o celular (uma captura de tela não mostraria o painel).
