@@ -87,7 +87,11 @@ nonisolated enum WidgetActionText {
         case .accept, .maybe, .decline:
             guard let calendar = arguments["calendarId"]?.stringValue, calendar != "primary" else { return [] }
             return [calendar]
-        case .comment, .close, .reopen, .assignToMe, .setStatus, .archive, .trash: return []
+        case .assignToMe:
+            // The list replaces the one that is there. Some services only have numbers for people.
+            let people = (arguments["assignees"]?.arrayValue ?? []).compactMap(\.stringValue).filter { $0.contains(where: \.isLetter) }
+            return people.count > 1 ? [L("responsáveis: \(people.joined(separator: ", "))", "assignees: \(people.joined(separator: ", "))")] : []
+        case .comment, .close, .reopen, .setStatus, .archive, .trash: return []
         }
     }
 

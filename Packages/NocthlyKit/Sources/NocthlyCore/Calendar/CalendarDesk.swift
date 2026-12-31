@@ -21,7 +21,7 @@ public final class CalendarDesk {
     public private(set) var phase = Phase.idle
     /// `nil` until they were read.
     public private(set) var accounts: [CalendarAccount]?
-    private var answers: [CalendarEvent.ID: Answer] = [:]
+    private var answers: [CalendarEvent.Invitation: Answer] = [:]
     /// An account arrived. The shell says so when nobody is looking.
     @ObservationIgnored public var onArrival: (CalendarAccount) -> Void = { _ in }
 
@@ -90,30 +90,30 @@ public final class CalendarDesk {
 
     /// What the person just answered, or what the calendar says. `nil` when it cannot be answered here.
     public func reply(to event: CalendarEvent) -> EventReply? {
-        guard let answer = answers[event.id], answer.failure == nil, event.reply == answer.old else { return event.reply }
+        guard let answer = answers[event.invitation], answer.failure == nil, event.reply == answer.old else { return event.reply }
         return answer.reply
     }
 
-    public func isSending(_ event: CalendarEvent) -> Bool { answers[event.id]?.isSending ?? false }
+    public func isSending(_ event: CalendarEvent) -> Bool { answers[event.invitation]?.isSending ?? false }
 
     /// Why the last answer did not get there.
-    public func failure(of event: CalendarEvent) -> String? { answers[event.id]?.failure }
+    public func failure(of event: CalendarEvent) -> String? { answers[event.invitation]?.failure }
 
     /// It is on screen at once. When it does not get there, what was before comes back.
     public func answer(_ reply: EventReply, to event: CalendarEvent) {
         guard let old = event.reply, reply != self.reply(to: event) else { return }
         // One after the other, or the first could get there last.
-        let previous = answers[event.id]?.task
+        let previous = answers[event.invitation]?.task
         let task = Task {
             await previous?.value
-            guard self.answers[event.id]?.reply == reply else { return }
+            guard self.answers[event.invitation]?.reply == reply else { return }
             var failure: String?
             do { try await self.calendar.reply(reply, to: event) } catch { failure = error.localizedDescription }
-            guard self.answers[event.id]?.reply == reply else { return }
-            self.answers[event.id]?.isSending = false
-            self.answers[event.id]?.failure = failure
+            guard self.answers[event.invitation]?.reply == reply else { return }
+            self.answers[event.invitation]?.isSending = false
+            self.answers[event.invitation]?.failure = failure
         }
-        answers[event.id] = Answer(reply: reply, old: old, task: task)
+        answers[event.invitation] = Answer(reply: reply, old: old, task: task)
     }
 
     // MARK: Adding
@@ -142,7 +142,8 @@ public final class CalendarDesk {
                 let id = try await own.signIn(route, again: accountID)
                 guard !Task.isCancelled else { return }
                 await self.reload()
-                guard let account = self.accounts?.first(where: { $0.id == id }) else { return self.phase = .idle }
+                // One that still does not work says why on its own line.
+                guard let account = self.accounts?.first(where: { $0.id == id }), account.problem == nil else { return self.phase = .idle }
                 await self.celebrate(account)
             } catch {
                 guard !Task.isCancelled else { return }
@@ -187,7 +188,7 @@ public final class CalendarDesk {
         }
         var count = 0, absences = 0
         for await isTime in beats {
-            if isTime { await calendar.refresh() }
+            if isTime { await calendar.refreshMac() }
             let found = await calendar.accounts()
             guard !Task.isCancelled else { return }
             if found != accounts { accounts = found }

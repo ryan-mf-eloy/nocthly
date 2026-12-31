@@ -26,7 +26,7 @@ struct WorkView: View {
             }
             ForEach(work.tools) { tool in
                 if let widget = tool.widget {
-                    WidgetView(widget: widget, id: tool.id, onOpen: onOpen).transition(.opacity.combined(with: .offset(y: 6)))
+                    WidgetView(widget: widget, id: tool.id, date: tool.finishedAt, onOpen: onOpen).transition(.opacity.combined(with: .offset(y: 6)))
                 }
                 if let change = tool.memoryChange, let memories {
                     MemoryLine(change: change, memories: memories).transition(.opacity.combined(with: .offset(y: 6)))

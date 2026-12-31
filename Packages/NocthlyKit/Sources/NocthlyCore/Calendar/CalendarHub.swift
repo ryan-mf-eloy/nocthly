@@ -34,6 +34,7 @@ public actor CalendarHub: CalendarService {
         var areAccountsLate = false
     }
 
+    private let mac: (any CalendarSources)?
     private let own: [any CalendarSources]
     private let lists: [any CalendarSources]
     private let patience: Duration
@@ -44,7 +45,7 @@ public actor CalendarHub: CalendarService {
 
     private var shelves: [String: Shelf] = [:]
     /// When the person declined an event here. It stays a while, so that they can see it and change their mind.
-    private var declined: [CalendarEvent.ID: Date] = [:]
+    private var declined: [CalendarEvent.Invitation: Date] = [:]
     private var listening: [Task<Void, Never>] = []
 
     /// - Parameters:
@@ -56,6 +57,7 @@ public actor CalendarHub: CalendarService {
         hidden: @escaping @Sendable () -> Set<String>, now: @escaping @Sendable () -> Date = { .now },
         remind: @escaping @Sendable (String, String?, Date?) async throws -> Void
     ) {
+        self.mac = mac
         self.own = own
         lists = (mac.map { [$0] } ?? []) + own
         self.patience = patience
@@ -94,7 +96,7 @@ public actor CalendarHub: CalendarService {
         declined = declined.filter { $0.value > limit }
         return EventJoin.joined(events.filter { event in
             event.touches(start, end) && !(event.calendarID.map(question.hidden.contains) ?? false)
-        }).filter { $0.reply != .declined || declined[$0.id] != nil }
+        }).filter { $0.reply != .declined || declined[$0.invitation] != nil }
     }
 
     /// Whole days, so that what was read for one screen serves the next one.
@@ -224,6 +226,8 @@ public actor CalendarHub: CalendarService {
         for list in lists { await list.refresh() }
     }
 
+    public func refreshMac() async { await mac?.refresh() }
+
     public func hasOwnAccounts() async -> Bool {
         for list in own where await !list.sources().isEmpty { return true }
         return false
@@ -260,7 +264,7 @@ public actor CalendarHub: CalendarService {
             guard let place = shelves[id]?.answers[index].events.firstIndex(where: { $0.id == event.id }) else { continue }
             shelves[id]?.answers[index].events[place].reply = reply
         }
-        declined[event.id] = reply == .declined ? now() : nil
+        declined[event.invitation] = reply == .declined ? now() : nil
         broadcaster.send(())
     }
 
@@ -299,6 +303,14 @@ public actor CalendarHub: CalendarService {
 }
 
 extension CalendarEvent {
+    /// Google gives the same `id` to the copies of every guest, and here two of the guests can be the person.
+    struct Invitation: Hashable {
+        var account: String?
+        var event: CalendarEvent.ID
+    }
+
+    var invitation: Invitation { Invitation(account: accountID, event: id) }
+
     /// One that ends when the period starts is not in it, unless it lasts no time.
     func touches(_ start: Date, _ end: Date) -> Bool { self.start < end && (self.end > start || (self.start == self.end && self.start >= start)) }
 }

@@ -161,6 +161,27 @@ struct CallDetailsTests {
         listening.cancel()
     }
 
+    /// What it says later still names the call, and the call that comes back is the same.
+    @Test func aSlowCalendarIsHeardLater() async {
+        let (gate, open) = AsyncStream.makeStream(of: Void.self)
+        let meet = event("Revisão", link: "https://meet.google.com/abc-defg-hij")
+        let isOpen = MutexBox(false)
+        let studio = Studio(calendar: FakeCalendar(items: [meet], wait: { if !isOpen.withLock({ $0 }) { for await _ in gate {} } }))
+        let listening = await listen(to: studio)
+        studio.detector.detect(Self.chrome)
+        await eventually("the call") { await studio.control.activeCall == Self.chrome }
+        async let first = studio.control.details(of: Self.chrome)
+        await studio.clock.waitForSleeper(in: 1)
+        await studio.clock.advance(by: 1)
+        #expect(await first == CallDetails(call: Self.chrome))
+        isOpen.withLock { $0 = true }
+        open.finish()
+        await eventually("its name") { await studio.control.details(of: Self.chrome).call.appName == "Google Meet" }
+        await leave(studio)
+        #expect(await arrive(Self.chrome, in: studio).isReturning)
+        listening.cancel()
+    }
+
     @Test func theMeetingIsNamedAfterTheServiceAndNotTheBrowser() async throws {
         let studio = Studio(calendar: FakeCalendar(items: [event("Revisão", link: "https://meet.google.com/abc-defg-hij")]))
         let listening = await listen(to: studio)

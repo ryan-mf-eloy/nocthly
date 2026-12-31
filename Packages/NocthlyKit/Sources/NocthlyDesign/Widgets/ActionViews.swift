@@ -20,7 +20,7 @@ struct ActionPanel: View {
 
     var body: some View {
         if let desk, let thing {
-            let place = source.place(of: thing), actions = desk.actions(actions), deed = desk.lastDeed(at: place), draft = desk.drafts[place]
+            let place = source.place(of: thing), actions = desk.actions(actions), deed = desk.lastDeed(at: place, since: source.date), draft = desk.drafts[place]
             if draft != nil || !actions.isEmpty || deed != nil {
                 VStack(alignment: .leading, spacing: 0) {
                     if let draft {
@@ -214,12 +214,12 @@ private struct ConfirmView: View {
                 NButton(confirmation, kind: .primary, isLoading: draft.stage == .working) { confirm() }
                     .disabled(!draft.canGo && draft.stage != .working)
             }
-            if draft.stage == .working {
-                if desk?.isWaiting(draft) == true {
-                    Text(L("Falta permitir, logo abaixo", "Waiting for your approval below")).nText(.caption, NTheme.textSecondary).transition(.opacity)
-                }
-            } else {
-                if draft.stage == .asking, !isChoice { AskingMark() }
+            let isWaiting = [.working, .asking].contains(draft.stage) && desk?.isWaiting(draft) == true
+            if isWaiting {
+                Text(L("Falta permitir, logo abaixo", "Waiting for your approval below")).nText(.caption, NTheme.textSecondary).transition(.opacity)
+            }
+            if draft.stage != .working {
+                if draft.stage == .asking, !isChoice, !isWaiting { AskingMark() }
                 if case .failed = draft.stage, let url, LinkPolicy.allows(url) {
                     NButton(L("Abrir no \(source.name)", "Open in \(source.name)"), symbol: "arrow.up.right", kind: .secondary) { onOpen(url) }
                 }
@@ -280,10 +280,10 @@ struct ActionRow<Content: View>: View {
     @Environment(\.nWidgetSource) private var source
 
     var body: some View {
-        if let desk, let place, !desk.actions(row.openActions).isEmpty || desk.drafts[place] != nil || desk.lastDeed(at: place) != nil {
+        if let desk, let place, !desk.actions(row.openActions).isEmpty || desk.drafts[place] != nil || desk.lastDeed(at: place, since: source.date) != nil {
             let isOpen = desk.unfolded.contains(place)
             // A task shows by its state what was done to it. A mail or a page has nothing that would.
-            let done = isOpen || row.issue != nil ? nil : desk.lastDeed(at: place)
+            let done = isOpen || row.issue != nil ? nil : desk.lastDeed(at: place, since: source.date)
             VStack(alignment: .leading, spacing: 0) {
                 StatefulButton { desk.toggle(place) } label: {
                     content().padding(.vertical, padding).frame(maxWidth: .infinity, minHeight: NTheme.Space.row, alignment: .leading)
@@ -361,7 +361,7 @@ struct InvitationList: View {
     private func isAsking(_ event: CalendarEvent) -> Bool {
         guard let desk else { return false }
         let place = source.place(of: event.id)
-        if desk.drafts[place] != nil || desk.lastDeed(at: place) != nil { return true }
+        if desk.drafts[place] != nil || desk.lastDeed(at: place, since: source.date) != nil { return true }
         return (event.reply == .pending || events.count == 1) && !desk.actions(event.openActions).isEmpty
     }
 }

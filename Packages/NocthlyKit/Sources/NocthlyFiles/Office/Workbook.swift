@@ -88,8 +88,14 @@ struct Workbook {
                         continue
                     }
                     used.insert(column)
-                    row[column] = shown
+                    row[column] = String(shown.prefix(limit))
                     size += shown.utf8.count + 3
+                    // One row alone can point many times to the same long text.
+                    if size > limit {
+                        isPartial = true
+                        rows.append(row)
+                        break reading
+                    }
                 case "row":
                     if !row.isEmpty { rows.append(row) }
                     // The empty cells of a wide table count too.

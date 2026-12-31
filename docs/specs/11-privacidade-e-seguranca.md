@@ -61,7 +61,7 @@ Todo app que o CI e o `release.sh` geram tem o runtime protegido da Apple, com o
 
 ## Permissões do macOS
 
-Microfone, áudio do sistema, gravação de tela, calendário, lembretes, o drive em que a pessoa escolheu guardar os arquivos, a leitura do que outros apps copiam (só com os copiados ligados, e se o macOS perguntar) e, só no caminho oficial do player, Automação do Música, do Spotify, do TV, do QuickTime Player ou do VLC, cada uma pedida quando o recurso é usado. Nenhuma é obrigatória. O guia lê só a posição da janela dos Ajustes do Sistema, que é pública: não usa Acessibilidade, não clica por ninguém e some enquanto uma senha é pedida.
+Microfone, áudio do sistema, gravação de tela, calendário, lembretes, o drive em que a pessoa escolheu guardar os arquivos, as pastas Mesa, Documentos e Downloads (só para um arquivo anexado ou dado como conhecimento que esteja nelas), a leitura do que outros apps copiam (só com os copiados ligados, e se o macOS perguntar) e, só no caminho oficial do player, Automação do Música, do Spotify, do TV, do QuickTime Player ou do VLC, cada uma pedida quando o recurso é usado. Nenhuma é obrigatória. O guia lê só a posição da janela dos Ajustes do Sistema, que é pública: não usa Acessibilidade, não clica por ninguém e some enquanto uma senha é pedida.
 
 ## Consentimento em reuniões
 
@@ -69,7 +69,7 @@ Confirmação por reunião, indicador visível para a pessoa, texto de aviso pro
 
 ## Levar embora
 
-Ajustes > Privacidade > "Exportar tudo" escreve, em uma pasta nova no lugar que a pessoa escolher, as reuniões, notas, conversas, copiados, projetos e o que o assistente sabe em Markdown e JSON. Do conhecimento vai o texto que foi lido; os arquivos são da pessoa e continuam onde estão. As chaves nunca vão. Se falhar, nada fica na pasta.
+Ajustes > Privacidade > "Exportar tudo" escreve, em uma pasta nova no lugar que a pessoa escolher, as reuniões, notas, conversas, copiados, projetos e o que o assistente sabe em Markdown e JSON. Do conhecimento vão a lista e os textos que a pessoa escreveu; arquivos e pastas são dela e continuam onde estão. As chaves nunca vão. Se falhar, nada fica na pasta.
 
 ## Apagar
 

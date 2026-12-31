@@ -104,7 +104,7 @@ struct ComposerView: View {
 
     private func use(_ key: NFieldKey) -> Bool {
         guard key == .escape, thread.isEditing else { return false }
-        thread.endEditing()
+        session.cancelEditing(thread)
         return true
     }
 
@@ -152,7 +152,7 @@ struct ComposerView: View {
                 .accessibilityHidden(true)
             Text(L("Editando a pergunta", "Editing the question")).nText(.caption, NTheme.textSecondary)
             Spacer(minLength: 0)
-            NButton(L("Cancelar", "Cancel"), kind: .ghost, size: .small) { thread.endEditing() }
+            NButton(L("Cancelar", "Cancel"), kind: .ghost, size: .small) { session.cancelEditing(thread) }
         }
     }
 

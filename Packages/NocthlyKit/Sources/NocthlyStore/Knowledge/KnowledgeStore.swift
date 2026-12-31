@@ -145,10 +145,11 @@ public actor KnowledgeStore: KnowledgeService {
             let sources = ((try? await sources(in: nil)) ?? []).filter { $0.kind != .text }
             // What was just added is what the person is looking at.
             for source in sources.filter({ $0.state == .waiting }) + sources.filter({ $0.state != .waiting }) { await read(source) }
-        }
-        if hasLeftovers {
-            hasLeftovers = false
-            await database.forgetWords(in: "passage_search")
+            // It takes a while with much knowledge, and something can be added meanwhile.
+            if hasLeftovers, !isAskedAgain {
+                hasLeftovers = false
+                await database.forgetWords(in: "passage_search")
+            }
         }
         lastLook = now()
         reading = nil
@@ -182,7 +183,8 @@ public actor KnowledgeStore: KnowledgeService {
         let total = contents.files.count
         if !changed.isEmpty { await set(.reading(done: total - changed.count, total: total), of: source) }
         for (index, file) in changed.enumerated() {
-            let room = limits.passages - ((try? await passageCount(of: source.id)) ?? 0)
+            // The new passages take the place of those the file had.
+            let room = limits.passages - ((try? await passageCount(of: source.id, without: known[file.path]?.key)) ?? 0)
             var (passages, problem) = await passages(of: file, in: source)
             if problem == nil, passages.count > room { (passages, problem) = ([], .tooLarge) }
             if known[file.path] != nil { hasLeftovers = true }
@@ -243,9 +245,11 @@ public actor KnowledgeStore: KnowledgeService {
         }
     }
 
-    private func passageCount(of id: UUID) async throws -> Int {
+    private func passageCount(of id: UUID, without file: Int64?) async throws -> Int {
         try await database.read { db in
-            try Int.fetchOne(db, sql: "SELECT count(*) FROM passage WHERE fileID IN (SELECT pk FROM knowledge_file WHERE sourceID = ?)", arguments: [id]) ?? 0
+            try Int.fetchOne(db, sql: """
+                SELECT count(*) FROM passage WHERE fileID IN (SELECT pk FROM knowledge_file WHERE sourceID = ?1 AND pk IS NOT ?2)
+                """, arguments: [id, file]) ?? 0
         }
     }
 

@@ -64,11 +64,17 @@ public final class WidgetActions: WidgetActing {
     private func run(
         _ tool: String, _ arguments: JSONValue, of action: WidgetAction, in conversationID: UUID?, isReadOnly: Bool
     ) async throws -> ToolResult {
+        guard await isSameAccount(action) else { throw WidgetActionError.unavailable }
         let scope = ToolScope(conversationID: conversationID, isReadOnly: isReadOnly, project: try await project(of: conversationID))
         return try await tools.perform(tool, of: action.connectionID, with: arguments, in: scope) { [self] tool in
-            // An approval takes its time, and the project can change meanwhile.
+            // An approval takes its time, and the account or the project can change meanwhile.
+            guard await isSameAccount(action) else { return false }
             do { return try await project(of: conversationID)?.allows(tool) ?? true } catch { return false }
         }
+    }
+
+    private func isSameAccount(_ action: WidgetAction) async -> Bool {
+        await connections.currentStates().contains { $0.id == action.connectionID && $0.config.toolKey == action.toolKey }
     }
 
     /// `nil` when nothing limits the conversation.

@@ -25,6 +25,17 @@ struct ConversationStoreTests {
         #expect(try await store.conversation(id: UUID()) == nil)
     }
 
+    @Test func aConversationThatHadNotesNeverForgetsIt() async throws {
+        var conversation = Conversation(title: "Reunião", updatedAt: .day(1))
+        try await store.save(conversation)
+        #expect(try await store.conversation(id: conversation.id)?.hasNotes == false)
+        conversation.hasNotes = true
+        try await store.save(conversation)
+        conversation.hasNotes = false
+        try await store.save(conversation)
+        #expect(try await store.conversation(id: conversation.id)?.hasNotes == true)
+    }
+
     @Test func rewindForgetsTheEndOfAConversation() async throws {
         let conversation = Conversation(title: "Plano", updatedAt: .day(1), backendSessionID: "s1")
         let other = Conversation(updatedAt: .day(1), backendSessionID: "s2")

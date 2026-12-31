@@ -18,6 +18,8 @@ struct Thing: Sendable {
     var facts: [Fact: JSONValue]
     /// The ways to merge that the repository has, when it says so.
     var merges: Set<String>?
+    /// What the result itself says there is no use for.
+    var useless: Set<WidgetAction.Kind> = []
 }
 
 /// One way to do something to a kind of thing: the tool, and what goes in each of its arguments.
@@ -232,6 +234,7 @@ extension ActionRule {
     /// The action as this server takes it, or `nil` when it does not.
     /// - Parameter tools: those of the connection that may be used now, by the server's names.
     func action(on thing: Thing, tools live: [String: ToolDescriptor], connection: ConnectionConfig) -> WidgetAction? {
+        guard !thing.useless.contains(kind) else { return nil }
         if case .author? = asks?.subject, let author = thing.facts[.author]?.stringValue, let account = connection.account,
             account.lowercased().drop(while: { $0 == "@" }) == author.lowercased() {
             return nil
@@ -269,8 +272,8 @@ extension ActionRule {
         // person confirms there, and here the person confirms too.
         if connection.catalogID == "github", tool.appResourceURI != nil { filled = filled.setting(true, at: "_ui_submitted") }
         return WidgetAction(
-            kind: kind, connectionID: connection.id, tool: name, arguments: filled, input: input, thing: thing.id, name: thing.name,
-            question: question
+            kind: kind, connectionID: connection.id, toolKey: connection.toolKey, tool: name, arguments: filled, input: input, thing: thing.id,
+            name: thing.name, question: question
         )
     }
 

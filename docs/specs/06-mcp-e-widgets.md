@@ -137,7 +137,7 @@ O que dá para fazer com a coisa que está na tela, ali mesmo: aprovar um pull r
 | Notion | página | comentar |
 | Slack | conversa | responder ali |
 
-**Quando existe.** `ActionRules` é uma tabela por serviço: para cada tipo de coisa, os nomes que a ferramenta pode ter e de onde sai cada argumento. A ação só aparece se a conexão tem a ferramenta agora, se o esquema dela aceita esses argumentos, se a pessoa não a bloqueou e se o estado permite (ninguém aprova o próprio pull request, reabre o que está aberto ou mescla um rascunho). Isso é decidido quando o cartão é desenhado, outra vez a cada mudança da conexão, e outra vez ao rodar. Uma conversa antiga de uma conexão que sumiu continua legível, sem ações.
+**Quando existe.** `ActionRules` é uma tabela por serviço: para cada tipo de coisa, os nomes que a ferramenta pode ter e de onde sai cada argumento. A ação só aparece se a conexão tem a ferramenta agora, se o esquema dela aceita esses argumentos, se a pessoa não a bloqueou e se o estado permite (ninguém aprova o próprio pull request, reabre o que está aberto ou mescla um rascunho). Rodar o CI de novo aparece quando algo falhou ou quando o serviço não diz como foram as verificações; nesse caso fica por último, e a pergunta ao serviço diz se há o que rodar. A ação guarda a chave das ferramentas da conta (`toolKey`): se outra pessoa entrou na mesma conexão, o cartão antigo não age. Isso é decidido quando o cartão é desenhado, outra vez a cada mudança da conexão, e outra vez ao rodar. Uma conversa antiga de uma conexão que sumiu continua legível, sem ações.
 
 **O que vai.** `Things` lê a identidade nos dados do resultado (dono, repositório, número, commit, conversa, agenda) e nunca no `Row.id`, que pode ter sufixo. Falta algo, como os status possíveis, quem é a pessoa, o último e-mail ou o commit de uma linha de lista: a ação leva uma `question` a uma ferramenta que só lê, feita quando a pessoa abre a ação. Mesclar leva o commit visto, e o GitHub recusa se alguém enviou outro no meio.
 
@@ -145,7 +145,7 @@ O que dá para fazer com a coisa que está na tela, ali mesmo: aprovar um pull r
 
 **Aprovação.** O clique na confirmação é a aprovação de uma ferramenta que escreve. A que o servidor marca como destrutiva, e a que a pessoa pôs em "Perguntar", passam também pela `ApprovalQueue`: o cartão mostra que falta permitir, e o pedido usa as mesmas palavras do cartão. Tudo passa por `ToolHub.perform`: esquema, política, projeto da conversa e tamanho valem como para o modelo. Nada do conteúdo do cartão dispara uma ação.
 
-**Depois.** Cada ação feita vira um `WidgetDeed`, guardado com a conversa, apagado e exportado com ela. Os cartões são redesenhados com o que já foi feito, e o modelo recebe a lista junto da próxima mensagem da pessoa, como dado: o que foi feito, quando, em qual conta e por quem.
+**Depois.** Cada ação feita vira um `WidgetDeed`, guardado com a conversa, apagado e exportado com ela. Os cartões são redesenhados com o que foi feito depois da resposta que os trouxe (o de uma resposta mais nova já mostra como as coisas estão), e o modelo recebe a lista junto da próxima mensagem da pessoa, como dado: o que foi feito, quando, em qual conta e por quem.
 
 Fora da lista: o que não tem ferramenta confirmada na documentação do serviço ou no esquema. No Slack, resultados de busca não têm ações, porque o canal só vem dentro do texto.
 

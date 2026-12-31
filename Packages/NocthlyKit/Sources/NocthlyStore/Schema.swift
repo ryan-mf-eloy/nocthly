@@ -240,6 +240,8 @@ enum Schema {
         END;
         """
     private static let version4 = """
+        -- Nobody knows it of the conversations from before.
+        ALTER TABLE conversation ADD COLUMN hasNotes INTEGER NOT NULL DEFAULT 1;
         ALTER TABLE connection ADD COLUMN account TEXT;
         ALTER TABLE connection ADD COLUMN toolKey TEXT;
         -- Every `toolKey` ever given. One is not given again after its connection is gone.

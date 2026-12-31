@@ -96,6 +96,8 @@ final class ConnectionsModel {
     @ObservationIgnored private var arriving: [ConnectionState] = []
     /// Hidden before the manager forgets them.
     @ObservationIgnored private var leaving: Set<UUID> = []
+    /// The connections that turned out to have the account of a new one, already said.
+    @ObservationIgnored private var told: Set<UUID> = []
     @ObservationIgnored private var saving: Task<Void, Never>?
     @ObservationIgnored private var latest: [ConnectionState] = []
     @ObservationIgnored private var reviewOrigin = Page.list
@@ -124,6 +126,7 @@ final class ConnectionsModel {
     }
 
     private func refresh() {
+        let before = states ?? []
         states = (latest + arriving).filter { !leaving.contains($0.id) }.map { state in
             guard let pending = unsaved[state.id] else { return state }
             var state = state
@@ -138,7 +141,7 @@ final class ConnectionsModel {
             }
             if fresh.contains(state.id), state.status.isConnected { welcome(state.id) }
         }
-        findTwins()
+        findTwins(before)
         switch page {
         case .detail(let id) where state(id) == nil, .server(let id) where state(id) == nil: go(to: .list)
         default: break
@@ -148,13 +151,21 @@ final class ConnectionsModel {
 
     /// Someone signed in to an account that was connected already. The manager gives the sign-in to the connection that has
     /// it, and the new one is gone.
-    private func findTwins() {
-        guard let states, let twin = states.first(where: \.wasThereAlready) else { return }
+    private func findTwins(_ before: [ConnectionState]) {
+        guard let states else { return }
+        let twins = states.filter(\.wasThereAlready)
+        told.formIntersection(twins.map(\.id))
+        guard !twins.isEmpty else { return }
         let gone = fresh.union(setup?.vanished(from: states).map { [$0] } ?? []).filter { id in
             !leaving.contains(id) && !states.contains { $0.id == id }
         }
         guard !gone.isEmpty else { return }
         fresh.subtract(gone)
+        // One of before keeps its mark until it connects again.
+        let services = Set(before.filter { gone.contains($0.id) }.map(\.config.catalogID))
+        let likely = twins.filter { services.contains($0.config.catalogID) }, candidates = likely.isEmpty ? twins : likely
+        guard let twin = candidates.first(where: { !told.contains($0.id) }) ?? candidates.first else { return }
+        told.insert(twin.id)
         if let id = setup?.connectionID, gone.contains(id) {
             setup?.onDone = nil
             go(to: .list)

@@ -266,6 +266,7 @@ final class MeetingsModel {
         let id = meeting.id
         hidden.insert(id)
         desk.stopAnswer(about: id)
+        desk.saw(id, in: notch)
         show(.undoable(L("Reunião apagada", "Meeting deleted"), symbol: "trash", undo: { [weak self] in self?.hidden.remove(id) }) { [self] in
             commitDeletion(of: id)
         })

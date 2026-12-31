@@ -43,3 +43,30 @@ struct FileSupportTests {
         AppLanguage.speaking(.english) { #expect(file(.slides, "", pages: 8).measure == "8 slides") }
     }
 }
+
+/// The files of the app, without the files.
+private final class Contents: AttachmentsRepository {
+    let kept = MutexBox<[UUID: FileContent]>([:])
+    func add(_ file: FileAttachment, from url: URL) {}
+    func url(for id: UUID) -> URL? { URL(filePath: "/a") }
+    func content(of id: UUID) -> FileContent? { kept.withLock { $0[id] } }
+    func save(_ content: FileContent, of id: UUID) { kept.withLock { $0[id] = content } }
+    func delete(id: UUID) {}
+}
+
+private final class Reader: FileReading {
+    let next: MutexBox<[FileContent]>
+    init(_ next: [FileContent]) { self.next = MutexBox(next) }
+    func describe(_ url: URL) -> FileAttachment { FileAttachment(name: "a", kind: .video, mimeType: "") }
+    func read(_ url: URL) -> FileContent { next.withLock { $0.removeFirst() } }
+}
+
+struct AttachmentContentTests {
+    @Test func whatMayGetBetterIsReadAgain() async throws {
+        let file = FileAttachment(name: "a.mov", kind: .video, mimeType: "video/mov"), files = Contents()
+        let reader = Reader([FileContent(text: "frames", isPartial: true, mayGetBetter: true), FileContent(text: "frames and words")])
+        #expect(try await files.content(of: file, reading: reader).text == "frames")
+        #expect(try await files.content(of: file, reading: reader).text == "frames and words")
+        #expect(try await files.content(of: file, reading: reader).text == "frames and words")
+    }
+}

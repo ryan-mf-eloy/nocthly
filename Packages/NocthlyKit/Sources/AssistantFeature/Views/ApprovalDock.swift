@@ -59,7 +59,11 @@ struct ApprovalDock: View {
     }
 
     /// Of the action of a widget that asks for it, which knows what it is doing by more than the name of a tool.
-    private var draft: WidgetActionDraft? { session.thread(waitingFor: request)?.widgetAction(waitingFor: request) }
+    /// The action the person confirmed. What one asks before that is a question like any other.
+    private var draft: WidgetActionDraft? {
+        session.thread(waitingFor: request)?.widgetAction(waitingFor: request).flatMap { $0.isConfirmed ? $0 : nil }
+    }
+
     private var question: String { draft.map { $0.sentence + "?" } ?? ApprovalText.question(for: request) }
 
     private var isDestructive: Bool { request.tool.access == .destructive }

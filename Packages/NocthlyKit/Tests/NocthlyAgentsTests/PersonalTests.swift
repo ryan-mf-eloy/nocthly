@@ -308,6 +308,18 @@ private func day(_ number: Double) -> Date { Date(timeIntervalSince1970: 1_798_0
         #expect(approvals.requests.count == 2)
     }
 
+    /// The answers of before may repeat the words of the meeting, and only the conversation is there to tell.
+    @Test func itStillAsksAfterTheAppWasOpenedAgain() async throws {
+        let approvals = ScriptedApprovals(.deny), backend = ScriptedBackend(.anthropicAPI, [.text("ok"), .done()])
+        let (first, _) = runtime(backend, Memories(), approvals: approvals, settings: automatic)
+        _ = try await send("Oi", to: first, context: AssistantContext(notes: ["A reunião de agora"]))
+        let (second, _) = runtime(
+            ScriptedBackend(.anthropicAPI, [save(), .done(.toolUse)]), Memories(), approvals: approvals, settings: automatic
+        )
+        _ = try await send("Lembre disto", to: second)
+        #expect(approvals.requests.count == 1)
+    }
+
     @Test func aLongTextWasProbablyPasted() async throws {
         let approvals = ScriptedApprovals(.deny)
         let (runtime, _) = runtime(ScriptedBackend(.anthropicAPI, [save(), .done(.toolUse)]), Memories(), approvals: approvals, settings: automatic)
@@ -423,6 +435,15 @@ private func day(_ number: Double) -> Date { Date(timeIntervalSince1970: 1_798_0
         _ = try await run("memory_save", ["text": "O prazo é março"], tools, in: project)
         _ = try await run("memory_save", ["text": "Prefere tabelas", "everywhere": true], tools, in: project)
         #expect(memories.items.withLock { $0.map(\.projectID) } == [project, nil])
+    }
+
+    @Test func whatIsKeptForAProjectCanBeKeptForAll() async throws {
+        let memories = Memories(), tools = native(memories)
+        _ = try await run("memory_save", ["text": "Prefere tabelas"], tools, in: project)
+        let change = try #require(MemoryChange(try await run("memory_save", ["text": "prefere tabelas", "everywhere": true], tools, in: project)))
+        #expect(change.before?.projectID == project && change.after?.projectID == nil)
+        #expect(memories.items.withLock { $0.map(\.projectID) } == [nil])
+        #expect(MemoryChange(try await run("memory_save", ["text": "Prefere tabelas"], tools, in: project)) == nil)
     }
 
     @Test func aCorrectionTakesThePlaceOfWhatItCorrects() async throws {

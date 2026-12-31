@@ -30,6 +30,7 @@ nonisolated struct ToolActivity: Hashable, Identifiable, Sendable {
     var state = State.running
     var result: ToolResult?
     var widget: WidgetModel?
+    private(set) var finishedAt: Date?
 
     var isActive: Bool { state == .running || state == .waiting }
 
@@ -39,8 +40,9 @@ nonisolated struct ToolActivity: Hashable, Identifiable, Sendable {
     /// The one argument that tells this call from another: a search, a title, an address.
     var detail: String? { ToolText.mainValue(of: arguments) }
 
-    mutating func finish(with result: ToolResult, widget: WidgetModel?) {
+    mutating func finish(with result: ToolResult, widget: WidgetModel?, at date: Date?) {
         self.result = result
+        finishedAt = date
         self.widget = widget
         state = Self.state(of: result)
     }

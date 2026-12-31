@@ -66,11 +66,11 @@ Cada serviço de IA e cada conexão trata o que recebe conforme os próprios ter
 
 ## O que o macOS pergunta
 
-Microfone, áudio do sistema, gravação de tela, calendários, lembretes, um drive, o que outros apps copiam e, em um caso, o controle do Música, do Spotify, do TV, do QuickTime Player ou do VLC. O microfone serve às reuniões, às gravações e a falar em vez de digitar. Cada permissão é pedida quando você usa o que precisa dela, nenhuma é obrigatória, e Ajustes do Sistema > Privacidade e Segurança a retira.
+Microfone, áudio do sistema, gravação de tela, calendários, lembretes, um drive, as pastas Mesa, Documentos e Downloads (para arquivos que você anexa ou dá como conhecimento), o que outros apps copiam e, em um caso, o controle do Música, do Spotify, do TV, do QuickTime Player ou do VLC. O microfone serve às reuniões, às gravações e a falar em vez de digitar. Cada permissão é pedida quando você usa o que precisa dela, nenhuma é obrigatória, e Ajustes do Sistema > Privacidade e Segurança a retira.
 
 ## Levar os seus dados
 
-**Ajustes > Privacidade > Exportar tudo** escreve reuniões, notas, conversas com os arquivos delas, itens copiados, projetos, jargões, memórias e conhecimento em uma pasta nova, onde você escolher, em Markdown e JSON. As suas chaves de IA nunca vão. Há outros caminhos:
+**Ajustes > Privacidade > Exportar tudo** escreve reuniões, notas, conversas com os arquivos delas, itens copiados, projetos, jargões e memórias em uma pasta nova, onde você escolher, em Markdown e JSON. Do conhecimento vão a lista e os textos que você escreveu: arquivos e pastas são seus e continuam onde estão. As suas chaves de IA nunca vão. Há outros caminhos:
 
 - **Reuniões:** cada uma que termina vira uma pasta com notas, transcrição e imagens, em Markdown e PNG, a não ser que você desligue em Ajustes > Onde guardar.
 - **Notas:** escolha uma pasta em Ajustes > Notas e elas ficam lá em Markdown.

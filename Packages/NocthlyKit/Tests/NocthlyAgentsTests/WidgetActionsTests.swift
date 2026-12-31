@@ -100,6 +100,14 @@ import Testing
         #expect(try await deeds.deeds(in: id).isEmpty)
     }
 
+    /// Somebody else signed in to the same connection since the card was drawn.
+    @Test func aCardDoesNothingWithTheAccountOfSomebodyElse() async throws {
+        let service = service([tool("comment")])
+        let other = WidgetAction(kind: .comment, connectionID: github, toolKey: "github-2", tool: "comment", arguments: ["number": 42])
+        await #expect(throws: WidgetActionError.unavailable) { try await actions(service).perform(other, input: "x", in: id) }
+        #expect(service.calls.isEmpty)
+    }
+
     @Test func aProjectLimitsTheActionsOfItsConversations() async throws {
         let project = Project(name: "Aurora", symbol: "globe", colorHex: Project.colors[0], connections: [])
         projects.items.withLock { $0 = [project] }

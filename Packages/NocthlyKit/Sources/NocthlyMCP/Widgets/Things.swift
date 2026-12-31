@@ -54,15 +54,22 @@ enum Things {
         ])
         thing.facts[.head] = item.find("head")?.find("sha")
         thing.facts[.author] = (item.find("user", "author")?.find("login") ?? item.find("user", "author")).flatMap { $0.stringValue == nil ? nil : $0 }
-        let people = item.items("assignees") ?? []
-        let logins = people.compactMap { $0["login"]?.stringValue ?? $0.stringValue }
-        // Writing a list without somebody who could not be read would take them off.
-        if logins.count == people.count { thing.facts[.assignees] = .array(logins.map { .string($0) }) }
+        thing.facts[.assignees] = whole(item) { $0["login"]?.stringValue ?? $0.stringValue }.map { .array($0.map { .string($0) }) }
+        // Every check passed, if there are any.
+        if item.text("mergeable_state") == "clean" { thing.useless = [.rerun] }
         if let base = item.find("base")?.find("repo") {
             let ways = ["squash": base["allow_squash_merge"], "merge": base["allow_merge_commit"], "rebase": base["allow_rebase_merge"]]
             if ways.values.contains(where: { $0?.boolValue != nil }) { thing.merges = Set(ways.filter { $0.value?.boolValue != false }.keys) }
         }
         return thing
+    }
+
+    /// Everybody a thing is with, or `nil` when that is not known for sure: a result can have been asked for only some of the
+    /// fields. The list is written whole, so whoever is missing from it would lose the thing.
+    private static func whole(_ item: JSONValue, _ person: (JSONValue) -> String?) -> [String]? {
+        guard item.has("assignees") else { return nil }
+        let all = item.items("assignees") ?? [], known = all.compactMap(person)
+        return known.count == all.count ? known : nil
     }
 
     private static func linear(_ item: JSONValue) -> Thing? {
@@ -93,9 +100,7 @@ enum Things {
         var thing = Thing(kind: .issue, id: id, name: name, facts: [.id: .string(id)])
         thing.facts[.workspace] = context.call.arguments["workspace_id"]
         if let people, let me {
-            let all = item.items("assignees") ?? []
-            let ids = all.compactMap { $0[people]?.idText }
-            if ids.count == all.count { thing.facts[.assignees] = .array((ids + [me]).map { .string($0) }) }
+            thing.facts[.assignees] = whole(item) { $0[people]?.idText }.map { .array(($0 + [me]).map { .string($0) }) }
         }
         return thing
     }

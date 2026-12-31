@@ -429,17 +429,22 @@ public struct NativeTools: NativeToolProvider {
             return .text("Too long: keep one fact, in at most \(MemoryRules.longestText) characters.", callID: call.id, isError: true)
         }
         let kept = try await memories.memories(in: scope.project?.id)
-        if let same = kept.first(where: { Self.isSame($0.text, written) }) { return .text("Already kept: \(same.text)", callID: call.id) }
+        let project = call.arguments["everywhere"]?.boolValue == true ? nil : scope.project?.id
+        // One that is kept for another project does not help in this one.
+        if let same = kept.first(where: { Self.isSame($0.text, written) && ($0.projectID == nil || $0.projectID == project) }) {
+            return .text("Already kept: \(same.text)", callID: call.id)
+        }
         let date = now(), old = text(call, "replaces")
-        var memory = Memory(
-            text: written, projectID: call.arguments["everywhere"]?.boolValue == true ? nil : scope.project?.id, conversationID: scope.conversationID,
-            createdAt: date, updatedAt: date
-        )
+        var memory = Memory(text: written, projectID: project, conversationID: scope.conversationID, createdAt: date, updatedAt: date)
         var before: Memory?
         if !old.isEmpty {
             guard let found = kept.first(where: { Self.isSame($0.text, old) }) else { return noMemory(call, among: kept) }
             before = found
             (memory.id, memory.projectID, memory.createdAt) = (found.id, found.projectID, found.createdAt)
+        } else if let narrow = kept.first(where: { Self.isSame($0.text, written) && $0.projectID == scope.project?.id }) {
+            // The same, from now on for every project.
+            before = narrow
+            (memory.id, memory.createdAt) = (narrow.id, narrow.createdAt)
         }
         try await memories.save(memory)
         return ToolResult(callID: call.id, content: [.text("Kept: \(written)")], structured: MemoryChange(before: before, after: memory).structured)

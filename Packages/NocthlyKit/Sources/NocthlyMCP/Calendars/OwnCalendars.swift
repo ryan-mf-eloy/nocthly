@@ -173,6 +173,10 @@ public actor OwnCalendars: CalendarSources, CalendarConnecting {
             var isListed = false
             for await all in states {
                 let status = all.first { $0.id == config.id }?.status
+                // The account was connected already, and that connection took the new sign-in.
+                if status == nil, isListed, let twin = all.first(where: { $0.wasThereAlready && $0.config.catalogID == entry.id }) {
+                    return twin.id.uuidString
+                }
                 switch status {
                 case .connected: return config.id.uuidString
                 case .failed(let message): throw CalendarSignInFailure.failed(message)

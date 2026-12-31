@@ -36,6 +36,14 @@ struct WidgetDeedTests {
         #expect(issue(widget(open).after([deed(.close)]))?.state == .cancelled)
     }
 
+    /// The card of a later answer shows how things are, and what was done before is in it already.
+    @Test func whatWasDoneBeforeTheAnswerIsNotDoneAgain() {
+        let answer = Date(timeIntervalSince1970: 1000)
+        func merge(at seconds: Double) -> WidgetDeed { WidgetDeed(date: Date(timeIntervalSince1970: seconds), action: action(.merge), service: "GitHub") }
+        #expect(widget(open).after([merge(at: 999)], since: answer) == widget(open))
+        #expect(issue(widget(open).after([merge(at: 1001)], since: answer))?.state == .merged)
+    }
+
     @Test func whatTheServiceShowedCountsMoreThanTheWords() {
         let task = WidgetModel.Issue(key: "NOC-1", state: .todo, assignees: ["Theo"])
         let named = issue(widget(task).after([deed(.setStatus, said: "In Review"), deed(.assignToMe)]))
@@ -61,6 +69,10 @@ struct WidgetDeedTests {
         (approved.review, approved.checks) = (.approved, .passed)
         #expect(!kinds(approved).contains(.approve) && !kinds(approved).contains(.rerun))
         #expect(widget(open).row(of: "acme/app#42")?.openActions.first?.kind == .rerun, "what failed comes first")
+        // Nobody said how they went.
+        var unknown = open
+        unknown.checks = nil
+        #expect(widget(unknown).row(of: "acme/app#42")?.openActions.last?.kind == .rerun)
     }
 
     @Test func aMailThatLeftCannotLeaveAgain() {

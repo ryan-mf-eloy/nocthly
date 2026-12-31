@@ -103,6 +103,27 @@ import Testing
         #expect(model.search.isEmpty)
     }
 
+    /// The search opens the service by itself, so there is nothing to open: its first account is what was found.
+    @Test func returnInASearchGoesToTheFirstAccount() {
+        let model = makeModel(SampleConnections([SampleStates.notion] + SampleStates.gmails))
+        model.search = "gmail"
+        if let group = model.shownGroups.first { model.press(group) }
+        #expect(model.opened.isEmpty && isOpen("gmail", model))
+        model.activate()
+        #expect(model.page == .detail(SampleStates.gmails[0].id))
+    }
+
+    @Test func theArrowsGoOnAfterReturnOutsideTheSearch() {
+        for isFinding in [false, true] {
+            let model = makeModel(SampleConnections([SampleStates.notion] + SampleStates.gmails))
+            model.notch.write(in: .connections)
+            model.isFinding = isFinding
+            model.cursor = .service("gmail")
+            model.activate()
+            #expect(isOpen("gmail", model) && model.notch.hasKeyboard == !isFinding)
+        }
+    }
+
     // MARK: Accounts
 
     @Test func addingAnAccountShowsItAmongTheOthers() async throws {
@@ -134,6 +155,19 @@ import Testing
         model.apply(connections.currentStates())
         #expect(model.fresh.isEmpty && model.arrived == [SampleStates.notion.id])
         #expect(model.toast != nil && model.states?.count == 1)
+    }
+
+    /// The first one keeps its mark, and it is not the one to tell of any more.
+    @Test func theSecondTimeAnotherAccountIsNamed() async throws {
+        let connections = SampleConnections([SampleStates.notion, SampleStates.linear], answer: .authorizing)
+        let model = makeModel(connections)
+        for known in [SampleStates.notion, SampleStates.linear] {
+            model.open(SampleCatalog.entry(known.config.catalogID ?? ""))
+            await model.finishSaving()
+            connections.hand(try #require(connections.saved.last).id, over: known.id)
+            model.apply(connections.currentStates())
+            #expect(model.toast != nil && model.arrived.contains(known.id))
+        }
     }
 
     @Test func theGuideEndsWhenTheAccountWasThere() async throws {

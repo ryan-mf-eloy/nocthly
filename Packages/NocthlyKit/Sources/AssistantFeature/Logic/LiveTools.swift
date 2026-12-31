@@ -11,6 +11,8 @@ final class LiveTools {
         /// Whose it is, which a card tells before it does something.
         var name: String
         var account: String?
+        /// Another one when it is somebody else's now.
+        var toolKey: String?
     }
 
     private var connections: [UUID: Connection] = [:]
@@ -20,12 +22,16 @@ final class LiveTools {
         let found = Dictionary(states.map { state in
             (state.id, Connection(tools: Set(state.usableTools.compactMap { tool in
                 if case .connection(_, let name) = tool.origin { name } else { nil }
-            }), name: state.config.name, account: state.config.account))
+            }), name: state.config.name, account: state.config.account, toolKey: state.config.toolKey))
         }, uniquingKeysWith: { first, _ in first })
         guard connections != found else { return false }
         connections = found
         return true
     }
 
-    func has(_ tool: String, of connection: UUID) -> Bool { connections[connection]?.tools.contains(tool) == true }
+    /// Whether its connection has the tool, and is still of who it was when the action was drawn.
+    func has(_ action: WidgetAction) -> Bool {
+        guard let connection = connections[action.connectionID] else { return false }
+        return connection.toolKey == action.toolKey && connection.tools.contains(action.tool)
+    }
 }

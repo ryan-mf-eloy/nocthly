@@ -4,7 +4,7 @@
   "start":{"dateTime":"2026-01-22T15:00:00.0000000","timeZone":"America/Sao_Paulo"},"end":{"dateTime":"2026-01-22T15:45:00.0000000","timeZone":"America/Sao_Paulo"},
   "location":{"displayName":"Reunião do Microsoft Teams"},"webLink":"https://outlook.office365.com/owa/?itemid=1","bodyPreview":"",
   "onlineMeeting":{"joinUrl":"https://teams.microsoft.com/l/meetup-join/19%3ameeting_x/0"},
-  "attendees":[{"type":"required","emailAddress":{"name":"Theo Brandt","address":"theo@example.com"}},{"type":"resource","emailAddress":{"name":"Sala 2","address":"sala2@example.com"}}]},
+  "attendees":[{"type":"required","emailAddress":{"name":"Luiza Prado","address":"Luiza@example.com"}},{"type":"required","emailAddress":{"name":"Theo Brandt","address":"theo@example.com"}},{"type":"resource","emailAddress":{"name":"Sala 2","address":"sala2@example.com"}}]},
  {"id":"AAMkMine=","subject":"Foco","isAllDay":false,"isCancelled":false,"isOrganizer":true,"iCalUId":"mine","responseStatus":{"response":"organizer"},
   "start":{"dateTime":"2026-01-22T09:00:00.0000000","timeZone":"America/Sao_Paulo"},"end":{"dateTime":"2026-01-22T10:00:00.0000000","timeZone":"America/Sao_Paulo"},
   "location":{"displayName":""},"attendees":[],"onlineMeeting":null}

@@ -563,15 +563,18 @@ public actor ConnectionManager: ConnectionManaging {
                 Task { await self.hand(id, over: twin) }
                 return
             }
+            // Nothing of the other account stays here, or the next try would take it for the one that belongs here.
+            entries[id]?.hasNewSignIn = true
             await entries[id]?.tokens?.close()
             try secrets.setSecret(nil, for: SecretKey.tokens(id))
+            if case .header = config.auth { try secrets.setSecret(nil, for: SecretKey.secret(id)) }
             throw ConnectionError.accountInUse(account)
         }
         // Better no name than the wrong one.
         guard account != old else { return }
         config.account = account
-        // The names an old conversation knows are of the account it talked to.
-        if let account, let old, account.lowercased() != old.lowercased() { config.toolKey = newKey(for: config) }
+        // The names an old conversation knows are of the account it talked to. When nobody says whose this one is, it may be another.
+        if let old, account?.lowercased() != old.lowercased() { config.toolKey = newKey(for: config) }
         entries[id]?.config = config
         try? await repository.save(config)
     }

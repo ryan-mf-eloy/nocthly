@@ -11,10 +11,13 @@ public struct Conversation: Codable, Hashable, Identifiable, Sendable {
     public var backendSessionID: String?
     /// What the assistant may reach in it. `nil` is everything.
     public var projectID: UUID?
+    /// A question went with words that are not the person's and do not show in it, such as those of a meeting or a note. The
+    /// answers may repeat them.
+    public var hasNotes: Bool
 
     public init(
         id: UUID = UUID(), title: String = "", createdAt: Date = Date(), updatedAt: Date = Date(),
-        model: ModelRef? = nil, backendSessionID: String? = nil, projectID: UUID? = nil
+        model: ModelRef? = nil, backendSessionID: String? = nil, projectID: UUID? = nil, hasNotes: Bool = false
     ) {
         self.id = id
         self.title = title
@@ -23,6 +26,7 @@ public struct Conversation: Codable, Hashable, Identifiable, Sendable {
         self.model = model
         self.backendSessionID = backendSessionID
         self.projectID = projectID
+        self.hasNotes = hasNotes
     }
 }
 

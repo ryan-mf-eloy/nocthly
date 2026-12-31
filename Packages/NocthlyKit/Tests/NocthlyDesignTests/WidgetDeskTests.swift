@@ -84,8 +84,8 @@ struct WidgetDeskTests {
         #expect(desk.isBusy)
         await wait { !desk.isBusy }
         #expect(acting.calls.withLock { $0.map(\.input) } == ["Good"])
-        #expect(desk.lastDeed(at: place("b"))?.said == "Good")
-        #expect(desk.lastDeed(at: place(on: "acme/app#43")) == nil)
+        #expect(desk.lastDeed(at: place("b"), since: nil)?.said == "Good")
+        #expect(desk.lastDeed(at: place(on: "acme/app#43"), since: nil) == nil)
         desk.open(comment, at: place(), title: "T", serviceID: "github")
         #expect(desk.drafts[place()]?.text == "")
     }
@@ -133,11 +133,11 @@ struct WidgetDeskTests {
         desk.drafts[place()]?.text = "Good"
         desk.confirm(place())
         await wait { desk.drafts[place()]?.stage == .failed("Head branch was modified", canRetry: true) }
-        #expect(desk.drafts[place()]?.text == "Good" && desk.lastDeed(at: place()) == nil)
+        #expect(desk.drafts[place()]?.text == "Good" && desk.lastDeed(at: place(), since: nil) == nil)
         fails.withLock { $0 = false }
         desk.confirm(place())
         await wait { !desk.isBusy }
-        #expect(desk.lastDeed(at: place())?.said == "Good")
+        #expect(desk.lastDeed(at: place(), since: nil)?.said == "Good")
     }
 
     @Test func whatCannotEndInAnotherWayIsNotTriedAgain() async {
@@ -208,12 +208,37 @@ struct WidgetDeskTests {
         await wait { !desk.isBusy }
     }
 
+    /// Asking what the action still lacks may need an approval too. It is a question, and not the action.
+    @Test func anApprovalFindsWhatTheActionAsksFirst() {
+        let question = WidgetAction.Question(tool: "read", arguments: ["number": 42], subject: .choices(byName: true)), desk = desk(ScriptedActing())
+        desk.open(action(.setStatus, question: question), at: place(), title: "T", serviceID: "jira")
+        let draft = desk.draft(sending: ["number": 42], to: "read", of: connection)
+        #expect(draft === desk.drafts[place()] && draft?.isConfirmed == false)
+        #expect(desk.draft(sending: ["number": 42], to: "tool", of: connection) == nil)
+    }
+
+    @Test func theOnlyWayToGoIsChosenAlready() {
+        let desk = desk(ScriptedActing())
+        func options(_ names: [String]) -> WidgetAction.Input { .choice(argument: "to", options: names.map { .init(id: $0, title: $0) }) }
+        desk.open(action(.setStatus, input: options(["In Progress"])), at: place(), title: "T", serviceID: "jira")
+        #expect(desk.drafts[place()]?.canGo == true)
+        desk.open(action(.setStatus, input: options(["In Progress", "Done"])), at: place("b"), title: "T", serviceID: "jira")
+        #expect(desk.drafts[place("b")]?.canGo == false)
+    }
+
+    @Test func aLaterAnswerHasNothingToSayOfWhatWasDoneBefore() async {
+        let deed = WidgetDeed(date: Date(timeIntervalSince1970: 1000), action: action(.approve), service: "GitHub"), desk = desk(ScriptedActing(stored: [deed]))
+        await desk.load()
+        #expect(desk.lastDeed(at: place(), since: nil) == deed && desk.lastDeed(at: place(), since: Date(timeIntervalSince1970: 900)) == deed)
+        #expect(desk.lastDeed(at: place(), since: Date(timeIntervalSince1970: 1100)) == nil)
+    }
+
     @Test func whatWasDoneBeforeComesBack() async {
         let old = WidgetDeed(date: Date(timeIntervalSince1970: 0), action: action(.approve), service: "GitHub")
         let desk = desk(ScriptedActing(stored: [old]))
         await desk.load()
         await desk.load()
-        #expect(desk.deeds == [old] && desk.lastDeed(at: place()) == old)
+        #expect(desk.deeds == [old] && desk.lastDeed(at: place(), since: nil) == old)
         desk.clear()
         #expect(desk.deeds.isEmpty)
     }

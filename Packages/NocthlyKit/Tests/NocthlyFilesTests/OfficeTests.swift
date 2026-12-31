@@ -133,6 +133,14 @@ struct OfficeTests {
         #expect(!read.isPartial)
     }
 
+    /// One long text that every cell of the first row shows again.
+    @Test func aLongTextIsNotRepeatedForever() throws {
+        let row = "<x:row>" + String(repeating: "<x:c t=\"s\"><x:v>0</x:v></x:c>", count: 200) + "</x:row>"
+        let read = try text(workbook(sheets: [("S", "", row)], shared: "<sst><si><t>\(String(repeating: "a", count: 200_000))</t></si></sst>"))
+        #expect(read.isPartial)
+        #expect(read.text.utf8.count < 2 * ReadingLimits.characters)
+    }
+
     @Test func aCellFarAwayCostsNothing() throws {
         let rows = (1...50).map { "<x:row r=\"\($0)\"><x:c r=\"A\($0)\"><x:v>\($0)</x:v></x:c><x:c r=\"XFD\($0)\"><x:v>1</x:v></x:c></x:row>" }.joined()
         #expect(try text(workbook(sheets: [("S", "", rows)])).text.utf8.count < 1000)

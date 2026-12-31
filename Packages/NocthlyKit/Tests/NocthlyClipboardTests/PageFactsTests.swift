@@ -252,4 +252,14 @@ struct PageFactsTests {
     @Test func aSummaryThatRepeatsTheTitleIsNotOne() throws {
         #expect(try facts("<title>Colinas</title><meta name=description content=Colinas>").summary == nil)
     }
+
+    /// Each open tag would be read to the end of the page, again and again.
+    @Test(.timeLimit(.minutes(1))) func tagsThatNeverEndDoNotTakeForever() {
+        for piece in ["<a ", "<title>", "<a x='", "<p "] {
+            var head = PageHead()
+            let page = Array(String(repeating: piece, count: 1_000_000 / piece.utf8.count).utf8)
+            for start in stride(from: 0, to: page.count, by: 16_384) { head.add(page[start..<min(start + 16_384, page.count)]) }
+            head.finish()
+        }
+    }
 }

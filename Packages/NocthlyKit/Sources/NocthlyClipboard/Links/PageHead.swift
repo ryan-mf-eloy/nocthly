@@ -21,7 +21,9 @@ struct PageHead {
     private var wide: String.Encoding?
 
     /// Longer than any with something in it: a quote that never closes would take the rest of the page along.
-    private static let longestTag = 256 * 1024
+    private static let longestTag = 16 * 1024
+    /// How many never ended.
+    private var openTags = 0
     private static let longestTitle = 8 * 1024
 
     init() {}
@@ -72,9 +74,14 @@ struct PageHead {
             return end
         case let byte where byte.isLetter:
             guard let tag = tag(at: start) else {
-                return isWhole || bytes.count - start > Self.longestTag ? start + 1 : nil
+                guard bytes.count - start > Self.longestTag else { return isWhole ? start + 1 : nil }
+                // A page of nothing but open tags would take minutes if each one was looked at to its end.
+                openTags += 1
+                return openTags <= 32 ? start + 1 : start + Self.longestTag
             }
-            guard let end = content(of: tag.name, from: tag.end, isWhole: isWhole) else { return nil }
+            // One title is enough, also when nobody closed it.
+            let hasTitle = tag.name == "title" && title != nil
+            guard let end = hasTitle ? tag.end : content(of: tag.name, from: tag.end, isWhole: isWhole) else { return nil }
             if tag.name == "title", title == nil { title = Array(bytes[tag.end..<end].prefix(Self.longestTitle)) }
             read(tag)
             return end

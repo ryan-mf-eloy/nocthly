@@ -33,16 +33,16 @@ public struct ConversationStore: ConversationsRepository {
     public func save(_ conversation: Conversation) async throws {
         try await database.write([.conversations]) { db in
             try db.execute(sql: """
-                INSERT INTO conversation (id, title, createdAt, updatedAt, model, backendSessionID, projectID)
-                VALUES (?, ?, ?, ?, ?, ?, \(ProjectStore.existing))
+                INSERT INTO conversation (id, title, createdAt, updatedAt, model, backendSessionID, projectID, hasNotes)
+                VALUES (?, ?, ?, ?, ?, ?, \(ProjectStore.existing), ?)
                 ON CONFLICT (id) DO UPDATE SET
                     title = excluded.title, createdAt = excluded.createdAt, updatedAt = excluded.updatedAt,
-                    model = excluded.model,
+                    model = excluded.model, hasNotes = conversation.hasNotes OR excluded.hasNotes,
                     -- An answer that ends after the conversation moved must not bring back the session of the other project.
                     backendSessionID = CASE WHEN conversation.projectID IS excluded.projectID THEN excluded.backendSessionID END
                 """, arguments: [
                     conversation.id, conversation.title, conversation.createdAt.stored, conversation.updatedAt.stored,
-                    try conversation.model.map(JSONColumn.encode), conversation.backendSessionID, conversation.projectID,
+                    try conversation.model.map(JSONColumn.encode), conversation.backendSessionID, conversation.projectID, conversation.hasNotes,
                 ])
         }
     }
@@ -143,7 +143,7 @@ private extension Conversation {
             id: row["id"], title: row["title"],
             createdAt: Date(stored: row["createdAt"]), updatedAt: Date(stored: row["updatedAt"]),
             model: try (row["model"] as String?).map { try JSONColumn.decode(from: $0) },
-            backendSessionID: row["backendSessionID"], projectID: row["projectID"]
+            backendSessionID: row["backendSessionID"], projectID: row["projectID"], hasNotes: row["hasNotes"]
         )
     }
 }

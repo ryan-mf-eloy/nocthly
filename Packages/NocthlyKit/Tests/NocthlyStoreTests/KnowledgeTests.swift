@@ -187,6 +187,24 @@ struct KnowledgeTests {
         #expect(Set(reader.reads.withLock { $0 }) == ["0.md", "1.md", "2.md"], "the last ones to change are the ones that matter")
     }
 
+    /// Its new words take the place of the old ones.
+    @Test func aFileThatChangesInAFullFolderStays() async throws {
+        let clock = MutexBox(Date.day(0))
+        try folder.write("um texto", to: "a.md", age: 100)
+        try folder.write("outro texto", to: "b.md", age: 100)
+        var limits = KnowledgeLimits()
+        limits.passages = 2
+        let store = store(limits) { clock.withLock { $0 } }
+        try await store.add(folder.url, projectID: nil)
+        await store.refresh()
+        try folder.write("palavras novas", to: "b.md", age: 10)
+        await store.refresh()
+        #expect(try await store.search("novas", in: nil, limit: 5).count == 1)
+        try folder.write("sem lugar", to: "c.md", age: 5)
+        await store.refresh()
+        #expect(try await store.search("lugar", in: nil, limit: 5).isEmpty)
+    }
+
     @Test func aDocumentThatDoesNotOpenIsCountedAndNotTriedEachTime() async throws {
         try folder.write("senha", to: "trancado.pdf", age: 100)
         try folder.write("texto", to: "a.md", age: 100)

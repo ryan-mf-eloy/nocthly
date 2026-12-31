@@ -44,12 +44,14 @@ enum MicrosoftEvents {
         }
     }
 
-    /// - Parameter timeZone: the one that was asked for, in which the times come.
+    /// - Parameters:
+    ///   - timeZone: the one that was asked for, in which the times come.
+    ///   - me: the address of the account. Microsoft counts the person among their own guests.
     static func events(
-        _ page: JSONValue, in calendar: CalendarAccount.Item, of accountID: String, canReply: Bool, timeZone: TimeZone
+        _ page: JSONValue, in calendar: CalendarAccount.Item, of accountID: String, canReply: Bool, timeZone: TimeZone, me: String
     ) -> [CalendarEvent] {
         (page["value"]?.arrayValue ?? []).compactMap { item in
-            guard var event = event(item, timeZone: timeZone) else { return nil }
+            guard var event = event(item, timeZone: timeZone, me: me) else { return nil }
             event.calendarName = calendar.name
             event.colorHex = calendar.colorHex
             event.accountID = accountID
@@ -59,13 +61,15 @@ enum MicrosoftEvents {
         }
     }
 
-    private static func event(_ item: JSONValue, timeZone: TimeZone) -> CalendarEvent? {
+    private static func event(_ item: JSONValue, timeZone: TimeZone, me: String) -> CalendarEvent? {
         let isAllDay = item["isAllDay"]?.boolValue == true
         guard let id = item["id"]?.stringValue, item["isCancelled"]?.boolValue != true,
               let start = date(item["start"], isAllDay: isAllDay, timeZone: timeZone), let end = date(item["end"], isAllDay: isAllDay, timeZone: timeZone)
         else { return nil }
         let isMine = item["isOrganizer"]?.boolValue == true
-        let people = (item["attendees"]?.arrayValue ?? []).filter { $0["type"]?.stringValue != "resource" }
+        let people = (item["attendees"]?.arrayValue ?? []).filter {
+            $0["type"]?.stringValue != "resource" && $0["emailAddress"]?["address"]?.stringValue?.lowercased() != me.lowercased()
+        }
         let places = [item["location"]?["displayName"]?.stringValue, item["location"]?["locationUri"]?.stringValue]
         return CalendarEvent(
             // The series before the "@", and what is answered after it.

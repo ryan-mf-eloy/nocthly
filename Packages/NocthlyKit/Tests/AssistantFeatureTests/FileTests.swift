@@ -98,6 +98,29 @@ struct FileTests {
         #expect(!asked.isWaitingForFiles)
     }
 
+    /// It is another question without it, and sending that one is for the person to say.
+    @Test func takingTheFileAwayStopsTheWaiting() async {
+        thread.draft.text = "Read it"
+        add("slow.pdf")
+        thread.submit()
+        session.attacher.remove(thread.draft.files[0].id, from: thread)
+        #expect(!thread.isWaitingForFiles && thread.draft.text == "Read it")
+        add("a.pdf")
+        await wait { !thread.draft.isAdding }
+        #expect(assistant.sent.isEmpty && !thread.isRunning)
+    }
+
+    @Test func whatWasErasedInTheSettingsLeavesTheField() async {
+        add("a.pdf", "folder")
+        await wait { !thread.draft.isAdding }
+        await session.attacher.dropErased(from: thread)
+        #expect(thread.draft.files.count == 2)
+        stored.urls.withLock { $0 = [:] }
+        await session.attacher.dropErased(from: thread)
+        // The other one never got in, and says why.
+        #expect(thread.draft.files.map(\.file.name) == ["folder"])
+    }
+
     @Test func aFileThatFailsMeanwhileLeavesTheDecisionToThePerson() async {
         thread.draft.text = "Read it"
         add("slow")

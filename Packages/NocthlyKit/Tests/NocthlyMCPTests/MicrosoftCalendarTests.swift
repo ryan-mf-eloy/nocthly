@@ -211,7 +211,7 @@ private final class Microsoft: Sendable {
         let page = try JSONValue(parsing: """
             {"value":[{"id":"d","subject":"Holiday","isAllDay":true,"start":{"dateTime":"\(written)","timeZone":"UTC"},"end":{"dateTime":"\(written)","timeZone":"UTC"}}]}
             """)
-        let event = try #require(MicrosoftEvents.events(page, in: .init(id: "a/c", name: "", colorHex: ""), of: "a", canReply: true, timeZone: zone).first)
+        let event = try #require(MicrosoftEvents.events(page, in: .init(id: "a/c", name: "", colorHex: ""), of: "a", canReply: true, timeZone: zone, me: "").first)
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = zone
         #expect(calendar.dateComponents([.year, .month, .day, .hour], from: event.start) == DateComponents(year: 2026, month: 1, day: 22, hour: 0))

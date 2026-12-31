@@ -106,7 +106,11 @@ extension ConnectionsModel {
         canOpen(group) && (opened.contains(group.id) || isSearching && group.accounts.count > 1)
     }
 
-    func toggle(_ group: ServiceGroup) { if opened.remove(group.id) == nil { opened.insert(group.id) } }
+    func toggle(_ group: ServiceGroup) {
+        // A search keeps the services with many accounts open.
+        guard !(isSearching && group.accounts.count > 1) else { return }
+        if opened.remove(group.id) == nil { opened.insert(group.id) }
+    }
 
     /// A click on the line of a service. With one account there is nothing to choose.
     func press(_ group: ServiceGroup) {
@@ -148,14 +152,24 @@ extension ConnectionsModel {
     /// - Returns: whether there was something to do.
     @discardableResult
     func activate() -> Bool {
-        guard let item = cursor ?? (isSearching ? map.sections.first?.items.first : nil) else { return false }
+        guard let item = cursor ?? (isSearching ? firstFound : nil) else { return false }
+        let wasFinding = isFinding
         switch item {
         case .calendars: go(to: .calendars)
         case .service(let id): if let group = shownGroups.first(where: { $0.id == id }) { press(group) }
         case .account(let id): go(to: .detail(id))
         case .another(let id), .offer(let id): if let entry = entry(id) { open(entry) }
         }
-        notch.returnKeyboard()
+        // The arrow keys go on from here. Only the field of the search is done with the keyboard.
+        if wasFinding { notch.returnKeyboard() }
         return true
+    }
+
+    /// A service that is open already has nothing to do by itself: its first account does.
+    private var firstFound: ListItem? {
+        map.sections.lazy.flatMap(\.items).first { item in
+            guard case .service(let id) = item, let group = shownGroups.first(where: { $0.id == id }) else { return true }
+            return group.only != nil || !isOpen(group)
+        }
     }
 }

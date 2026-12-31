@@ -86,7 +86,7 @@ struct ErasureTests {
             let text = ErasureText.consequence(.everything, count, isMirrored: false)
             #expect(text.contains("12 conversations, 1 meeting, 34 notes, and 3 connections"))
             #expect(!text.contains("capture in the history") && !text.contains("0 "))
-            #expect(text.contains("AI keys"))
+            #expect(text.contains("your AI and transcription keys"))
             #expect(text.hasSuffix("This cannot be undone."))
         }
     }

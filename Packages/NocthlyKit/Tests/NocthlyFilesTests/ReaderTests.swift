@@ -25,6 +25,16 @@ struct ReaderTests {
         #expect(type.mimeType == mimeType)
     }
 
+    /// Their first bytes are the ones of a recording by chance.
+    @Test func aTextIsNotARecording() throws {
+        let wide = Data([0xFF, 0xFE]) + (try #require("Ação".data(using: .utf16LittleEndian)))
+        #expect(try FileType(name: "notas.txt", head: wide).kind == .text)
+        #expect(try FileType(name: "a.txt", head: Data("The free plan has no limits".utf8)).kind == .text)
+        #expect(try FileType(name: "a.txt", head: Data("The wide screen".utf8)).kind == .text)
+        #expect(try FileType(name: "a.mov", head: Data([0, 0, 0, 8]) + Data("wide".utf8) + Data([0, 0, 1, 0]) + Data("mdat".utf8)).kind == .video)
+        #expect(try FileType(name: "a.mp3", head: Data([0xFF, 0xFB, 0x90, 0])).mimeType == "audio/mpeg")
+    }
+
     @Test(arguments: [
         ("a.zip", "PK\u{3}\u{4}", FileReadingError.unsupported), ("a.pages", "PK\u{3}\u{4}", .needsExport), ("a.key", "PK\u{3}\u{4}", .needsExport),
         ("a.pdf", "\u{0}\u{1}\u{2}", .unsupported),
@@ -154,6 +164,20 @@ struct ReaderTests {
         // An audio where nobody speaks.
         #expect(throws: FileReadingError.empty) { try RecordingReader.content(lines: [], frames: [], isCut: false, failure: nil) }
         #expect(try !RecordingReader.content(lines: [], frames: [frame], isCut: false, failure: nil).isPartial)
+    }
+
+    @Test func onlyAFailureThatMayPassIsWorthAnotherTry() throws {
+        let frame = RecordingReader.Frame(time: 0, image: ImageAttachment(data: Data([1]), mimeType: "image/jpeg"))
+        func content(_ failure: (any Error)?) throws -> FileContent {
+            try RecordingReader.content(lines: [], frames: [frame], isCut: false, failure: failure)
+        }
+        // A video without sound has all that there is.
+        let silent = try content(FileReadingError.empty)
+        #expect(!silent.isPartial && !silent.mayGetBetter)
+        let slow = try content(FileReadingError.tooSlow)
+        #expect(slow.isPartial && !slow.mayGetBetter)
+        let offline = try content(URLError(.notConnectedToInternet))
+        #expect(offline.isPartial && offline.mayGetBetter)
     }
 
     // MARK: Time

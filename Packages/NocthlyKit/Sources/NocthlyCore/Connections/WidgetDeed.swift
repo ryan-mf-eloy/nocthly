@@ -31,6 +31,11 @@ public struct WidgetDeed: Codable, Hashable, Identifiable, Sendable {
     }
 }
 
+extension WidgetDeed {
+    /// Whether an answer of that moment did not have it yet.
+    public func isAfter(_ answer: Date?) -> Bool { answer.map { date >= $0 } ?? true }
+}
+
 public protocol WidgetDeedsRepository: Sendable {
     /// The oldest first.
     func deeds(in conversationID: UUID) async throws -> [WidgetDeed]
@@ -51,8 +56,9 @@ extension WidgetModel {
     }
 
     /// The same with what was done since.
-    public func after(_ deeds: [WidgetDeed]) -> WidgetModel {
-        deeds.filter { $0.action.connectionID == connectionID }.reduce(into: self) { $0.show($1) }
+    /// - Parameter date: when the service answered. It already knew what was done before.
+    public func after(_ deeds: [WidgetDeed], since date: Date? = nil) -> WidgetModel {
+        deeds.filter { $0.action.connectionID == connectionID && $0.isAfter(date) }.reduce(into: self) { $0.show($1) }
     }
 
     private mutating func show(_ deed: WidgetDeed) {
@@ -151,11 +157,13 @@ extension WidgetModel.Row {
             case .merge: issue.isOpen && issue.state != .draft
             case .close: issue.isOpen
             case .reopen: !issue.isOpen && issue.state != .merged
-            case .rerun: issue.isOpen && issue.checks == .failed
+            // GitHub's server does not say how the checks went with the pull request. Opening it asks which one failed.
+            case .rerun: issue.isOpen && (issue.checks == .failed || issue.checks == nil)
             case .assignToMe: issue.isOpen && !issue.assignees.contains(L("Você", "You"))
             case .comment, .setStatus, .reply, .archive, .trash, .accept, .decline, .maybe: true
             }
         }
+        guard issue.checks == .failed else { return open.filter { $0.kind != .rerun } + open.filter { $0.kind == .rerun } }
         // What failed keeps the rest from happening.
         return open.filter { $0.kind == .rerun } + open.filter { $0.kind != .rerun }
     }

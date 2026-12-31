@@ -109,7 +109,7 @@ private struct MessageText: View {
                 .padding(.bottom, 2)
             }
             // Buttons under every message would be more than the messages: the way in is under the pointer.
-            if let place, desk?.drafts[place] != nil || desk?.lastDeed(at: place) != nil {
+            if let place, desk?.drafts[place] != nil || desk?.lastDeed(at: place, since: source.date) != nil {
                 ActionPanel(row: row, onOpen: onOpen).padding(.vertical, 2)
             }
         }
@@ -139,7 +139,7 @@ private struct MessageText: View {
 
     /// Until it was opened or done, which then shows below.
     private var reply: WidgetAction? {
-        guard let desk, let place, desk.drafts[place] == nil, desk.lastDeed(at: place) == nil else { return nil }
+        guard let desk, let place, desk.drafts[place] == nil, desk.lastDeed(at: place, since: source.date) == nil else { return nil }
         return desk.actions(row.openActions).first
     }
 

@@ -19,8 +19,6 @@ public final class AgentRuntime: AssistantService {
         var now: @Sendable () -> Date
         /// Context notes of earlier turns, by message. Sending them again unchanged keeps the provider's cache valid.
         var pastNotes = MutexBox<[UUID: String]>([:])
-        /// Conversations that got notes of the app, whose words are not only those of the person.
-        var withNotes = MutexBox<Set<UUID>>([])
         var personal = PersonalSources()
         /// The first words that stand for a title until an answer brings a better one, by conversation.
         var provisionalTitles = MutexBox<[UUID: String]>([:])

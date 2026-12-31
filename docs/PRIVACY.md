@@ -66,11 +66,11 @@ Each AI service and each connection handles what it receives under its own terms
 
 ## What macOS asks
 
-Microphone, system audio, screen recording, calendars, reminders, a drive, what other apps copy and, in one case, control of Music, Spotify, TV, QuickTime Player or VLC. The microphone is for meetings, recordings and speaking instead of typing. Each one is asked when you use what needs it, none is required, and System Settings > Privacy & Security takes it back.
+Microphone, system audio, screen recording, calendars, reminders, a drive, the Desktop, Documents and Downloads folders (for files you attach or give as knowledge), what other apps copy and, in one case, control of Music, Spotify, TV, QuickTime Player or VLC. The microphone is for meetings, recordings and speaking instead of typing. Each one is asked when you use what needs it, none is required, and System Settings > Privacy & Security takes it back.
 
 ## Taking your data with you
 
-**Settings > Privacy > Export everything** writes meetings, notes, conversations with their files, copied items, projects, glossary, memories and knowledge to a new folder where you choose, in Markdown and JSON. Your AI keys never go. There are other ways too:
+**Settings > Privacy > Export everything** writes meetings, notes, conversations with their files, copied items, projects, glossary and memories to a new folder where you choose, in Markdown and JSON. Of your knowledge go the list and the texts you wrote: files and folders are yours and stay where they are. Your AI keys never go. There are other ways too:
 
 - **Meetings:** each one that ends becomes a folder with notes, transcript and pictures, in Markdown and PNG, unless you turn it off in Settings > Storage.
 - **Notes:** choose a folder in Settings > Notes and they are kept there as Markdown.

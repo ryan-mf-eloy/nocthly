@@ -42,7 +42,7 @@ extension MeetingsFeatureSuite {
         private func isWriting() -> Bool { desk.ask(about: id, control: control).isWriting }
 
         @Test func anAnswerGoesOnWithThePanelClosed() async throws {
-            desk.onAnswer = { [notch] in MeetingPeeks.announce($0, in: notch) }
+            desk.onAnswer = { [notch, services] answer in Task { await MeetingPeeks.announce(answer, services: services, in: notch) } }
             let model = open(), ask = desk.ask(about: id, control: control)
             ask.ask("What is left?")
             #expect(desk.activity == .answering(meeting: id))
@@ -65,7 +65,7 @@ extension MeetingsFeatureSuite {
         }
 
         @Test func anotherScreenIsNotTheMeeting() async {
-            desk.onAnswer = { [notch] in MeetingPeeks.announce($0, in: notch) }
+            desk.onAnswer = { [notch, services] answer in Task { await MeetingPeeks.announce(answer, services: services, in: notch) } }
             _ = open()
             desk.ask(about: id, control: control).ask("What is left?")
             notch.send(.open(.notes(note: nil)))
@@ -75,9 +75,11 @@ extension MeetingsFeatureSuite {
 
         @Test func whoeverSeesTheAnswerIsNotTold() async {
             var ended = 0
-            desk.onAnswer = { [notch] in
-                MeetingPeeks.announce($0, in: notch)
-                ended += 1
+            desk.onAnswer = { [notch, services] answer in
+                Task {
+                    await MeetingPeeks.announce(answer, services: services, in: notch)
+                    ended += 1
+                }
             }
             _ = open()
             desk.ask(about: id, control: control).ask("What is left?")
@@ -86,8 +88,32 @@ extension MeetingsFeatureSuite {
             #expect(notch.state.peeks.isEmpty)
         }
 
+        /// Erased in the settings while its answer was being written.
+        @Test func nothingIsToldOfAMeetingThatIsGone() async throws {
+            try await services.meetings.delete(id: id)
+            let ask = desk.ask(about: id, control: control)
+            ask.ask("What is left?")
+            answer.finish("The video.")
+            await eventually { !ask.isWriting }
+            await MeetingPeeks.announce(EndedAnswer(meetingID: id, exchange: try #require(ask.latest)), services: services, in: notch)
+            #expect(notch.state.peeks.isEmpty)
+        }
+
+        @Test func deletingAMeetingTakesItsNoticeAlong() async throws {
+            let ask = desk.ask(about: id, control: control)
+            ask.ask("What is left?")
+            answer.finish("The video.")
+            await eventually { !ask.isWriting }
+            await MeetingPeeks.announce(EndedAnswer(meetingID: id, exchange: try #require(ask.latest)), services: services, in: notch)
+            #expect(notch.state.peeks.count == 1)
+            notch.send(.open(.meetings(meeting: nil)))
+            let model = MeetingsModel(services: services, notch: notch, settings: SettingsStore(fileURL: nil), clock: Sample.clock, desk: desk)
+            model.delete(record.meeting)
+            #expect(notch.state.peeks.isEmpty)
+        }
+
         @Test func aFailureSaysWhyAndLeadsBackToTheQuestion() async throws {
-            desk.onAnswer = { [notch] in MeetingPeeks.announce($0, in: notch) }
+            desk.onAnswer = { [notch, services] answer in Task { await MeetingPeeks.announce(answer, services: services, in: notch) } }
             let model = open()
             desk.ask(about: id, control: control).ask("What is left?")
             close(model)

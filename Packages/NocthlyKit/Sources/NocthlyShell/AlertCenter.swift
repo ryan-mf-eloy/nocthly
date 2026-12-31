@@ -45,7 +45,7 @@ final class AlertCenter {
         guard tasks.isEmpty else { return }
         services.calendarDesk?.onArrival = { [weak self] in self?.arrived($0) }
         notch.onPeekAction = { [weak self] peek, action in self?.perform(action, on: peek) }
-        desk.onAnswer = { [notch] in MeetingPeeks.announce($0, in: notch) }
+        desk.onAnswer = { [notch, services] answer in Task { await MeetingPeeks.announce(answer, services: services, in: notch) } }
         tasks = [
             Task { [weak self, stream = services.meetingControl.detected()] in
                 for await call in stream { await self?.callChanged(to: call) }

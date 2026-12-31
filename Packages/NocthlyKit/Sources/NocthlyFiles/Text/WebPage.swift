@@ -18,6 +18,9 @@ struct WebPage {
     private(set) var title = ""
     private var output = ""
     private var tables: [Table] = []
+    /// Tables too deep inside others to be told apart. Their text goes in the cell around them.
+    private var buriedTables = 0
+    private static let deepestTable = 8
     private var hiddenBy: (name: String, depth: Int)?
     private var isPreformatted = false
     private var lists: [(isOrdered: Bool, count: Int)] = []
@@ -65,7 +68,11 @@ struct WebPage {
                 }
             }
         }
-        while !tables.isEmpty { close("table") }
+        buriedTables = 0
+        while !tables.isEmpty {
+            try pace.check()
+            close("table")
+        }
     }
 
     private mutating func open(_ name: String, _ tag: String, isEmpty: Bool) {
@@ -96,7 +103,7 @@ struct WebPage {
             if let words = Self.attribute("alt", in: tag), !words.isEmpty { add("[image: \(words)]") }
         case "table":
             block()
-            tables.append(Table())
+            if tables.count < Self.deepestTable { tables.append(Table()) } else { buriedTables += 1 }
         case "tr": if let last = tables.indices.last { tables[last].rows.append([]) }
         case "td", "th":
             guard let last = tables.indices.last else { return }
@@ -122,6 +129,9 @@ struct WebPage {
             isPreformatted = false
             block()
         case "td", "th": if let last = tables.indices.last { tables[last].isCell = false }
+        case "table" where buriedTables > 0:
+            buriedTables -= 1
+            block()
         case "table":
             guard let table = tables.popLast() else { return }
             let rows = table.rows.filter { $0.contains { !$0.allSatisfy(\.isWhitespace) } }

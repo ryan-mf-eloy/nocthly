@@ -23,7 +23,7 @@ enum PictureReader {
     #if canImport(Vision)
     private static let longestSide = 2000
     /// A small file can hold a picture that needs all the memory there is.
-    private static let maximumPixels = 300_000_000
+    private static let maximumPixels = FileContent.mostPixels
 
     static func look(at data: Data) async -> Found? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),

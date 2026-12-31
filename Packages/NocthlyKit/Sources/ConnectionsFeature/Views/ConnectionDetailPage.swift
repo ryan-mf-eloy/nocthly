@@ -400,7 +400,7 @@ struct ConnectionMenu: View {
                 isService ? ConnectionWords.change(state.config.auth) : L("Editar", "Edit"), symbol: isService ? "key" : "slider.horizontal.3"
             ) { model.edit(state) })
         }
-        if let entry = model.service(of: state.config) {
+        if let entry = model.service(of: state.config), model.takesAnother(entry) {
             items.append(NMenuItem(L("Adicionar conta", "Add account"), symbol: "person.badge.plus") { model.open(entry) })
         }
         items.append(.separator)

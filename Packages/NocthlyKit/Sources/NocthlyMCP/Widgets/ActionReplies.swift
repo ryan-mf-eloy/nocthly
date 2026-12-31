@@ -30,7 +30,8 @@ public enum ActionReplies {
             guard let message = facts[.message], let people = facts[.recipients], let subject = facts[.subject] else { throw WidgetActionError.unknown }
             action.arguments = action.arguments.setting(message, at: "replyToMessageId").setting(people, at: "to").setting(subject, at: "subject")
         case .failedRun(let path):
-            guard let run = failedRun(in: json) else { throw WidgetActionError.unknown }
+            let runs = json.items("check_runs", "checks") ?? json.list ?? []
+            guard let run = failedRun(among: runs) else { throw runs.contains(where: hasFailed) ? WidgetActionError.unknown : .nothingFailed }
             action.arguments = action.arguments.setting(.int(run), at: path)
         case .head(let path):
             guard let head = json.find("head")?.find("sha")?.stringValue else { throw WidgetActionError.unknown }
@@ -80,12 +81,14 @@ public enum ActionReplies {
     }
 
     /// From the address of a check that failed, e.g. `https://github.com/acme/app/actions/runs/123/job/456`.
-    private static func failedRun(in json: JSONValue) -> Int? {
-        (json.items("check_runs", "checks") ?? json.list ?? []).lazy.filter { run in
-            ["failure", "timed_out", "cancelled", "action_required", "startup_failure"].contains(run.text("conclusion")?.lowercased())
-        }.compactMap { run in
+    private static func failedRun(among runs: [JSONValue]) -> Int? {
+        runs.lazy.filter(hasFailed).compactMap { run in
             [run["details_url"], run["html_url"]].lazy.compactMap { $0?.stringValue?.firstMatch(of: /\/actions\/runs\/(\d+)/) }.first.flatMap { Int($0.1) }
         }.first
+    }
+
+    private static func hasFailed(_ run: JSONValue) -> Bool {
+        ["failure", "timed_out", "cancelled", "action_required", "startup_failure"].contains(run.text("conclusion")?.lowercased())
     }
 
     // MARK: Refusals

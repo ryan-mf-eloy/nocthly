@@ -82,11 +82,11 @@ Tudo se preenche em Ajustes > Assistente (spec 10) e vale para as APIs, os CLIs 
 | Escolha | O que acontece |
 |---|---|
 | Pergunta antes (de fábrica) | Toda gravação passa pela aprovação |
-| Sozinho | Guarda sem perguntar só se tudo o que o modelo viu na conversa foi escrito pela pessoa, em mensagens de até 600 caracteres, e nada parece íntimo. Resultado de ferramenta, imagem, anexo ou contexto na conversa faz perguntar |
+| Sozinho | Guarda sem perguntar só se tudo o que o modelo viu na conversa foi escrito pela pessoa, em mensagens de até 600 caracteres, e nada parece íntimo. Resultado de ferramenta, imagem, anexo ou contexto na conversa faz perguntar, também depois de reabrir o app (`Conversation.hasNotes`) |
 | Desligada | Não guarda nem usa. As ferramentas somem |
 
 - Íntimo é segredo, saúde, dinheiro, contato ou algo de outra pessoa. O modelo diz se é, e uma lista de palavras e formatos confere, porque o modelo pode errar ou ser levado a isso. Na dúvida, pergunta.
-- Uma memória tem até 400 caracteres. Uma repetida não entra duas vezes, e uma correção troca a antiga.
+- Uma memória tem até 400 caracteres. Uma repetida não entra duas vezes, e uma correção troca a antiga. Pedida para tudo, a que era de um projeto passa a valer em todos.
 - A conversa mostra sempre uma linha discreta: "Guardado", "Corrigido" ou "Esquecido", a frase e "Desfazer". Se a pessoa já mudou aquilo à mão, o que ela escreveu vale mais e o "Desfazer" some.
 - Respostas que ninguém pediu, como as da reunião, nunca guardam nada.
 

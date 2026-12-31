@@ -6,6 +6,7 @@ import SwiftUI
 public struct WidgetView: View {
     private let original: WidgetModel
     private let id: String
+    private let date: Date?
     private let onOpen: (URL) -> Void
     @Environment(\.widgetDesk) private var desk
     @Environment(\.widgetAppView) private var appView
@@ -13,15 +14,17 @@ public struct WidgetView: View {
 
     /// - Parameters:
     ///   - id: tells it from the others on the screen, which may show the same thing.
+    ///   - date: when the service answered. What was done before shows on it already.
     ///   - onOpen: a click on an item, a link or the name of the service. Only web and mail addresses arrive here.
-    public init(widget: WidgetModel, id: String = "", onOpen: @escaping (URL) -> Void) {
+    public init(widget: WidgetModel, id: String = "", date: Date? = nil, onOpen: @escaping (URL) -> Void) {
         original = widget
         self.id = id
+        self.date = date
         self.onOpen = onOpen
     }
 
     /// With what was done from here since the service answered.
-    private var widget: WidgetModel { desk.map { original.after($0.deeds) } ?? original }
+    private var widget: WidgetModel { desk.map { original.after($0.deeds, since: date) } ?? original }
 
     public var body: some View {
         VStack(alignment: .leading, spacing: spacing) {
@@ -34,7 +37,8 @@ public struct WidgetView: View {
             return .handled
         })
         .environment(\.nWidgetSource, WidgetSource(
-            card: id, connectionID: original.connectionID, serviceID: original.serviceID, name: original.serviceName, account: original.account
+            card: id, connectionID: original.connectionID, serviceID: original.serviceID, name: original.serviceName, account: original.account,
+            date: date
         ))
         .tint(NTheme.accentText)
         .accessibilityElement(children: .contain)

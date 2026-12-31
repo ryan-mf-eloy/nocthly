@@ -40,8 +40,8 @@ nonisolated enum ErasureText {
         var sentences: [String] = []
         switch scope {
         case .conversations:
-            sentences.append(L("As mensagens e as imagens anexadas somem do Nocthly. Um programa como o claude pode ter a própria cópia.",
-                               "Their messages and attached images go away from Nocthly. A program such as claude may have its own copy."))
+            sentences.append(L("As mensagens e os arquivos anexados somem do Nocthly. Um programa como o claude pode ter a própria cópia.",
+                               "Their messages and attached files go away from Nocthly. A program such as claude may have its own copy."))
         case .meetings:
             sentences.append(L("Transcrições, resumos e imagens somem do app. As notas criadas a partir delas e os arquivos na sua pasta ficam.",
                                "Transcripts, summaries and images go away from the app. Notes made from them and the files in your folder stay."))
@@ -60,8 +60,8 @@ nonisolated enum ErasureText {
             sentences.append(L("As cópias em Markdown também são apagadas.", "The Markdown copies are erased too."))
         }
         if scope == .everything {
-            sentences.append(L("Ficam os ajustes, as chaves de IA, os arquivos de reuniões e capturas na sua pasta e as cópias de programas como o claude.",
-                               "Your settings, AI keys, the meeting and capture files in your folder and the copies of programs such as claude stay."))
+            sentences.append(L("Ficam os ajustes, as chaves de IA e de transcrição, os arquivos de reuniões e capturas na sua pasta e as cópias de programas como o claude.",
+                               "Your settings, your AI and transcription keys, the meeting and capture files in your folder and the copies of programs such as claude stay."))
         }
         sentences.append(L("Não dá para desfazer.", "This cannot be undone."))
         return sentences.joined(separator: " ")

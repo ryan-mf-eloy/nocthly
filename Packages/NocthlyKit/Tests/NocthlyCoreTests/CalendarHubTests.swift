@@ -286,6 +286,20 @@ private func makeHub(
         #expect(try await hub.events(from: at(9), to: at(18)).isEmpty)
     }
 
+    /// Google gives both copies of a meeting the same id.
+    @Test func decliningWithOneAccountLeavesTheOtherAsItWas() async throws {
+        let ana = Account("ana", [event("Planning", at: 10, uid: "a", in: "main", of: "ana", reply: .pending, id: "e")], freshness: .seconds(3600))
+        let bia = Account("bia", [event("Planning", at: 10, uid: "a", in: "main", of: "bia", reply: .declined, id: "e")], freshness: .seconds(3600))
+        let accounts = Accounts(ana, bia), hub = makeHub(own: accounts)
+        let first = try #require(try await hub.events(from: at(9), to: at(18)).first)
+        #expect(first.accountID == "ana")
+        try await hub.reply(.declined, to: first)
+        #expect(try await hub.events(from: at(9), to: at(18)).map(\.accountID) == ["ana"])
+        // Declined with the other one long ago: that one does not stay for the regret of this one.
+        accounts.change(to: bia)
+        #expect(try await hub.events(from: at(9), to: at(18)).isEmpty)
+    }
+
     /// Declined in the account that can be answered: the copy of the Mac does not bring it back.
     @Test func aDeclinedMeetingDoesNotComeBackThroughTheMac() async throws {
         let mac = Account("mac", [event("Planning", at: 10, uid: "a", in: "work", of: "mac")])

@@ -112,11 +112,13 @@ struct FileType: Hashable, Sendable {
         if begins("fLaC") { return (.audio, "audio/flac") }
         if begins("caff") { return (.audio, "audio/x-caf") }
         if begins("OggS") { return (.audio, ending == "opus" ? "audio/opus" : "audio/ogg") }
-        if first == 0xFF, second & 0xE0 == 0xE0 { return (.audio, second & 0x06 == 0 ? "audio/aac" : "audio/mpeg") }
+        // FF FE begins a text in UTF-16.
+        if first == 0xFF, second != 0xFE, second & 0xE0 == 0xE0 { return (.audio, second & 0x06 == 0 ? "audio/aac" : "audio/mpeg") }
         if head.starts(with: [0x1A, 0x45, 0xDF, 0xA3]) { return (.video, ending == "webm" ? "video/webm" : "video/x-matroska") }
         if head.starts(with: [0x30, 0x26, 0xB2, 0x75]) { return ending == "wma" ? (.audio, "audio/x-ms-wma") : (.video, "video/wmv") }
         if head.starts(with: [0, 0, 1, 0xBA]) || head.starts(with: [0, 0, 1, 0xB3]) { return (.video, "video/mpeg") }
-        let isMovie = ["ftyp", "moov", "mdat", "wide", "free"].contains { begins($0, at: 4) }
+        // The other boxes are words too: "The free plan…". Before a real one comes its size, in bytes that no text has.
+        let isMovie = begins("ftyp", at: 4) || ["moov", "mdat", "wide", "free"].contains { begins($0, at: 4) } && !TextDecoding.isText(head)
         guard isMovie else { return nil }
         let brand = String(decoding: head.dropFirst(8).prefix(4), as: UTF8.self)
         if ["m4a", "m4b", "m4r"].contains(ending) || brand.hasPrefix("M4A") || brand.hasPrefix("M4B") { return (.audio, "audio/m4a") }

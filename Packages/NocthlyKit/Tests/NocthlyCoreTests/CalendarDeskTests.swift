@@ -5,6 +5,8 @@ import Testing
 private final class Agenda: CalendarService {
     let all: MutexBox<[CalendarAccount]>
     let refreshes = MutexBox(0)
+    /// Of the accounts of the Mac alone.
+    let macRefreshes = MutexBox(0)
     private let broadcaster = ChangeBroadcaster<Void>()
     init(_ all: CalendarAccount...) { self.all = MutexBox(all) }
     func events(from start: Date, to end: Date) -> [CalendarEvent] { [] }
@@ -12,6 +14,7 @@ private final class Agenda: CalendarService {
     func addReminder(title: String, notes: String?, due: Date?) {}
     func accounts() -> [CalendarAccount] { all.withLock { $0 } }
     func refresh() { refreshes.withLock { $0 += 1 } }
+    func refreshMac() { macRefreshes.withLock { $0 += 1 } }
     let replies = MutexBox<[EventReply]>([])
     let refusal = MutexBox<CalendarFailure?>(nil)
     func reply(_ reply: EventReply, to event: CalendarEvent) throws {
@@ -71,7 +74,8 @@ private func account(_ id: String, _ route: CalendarAccount.Route = .mac) -> Cal
         #expect(desk.phase == .inSettings)
         #expect(opened.first?.absoluteString.hasSuffix("com.apple.Internet-Accounts-Settings.extension") == true)
         // It has looked at what was there before.
-        try await until { agenda.refreshes.withLock { $0 } > 2 }
+        try await until { agenda.macRefreshes.withLock { $0 } > 2 }
+        #expect(agenda.refreshes.withLock { $0 } == 0, "Google and Microsoft have nothing to do with it")
         #expect(arrived.isEmpty)
         agenda.add(account("b"), silently: silently)
         try await until { desk.phase == .idle }
@@ -97,6 +101,17 @@ private func account(_ id: String, _ route: CalendarAccount.Route = .mac) -> Cal
         #expect(desk.phase == .signingIn(.outlook))
         try await until { desk.phase == .idle }
         #expect(arrived == ["o"])
+    }
+
+    @Test func aSignInThatChangedNothingIsNotCelebrated() async throws {
+        var broken = account("o", .outlook)
+        broken.problem = "It is off"
+        let agenda = Agenda(broken), desk = desk(agenda, own: Door(.success("o")))
+        var arrived: [String] = []
+        desk.onArrival = { arrived.append($0.id) }
+        desk.signIn(.outlook, again: "o")
+        try await until { desk.phase == .idle }
+        #expect(arrived.isEmpty && desk.accounts?.first?.problem == "It is off")
     }
 
     @Test func aSignInThatFailedStaysUntilItIsRead() async throws {
@@ -130,6 +145,19 @@ private func account(_ id: String, _ route: CalendarAccount.Route = .mac) -> Cal
         event.reply = nil
         desk.answer(.accepted, to: event)
         #expect(desk.reply(to: event) == nil)
+    }
+
+    /// Google gives both copies of a meeting the same id.
+    @Test func eachAccountHasItsOwnAnswer() async throws {
+        let desk = desk(Agenda())
+        let ana = CalendarEvent(id: "e", title: "", start: .now, end: .now, accountID: "ana", reply: .pending)
+        var bia = ana
+        bia.accountID = "bia"
+        desk.answer(.declined, to: ana)
+        #expect(desk.reply(to: ana) == .declined && desk.reply(to: bia) == .pending && !desk.isSending(bia))
+        desk.answer(.declined, to: bia)
+        #expect(desk.isSending(bia))
+        try await until { !desk.isSending(ana) && !desk.isSending(bia) }
     }
 
     @Test func anAnswerThatFailedPutsTheOldOneBackAndSaysWhy() async throws {

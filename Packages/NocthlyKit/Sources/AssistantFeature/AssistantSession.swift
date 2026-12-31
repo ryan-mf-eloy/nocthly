@@ -162,10 +162,18 @@ public final class AssistantSession {
         notch.write(in: .assistant(conversation: nil))
     }
 
+    /// The person leaves the last question as it was.
+    func cancelEditing(_ thread: AssistantThread) {
+        let left = thread.draft.files.map(\.id)
+        thread.endEditing()
+        attacher.stop(left)
+    }
+
     /// Forgets a conversation that is being deleted.
     func forget(_ conversation: UUID) {
         if let thread = threads.first(where: { $0.id == conversation }) {
             thread.stop()
+            attacher.stop(thread.files)
             threads.removeAll { $0 === thread }
         }
         markSeen(conversation)
@@ -204,6 +212,7 @@ public final class AssistantSession {
             await thread.refresh()
             if thread.phase == .missing { markSeen(thread.id) }
         }
+        for thread in [fresh] + threads { await attacher.dropErased(from: thread) }
     }
 
     private func markSeen(_ conversation: UUID) {
@@ -224,6 +233,7 @@ public final class AssistantSession {
     private func didEnd(_ thread: AssistantThread) {
         running.removeAll { $0 === thread }
         matchApprovals()
+        if thread.outcome == .stopped { attacher.stop(thread.turns.last?.files.map(\.id) ?? []) }
         guard thread.outcome != .stopped, !isShowing(thread.id) else { return }
         unread.insert(thread.id)
         let peek = Self.peek(for: thread)
@@ -300,7 +310,7 @@ public final class AssistantSession {
         let service = (thread ?? fresh).catalog.service(of: request).iconID ?? (request.tool.origin == .native ? nil : request.destination)
         return Peek(
             id: request.id, symbol: "hand.raised", service: service,
-            title: thread?.widgetAction(waitingFor: request).map { $0.sentence + "?" } ?? ApprovalText.question(for: request),
+            title: thread?.widgetAction(waitingFor: request).flatMap { $0.isConfirmed ? $0.sentence + "?" : nil } ?? ApprovalText.question(for: request),
             message: ToolText.mainValue(of: request.call.arguments) ?? "",
             actions: [
                 Peek.Action(id: PeekAction.review, title: L("Ver", "Review"), isPrimary: true),

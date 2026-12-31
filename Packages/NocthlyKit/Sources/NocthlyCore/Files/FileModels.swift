@@ -68,12 +68,18 @@ public struct FileContent: Codable, Hashable, Sendable {
     public var images: [ImageAttachment]
     /// There was more than the limits let through, or part of it could not be read.
     public var isPartial: Bool
+    /// What is missing did not come for a reason that may pass, such as a language that is still to be downloaded.
+    public var mayGetBetter: Bool
 
-    public init(text: String, images: [ImageAttachment] = [], isPartial: Bool = false) {
+    public init(text: String, images: [ImageAttachment] = [], isPartial: Bool = false, mayGetBetter: Bool = false) {
         self.text = text
         self.images = images
         self.isPartial = isPartial
+        self.mayGetBetter = mayGetBetter
     }
+
+    /// The most pixels of a picture that is opened. A small file can say it has more than the memory holds.
+    public static let mostPixels = 300_000_000
 }
 
 public enum FileReadingError: Error, Hashable, Sendable {
@@ -138,7 +144,7 @@ extension AttachmentsRepository {
         guard let url = await url(for: file.id) else { throw FileReadingError.missing }
         let content = try await reader.read(url)
         // Only saves the next reading.
-        try? await save(content, of: file.id)
+        if !content.mayGetBetter { try? await save(content, of: file.id) }
         return content
     }
 }

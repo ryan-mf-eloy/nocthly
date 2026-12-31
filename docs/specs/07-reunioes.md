@@ -12,7 +12,7 @@
 
 "Reunião no Zoom", com a logo do serviço, o título da chamada ou a pergunta "Quer que o Nocthly acompanhe?", e "Acompanhar". Sai sozinho em 20 s.
 
-**De quem é a chamada** (`MeetingControlling.details(of:)`, `CallMark`). A logo colorida do serviço, quando ele tem uma. Senão, o ícone do app instalado: FaceTime, Webex. No navegador o detector só sabe o serviço quando pode ler o nome das janelas (permissão de Gravação de Tela). Sem ela, o Calendário é consultado uma vez, por até 1 s: o link do evento daquela hora diz se é Meet, Zoom ou Teams. Sem evento com link de chamada, fica o ícone do navegador. A mesma marca vale no notch fechado, na lista, no consentimento e na reunião.
+**De quem é a chamada** (`MeetingControlling.details(of:)`, `CallMark`). A logo colorida do serviço, quando ele tem uma. Senão, o ícone do app instalado: FaceTime, Webex. No navegador o detector só sabe o serviço quando pode ler o nome das janelas (permissão de Gravação de Tela). Sem ela, a agenda é consultada, e o aviso espera por ela até 1 s: o link do evento daquela hora diz se é Meet, Zoom ou Teams. O que chega depois disso corrige a marca e o nome em tudo que ainda vai aparecer, e conta para saber se a chamada é a mesma. Sem evento com link de chamada, fica o ícone do navegador. A mesma marca vale no notch fechado, na lista, no consentimento e na reunião.
 
 **A mesma chamada** (`CallHistory`). O aviso que apareceu não volta, tenha sido lido, fechado, ignorado, respondido ou saído sozinho. De uma chamada se conhece sempre o app, às vezes o título (com Gravação de Tela) e às vezes o evento:
 

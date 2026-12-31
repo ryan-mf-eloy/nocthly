@@ -57,6 +57,9 @@ public struct WidgetAction: Codable, Hashable, Identifiable, Sendable {
 
     public var kind: Kind
     public var connectionID: UUID
+    /// The `toolKey` the connection had. It gets another one with somebody else's account, and what was drawn for the first
+    /// person must not act as the second.
+    public var toolKey: String?
     /// The server's own name for the tool.
     public var tool: String
     public var arguments: JSONValue
@@ -69,11 +72,12 @@ public struct WidgetAction: Codable, Hashable, Identifiable, Sendable {
     public var id: String { "\(kind.rawValue)/\(tool)" }
 
     public init(
-        kind: Kind, connectionID: UUID, tool: String, arguments: JSONValue, input: Input? = nil, thing: String = "", name: String? = nil,
-        question: Question? = nil
+        kind: Kind, connectionID: UUID, toolKey: String? = nil, tool: String, arguments: JSONValue, input: Input? = nil, thing: String = "",
+        name: String? = nil, question: Question? = nil
     ) {
         self.kind = kind
         self.connectionID = connectionID
+        self.toolKey = toolKey
         self.tool = tool
         self.arguments = arguments
         self.input = input
@@ -150,6 +154,8 @@ public enum WidgetActionError: LocalizedError, Hashable, Sendable {
     case isOwn
     /// The service did not say what is needed: the choices, the failed run.
     case unknown
+    /// There is no check to run again.
+    case nothingFailed
     /// It wants to be finished in its own form.
     case needsBrowser
     /// In the service's words.
@@ -159,7 +165,7 @@ public enum WidgetActionError: LocalizedError, Hashable, Sendable {
     public var canRetry: Bool {
         switch self {
         case .unavailable, .blocked, .isOwn, .needsBrowser: false
-        case .notApproved, .unknown, .refused: true
+        case .notApproved, .unknown, .nothingFailed, .refused: true
         }
     }
 
@@ -170,6 +176,7 @@ public enum WidgetActionError: LocalizedError, Hashable, Sendable {
         case .notApproved: L("Você não aprovou.", "You did not approve it.")
         case .isOwn: L("O pull request é seu. O GitHub não deixa revisar o próprio.", "This pull request is yours. GitHub does not let you review your own.")
         case .unknown: L("O serviço não disse o que falta para fazer isso.", "The service did not say what is needed for this.")
+        case .nothingFailed: L("Nenhuma verificação falhou.", "None of the checks failed.")
         case .needsBrowser: L("O serviço pede para terminar isso no navegador.", "The service wants this to be finished in the browser.")
         case .refused(let words): words
         }

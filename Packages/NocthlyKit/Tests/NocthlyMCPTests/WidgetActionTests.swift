@@ -86,8 +86,11 @@ private let where_ = #""owner":{"type":"string"},"repo":{"type":"string"}"#
     @Test func aPullRequestCarriesWhatItReallyIs() throws {
         let row = try gitHub().thing(pull)
         #expect(row.thing == "acme/app#42")
-        #expect(row.kinds == [.rerun, .approve, .merge, .comment, .requestChanges, .close, .reopen])
+        #expect(row.kinds == [.approve, .merge, .comment, .requestChanges, .close, .reopen])
         #expect(row.openActions.map(\.kind) == [.approve, .merge, .comment, .requestChanges, .close])
+        // GitHub's server does not say how the checks went, only that something is in the way.
+        let blocked = try gitHub().thing(pull.replacingOccurrences(of: "\"clean\"", with: "\"blocked\""))
+        #expect(blocked.openActions.map(\.kind) == [.approve, .merge, .comment, .requestChanges, .close, .rerun])
 
         let approve = try row.action(.approve)
         #expect(approve.arguments == ["method": "create", "event": "APPROVE", "owner": "acme", "repo": "app", "pullNumber": 42, "commitID": "4f2a91c"])
@@ -140,7 +143,7 @@ private let where_ = #""owner":{"type":"string"},"repo":{"type":"string"}"#
     }
 
     @Test func nobodyApprovesTheirOwn() throws {
-        #expect(try gitHub(account: "Theo").thing(pull).kinds == [.rerun, .merge, .comment, .close, .reopen])
+        #expect(try gitHub(account: "Theo").thing(pull).kinds == [.merge, .comment, .close, .reopen])
         let approve = try gitHub(account: "work").thing(pull).action(.approve)
         #expect(approve.question?.tool == "get_me" && approve.question?.subject == .otherThan("theo"))
         #expect(throws: WidgetActionError.isOwn) { try approve.answered(#"{"login":"theo","id":1}"#) }
@@ -160,6 +163,7 @@ private let where_ = #""owner":{"type":"string"},"repo":{"type":"string"}"#
         let ready = try rerun.answered(#"{"total_count":2,"check_runs":[{"name":"lint","conclusion":"success","details_url":"https://github.com/acme/app/actions/runs/1/job/2"},{"name":"test","conclusion":"failure","details_url":"https://github.com/acme/app/actions/runs/987/job/3"}]}"#)
         #expect(ready.arguments == ["method": "rerun_failed_jobs", "owner": "acme", "repo": "app", "run_id": 987])
         #expect(throws: WidgetActionError.unknown) { try rerun.answered(#"{"check_runs":[{"conclusion":"failure","details_url":"https://ci.example.com/7"}]}"#) }
+        #expect(throws: WidgetActionError.nothingFailed) { try rerun.answered(#"{"check_runs":[{"conclusion":"success"}]}"#) }
     }
 
     @Test func anIssueKeepsWhoeverWasThere() throws {
@@ -169,6 +173,9 @@ private let where_ = #""owner":{"type":"string"},"repo":{"type":"string"}"#
         let assign = try row.action(.assignToMe).answered(#"{"login":"ana"}"#)
         #expect(assign.arguments["assignees"] == ["theo", "ana"] && assign.arguments["_ui_submitted"] == true)
         #expect(try row.action(.assignToMe).answered(#"{"login":"theo"}"#).arguments["assignees"] == ["theo"])
+        // Asked for without this field: nobody knows who would lose it.
+        let short = try service.thing("issue_read", #"{"number":12,"title":"Crash","state":"open"}"#, arguments: ["owner": "acme", "repo": "app", "issue_number": 12])
+        #expect(!short.kinds.contains(.assignToMe) && short.kinds.contains(.comment))
         #expect(try gitHub(forms: []).thing("issue_read", #"{"number":12,"title":"Crash","state":"open"}"#, arguments: Self.place).action(.close).arguments["_ui_submitted"] == nil)
     }
 

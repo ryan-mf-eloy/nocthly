@@ -14,9 +14,15 @@ private final class Accounts: Sendable {
     /// What the page that says whose account it is answers, by connection.
     let pages = MutexBox<[UUID: String]>([:])
     let asked = MutexBox<[URL]>([])
+    /// What `get_me` answers.
+    let who: MutexBox<String>
 
     init(_ tools: [Tool] = [.fake("search_threads", readOnly: true), .fake("send")]) {
-        service = FakeService(tools) { .init(content: [.text($0.name == "get_me" ? #"{"login":"ana-dev"}"# : "ran \($0.name)")]) }
+        let who = MutexBox("ana-dev")
+        self.who = who
+        service = FakeService(tools) { call in
+            .init(content: [.text(call.name == "get_me" ? "{\"login\":\"\(who.withLock { $0 })\"}" : "ran \(call.name)")])
+        }
     }
 
     func sign(_ config: ConnectionConfig, in address: String?) {
@@ -192,6 +198,38 @@ extension Harness {
         await harness.manager.disconnect(id: first.id)
         await harness.manager.connect(id: first.id)
         #expect(await harness.manager.currentStates().map(\.wasThereAlready) == [false])
+        await harness.manager.stop()
+    }
+
+    /// The key of the other account must not wait there for the next try.
+    @Test func aKeyOfTheOtherAccountDoesNotStay() async throws {
+        let accounts = Accounts([.fake("get_me", readOnly: true)])
+        let harness = Harness(opener: accounts.opener)
+        let ana = ConnectionConfig.service("github"), other = ConnectionConfig.service("github")
+        try await harness.add(ana, secret: "ana")
+        accounts.who.withLock { $0 = "bia-dev" }
+        try await harness.add(other, secret: "bia")
+        #expect(await harness.repository.saved.map(\.account) == ["ana-dev", "bia-dev"])
+
+        accounts.who.withLock { $0 = "ana-dev" }
+        try await harness.manager.save(other, secret: "ana")
+        let state = await harness.wait(other.id) { $0.status.failure != nil }
+        #expect(state?.status.failure == ConnectionError.accountInUse("ana-dev").errorDescription)
+        #expect(harness.secrets.secret(for: SecretKey.secret(other.id)) == nil)
+        await harness.manager.stop()
+    }
+
+    /// Nobody said whose it is, and it was somebody's: an old conversation must not find its tools here.
+    @Test func anAccountThatDoesNotSayItsNameGetsOtherTools() async throws {
+        let accounts = Accounts(), config = ConnectionConfig.gmail()
+        accounts.sign(config, in: "ana@acme.test")
+        let harness = Harness(opener: accounts.opener)
+        try await harness.add(config, secret: "one")
+        #expect(await harness.names().allSatisfy { $0.hasPrefix("gmail_") })
+        accounts.sign(config, in: nil)
+        try await harness.manager.save(config, secret: "two")
+        _ = await harness.wait(config.id) { $0.status.isConnected && $0.config.toolKey != "gmail" }
+        #expect(await harness.names().allSatisfy { $0.hasPrefix("gmail-2_") })
         await harness.manager.stop()
     }
 

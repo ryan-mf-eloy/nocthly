@@ -41,6 +41,12 @@ struct CallHistory: Sendable {
         return true
     }
 
+    /// The calendar said it later than the call was told of.
+    mutating func learn(_ event: CalendarEvent, of call: DetectedMeeting) {
+        guard let index = calls.lastIndex(where: { $0.app == call.bundleID }), calls[index].event == nil else { return }
+        calls[index].event = event.id
+    }
+
     /// Call it when the call ends, or is no longer watched. However long it was, the silence starts here.
     mutating func leave(at now: Date) {
         for index in calls.indices where calls[index].isHere {

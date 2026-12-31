@@ -40,7 +40,12 @@ enum RecordingReader {
             parts.append("## Frames\n\n" + frames.enumerated().map { "[image \($0 + 1)] at \(clock($1.time))" }.joined(separator: "\n"))
         }
         if !spoken.isEmpty { parts.append(frames.isEmpty ? spoken : "## What is said\n\n" + spoken) }
-        return FileContent(text: parts.joined(separator: "\n\n"), images: frames.map(\.image), isPartial: isCut || failure != nil)
+        // Without sound there was nothing more to hear.
+        let failure = failure as? FileReadingError == .empty ? nil : failure
+        return FileContent(
+            text: parts.joined(separator: "\n\n"), images: frames.map(\.image), isPartial: isCut || failure != nil,
+            mayGetBetter: failure.map { $0 as? FileReadingError != .tooSlow } ?? false
+        )
     }
 
     /// "1:05" and "2:01:05".

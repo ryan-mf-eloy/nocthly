@@ -146,7 +146,7 @@ struct WorkTests {
         let memory = Memory(text: "Prefere manhãs"), call = ToolCall(id: "1", name: "memory_save", arguments: ["text": "Prefere manhãs"])
         var tool = try #require(catalog.activity(for: call))
         #expect(tool.service.iconID == "memory" && tool.memoryChange == nil)
-        tool.finish(with: ToolResult(callID: "1", content: [.text("Kept")], structured: MemoryChange(after: memory).structured), widget: nil)
+        tool.finish(with: ToolResult(callID: "1", content: [.text("Kept")], structured: MemoryChange(after: memory).structured), widget: nil, at: nil)
         #expect(tool.memoryChange?.after == memory)
         #expect(Work(steps: [.tool(tool)]).isDrawn)
         let changes = [MemoryChange(after: memory), MemoryChange(before: memory, after: memory), MemoryChange(before: memory)]

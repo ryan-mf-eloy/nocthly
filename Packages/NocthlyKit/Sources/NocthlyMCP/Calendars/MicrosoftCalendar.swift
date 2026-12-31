@@ -108,7 +108,7 @@ actor MicrosoftCalendar: CalendarSource {
                         }
                         let isOwn = calendar.isMain || calendar.owner == nil || calendar.owner == self.account.name.lowercased()
                         return pages.flatMap {
-                            MicrosoftEvents.events($0, in: self.item(calendar), of: self.id, canReply: isOwn, timeZone: zone)
+                            MicrosoftEvents.events($0, in: self.item(calendar), of: self.id, canReply: isOwn, timeZone: zone, me: self.account.name)
                         }
                     }
                 }

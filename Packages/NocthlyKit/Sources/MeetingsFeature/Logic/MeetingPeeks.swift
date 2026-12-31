@@ -148,8 +148,11 @@ public nonisolated enum MeetingPeeks {
 
     /// Tells of an answer that ended while the person was looking at something else. Feed it every `MeetingsDesk.onAnswer`.
     @MainActor
-    public static func announce(_ answer: EndedAnswer, in notch: NotchModel) {
-        guard notch.state.phase != .expanded(.meetings(meeting: answer.meetingID)) else { return }
+    public static func announce(_ answer: EndedAnswer, services: AppServices, in notch: NotchModel) async {
+        // The meetings can be erased in the settings while an answer is on its way.
+        guard let record = try? await services.meetings.record(id: answer.meetingID), record.meeting.id == answer.meetingID,
+              notch.state.phase != .expanded(.meetings(meeting: answer.meetingID))
+        else { return }
         notch.send(.show(answered(answer)))
     }
 

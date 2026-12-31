@@ -205,7 +205,7 @@ final class AssistantThread: Identifiable {
             guard let widget = await build(call, catalog.tool(named: tool.name), result), tools[id]?.result == result,
                   var drawn = catalog.activity(for: call)
             else { continue }
-            drawn.finish(with: result, widget: widget)
+            drawn.finish(with: result, widget: widget, at: tool.finishedAt)
             tools[id] = drawn
         }
         for turn in Turn.turns(messages, tools: tools).dropLast() {
@@ -222,11 +222,14 @@ final class AssistantThread: Identifiable {
             activity?.state = .cancelled
             found[call.id] = activity
         }
-        for case .toolResult(let result) in messages.flatMap(\.parts) {
+        let results = messages.flatMap { message in
+            message.parts.compactMap { part in if case .toolResult(let result) = part { (result, message.createdAt) } else { nil } }
+        }
+        for (result, date) in results {
             guard let activity = found[result.callID] else { continue }
             let call = ToolCall(id: activity.id, name: activity.name, arguments: activity.arguments)
             let widget = await dependencies.widget?(call, catalog.tool(named: activity.name), result)
-            found[result.callID]?.finish(with: result, widget: widget)
+            found[result.callID]?.finish(with: result, widget: widget, at: date)
         }
         return found
     }
@@ -260,6 +263,15 @@ final class AssistantThread: Identifiable {
         // Without one of them it may be another question, and that is for the person to say.
         if !draft.files.contains(where: { $0.problem != nil }) { submit() }
     }
+
+    func removeFile(_ id: UUID) {
+        draft.files.removeAll { $0.id == id }
+        // The question that waited for it is another one now.
+        isWaitingForFiles = false
+    }
+
+    /// All it has, asked or still in the field.
+    var files: [UUID] { turns.flatMap(\.files).map(\.id) + (draft.files + setAside.files).map(\.id) }
 
     /// Whether a question that was asked mentions it.
     func mentions(_ file: UUID) -> Bool { turns.contains { $0.files.contains { $0.id == file } } }
@@ -401,7 +413,7 @@ final class AssistantThread: Identifiable {
                 messages.append(ChatMessage(role: .assistant, parts: [.toolCall(call)], createdAt: dependencies.now()))
             }
         case .toolFinished(let result, let widget):
-            tools[result.callID]?.finish(with: result, widget: widget)
+            tools[result.callID]?.finish(with: result, widget: widget, at: dependencies.now())
         case .usage, .finished:
             return
         }
@@ -424,7 +436,7 @@ final class AssistantThread: Identifiable {
 
     /// Whether the connection has the tool now and the project of the conversation has the connection. Asked again when it runs.
     private func allows(_ action: WidgetAction) -> Bool {
-        guard dependencies.live.has(action.tool, of: action.connectionID) else { return false }
+        guard dependencies.live.has(action) else { return false }
         guard let projectID else { return true }
         guard let project = dependencies.desk.project(projectID) else { return false }
         return project.connections?.contains(action.connectionID) ?? true

@@ -78,12 +78,30 @@ final class Attacher {
     }
 
     func remove(_ file: UUID, from thread: AssistantThread) {
-        work.removeValue(forKey: file)?.cancel()
-        thread.draft.files.removeAll { $0.id == file }
+        stop([file])
+        thread.removeFile(file)
         problem = nil
         // The one of a question that is being edited still belongs to it.
         guard !thread.mentions(file), let repository = services.attachments else { return }
         Task { try? await repository.delete(id: file) }
+    }
+
+    /// Nobody waits for these any more. A long recording would go on being heard with nothing on screen.
+    func stop(_ files: some Sequence<UUID>) { for file in files { work.removeValue(forKey: file)?.cancel() } }
+
+    /// Erasing the conversations takes the files of the questions that were not sent yet too.
+    func dropErased(from thread: AssistantThread) async {
+        guard let repository = services.attachments else { return }
+        for entry in thread.draft.files {
+            switch entry.state {
+            // These never got into the folder.
+            case .adding, .refused: continue
+            case .ready, .reading, .unreadable: break
+            }
+            guard await repository.url(for: entry.id) == nil else { continue }
+            stop([entry.id])
+            thread.removeFile(entry.id)
+        }
     }
 
     /// Reads now what the model in use does not open, so that the person knows before sending what it will not get. To be
@@ -176,6 +194,9 @@ nonisolated enum ImageCodec {
     }
 
     private static func scaled(_ source: CGImageSource, pixels: Int) -> NSImage? {
+        let known = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        guard let width = known?[kCGImagePropertyPixelWidth] as? Int, let height = known?[kCGImagePropertyPixelHeight] as? Int,
+              width > 0, height > 0, width <= FileContent.mostPixels / height else { return nil }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,

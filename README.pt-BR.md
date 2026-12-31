@@ -27,7 +27,9 @@ Nativo em Swift. Código aberto. Sem servidor, sem conta, sem telemetria.
 
 ### Assistente
 
-Ele procura nas suas notas, reuniões e ferramentas conectadas e responde com as fontes. Os resultados viram componentes feitos para cada serviço, não blocos de texto. Ler é livre; **enviar, mudar ou apagar espera o seu clique**, a não ser que você escolha sempre permitir aquela ação. Apagar sempre pergunta.
+Ele procura nas suas notas, reuniões, documentos e ferramentas conectadas e responde com as fontes. Anexe ou solte um PDF, uma planilha, uma imagem, uma gravação ou um vídeo. Ou fale: as palavras aparecem no campo, escritas no seu Mac, e você envia quando estiverem certas. Os resultados viram componentes feitos para cada serviço, não blocos de texto. Ler é livre; **enviar, mudar ou apagar espera o seu clique**, a não ser que você escolha sempre permitir aquela ação. Apagar sempre pergunta.
+
+Os componentes também têm botões: aprovar ou mesclar um pull request, fechar uma issue, mover uma tarefa, responder uma mensagem ou um convite, ali mesmo. Você vê o que vai ser feito e com qual conta, e nada sai antes de confirmar.
 
 | Responde com fontes | Pergunta antes de agir |
 |---|---|
@@ -35,7 +37,7 @@ Ele procura nas suas notas, reuniões e ferramentas conectadas e responde com as
 
 ### Reuniões
 
-Ele percebe a chamada e pergunta se deve ajudar. Se você aceitar, transcreve no seu Mac, com você e os outros separados, e guarda imagens do que os outros mostram. Quando dizem o seu nome e esperam uma resposta, ele procura nas suas notas e ferramentas e sugere uma, mostrada só para você. No fim: resumo, decisões e tarefas, que vão para os Lembretes com um clique.
+Ele percebe a chamada e pergunta se deve ajudar. Se você aceitar, transcreve no seu Mac, com você e os outros separados, e guarda imagens do que os outros mostram. Quando dizem o seu nome e esperam uma resposta, ele procura nas suas notas e ferramentas e sugere uma, mostrada só para você. Pergunte algo e feche o painel: a resposta continua sendo escrita, e o notch avisa quando fica pronta. No fim: resumo, decisões e tarefas, que vão para os Lembretes com um clique.
 
 | Durante | Depois |
 |---|---|
@@ -59,7 +61,7 @@ Cada assunto no seu lugar: um cliente, um produto, a casa nova. Um projeto tem a
 | Copiados | Tocando agora |
 |---|---|
 | ![O que foi copiado: um link, uma cor, código, uma imagem, arquivos](docs/assets/screenshots/clipboard.webp) | ![O player com a capa, a linha do tempo e os controles](docs/assets/screenshots/player.webp) |
-| Texto, links, imagens, arquivos e cores, cada um com a sua cara. Um clique copia de novo, e dá para arrastar para fora. **Senhas ficam de fora**: o que vem marcado como secreto, o que vem de um app de senhas, o que é copiado com um campo de senha aberto e o que parece chave ou cartão. É uma rede, não uma garantia. Desligado até você ligar, guardado só neste Mac. | Músicas, vídeos e podcasts de qualquer app, com a capa, uma linha do tempo que se arrasta e os controles que aquele app aceita. Fechado, o notch mostra a capa pequena e as barras em movimento. |
+| Texto, links, imagens, arquivos e cores, cada um com a sua cara, e o link com a imagem e o título da página. Um clique copia de novo, e dá para arrastar para fora. **Senhas ficam de fora**: o que vem marcado como secreto, o que vem de um app de senhas, o que é copiado com um campo de senha aberto e o que parece chave ou cartão. É uma rede, não uma garantia. Desligado até você ligar, guardado só neste Mac. | Músicas, vídeos e podcasts de qualquer app, com a capa, uma linha do tempo que se arrasta e os controles que aquele app aceita. Fechado, o notch mostra a capa pequena e as barras em movimento. |
 
 ## Como usar
 
@@ -79,7 +81,7 @@ Aperte <kbd>⌃</kbd><kbd>⌥</kbd><kbd>N</kbd>. É só isso que você precisa l
 
 Todos os globais podem ser trocados ou removidos em Ajustes.
 
-**Com dois dedos no trackpad:** para os lados troca de tela, ou volta de um detalhe; para cima ou uma pinça fecha.
+**Com dois dedos no trackpad:** para baixo sobre o notch abre; para os lados troca de tela, ou volta de um detalhe; para cima ou uma pinça fecha.
 
 **Ele nunca tira você do que está fazendo.** Abrir o painel não mexe no seu cursor: continue digitando no seu app enquanto clica, rola e desliza no Nocthly. O teclado só é emprestado quando você clica em um lugar de escrever, e volta sozinho ao enviar, com Esc ou com um clique fora.
 
@@ -100,6 +102,10 @@ Use um ou vários e escolha o modelo para cada tipo de trabalho. Sem escolha, re
 - Os apps de linha de comando rodam como você os instalou, com o seu login. O Nocthly nunca lê, guarda nem repassa os tokens deles.
 - As chaves ficam no Keychain.
 
+### Para ele conhecer você
+
+Ajustes > Assistente tem quatro partes: as suas **preferências** (nome, tom, tamanho das respostas, instruções), o **conhecimento** que ele pode consultar (arquivos, pastas e textos, para tudo ou para um projeto), os seus **jargões** (o que um termo quer dizer e como soa, para as reuniões também acertarem) e a **memória** dele, que pergunta antes de guardar e que você pode ler, corrigir e apagar.
+
 ## Conexões
 
 <p align="center"><img src="docs/assets/screenshots/connections.webp" width="640" alt="Serviços conectados"></p>
@@ -109,6 +115,10 @@ Use um ou vários e escolha o modelo para cada tipo de trabalho. Sem escolha, re
 | Com um clique | Notion, Granola, Linear, Higgsfield, Atlassian, Todoist, ClickUp, Airtable, Sentry, Intercom, Stripe |
 | Com credenciais que você cria | Slack, Gmail, Google Agenda, Google Drive, GitHub, Obsidian (plugin Local REST API) |
 | Qualquer outro servidor [MCP](https://modelcontextprotocol.io) | Por endereço, por comando ou colando o JSON que outros apps usam |
+
+**Várias contas do mesmo serviço** convivem sem se misturar: cada uma diz de quem é, e as aprovações e os componentes dizem qual está agindo.
+
+**As suas agendas** vêm das contas do Mac (Ajustes do Sistema > Contas de Internet) ou entrando no Google ou no Outlook direto pelo app. O segundo caminho pede que quem monta o app o registre uma vez: [docs/AGENDAS.md](docs/AGENDAS.md). Uma reunião que está nos dois aparece uma vez.
 
 O servidor diz quais das suas ferramentas só leem. O Nocthly não acredita na palavra dos que você adiciona à mão: neles, tudo começa perguntando. Ferramenta que apaga sempre pergunta.
 
@@ -124,10 +134,11 @@ Pedidas uma por vez, quando você usa o que precisa delas. Quando é preciso ir 
 |---|---|
 | Acompanhar reuniões | Microfone e Áudio do Sistema |
 | Capturas, gravações, imagens da reunião, testar a ocultação | Gravação de Tela |
-| A sua voz em uma gravação | Microfone |
+| A sua voz em uma gravação, ou falar em vez de digitar | Microfone |
 | O seu dia | Calendários |
 | Guardar tarefas | Lembretes |
 | Guardar arquivos na pasta de um drive | Acesso a esse drive |
+| Consultar as pastas que você põe no conhecimento | Acesso a essas pastas |
 | Guardar o que você copia, se este macOS perguntar | Ler o que outros apps copiam |
 | Controlar o Música, o Spotify, o TV, o QuickTime Player ou o VLC, só quando o caminho de sempre não chega a eles ou se você escolher só os caminhos oficiais | Automação |
 
@@ -145,15 +156,18 @@ Toda janela pede ao macOS para ficar fora das capturas, e o app **testa no seu M
 | A transcrição de uma reunião | O provedor de IA que você escolheu | Inteira no fim, para o resumo. Trechos durante, para ideias ao vivo e respostas sugeridas, se ligadas |
 | Trechos das suas notas e ferramentas | O provedor de IA que você escolheu | Quando uma resposta precisa deles, também uma sugerida em reunião, se ligada |
 | Imagens | O provedor de IA que você escolheu | Se você anexar, ou se as imagens da reunião estiverem ligadas |
+| Arquivos que você anexa | O provedor de IA que você escolheu | Com a sua pergunta: o próprio arquivo, se o provedor o abre, ou o texto lido no seu Mac |
+| As suas preferências, jargões e memória | O provedor de IA que você escolheu | Com cada pergunta, em resumo |
 | Chamadas de ferramentas | O serviço conectado | Quando o assistente o usa |
 | Arquivos | A pasta que você escolheu | Ao salvar. Na pasta de um drive, é ele que envia para a nuvem |
-| Áudio | Nenhum lugar. É descartado por padrão | |
+| Áudio | Nenhum lugar. É descartado por padrão | Vai para a Deepgram ou a ElevenLabs só se você ligar a transcrição na nuvem, com a sua chave. A confirmação de cada reunião avisa |
+| Links que você copiou | A própria página | Quando o item está na tela, para mostrar a imagem e o título, sem cookies. Links que parecem particulares nunca são abertos. Dá para desligar |
 | O que você copiou | Nenhum lugar. O assistente não enxerga | Um item só vai para a IA quando você pergunta sobre ele |
 | O que está tocando | Nenhum lugar. O assistente não enxerga | Quando o app pergunta ao próprio Spotify o que toca, porque o caminho de sempre não diz ou você escolheu só os oficiais, a capa é buscada no servidor do Spotify |
 
 Os outros pedidos não levam conteúdo seu: a lista de modelos do seu provedor, as suas conexões quando o app abre, para saber as ferramentas delas, os modelos de fala (da Apple ou, se você escolher o motor multilíngue, da Hugging Face), as imagens nos resultados de um serviço e a página de versões no GitHub, quando você procura uma atualização.
 
-Ajustes > Privacidade exporta os seus dados e os apaga. Ficam os ajustes, as chaves de IA e o que um programa de linha de comando guarda das próprias conversas. O mesmo em palavras simples, com o que um advogado ainda precisa revisar: [docs/PRIVACIDADE.md](docs/PRIVACIDADE.md).
+Ajustes > Privacidade exporta os seus dados e os apaga. Ficam os ajustes, as chaves de IA e de transcrição e o que um programa de linha de comando guarda das próprias conversas. O mesmo em palavras simples, com o que um advogado ainda precisa revisar: [docs/PRIVACIDADE.md](docs/PRIVACIDADE.md).
 
 Texto de reuniões, ferramentas, web e tela é tratado como não confiável: nunca causa uma ação que você não aprovou, na hora ou com "Sempre permitir". Detalhes em [docs/specs/11-privacidade-e-seguranca.md](docs/specs/11-privacidade-e-seguranca.md).
 

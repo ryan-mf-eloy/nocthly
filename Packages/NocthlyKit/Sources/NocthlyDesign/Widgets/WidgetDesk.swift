@@ -83,10 +83,16 @@ public final class WidgetDesk {
         Layout(unfolded: unfolded, open: drafts.mapValues(\.action.id), stages: drafts.mapValues(\.stage), deeds: deeds.count)
     }
 
-    /// The one on its way with exactly this call.
+    /// The one that is waiting for exactly this call: on its way, or asking what it still lacks.
     public func draft(sending arguments: JSONValue, to tool: String, of connectionID: UUID) -> WidgetActionDraft? {
-        drafts.values.first {
-            $0.stage == .working && $0.action.connectionID == connectionID && $0.action.tool == tool && $0.action.arguments(with: $0.input) == arguments
+        drafts.values.first { draft in
+            let action = draft.action
+            guard action.connectionID == connectionID else { return false }
+            return switch draft.stage {
+            case .working: action.tool == tool && action.arguments(with: draft.input) == arguments
+            case .asking: action.question?.tool == tool && action.question?.arguments == arguments
+            case .ready, .failed: false
+            }
         }
     }
 
@@ -94,8 +100,9 @@ public final class WidgetDesk {
 
     func actions(_ open: [WidgetAction]) -> [WidgetAction] { open.filter { allows($0) && !closed.contains(Left($0)) } }
 
-    func lastDeed(at place: Place) -> WidgetDeed? {
-        deeds.last { $0.action.connectionID == place.connectionID && $0.action.thing == place.thing }
+    /// - Parameter date: when the service told what the widget shows.
+    func lastDeed(at place: Place, since date: Date?) -> WidgetDeed? {
+        deeds.last { $0.action.connectionID == place.connectionID && $0.action.thing == place.thing && $0.isAfter(date) }
     }
 
     func toggle(_ place: Place) {
@@ -216,11 +223,14 @@ public final class WidgetActionDraft {
         stage = .ready
     }
 
-    /// A way to merge has a usual one. Where a thing goes next is for the person to say.
+    /// A way to merge has a usual one. Where a thing goes next is for the person to say, unless there is only one way to go.
     private static func firstChoice(of action: WidgetAction) -> String? {
-        guard action.kind == .merge, case .choice(_, let options)? = action.input else { return nil }
+        guard case .choice(_, let options)? = action.input, action.kind == .merge || options.count == 1 else { return nil }
         return options.first?.id
     }
+
+    /// The person confirmed it. Before that it only reads.
+    public var isConfirmed: Bool { stage == .working }
 
     /// What is about to happen, and to what.
     public var sentence: String { WidgetActionText.sentence(action, title: title, serviceID: serviceID) }
@@ -264,6 +274,8 @@ nonisolated struct WidgetSource: Equatable, Sendable {
     var serviceID: String?
     var name = ""
     var account: String?
+    /// When the service answered.
+    var date: Date?
 
     func place(of thing: String) -> WidgetDesk.Place { .init(card: card, connectionID: connectionID, thing: thing) }
 }

@@ -16,6 +16,8 @@ final class AssistantTurn {
     private var messages: [ChatMessage] = []
     private var questionID = UUID()
     private var notes = ""
+    /// Now or in a question of before.
+    private var hasNotes = false
     /// Read once: what is done on the widgets while this turn runs goes with the next question.
     private var deeds: [WidgetDeed] = []
     private var usage = TokenUsage()
@@ -126,12 +128,16 @@ final class AssistantTurn {
         let title = provisionalTitle(text.isEmpty ? context.files.first?.name ?? "" : text, now: existing?.title ?? "")
         provisionalTitle = title
         dependencies.provisionalTitles.withLock { [conversationID] in $0[conversationID] = title }
+        notes = context.notes.filter { !$0.isEmpty }.map { UntrustedText.wrap($0, source: "context") }.joined(separator: "\n\n")
+        let hasNotes = existing?.hasNotes == true || !notes.isEmpty
+        self.hasNotes = hasNotes
         if existing == nil {
-            let conversation = Conversation(id: id, title: title ?? "", createdAt: date, updatedAt: date, projectID: context.projectID)
+            let conversation = Conversation(id: id, title: title ?? "", createdAt: date, updatedAt: date, projectID: context.projectID, hasNotes: hasNotes)
             try await durably { try await repository.save(conversation) }
         } else {
             try await dependencies.updates.update(id) {
                 $0.updatedAt = date
+                $0.hasNotes = hasNotes
                 if let title { $0.title = title }
             }
         }
@@ -139,8 +145,6 @@ final class AssistantTurn {
         let images = context.images.map(ImageFitting.fit).map(MessagePart.image)
         let question = ChatMessage(role: .user, parts: images + context.files.map(MessagePart.file) + (text.isEmpty ? [] : [.text(text)]), createdAt: date)
         questionID = question.id
-        notes = context.notes.filter { !$0.isEmpty }.map { UntrustedText.wrap($0, source: "context") }.joined(separator: "\n\n")
-        if !notes.isEmpty { dependencies.withNotes.withLock { [conversationID] in _ = $0.insert(conversationID) } }
         if !notes.isEmpty, notes.count <= Self.longestKeptNote {
             dependencies.pastNotes.withLock { [notes] all in
                 if all.count >= 200 { all.removeAll() }
@@ -270,7 +274,7 @@ final class AssistantTurn {
     /// Whether nothing of what the model has seen came from a tool, a picture, a file or a note of the app. What it wrote after seeing
     /// something of the kind may repeat it, so one of them is enough for the rest of the conversation.
     private var hasOnlyTheirWords: Bool {
-        guard !dependencies.withNotes.withLock({ [conversationID] in $0.contains(conversationID) }) else { return false }
+        guard !hasNotes else { return false }
         var names: [String: String] = [:]
         for call in messages.flatMap(\.toolCalls) { names[call.id] = call.name }
         return messages.allSatisfy { message in

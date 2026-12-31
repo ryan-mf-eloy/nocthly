@@ -231,7 +231,8 @@ import Testing
     }
 
     @Test func anAnswerAboutAMeetingGoesOnBesideTheNotch() async throws {
-        let shell = shell(), notch = shell.notch, desk = MeetingsDesk(), meeting = UUID()
+        let shell = shell(), notch = shell.notch, desk = MeetingsDesk(), meeting = DemoData.pastMeeting.id
+        try await services.meetings.save(DemoData.pastMeeting)
         let (answer, words) = AsyncThrowingStream<String, any Error>.makeStream()
         shell.activities.desk = desk
         shell.alerts.desk = desk

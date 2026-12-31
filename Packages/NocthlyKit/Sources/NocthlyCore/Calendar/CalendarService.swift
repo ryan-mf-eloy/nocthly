@@ -71,6 +71,8 @@ public protocol CalendarService: Sendable {
     func accounts() async -> [CalendarAccount]
     /// Looks for what is new, when the person is about to see it. `changes()` tells what it found.
     func refresh() async
+    /// The same for the accounts of the Mac alone, which costs no requests and can be done often.
+    func refreshMac() async
     /// Whether an account was signed in to here. Then there is an agenda without the permission of the Mac.
     func hasOwnAccounts() async -> Bool
     /// Answers an invitation whose `reply` is not `nil`.
@@ -82,6 +84,7 @@ extension CalendarService {
         try await events(from: start, to: end)
     }
     public func accounts() async -> [CalendarAccount] { [] }
+    public func refreshMac() async { await refresh() }
     public func refresh() async {}
     public func hasOwnAccounts() async -> Bool { false }
     public func reply(_ reply: EventReply, to event: CalendarEvent) async throws { throw CocoaError(.featureUnsupported) }
