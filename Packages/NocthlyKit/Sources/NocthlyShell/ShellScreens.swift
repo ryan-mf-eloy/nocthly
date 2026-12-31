@@ -87,7 +87,7 @@ final class QuestionRoom {
 }
 
 private struct RoomForQuestion: ViewModifier {
-    private struct Moment: Equatable {
+    private nonisolated struct Moment: Equatable {
         var isAsking: Bool
         var route: NotchRoute?
         var height: CGFloat?
