@@ -4,9 +4,9 @@
 
 - `NotchPanel`: `NSPanel` com `[.borderless, .nonactivatingPanel]` no inicializador, nível `.mainMenu + 3`, em todos os Spaces e sobre apps em tela cheia.
 - O quadro é fixo (canvas de 900 × 740 pt, pendurado no topo) e transparente. Só a forma em SwiftUI anima. A janela nunca muda de tamanho durante a animação.
-- `canBecomeKey` é verdadeiro para permitir digitar. O app anterior continua ativo.
+- O painel nunca pega o teclado por aparecer. Ver **Teclado**, abaixo.
 - Fechado: `ignoresMouseEvents = true`, sem monitores de mouse.
-- Aberto: cliques fora da forma passam para trás; o monitor global de clique fecha o painel.
+- Aberto: cliques fora da forma passam para o app de trás, e o painel continua lá. Fechar ao clicar fora é um ajuste, desligado de fábrica.
 
 ## Geometria
 
@@ -24,24 +24,52 @@
 As regras de transição são puras e vivem em `NotchState`. A camada de janela só envia eventos e anima até `phase`.
 
 - Atalho principal alterna. Reabrir volta à última tela.
-- Esc volta um nível e depois fecha. Clique fora fecha, salvo se fixado ou desligado nos ajustes.
+- Esc devolve o teclado; sem ele emprestado, volta um nível e depois fecha.
 - Atalho de pânico esconde tudo na hora, sem animação, até a próxima abertura explícita.
 - ⌘1 a ⌘7 trocam de aba. ⌘, abre ajustes.
 
+## Teclado
+
+A pessoa continua o que estava fazendo com o painel aberto. Botões, abas, listas e rolagem funcionam pelo ponteiro sem que o cursor de texto saia do app dela.
+
+| Situação | `NotchState.keyboard` |
+|---|---|
+| Abrir, trocar de aba, aviso, aprovação, reunião | `away`: o teclado é do app da pessoa |
+| Clicar num lugar de escrever, `⌃⌥P` (perguntar), `⌃⌥M` (nota rápida), selecionar texto para copiar | `lent`: emprestado ao painel |
+| Ajuste "Abrir pronto para digitar", ou VoiceOver ligado | `opened`: o painel abre com ele |
+
+- O teclado volta sozinho ao enviar, com Esc, ao clicar fora, ao trocar de tela e ao fechar. Não volta por tempo parado: perder letras no meio de um pensamento é pior.
+- Lugar de escrever é uma zona marcada com `.keyboardZone()`, que os campos de `NocthlyDesign` já têm. Um campo só mostra o cursor quando o painel tem o teclado (`\.nHasKeyboard`).
+- Quem envia algo chama `notch.returnKeyboard()`. Quem quer abrir para escrever chama `notch.write(in:)`.
+- O app anterior nunca deixa de ser o app ativo. O teclado volta por uma janela de 1 ponto que o recebe e sai, para o painel não piscar.
+- Aprovações e avisos funcionam por clique. A tecla Return só vale quando o painel tem o teclado.
+
+## Gestos
+
+Com o painel aberto, dois dedos no trackpad:
+
+| Gesto | O que faz |
+|---|---|
+| Para os lados | Próxima aba ou anterior. Numa tela de detalhe, para a direita volta |
+| Para cima | Fecha. Num aviso, dispensa |
+| Pinça | Fecha |
+
+O conteúdo acompanha os dedos, o trackpad dá um toque quando já é o bastante, e soltar antes disso desfaz. Uma lista que rola naquela direção fica com o gesto. O primeiro uso não fecha por gesto. A lógica é pura (`PanelSwipe`), e `NScreen` registra sozinho a volta de cada tela de detalhe.
+
 ## Atalhos globais
 
-KeyboardShortcuts 3.x. Padrões: abrir `⌃⌥N`, pânico `⌃⌥⌘N`, screenshot de área `⌃⌥4`, gravar `⌃⌥5`, nota rápida `⌃⌥M`. Todos configuráveis e removíveis.
+KeyboardShortcuts 3.x. Padrões: abrir ou fechar `⌃⌥N`, perguntar `⌃⌥P`, pânico `⌃⌥⌘N`, screenshot de área `⌃⌥4`, gravar `⌃⌥5`, nota rápida `⌃⌥M`. Todos configuráveis e removíveis.
 
 ## Tamanhos
 
-Toda tela tem **720 pt** de largura, então trocar de aba não mexe nas laterais nem no cabeçalho. Só a altura muda.
+Toda tela tem **680 pt** de largura, então trocar de aba não mexe nas laterais nem no cabeçalho. Só a altura muda.
 
 | Tela | Altura inicial |
 |---|---|
-| início | 236 |
-| primeiro uso | 330 |
-| demais | 480 |
+| início | 216 |
+| primeiro uso | 310 |
+| demais | 440 |
 
-Uma tela pede outra altura com `NotchModel.fitPanel(height:)`, de 160 a 600 pt, e o painel cresce ou encolhe com mola. Ao trocar de aba ou fechar, volta à altura inicial.
+Uma tela pede outra altura com `NotchModel.fitPanel(height:)`, de 140 a 580 pt, e o painel cresce ou encolhe com mola. Ao trocar de aba ou fechar, volta à altura inicial.
 
 A faixa do topo, na altura do notch, só recebe conteúdo dos lados: o nome da tela ou a volta à esquerda, ações à direita. A navegação é uma pílula flutuante abaixo do painel: só ícones, e o da tela aberta mostra também o nome.

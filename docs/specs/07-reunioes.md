@@ -38,7 +38,7 @@ A cada 60 s com ao menos 400 caracteres novos, ou no fim: decisões, tarefas com
 ## Imagens da tela
 
 - Sob demanda, ou automático quando ligado: a janela da reunião, a cada 5 s, guardada só se mudou de verdade (hash perceptual).
-- Se a própria pessoa compartilha a tela, captura o monitor sem o Nocthly.
+- Só o que **os outros** compartilham. Quando a própria pessoa compartilha, nada é capturado: a tela inteira dela pode mostrar o que não é da reunião.
 - OCR pelo Vision. A imagem entra na linha do tempo e no contexto do agente.
 
 ## Perguntar à reunião

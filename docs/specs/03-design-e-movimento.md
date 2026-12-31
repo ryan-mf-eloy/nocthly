@@ -21,23 +21,25 @@ As maquetes que servem de alvo estão em [`docs/design/`](../design/).
 | flutuante | branco 8,5% opaco, com fio |
 | Nocthly e ao vivo | `#8B7CFF`, texto `#B4AAFF` |
 | sucesso / atenção / perigo | `#34D399` / `#FBBF24` / `#FF7373` |
-| raio: painel / flutuante / objeto / controle / pequeno | 28 / 16 / 14 / 11 / 6 |
-| margem lateral do conteúdo | 28 |
-| altura de linha de lista | 40 |
+| raio: painel / flutuante / objeto / controle / pequeno | 26 / 14 / 12 / 10 / 6 |
+| margem lateral do conteúdo | 24 |
+| altura de linha de lista | 36 |
+| altura de botão: pequeno / normal / grande | 26 / 28 / 34 |
+| altura de campo: normal / grande / `display` | 32 / 38 / 40 |
 | alvo de clique mínimo | 28 |
 
 Fonte: **Geist**, com **Geist Mono** para código. Vai dentro do app (OFL-1.1). Dígitos tabulares onde o número muda.
 
 | Estilo | Tamanho | Uso |
 |---|---|---|
-| `hero` | 40 | um número ou hora que é o assunto da tela |
-| `display` | 24 | a linha de escrever do Início, os títulos do primeiro uso |
-| `heading` | 19 | o nome da coisa numa tela de detalhe |
-| `title` | 14 médio | o nome da tela, no cabeçalho |
-| `reading` | 14 | texto para ler: respostas, resumos |
-| `label` / `body` | 13 médio / 13 | nomes e linhas |
-| `caption` / `captionStrong` | 11,5 | horas, lugares, apoio |
-| `code` | 12 mono | código |
+| `hero` | 36 | um número ou hora que é o assunto da tela |
+| `display` | 22 | a linha de escrever do Início, os títulos do primeiro uso |
+| `heading` | 17 | o nome da coisa numa tela de detalhe |
+| `title` | 13,5 médio | o nome da tela, no cabeçalho |
+| `reading` | 13,5 | texto para ler: respostas, resumos |
+| `label` / `body` | 12,5 médio / 12,5 | nomes e linhas |
+| `caption` / `captionStrong` | 11 | horas, lugares, apoio |
+| `code` | 11,5 mono | código |
 
 Use `.nText(_:)`, que também acerta o espaço entre letras. O negrito é raro: a hierarquia vem do tamanho e da opacidade.
 
@@ -47,13 +49,24 @@ Contraste mínimo de 4,5:1 para o que se lê. O terciário é só para apoio. Tu
 
 - `NScreen` monta o cabeçalho na faixa do notch: à esquerda o nome da tela ou "‹ Lugar"; à direita, de 0 a 3 ações em ícone; no meio nada, porque ali é o hardware.
 - Numa tela de detalhe o nome da coisa vem no conteúdo, em `heading`, com uma linha de apoio em `caption`.
-- `NPages` troca as telas de um mesmo lugar, com direção. Esc e ⌘[ voltam.
+- `NPages` troca as telas de um mesmo lugar, com direção. Esc, ⌘[ e dois dedos para a direita voltam (spec 02).
+- Nada depende do teclado: tudo o que uma tecla faz tem um lugar para clicar, porque o painel quase sempre está sem ele.
 - A pílula abaixo do painel mostra só ícones. O da tela aberta se abre em ícone e nome.
 - Listas usam `NRow`, com ícone, nome e, na mesma linha ou abaixo, no máximo um apoio. O destaque do ponteiro passa 12 pt do texto dos dois lados, então o texto fica alinhado com o resto da tela.
 
 ## Marcas
 
 Os logos de serviços e provedores são vetores, sem placa e na cor deles. Marcas que são pretas no original aparecem em branco. Um serviço fora do catálogo é reconhecido pelas palavras do nome ou do endereço; se não for, ganha a inicial numa cor estável. As marcas são de seus donos e só identificam o serviço (ver `docs/THIRD_PARTY.md`).
+
+Onde o conteúdo vem de um serviço, o logo dele aparece ao lado do nome.
+
+## Agenda
+
+O tempo é uma linha, e os eventos são pequenos notches pendurados nela: cantos de cima côncavos, cantos de baixo redondos, na cor do evento. O que está mais perto desce mais. O rosto anda pela linha e marca o agora; a parte que já passou da linha é clara. Um horário livre ou uma proposta é um notch tracejado. Vários dias são linhas finas, uma por dia, com notches pequenos. Nunca um retângulo com borda à esquerda.
+
+## Esforço máximo
+
+`NEffortSlider` mostra exatamente os níveis que o modelo aceita. No último, a linha se abre numa faixa com um desenho em movimento, um por fabricante e linha de modelos (`EffortEffect`): Claude em pixels com o rosto do Nocthly, OpenAI em pontos (ondas, sol, colinas, lua), Gemini em luz com faíscas. Só anima à vista, e fica parado com movimento reduzido.
 
 ## Fundos
 
@@ -92,7 +105,7 @@ O rosto é vetorial, medido da imagem de referência: dois olhos arredondados, n
 | Grupo | Componentes |
 |---|---|
 | Estrutura | `NScreen`, `NPanelHeader`, `NBack`, `NPages`, `NScroll`, `NDivider`, `NSectionHeader`, `NRow`, `NCard` (só objetos) |
-| Escolher | `NPill`, `NSegmented`, `NMenu`, `NPopover`, `NPicker`, `NChoice` (miniaturas), `NStepSlider` (níveis), `NToggle`, `NSlider`, `NStepper` |
+| Escolher | `NPill`, `NSegmented`, `NMenu`, `NPopover`, `NPicker`, `NChoice` (miniaturas), `NStepSlider` (níveis), `NEffortSlider` (esforço), `NToggle`, `NSlider`, `NStepper` |
 | Escrever | `NTextField` (`regular`, `large`, `display`), `NSecureField`, `NTextArea`, `NSearchField` |
 | Agir | `NButton`, `NIconButton`, `NConfirm`, `NToast` |
 | Dizer | `NBanner`, `NEmptyState`, `NTag`, `NStatusDot`, `NStepDots`, `NCheckmark`, `NProgressBar`, `NSpinner`, `nShimmer`, `NShortcutHint`, `NKeycaps` |
