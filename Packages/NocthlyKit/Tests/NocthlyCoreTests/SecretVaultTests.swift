@@ -16,6 +16,8 @@ private final class Keychain: Sendable {
         var questions = 0
         var allows = true
         var failsToWrite = false
+        /// As macOS does with what another version wrote.
+        var keepsOthers = false
     }
 
     let state = MutexBox(State())
@@ -62,10 +64,28 @@ private struct Drawer: SecretDrawer {
         }
     }
 
-    func remove(_ name: String) { keychain.state.withLock { $0.items[name] = nil } }
+    func remove(_ name: String) throws {
+        try keychain.state.withLock { state in
+            if state.keepsOthers, let item = state.items[name], item.owner != version { throw Failure() }
+            state.items[name] = nil
+        }
+    }
 }
 
 struct SecretVaultTests {
+    @Test func whatCannotBeRemovedDoesNotComeBack() throws {
+        let keychain = Keychain()
+        try keychain.version("1.0").setSecret("a", for: "key")
+        keychain.state.withLock { $0.keepsOthers = true }
+        let next = keychain.version("2.0")
+        #expect(next.open())
+        try next.setSecret(nil, for: "key")
+        #expect(keychain.names == ["vault.1", "vault.2"])
+        let again = keychain.version("2.0")
+        #expect(try again.secret(for: "key") == nil)
+        #expect(keychain.questions == 1)
+    }
+
     @Test func manySecretsAreOneItemReadOnce() throws {
         let keychain = Keychain(), vault = keychain.version("1.0")
         for number in 1...5 { try vault.setSecret("\(number)", for: "key\(number)") }

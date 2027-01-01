@@ -64,7 +64,24 @@ public struct KeychainDrawer: SecretDrawer {
 
     public func remove(_ name: String) throws {
         let status = quietly { SecItemDelete(query(name) as CFDictionary) }
+        // What another version wrote is not this one's to delete, and only the Mac's own program may.
+        if status == errSecInvalidOwnerEdit, removeWithTool(name) { return }
         guard status == errSecSuccess || status == errSecItemNotFound else { throw KeychainError(status: status) }
+    }
+
+    /// Nothing secret is on the command line: only the name of the item.
+    private func removeWithTool(_ name: String) -> Bool {
+        let tool = Process(), isOver = DispatchSemaphore(value: 0)
+        tool.executableURL = URL(filePath: "/usr/bin/security")
+        tool.arguments = ["delete-generic-password", "-s", service, "-a", name]
+        (tool.standardInput, tool.standardOutput, tool.standardError) = (FileHandle.nullDevice, FileHandle.nullDevice, FileHandle.nullDevice)
+        tool.terminationHandler = { _ in isOver.signal() }
+        guard (try? tool.run()) != nil else { return false }
+        guard isOver.wait(timeout: .now() + 3) == .success else {
+            tool.terminate()
+            return false
+        }
+        return tool.terminationStatus == 0
     }
 
     /// Without the windows of the Mac: what would need one fails at once. The login keychain has no other way to say it than

@@ -167,10 +167,12 @@ public final class SecretVault: SecretStore {
     }
 
     private func keep(_ values: [String: String], in state: inout State) throws {
-        if values.isEmpty, let item = state.item {
-            try drawer.remove(item)
+        // One of another version that could not be removed would be found in its place.
+        let isAlone = try state.item.map { item in try !drawer.names().contains { Self.number(of: $0) != nil && $0 != item } } ?? true
+        if values.isEmpty, isAlone {
+            if let item = state.item { try drawer.remove(item) }
             state.item = nil
-        } else if !values.isEmpty {
+        } else {
             let item = try state.item ?? Self.prefix + String(1 + (drawer.names().compactMap(Self.number).max() ?? 0))
             let encoder = JSONEncoder()
             encoder.outputFormatting = .sortedKeys
