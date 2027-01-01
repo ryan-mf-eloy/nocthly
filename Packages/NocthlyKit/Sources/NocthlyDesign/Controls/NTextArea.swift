@@ -234,6 +234,9 @@ private struct ComposerText: NSViewRepresentable {
         private var softened: NSRange?
         private var painted: [NMention] = []
         var isPainted = false
+        /// The text the places of the mentions belong to.
+        private var paintedText = ""
+        private var wantedQuery: String?
         /// The "@" whose list the person closed.
         private var dismissed: Int?
         private let id = UUID()
@@ -282,8 +285,11 @@ private struct ComposerText: NSViewRepresentable {
 
         // MARK: Mentions
 
+        /// None between a change of the text and the next drawing: the caret moves in between, and the places would be those of before.
+        private var mentions: [NSRange] { storage.string == paintedText ? layout.ranges : [] }
+
         func textView(_ view: NSTextView, shouldChangeTextIn range: NSRange, replacementString text: String?) -> Bool {
-            guard text?.isEmpty == true, let whole = MentionMath.deletion(range, around: layout.ranges) else { return true }
+            guard text?.isEmpty == true, let whole = MentionMath.deletion(range, around: mentions) else { return true }
             view.insertText("", replacementRange: whole)
             return false
         }
@@ -291,15 +297,16 @@ private struct ComposerText: NSViewRepresentable {
         func textView(
             _ view: NSTextView, willChangeSelectionFromCharacterRange old: NSRange, toCharacterRange new: NSRange
         ) -> NSRange {
-            guard !layout.ranges.isEmpty, !view.hasMarkedText() else { return new }
+            let mentions = mentions
+            guard !mentions.isEmpty, !view.hasMarkedText() else { return new }
             return new.length == 0
-                ? NSRange(location: MentionMath.caret(new.location, from: old.location, around: layout.ranges), length: 0)
-                : MentionMath.selection(new, around: layout.ranges)
+                ? NSRange(location: MentionMath.caret(new.location, from: old.location, around: mentions), length: 0)
+                : MentionMath.selection(new, around: mentions)
         }
 
         private var mentionRange: NSRange? {
             let caret = textView.selectedRange(), text = textView.string
-            guard caret.length == 0, !layout.ranges.contains(where: { $0.location < caret.location && caret.location <= $0.upperBound }),
+            guard caret.length == 0, !mentions.contains(where: { $0.location < caret.location && caret.location <= $0.upperBound }),
                   let place = Range(caret, in: text), let found = MentionText.query(in: text, before: place.lowerBound) else { return nil }
             return NSRange(found, in: text)
         }
@@ -309,8 +316,10 @@ private struct ComposerText: NSViewRepresentable {
             let range = mentionRange
             if range?.location != dismissed { dismissed = nil }
             let query = range.flatMap { $0.location == dismissed ? nil : (textView.string as NSString).substring(with: $0) }
+            guard query != wantedQuery || query != field.query else { return }
+            wantedQuery = query
             // The caret also moves while SwiftUI is updating.
-            if field.query != query { Task { field.query = query } }
+            Task { if field.query != self.wantedQuery { field.query = self.wantedQuery } }
         }
 
         private func connectMentions() {
@@ -321,6 +330,8 @@ private struct ComposerText: NSViewRepresentable {
                 let range = mentionRange.map { NSRange(location: $0.location - 1, length: $0.length + 1) } ?? caret
                 let text = textView.string as NSString
                 let hasSpace = range.upperBound < text.length && text.substring(with: NSRange(location: range.upperBound, length: 1)) == " "
+                // The field hears of the new mention only in the next update, and would look for its name until then.
+                dismissed = range.location + 1
                 textView.insertText(mention + (hasSpace ? "" : " "), replacementRange: range)
             }
             field.beginning = { [weak self] in
@@ -379,6 +390,7 @@ private struct ComposerText: NSViewRepresentable {
             let whole = NSRange(location: 0, length: storage.length)
             layout.removeTemporaryAttribute(.foregroundColor, forCharacterRange: whole)
             let text = storage.string
+            paintedText = text
             layout.pills = MentionText.ranges(of: mentions.map(\.text), in: text).map { index, range in
                 MentionLayout.Pill(range: NSRange(range, in: text), image: MentionArt.image(of: mentions[index]))
             }
