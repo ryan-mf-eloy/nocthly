@@ -66,7 +66,7 @@ nonisolated struct AgendaDay: Hashable, Identifiable, Sendable {
 
     /// The subject of the screen until the person picks another: the next thing that can be assisted.
     func subject(at now: Date) -> CalendarEvent? {
-        let meetings = events.filter(\.isMeeting)
+        let all = events.filter(\.isMeeting), own = all.filter { $0.isShared != true }, meetings = own.isEmpty ? all : own
         // The one that is about to begin matters more than the one that is halfway through.
         return meetings.first { EventMoment($0, at: now) == .soon } ?? meetings.first
     }

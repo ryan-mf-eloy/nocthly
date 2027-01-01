@@ -166,6 +166,17 @@ public final class CalendarDesk {
         await reload()
     }
 
+    public func check(calendar address: String, of account: CalendarAccount) async throws {
+        try await own?.check(calendar: address, of: account.id)
+    }
+
+    /// The calendars of an account are others now.
+    public func readAgain(_ account: CalendarAccount) async {
+        await calendar.refresh()
+        await calendar.forgetProblem(of: account.id)
+        await reload()
+    }
+
     private func start(_ phase: Phase, _ work: @escaping @MainActor () async -> Void) {
         task?.cancel()
         self.phase = phase

@@ -11,10 +11,19 @@ public struct CalendarAccount: Codable, Hashable, Identifiable, Sendable {
         public var name: String
         /// "#RRGGBB"
         public var colorHex: String
-        public init(id: String, name: String, colorHex: String) {
+        /// Why its events are not coming while those of the others are. It can be shown.
+        public var problem: String?
+        /// Whoever shares it only lets the person know when they are busy.
+        public var showsOnlyBusy: Bool?
+        /// The person gave its address here, and can take it away.
+        public var isAdded: Bool?
+        public init(id: String, name: String, colorHex: String, problem: String? = nil, showsOnlyBusy: Bool? = nil, isAdded: Bool? = nil) {
             self.id = id
             self.name = name
             self.colorHex = colorHex
+            self.problem = problem
+            self.showsOnlyBusy = showsOnlyBusy
+            self.isAdded = isAdded
         }
     }
 

@@ -84,6 +84,8 @@ final class ConnectionsModel {
     var isAsking = false
     /// The account of the agenda that the question is about.
     var leavingAccount: CalendarAccount?
+    /// The account that is getting a calendar by its address.
+    var sharingAccount: CalendarAccount.ID?
 
     /// Connections made now that never worked yet. Giving up on one leaves nothing behind.
     private(set) var fresh: Set<UUID> = []

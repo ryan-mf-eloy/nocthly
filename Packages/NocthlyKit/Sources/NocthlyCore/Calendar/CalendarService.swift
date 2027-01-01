@@ -23,6 +23,8 @@ public struct CalendarEvent: Codable, Hashable, Identifiable, Sendable {
     public var reply: EventReply?
     /// An invitation that waits for an answer that only its own calendar can take. `url` leads there.
     public var awaitsReply: Bool?
+    /// Read in a calendar that somebody shares, and not in one of the person: theirs to see, and not to be reminded of.
+    public var isShared: Bool?
     /// What can be done to it from a widget.
     public var actions: [WidgetAction]?
 
@@ -30,7 +32,7 @@ public struct CalendarEvent: Codable, Hashable, Identifiable, Sendable {
         id: String, title: String, start: Date, end: Date, isAllDay: Bool = false, calendarName: String = "",
         colorHex: String = "#7C7CFF", attendees: [String] = [], joinURL: URL? = nil, location: String? = nil, url: URL? = nil,
         uid: String? = nil, accountID: String? = nil, calendarID: String? = nil, reply: EventReply? = nil, awaitsReply: Bool? = nil,
-        actions: [WidgetAction]? = nil
+        isShared: Bool? = nil, actions: [WidgetAction]? = nil
     ) {
         self.id = id
         self.title = title
@@ -48,6 +50,7 @@ public struct CalendarEvent: Codable, Hashable, Identifiable, Sendable {
         self.calendarID = calendarID
         self.reply = reply
         self.awaitsReply = awaitsReply
+        self.isShared = isShared
         self.actions = actions
     }
 }

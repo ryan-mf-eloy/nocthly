@@ -38,7 +38,7 @@ public struct LinkedEvent: Codable, Hashable, Identifiable, Sendable {
 
 extension CalendarEvent {
     /// Other people or a call are part of it. A block such as "Focus time" is not a meeting.
-    public var isWithOthers: Bool { !isAllDay && reply != .declined && (!attendees.isEmpty || joinURL != nil) }
+    public var isWithOthers: Bool { !isAllDay && isShared != true && reply != .declined && (!attendees.isEmpty || joinURL != nil) }
 }
 
 extension Sequence<CalendarEvent> {

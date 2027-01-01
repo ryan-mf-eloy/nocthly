@@ -69,6 +69,8 @@ public struct AppSettings: Codable, Hashable, Sendable {
     public struct Calendars: Codable, Hashable, Sendable {
         /// `CalendarAccount.Item.id` of those the person does not want to see.
         @Defaulted<EmptyDefault<[String]>> public var hidden: [String]
+        /// Addresses of calendars shared with a Google account that are not in its own list, by `CalendarAccount.id`.
+        @Defaulted<EmptyDictionaryDefault<String, [String]>> public var added: [String: [String]]
         public init() {}
     }
 

@@ -13,10 +13,14 @@ public protocol CalendarConnecting: Sendable {
     func approvalPage(for route: CalendarAccount.Route) -> URL?
     func remove(_ accountID: String) async throws
     func removeAll() async throws
+    /// Reads a calendar that somebody shares with a Google account and that is not in its list, to know that it can be read.
+    /// The address is for `AppSettings.Calendars.added`.
+    func check(calendar address: String, of accountID: String) async throws
 }
 
 extension CalendarConnecting {
     public func approvalPage(for route: CalendarAccount.Route) -> URL? { nil }
+    public func check(calendar address: String, of accountID: String) async throws { throw CocoaError(.featureUnsupported) }
 }
 
 /// Why nobody could sign in, in words for the person.

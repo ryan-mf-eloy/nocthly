@@ -93,7 +93,8 @@ final class LiveServices {
         let appleCalendar = AppleCalendar { await permissionCenter.ask(.reminders) }
         let ownCalendars = OwnCalendars(
             registration: CalendarRegistration(info: Bundle.main.infoDictionary ?? [:]), connections: connections,
-            repository: CalendarAccountStore(database: database), secrets: secrets, openURL: { url in await system.open(url) }
+            repository: CalendarAccountStore(database: database), secrets: secrets, openURL: { url in await system.open(url) },
+            added: { reader().calendars.added[$0] ?? [] }
         )
         let calendar = CalendarHub(
             mac: appleCalendar, own: [ownCalendars], hidden: { Set(reader().calendars.hidden) },

@@ -223,6 +223,8 @@ public enum ConnectionsScenes {
                 $0.services.calendarDesk?.signIn(.google)
             },
             calendars("calendars-trouble", SampleCalendars(accounts: SampleCalendars.expired), height: 448),
+            calendars("calendars-shared", SampleCalendars(accounts: SampleCalendars.shared), height: 250),
+            calendars("calendars-shared-adding", SampleCalendars(accounts: SampleCalendars.shared), height: 260) { $0.sharingAccount = "google" },
             calendars("calendars-remove", height: 418) { $0.askToRemove(DemoData.calendars[1]) },
         ]
     }

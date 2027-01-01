@@ -40,9 +40,9 @@ public struct EventNotices: Sendable {
         max(1, Int((event.start.timeIntervalSince(now) / 60).rounded(.up)))
     }
 
-    /// A day has no hour to be told before, and the person said no to what was declined.
+    /// A day has no hour to be told before, the person said no to what was declined, and what somebody shares is theirs.
     private static func counts(_ event: CalendarEvent, at now: Date) -> Bool {
-        !event.isAllDay && event.reply != .declined && event.start > now
+        !event.isAllDay && event.isShared != true && event.reply != .declined && event.start > now
     }
 
     private static func moment(_ lead: Int, before event: CalendarEvent) -> Date { event.start.addingTimeInterval(-60 * Double(lead)) }
