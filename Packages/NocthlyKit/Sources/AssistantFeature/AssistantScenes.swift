@@ -37,6 +37,11 @@ public enum AssistantScenes {
             files("assistant-files-text-only", [AssistantSamples.files[0]], for: ModelRef(backend: .claudeCLI, model: "")),
             sentFiles("assistant-files-sent"),
             scene("assistant-files-over", AppServices.demo(), route: DemoData.conversationID, showsDrop: true),
+            // Looking for something after an "@", what was chosen, and how it stays in the question.
+            mentioning("assistant-mention", "@"),
+            mentioning("assistant-mention-search", L("Avise o time no @s", "Tell the team on @s")),
+            mentioned("assistant-mention-field"),
+            mentioned("assistant-mention-sent", isSent: true),
             editing("assistant-editing"),
             // The field while somebody speaks, and without the microphone.
             dictating("assistant-dictating"),
@@ -153,6 +158,28 @@ public enum AssistantScenes {
                 context: AssistantContext(files: Array(files.prefix(3)) + [picture]), sendsNow: true
             ))
         }
+    }
+
+    private static func mentioning(_ name: String, _ text: String) -> SnapshotScene {
+        scene(name, AppServices.demo(), route: DemoData.conversationID) { session in
+            session.thread(for: DemoData.conversationID).draft.text = text
+            session.mentions.field.query = text.split(separator: "@", omittingEmptySubsequences: false).last.map(String.init)
+        }
+    }
+
+    private static func mentioned(_ name: String, isSent: Bool = false) -> SnapshotScene {
+        var services = AppServices.demo()
+        services.assistant = SampleAssistant(updates: AssistantSamples.shortAnswer)
+        let note = DemoData.notes[0], skill = DemoData.skills[0]
+        let references = [
+            MessageReference(kind: .note, target: note.id.uuidString, name: note.title, detail: L("hoje", "today")),
+            MessageReference(kind: .skill, target: skill.name, name: skill.displayName), MessageReference(kind: .connection, target: "slack", name: "Slack", serviceID: "slack"),
+        ]
+        let text = L(
+            "Use @\(references[1].name) com o que está em @\(references[0].name) e mande pelo @Slack para a Marina.",
+            "Use @\(references[1].name) with what is in @\(references[0].name) and send it on @Slack to Marina."
+        )
+        return scene(name, services) { $0.accept(AssistantDraft(text: text, context: AssistantContext(references: references), sendsNow: isSent)) }
     }
 
     private static func dictating(_ name: String, allowsMicrophone: Bool = true) -> SnapshotScene {

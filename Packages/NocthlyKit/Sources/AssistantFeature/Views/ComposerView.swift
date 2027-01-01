@@ -40,7 +40,19 @@ struct ComposerView: View {
             .padding(.horizontal, NTheme.Space.inset - 6)
             .padding(.top, NTheme.Space.s)
             .padding(.bottom, NTheme.Space.m)
+            .overlay(alignment: .topLeading) {
+                if !session.mentions.items.isEmpty {
+                    MentionList(model: session.mentions) { choose($0) }
+                        .padding(.leading, NTheme.Space.inset + 24)
+                        // It stands on the field.
+                        .alignmentGuide(.top) { $0[.bottom] }
+                        .transition(.opacity.combined(with: .offset(y: 6)))
+                }
+            }
         }
+        .task(id: Lookup(query: session.mentions.field.query, project: thread.projectID)) { await session.mentions.look(in: thread.projectID) }
+        .onDisappear { session.mentions.close() }
+        .nAnimation(.control, value: session.mentions.items.isEmpty)
         .onChange(of: thread.isEditing) { isFocused = true }
         .nAnimation(.control, value: attachmentCount)
         .nAnimation(.control, value: thread.isEditing)
@@ -57,6 +69,17 @@ struct ComposerView: View {
         ) { Task { await attacher.openPicker(for: thread) } }
     }
 
+    private struct Lookup: Hashable {
+        var query: String?
+        var project: UUID?
+    }
+
+    private func choose(_ reference: MessageReference) {
+        let mention = thread.draft.mention(reference)
+        session.mentions.close()
+        if !session.mentions.field.insert(mention) { thread.draft.text += mention + " " }
+    }
+
     private var attachmentCount: Int { thread.draft.images.count + thread.draft.files.count + thread.draft.notes.count }
 
     // MARK: The line
@@ -68,9 +91,10 @@ struct ComposerView: View {
             attach.frame(height: Self.height)
             NTextArea(
                 placeholder, text: $thread.draft.text, lines: 1...6, style: .reading, isBordered: false, autofocus: true, isFocused: $isFocused,
-                voice: session.dictation,
+                voice: session.dictation, mentionField: session.mentions.field,
+                mentions: thread.draft.references.map { NMention($0.mention, iconID: $0.iconID, name: $0.name) },
                 onPasteImage: { thread.draft.images.append(AttachedImage(ImageAttachment(data: $0, mimeType: "image/png"))) },
-                onFiles: { attacher.add($0, to: thread) }, onKey: { use($0) }, onSubmit: { send() }
+                onFiles: { attacher.add($0, to: thread) }, onKey: { use($0) }, onSubmit: { if let chosen = session.mentions.chosen { choose(chosen) } else { send() } }
             )
             .padding(.vertical, 6)
             project.frame(height: Self.height)
@@ -103,6 +127,18 @@ struct ComposerView: View {
     }
 
     private func use(_ key: NFieldKey) -> Bool {
+        let mentions = session.mentions
+        if !mentions.items.isEmpty {
+            switch key {
+            case .up: mentions.move(by: -1)
+            case .down: mentions.move(by: 1)
+            case .tab, .optionReturn: if let chosen = mentions.chosen { choose(chosen) }
+            case .escape:
+                mentions.field.dismiss()
+                mentions.close()
+            }
+            return true
+        }
         guard key == .escape, thread.isEditing else { return false }
         session.cancelEditing(thread)
         return true
@@ -110,7 +146,7 @@ struct ComposerView: View {
 
     private var placeholder: String {
         if thread.isEditing { return L("Reescreva a pergunta", "Rewrite the question") }
-        return thread.isEmpty ? L("Pergunte ou peça", "Ask for anything") : L("Continuar", "Reply")
+        return thread.isEmpty ? L("Pergunte, ou @ para citar algo", "Ask, or @ to point to something") : L("Continuar", "Reply")
     }
 
     @ViewBuilder private var attach: some View {
@@ -126,6 +162,7 @@ struct ComposerView: View {
         var items = attacher.takesFiles
             ? [NMenuItem(L("Arquivos", "Files"), symbol: "doc") { Task { await attacher.chooseFiles(for: thread) } }]
             : []
+        items.append(NMenuItem(L("Citar nota, reunião, serviço…", "Mention a note, a meeting, a service…"), symbol: "at") { session.mentions.field.begin() })
         items += [
             NMenuItem(L("Tela inteira", "Whole screen"), symbol: "display") {
                 guard let display = Attacher.currentDisplay else { return }

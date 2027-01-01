@@ -80,6 +80,14 @@ final class AssistantTurn {
             }
         }
 
+        if !context.references.isEmpty {
+            let text = await ReferenceDelivery(tools: dependencies.tools, projects: dependencies.projects, skills: dependencies.personal.skills)
+                .text(for: context.references, in: scope)
+            dependencies.pastReferences.withLock { [questionID] all in
+                if all.count >= 100 { all.removeAll() }
+                all[questionID] = text
+            }
+        }
         try await deliverFiles(to: choice.backend.id)
         for step in 1...Self.stepLimit {
             func request() -> AgentRequest {
@@ -143,7 +151,9 @@ final class AssistantTurn {
         }
 
         let images = context.images.map(ImageFitting.fit).map(MessagePart.image)
-        let question = ChatMessage(role: .user, parts: images + context.files.map(MessagePart.file) + (text.isEmpty ? [] : [.text(text)]), createdAt: date)
+        let question = ChatMessage(
+            role: .user, parts: images + context.files.map(MessagePart.file) + context.references.map(MessagePart.reference) + (text.isEmpty ? [] : [.text(text)]), createdAt: date
+        )
         questionID = question.id
         if !notes.isEmpty, notes.count <= Self.longestKeptNote {
             dependencies.pastNotes.withLock { [notes] all in
@@ -253,7 +263,9 @@ final class AssistantTurn {
         let before = messages.last { $0.role == .user && $0.createdAt < message.createdAt }?.createdAt ?? .distantPast
         let done = WidgetDeed.note(deeds.filter { $0.date > before && $0.date <= message.createdAt })
         let pieces = message.files.map { files.pieces[$0.id] ?? FileDelivery.Piece(text: $0.mention) }
-        let sections = [SystemPrompt.timestamp(message.createdAt), done, kept] + pieces.map(\.text) + [message.text]
+        let pointed = message.references.isEmpty ? ""
+            : dependencies.pastReferences.withLock { $0[message.id] } ?? message.references.map(ReferenceDelivery.mention).joined(separator: "\n")
+        let sections = [SystemPrompt.timestamp(message.createdAt), done, kept, pointed] + pieces.map(\.text) + [message.text]
         // Whole files first, then pictures, then words: the order the services ask for.
         let originals = message.files.filter { files.pieces[$0.id]?.isOriginal == true }.map(MessagePart.file)
         let images = message.parts.filter { if case .image = $0 { true } else { false } } + pieces.flatMap(\.images).map(MessagePart.image)
@@ -281,7 +293,7 @@ final class AssistantTurn {
             message.parts.allSatisfy { part in
                 switch part {
                 case .text: message.role != .user || message.text.count <= MemoryRules.longestTyped
-                case .image, .file: false
+                case .image, .file, .reference: false
                 case .toolResult(let result): names[result.callID].map(MemoryRules.tools.contains) ?? false
                 case .reasoning, .toolCall: true
                 }

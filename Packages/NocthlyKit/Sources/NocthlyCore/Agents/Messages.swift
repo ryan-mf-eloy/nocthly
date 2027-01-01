@@ -15,6 +15,8 @@ public enum MessagePart: Codable, Hashable, Sendable {
     case text(String)
     case image(ImageAttachment)
     case file(FileAttachment)
+    /// What an "@" of the text points to.
+    case reference(MessageReference)
     /// `signature` is an opaque provider token that must be sent back unchanged with the text.
     case reasoning(text: String, signature: String?)
     case toolCall(ToolCall)
@@ -49,6 +51,10 @@ public struct ChatMessage: Codable, Hashable, Identifiable, Sendable {
 
     public var files: [FileAttachment] {
         parts.compactMap { if case .file(let file) = $0 { file } else { nil } }
+    }
+
+    public var references: [MessageReference] {
+        parts.compactMap { if case .reference(let reference) = $0 { reference } else { nil } }
     }
 
     public var toolCalls: [ToolCall] {

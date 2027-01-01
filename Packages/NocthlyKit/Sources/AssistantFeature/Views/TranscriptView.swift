@@ -88,7 +88,7 @@ private struct TurnView: View {
         let isLive = isLast && thread.isRunning, sections = turn.sections
         let next = isLast && !isLive && thread.outcome == nil ? NextStep(answer: turn.answer) : nil
         VStack(alignment: .leading, spacing: NTheme.Space.m) {
-            if turn.canAskAgain { QuestionBubble(turn: turn, attachments: session.services.attachments, onOpen: open, onEdit: isLast && thread.canEdit ? edit : nil) }
+            if turn.canAskAgain { QuestionBubble(turn: turn, attachments: session.services.attachments, onOpen: open, onFollow: session.open, onEdit: isLast && thread.canEdit ? edit : nil) }
             ForEach(sections) { section in
                 SectionView(section: section, isLive: isLive && section.id == sections.last?.id, services: session.services)
                     .transition(.opacity)
@@ -193,6 +193,7 @@ private struct QuestionBubble: View {
     let turn: Turn
     let attachments: (any AttachmentsRepository)?
     let onOpen: @MainActor (FileAttachment) -> Void
+    let onFollow: @MainActor (MessageReference) -> Void
     /// `nil` when this question cannot be asked in another way.
     let onEdit: (@MainActor () -> Void)?
     @State private var isExpanded = false
@@ -227,10 +228,7 @@ private struct QuestionBubble: View {
                     .opacity(isHovered ? 1 : 0)
                     .animation(NMotion.hover, value: isHovered)
             }
-            Text(turn.question)
-                .nText(.body, NTheme.textPrimary)
-                .lineSpacing(2)
-                .lineLimit(isExpanded ? nil : Self.shortLines)
+            words
                 .padding(.horizontal, 14)
                 .padding(.vertical, 7)
                 .background(NTheme.surface, in: RoundedRectangle(cornerRadius: NTheme.Radius.popover, style: .continuous))
@@ -238,6 +236,17 @@ private struct QuestionBubble: View {
                 .accessibilityLabel(L("Você: ", "You: ") + turn.question)
         }
         .frame(maxWidth: 440, alignment: .trailing)
+    }
+
+    @ViewBuilder private var words: some View {
+        if turn.references.isEmpty {
+            Text(turn.question)
+                .nText(.body, NTheme.textPrimary)
+                .lineSpacing(2)
+                .lineLimit(isExpanded ? nil : Self.shortLines)
+        } else {
+            MentionedText(turn.question, turn.references, lines: isExpanded ? nil : Self.shortLines, onOpen: onFollow)
+        }
     }
 }
 

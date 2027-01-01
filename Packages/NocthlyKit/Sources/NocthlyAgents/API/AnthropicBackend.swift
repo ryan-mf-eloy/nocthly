@@ -202,7 +202,7 @@ enum AnthropicMessages {
                     "type": "tool_use", "id": .string(callID(call.id)), "name": .string(call.name),
                     "input": call.arguments.objectValue.map(JSONValue.object) ?? [:],
                 ]
-            case .image, .file, .toolResult:
+            case .image, .file, .reference, .toolResult:
                 return nil
             }
         }
@@ -240,7 +240,7 @@ enum AnthropicMessages {
             ]
             if result.isError { block["is_error"] = true }
             return .object(block)
-        case .reasoning, .toolCall:
+        case .reference, .reasoning, .toolCall:
             return nil
         }
     }

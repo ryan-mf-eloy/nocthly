@@ -137,7 +137,7 @@ enum GeminiInteractions {
                 ]
                 step["signature"] = callSignatures[call.id]
                 steps.append(.object(step))
-            case .text, .image, .file, .toolResult:
+            case .text, .image, .file, .reference, .toolResult:
                 continue
             }
         }
@@ -149,7 +149,7 @@ enum GeminiInteractions {
         case .text(let text): text.isEmpty ? nil : ["type": "text", "text": .string(text)]
         case .image(let image): imageItem(image)
         case .file(let file): fileItem(file, originals[file.id])
-        case .reasoning, .toolCall, .toolResult: nil
+        case .reference, .reasoning, .toolCall, .toolResult: nil
         }
     }
 
