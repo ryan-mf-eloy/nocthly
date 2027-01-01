@@ -27,7 +27,7 @@ Native Swift. Open source. No server, no account, no telemetry.
 
 ### Assistant
 
-It looks through your notes, meetings, documents and connected tools and answers with the sources. Attach or drop a PDF, a spreadsheet, a picture, a recording or a video. Or speak: the words appear in the field, written on your Mac, and you send them when they are right. Results come as widgets made for each service, not as walls of text. Reading is free; **sending, changing or deleting waits for your click**, unless you choose to always allow that action. Deleting always asks.
+It looks through your notes, meetings, documents and connected tools and answers with the sources. Type `@` to point to a note, a meeting, an event, a service or a skill: it stays in the question as a link you can open. Attach or drop a PDF, a spreadsheet, a picture, a recording or a video. Or speak: the words appear in the field, written on your Mac, and you send them when they are right. Results come as widgets made for each service, not as walls of text. Reading is free; **sending, changing or deleting waits for your click**, unless you choose to always allow that action. Deleting always asks.
 
 The widgets have buttons too: approve or merge a pull request, close an issue, move a task, answer a message or an invitation, right there. You see what will be done and with which account, and nothing goes before you confirm.
 
@@ -40,6 +40,8 @@ The widgets have buttons too: approve or merge a pull request, close an issue, m
 It notices a call and asks whether to help. If you say yes, it transcribes on your Mac, with you and the others apart, and keeps pictures of what the others share. When someone says your name and expects an answer, it searches your notes and tools and suggests one that is shown only to you. Ask it something and close the panel: the answer goes on being written, and the notch tells you when it is ready. At the end: summary, decisions and tasks, which go to Reminders with a click.
 
 A little before a meeting, the closed notch grows a bit to say so, with no sound and no notification: 5, 10, 15 or 30 minutes ahead, or never. You pick the language in the meeting itself, and the next one starts with it. Meetings and notes find their own event in the calendar, or stay loose when there is none, and you can always change that.
+
+See what is coming as a list, or the whole **day, week or month**, with every calendar in its own colour, shared ones included.
 
 | During | After |
 |---|---|
@@ -106,7 +108,7 @@ Use one or several, and pick the model for each kind of work. Without a choice, 
 
 ### So that it knows you
 
-Settings > Assistant has four things: your **preferences** (name, tone, length of the answers, instructions), the **knowledge** it can search (files, folders and texts, for everything or for one project), your **jargon** (what a term means and how it sounds, so that meetings get it right too) and its **memory**, which asks before keeping anything and which you can read, edit and erase.
+Settings > Assistant has five things: your **preferences** (name, tone, length of the answers, instructions), its **skills** (how you want a kind of work done, in the open [Agent Skills](https://agentskills.io) format, written there or brought from a folder or a file), the **knowledge** it can search (files, folders and texts, for everything or for one project), your **jargon** (what a term means and how it sounds, so that meetings get it right too) and its **memory**, which asks before keeping anything and which you can read, edit and erase.
 
 ## Connections
 
@@ -115,7 +117,7 @@ Settings > Assistant has four things: your **preferences** (name, tone, length o
 | How | Services |
 |---|---|
 | One click | Notion, Granola, Linear, Higgsfield, Atlassian, Todoist, ClickUp, Airtable, GitLab, Sentry, PostHog, Intercom, Stripe, Superhuman, vidIQ |
-| With credentials you create | Slack, Gmail, Google Calendar, Google Drive, GitHub, Obsidian (Local REST API plugin) |
+| With credentials you create | Slack, Gmail, Google Calendar, Google Drive, GitHub, Figma, Obsidian (Local REST API plugin, as many vaults as you have) |
 | Any other [MCP](https://modelcontextprotocol.io) server | By address, by command or by pasting the JSON other apps use |
 
 **Several accounts of the same service** live side by side: each one says whose it is, and approvals and widgets say which one is acting.

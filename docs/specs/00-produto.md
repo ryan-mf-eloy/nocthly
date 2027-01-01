@@ -22,7 +22,7 @@ O Nocthly é um copiloto de IA para macOS que vive no notch. Fechado, é indisti
 | R06 | Oculto em compartilhamento de tela, com verificação honesta | 04 |
 | R07 | Assistente com Claude, GPT e Gemini por API e por assinatura/CLI | 05 |
 | R08 | Ferramentas com aprovação para ações que alteram algo | 05 |
-| R09 | Integrações MCP: Notion, Granola, Linear, Higgsfield, Atlassian, Todoist, ClickUp, Airtable, GitLab, Sentry, PostHog, Intercom, Stripe, Superhuman, vidIQ, Slack, Google, GitHub, Obsidian e customizadas | 06 |
+| R09 | Integrações MCP: Notion, Granola, Linear, Higgsfield, Atlassian, Todoist, ClickUp, Airtable, GitLab, Sentry, PostHog, Intercom, Stripe, Superhuman, vidIQ, Slack, Google, GitHub, Obsidian, Figma e customizadas | 06 |
 | R10 | Widgets da conexão em uso, integrados ao painel | 06 |
 | R11 | Reuniões: detecta, escuta, transcreve | 07 |
 | R12 | Reuniões: percebe quando a pessoa é chamada e sugere resposta com dados das conexões | 07 |
@@ -52,6 +52,11 @@ O Nocthly é um copiloto de IA para macOS que vive no notch. Fechado, é indisti
 | R36 | GitLab, Superhuman, PostHog e vidIQ; GitHub por login ou por token | 06 |
 | R37 | Criar eventos na agenda pedida; quando um serviço recusa, o motivo dele chega a quem pediu | 05, 06 |
 | R38 | O idioma se escolhe na reunião e fica o último; reunião e nota ligadas ao evento da agenda, sozinhas ou pela pessoa | 07, 08 |
+| R39 | Obsidian com mais de um cofre | 06 |
+| R40 | Figma | 06 |
+| R41 | Skills para o assistente, no formato aberto | 05, 10 |
+| R42 | Citar notas, reuniões, eventos, conexões e skills com "@" | 05 |
+| R43 | Agenda em dia, semana e mês, com as agendas compartilhadas | 06, 07 |
 
 ## Início
 

@@ -24,11 +24,16 @@ Base: `modelcontextprotocol/swift-sdk` 1.0, que cobre as revisões 2024-11-05 a 
 | Slack | `https://mcp.slack.com/mcp` | Cliente OAuth da pessoa |
 | Gmail / Agenda / Drive | `https://{gmailmcp,calendarmcp,drivemcp}.googleapis.com/mcp/v1` | Cliente OAuth da pessoa |
 | GitHub | `https://api.githubcopilot.com/mcp/` | Entrar com o GitHub (app da pessoa, ou um clique se o build trouxer o app) ou token pessoal |
-| Obsidian | `https://127.0.0.1:27124/mcp/` | Chave do plugin Local REST API |
+| Obsidian | `https://127.0.0.1:<porta>/mcp/`, um por cofre (27124 de fábrica) | Chave do plugin Local REST API, lida do cofre escolhido |
+| Figma | `https://api.figma.com` (API pública) ou `http://127.0.0.1:3845/mcp` (app do Figma) | Token pessoal, ou nada com o app aberto |
 
 O catálogo guarda também o caminho de cada serviço (`SetupStep`): a página a abrir, já preenchida, e o formato dos valores que ela devolve. O Slack cria o app a partir do manifesto no link; o Google usa a página de cliente pessoal, que liga as APIs e serve para os três serviços; o GitHub, com token, pergunta o que ele pode fazer (ler e comentar, ou também merge e CI) e abre a página com as permissões da escolha (`SetupStep.choices`); o Obsidian abre o plugin.
 
 **Dois caminhos no mesmo serviço.** `CatalogEntry.ways` guarda as outras formas de entrar, cada uma como seria a entrada só com ela. O GitHub tem duas: entrar pelo navegador e token. A tela abre na primeira e a outra é um botão discreto no canto; um token colado em qualquer uma vai para o lugar certo. `way(of:)` diz por qual caminho uma conexão salva entrou, então as que já tinham token continuam iguais e trocam a chave, não o app. O GitHub não registra clientes sozinho e exige o segredo mesmo com PKCE: sem `NocthlyGitHubClientID` e `NocthlyGitHubClientSecret` no build, o guia leva a pessoa a criar o app dela; com os dois, é um clique, e o `ConnectionManager` põe o segredo no Keychain só para o app do build no endereço do catálogo (`ServiceRegistration`). Passo a passo em `docs/GITHUB.md`.
+
+**Obsidian, um por cofre.** Cada cofre é um servidor do plugin, com porta e chave próprias, e vira uma conta como as outras (ver "Contas"). O guia lista os cofres que o Obsidian conhece (`VaultFinding`, lido de `obsidian.json`); a pessoa escolhe um e o app lê a porta e a chave que o plugin guardou nele, e só dele. Se dois cofres usam a mesma porta, só o primeiro aberto responde: a tela diz isso e leva às configurações do plugin para trocar uma delas. Sem o plugin, sem acesso à pasta ou com um cofre que não aparece, sobra colar a chave.
+
+**Figma.** O servidor MCP do Figma na web só aceita clientes aprovados por eles. Ficam dois caminhos: um token pessoal, em qualquer plano, com que o próprio Nocthly fala com a API (`FigmaServer`: arquivos, desenho, imagem, comentários, arquivos de um time), ou o servidor que o app do Figma abre no Mac, que pede o Dev Mode. O token vai no cabeçalho `X-Figma-Token`, só para `api.figma.com`. Um link colado já diz o arquivo e a camada. Comentar pede aprovação.
 
 **GitLab próprio.** Colar `gitlab.empresa.com` no campo leva a `https://gitlab.empresa.com/api/v4/mcp`. Qualquer servidor com esse caminho ganha os cartões e as ações do GitLab.
 
@@ -36,7 +41,7 @@ Ao PostHog vão `x-posthog-mcp-mode: cli` e `x-posthog-split-writes: true`: em v
 
 Ao GitHub vai também o cabeçalho `X-MCP-Toolsets: default,actions`: as ferramentas de sempre e as das execuções do CI. O que o token não permite, o GitHub recusa.
 
-Um serviço só entra como "um clique" se a documentação dele aceita qualquer cliente e o servidor registra o Nocthly sozinho (registro dinâmico). Por isso ficam de fora, e continuam possíveis pelo campo: Asana, Box, Zoom e HubSpot (pedem um app da pessoa), Figma, Vercel e Dropbox (só clientes aprovados), monday e Canva (alguém precisa liberar o cliente). O Intercom da Europa tem outro endereço, `https://mcp.eu.intercom.com/mcp`, que se cola no campo. Slack, Google e GitHub não registram clientes, então não há caminho oficial que poupe a pessoa de criar o seu.
+Um serviço só entra como "um clique" se a documentação dele aceita qualquer cliente e o servidor registra o Nocthly sozinho (registro dinâmico). Por isso ficam de fora, e continuam possíveis pelo campo: Asana, Box, Zoom e HubSpot (pedem um app da pessoa), Vercel e Dropbox (só clientes aprovados), monday e Canva (alguém precisa liberar o cliente). O Intercom da Europa tem outro endereço, `https://mcp.eu.intercom.com/mcp`, que se cola no campo. Slack, Google e GitHub não registram clientes, então não há caminho oficial que poupe a pessoa de criar o seu.
 
 Customizadas: HTTP com OAuth, cabeçalho ou sem autenticação; stdio com comando, argumentos e ambiente.
 
@@ -45,7 +50,7 @@ Customizadas: HTTP com OAuth, cabeçalho ou sem autenticação; stdio com comand
 - **Duas abas, "Conectadas" e "Adicionar".** Quem ainda não conectou nada começa em "Adicionar". A busca do cabeçalho procura nas duas ao mesmo tempo, também pela conta e pelo nome que a pessoa deu.
 - **Conectadas:** uma linha por serviço, com logo ao lado do nome, quantas contas (só quando há mais de uma) e uma coisa só à direita: ponto verde, estado, ou o motivo em até três palavras com o botão que resolve. O que espera a pessoa vem primeiro, e fica ali até funcionar. Sem internet, uma frase no topo e um ícone por linha.
 - **A linha abre no lugar** (`NExpandableRow`) e mostra as contas: de quem é, como está, ligada ou não, e "Adicionar conta". Com uma conta só, o clique vai direto para a página dela e a seta abre a linha. Se o serviço não diz de quem é a conta, a linha oferece "Dar um nome".
-- **Adicionar:** o campo que aceita qualquer coisa e o catálogo inteiro. Um ponto verde marca o que já está conectado; o clique ali adiciona outra conta. O que roda neste Mac (Obsidian) é um só: o clique abre a página.
+- **Adicionar:** o campo que aceita qualquer coisa e o catálogo inteiro. Um ponto verde marca o que já está conectado; o clique ali adiciona outra conta. No Obsidian, outra conta é outro cofre.
 - **Agendas** têm uma linha própria, com as logos de onde vêm: em "Conectadas" quando já há alguma conta, e sempre em "Adicionar"; ver abaixo.
 - **Teclado:** setas para cima e para baixo percorrem o que está à vista, para os lados abrem e fecham um serviço, Return entra. ⌘V na aba "Conectadas" leva o que foi copiado para o campo.
 - **O campo aceita qualquer coisa:** endereço, comando, `claude/codex/gemini mcp add …`, JSON `mcpServers` com um ou vários servidores, ou o nome de um serviço. Ele mostra o que entendeu, com logo e nome, antes de um botão. `mcp-remote <endereço>` vira a conexão direta. A área de transferência só é vista depois do clique no campo, e só é lida ali se o macOS não for perguntar.
@@ -94,6 +99,7 @@ O `CalendarHub` (Core) é o `CalendarService` do app: Início, Reuniões, a ferr
 - **Esconder** vale por agenda (`AppSettings.Calendars.hidden`). Uma reunião some só quando todas as agendas dela estão escondidas.
 - **Quando pergunta:** só quando alguém pede. A resposta do Google e do Outlook vale por 1 minuto; a do Mac é lida na hora, e o `refreshSourcesIfNecessary` roda no máximo a cada 5 minutos, junto de um pedido. Nenhum relógio.
 - **Google:** só ferramentas de leitura, sem perguntar a cada leitura. As horas vão sem fuso, no fuso da pessoa. Séries que vierem inteiras são abertas aqui; uma ocorrência aberta assim não pode ser respondida.
+- **Agendas compartilhadas no Google:** `list_calendars` só devolve as que a pessoa pôs na lista dela. As outras se adicionam pelo endereço (`AppSettings.Calendars`), e a leitura é a mesma. Uma agenda que só mostra livre ou ocupado aparece como "Ocupado". Uma que o Google recusa diz isso na linha dela, e não some calada. Eventos parecidos em agendas de pessoas diferentes não se juntam: só o mesmo UID conta. Pela conta do Mac, o Google só entrega as agendas marcadas em `calendar.google.com/calendar/syncselect`; a tela leva até lá.
 - **Outlook:** código de autorização com PKCE, cliente público, `http://localhost:<porta>`, `common`; `offline_access User.Read Calendars.ReadWrite`. Tokens no Keychain, uma chave por conta; no banco, só o serviço e o endereço da conta. 429 e 503 esperam o `Retry-After`. Até 3 pedidos por vez em cada conta.
 - **IDs:** `NocthlyGoogleClientID`, `NocthlyGoogleClientSecret` e `NocthlyMicrosoftClientID` no `Info.plist`, vindos de `App/Registration.xcconfig`, que no repositório fica vazio. Um serviço sem ID não é oferecido.
 - **Falhas** em palavras: falta a aprovação do administrador (com o link para ele), a pessoa recusou, sem rede, as regras da empresa não deixam, o registro do app está errado. Só o login vencido pede "Entrar de novo"; o resto, "Tentar de novo".

@@ -27,7 +27,7 @@ Nativo em Swift. Código aberto. Sem servidor, sem conta, sem telemetria.
 
 ### Assistente
 
-Ele procura nas suas notas, reuniões, documentos e ferramentas conectadas e responde com as fontes. Anexe ou solte um PDF, uma planilha, uma imagem, uma gravação ou um vídeo. Ou fale: as palavras aparecem no campo, escritas no seu Mac, e você envia quando estiverem certas. Os resultados viram componentes feitos para cada serviço, não blocos de texto. Ler é livre; **enviar, mudar ou apagar espera o seu clique**, a não ser que você escolha sempre permitir aquela ação. Apagar sempre pergunta.
+Ele procura nas suas notas, reuniões, documentos e ferramentas conectadas e responde com as fontes. Digite `@` para citar uma nota, uma reunião, um evento, um serviço ou uma skill: fica na pergunta como um link que abre. Anexe ou solte um PDF, uma planilha, uma imagem, uma gravação ou um vídeo. Ou fale: as palavras aparecem no campo, escritas no seu Mac, e você envia quando estiverem certas. Os resultados viram componentes feitos para cada serviço, não blocos de texto. Ler é livre; **enviar, mudar ou apagar espera o seu clique**, a não ser que você escolha sempre permitir aquela ação. Apagar sempre pergunta.
 
 Os componentes também têm botões: aprovar ou mesclar um pull request, fechar uma issue, mover uma tarefa, responder uma mensagem ou um convite, ali mesmo. Você vê o que vai ser feito e com qual conta, e nada sai antes de confirmar.
 
@@ -40,6 +40,8 @@ Os componentes também têm botões: aprovar ou mesclar um pull request, fechar 
 Ele percebe a chamada e pergunta se deve ajudar. Se você aceitar, transcreve no seu Mac, com você e os outros separados, e guarda imagens do que os outros mostram. Quando dizem o seu nome e esperam uma resposta, ele procura nas suas notas e ferramentas e sugere uma, mostrada só para você. Pergunte algo e feche o painel: a resposta continua sendo escrita, e o notch avisa quando fica pronta. No fim: resumo, decisões e tarefas, que vão para os Lembretes com um clique.
 
 Um pouco antes de uma reunião, o notch fechado cresce de leve para avisar, sem som e sem notificação: 5, 10, 15 ou 30 minutos antes, ou nunca. O idioma você escolhe na própria reunião, e a próxima começa com ele. Reuniões e notas acham sozinhas o evento delas na agenda, ou ficam soltas quando não há um, e você sempre pode mudar.
+
+Veja o que vem por aí em lista, ou o **dia, a semana ou o mês** inteiro, com cada agenda na cor dela, também as compartilhadas.
 
 | Durante | Depois |
 |---|---|
@@ -106,7 +108,7 @@ Use um ou vários e escolha o modelo para cada tipo de trabalho. Sem escolha, re
 
 ### Para ele conhecer você
 
-Ajustes > Assistente tem quatro partes: as suas **preferências** (nome, tom, tamanho das respostas, instruções), o **conhecimento** que ele pode consultar (arquivos, pastas e textos, para tudo ou para um projeto), os seus **jargões** (o que um termo quer dizer e como soa, para as reuniões também acertarem) e a **memória** dele, que pergunta antes de guardar e que você pode ler, corrigir e apagar.
+Ajustes > Assistente tem cinco partes: as suas **preferências** (nome, tom, tamanho das respostas, instruções), as **skills** dele (como você quer que um tipo de trabalho seja feito, no formato aberto [Agent Skills](https://agentskills.io), escritas ali ou trazidas de uma pasta ou arquivo), o **conhecimento** que ele pode consultar (arquivos, pastas e textos, para tudo ou para um projeto), os seus **jargões** (o que um termo quer dizer e como soa, para as reuniões também acertarem) e a **memória** dele, que pergunta antes de guardar e que você pode ler, corrigir e apagar.
 
 ## Conexões
 
@@ -115,7 +117,7 @@ Ajustes > Assistente tem quatro partes: as suas **preferências** (nome, tom, ta
 | Como | Serviços |
 |---|---|
 | Com um clique | Notion, Granola, Linear, Higgsfield, Atlassian, Todoist, ClickUp, Airtable, GitLab, Sentry, PostHog, Intercom, Stripe, Superhuman, vidIQ |
-| Com credenciais que você cria | Slack, Gmail, Google Agenda, Google Drive, GitHub, Obsidian (plugin Local REST API) |
+| Com credenciais que você cria | Slack, Gmail, Google Agenda, Google Drive, GitHub, Figma, Obsidian (plugin Local REST API, com quantos cofres você tiver) |
 | Qualquer outro servidor [MCP](https://modelcontextprotocol.io) | Por endereço, por comando ou colando o JSON que outros apps usam |
 
 **Várias contas do mesmo serviço** convivem sem se misturar: cada uma diz de quem é, e as aprovações e os componentes dizem qual está agindo.

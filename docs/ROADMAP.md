@@ -44,6 +44,11 @@ Estados: `a fazer` · `em curso` · `CI` (compila, testado e visto no CI) · `Ma
 | R36 | GitLab, Superhuman, PostHog e vidIQ; GitHub por login ou token | `NocthlyMCP`, `ConnectionsFeature` | Mac |
 | R37 | Criar eventos na agenda pedida, e o motivo de cada serviço quando ele recusa | `NocthlyMCP`, `NocthlyAgents` | Mac |
 | R38 | Idioma escolhido na reunião; reunião e nota ligadas ao evento da agenda | `NocthlyMeetings`, `MeetingsFeature`, `NotesFeature` | Mac |
+| R39 | Vários cofres do Obsidian, cada um com a sua conta | `NocthlyMCP`, `ConnectionsFeature` | Mac |
+| R40 | Figma, por token ou pelo app dele | `NocthlyMCP`, `ConnectionsFeature` | Mac |
+| R41 | Skills no formato aberto Agent Skills | `NocthlyFiles`, `NocthlyAgents`, `SettingsFeature` | Mac |
+| R42 | Citar notas, reuniões, eventos, conexões e skills com "@" | `NocthlyAgents`, `NocthlyDesign`, `AssistantFeature` | Mac |
+| R43 | Agenda em dia, semana e mês, com as agendas compartilhadas | `NocthlyMCP`, `MeetingsFeature` | Mac |
 
 As agendas diretas (R31) dependem também de registrar o app no Google e na Microsoft: ver [AGENDAS](AGENDAS.md). A conta do Mac funciona sem isso. Entrar no GitHub com um clique (R36) também: ver [GITHUB](GITHUB.md). A transcrição na nuvem (R11) é opcional e pede uma chave da Deepgram ou da ElevenLabs.
 

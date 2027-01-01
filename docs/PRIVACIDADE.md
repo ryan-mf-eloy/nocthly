@@ -27,6 +27,8 @@ Tudo fica no seu Mac, na sua pasta de usuário.
 - Cada reunião guarda o idioma e, quando é de um evento da agenda, uma cópia do identificador, nome, horário, agenda e cor dele. As notas escritas durante um evento também. Somem com a reunião e a nota.
 - As reuniões ficam até você apagar, ou por 30 dias, 90 dias ou 1 ano, se escolher assim em Ajustes > Reuniões.
 - Os arquivos que você anexa saem junto com a conversa. Arquivos e pastas dados como conhecimento ficam onde estão: o Nocthly guarda só o texto que leu neles.
+- As skills que você escreve ou adiciona são copiadas para uma pasta `Skills` ao lado do banco. O Nocthly também lê as que outros assistentes guardam em `~/.agents/skills` e `~/.claude/skills`, sem mudá-las, e só usa uma depois que você a liga. Os scripts de uma skill nunca são executados.
+- Para conectar um cofre do Obsidian, o Nocthly lê a lista de cofres que o Obsidian guarda e, no que você escolher, as configurações do plugin Local REST API. A chave vai para as Chaves do Mac.
 - O que você fala em um campo não é gravado. O que está tocando não é guardado.
 
 ## O que sai do Mac
@@ -34,6 +36,8 @@ Tudo fica no seu Mac, na sua pasta de usuário.
 | O quê | Para quem | Quando |
 |---|---|---|
 | Suas perguntas e os trechos de notas, reuniões, conhecimento e ferramentas necessários para responder | O serviço de IA que você escolheu, ou o programa de linha de comando dele | Quando você pergunta |
+| O que você cita com "@": o texto daquela nota, reunião, evento, projeto ou skill | O serviço de IA que você escolheu, ou o programa de linha de comando dele | Quando você envia a pergunta |
+| O nome e a descrição das skills ligadas, e as instruções da que ele usar | O serviço de IA que você escolheu, ou o programa de linha de comando dele | Os nomes, em toda pergunta; as instruções, quando ele lê a skill |
 | Os arquivos que você anexa. PDF vai inteiro para Claude, OpenAI e Gemini, áudio e vídeo vão inteiros só para o Gemini, e o resto vai como texto e imagens lidos neste Mac | O serviço de IA que você escolheu, ou o programa de linha de comando dele | Quando você envia a pergunta |
 | Seu nome, o que você faz, suas preferências, jargões e memórias, e os títulos do seu conhecimento | O serviço de IA que você escolheu | Em toda pergunta e nas respostas em reuniões. As memórias, só com a memória ligada, e o que é de um projeto, só nele |
 | O que você fez em um cartão, como aprovar um pull request | O serviço de IA que você escolheu | Com a sua próxima mensagem naquela conversa |
@@ -71,7 +75,7 @@ Microfone, áudio do sistema, gravação de tela, calendários, lembretes, um dr
 
 ## Levar os seus dados
 
-**Ajustes > Privacidade > Exportar tudo** escreve reuniões, notas, conversas com os arquivos delas, itens copiados, projetos, jargões e memórias em uma pasta nova, onde você escolher, em Markdown e JSON. Do conhecimento vão a lista e os textos que você escreveu: arquivos e pastas são seus e continuam onde estão. As suas chaves de IA nunca vão. Há outros caminhos:
+**Ajustes > Privacidade > Exportar tudo** escreve reuniões, notas, conversas com os arquivos delas, itens copiados, projetos, jargões, memórias e as suas skills em uma pasta nova, onde você escolher, em Markdown e JSON. Do conhecimento vão a lista e os textos que você escreveu: arquivos e pastas são seus e continuam onde estão. As suas chaves de IA nunca vão. Há outros caminhos:
 
 - **Reuniões:** cada uma que termina vira uma pasta com notas, transcrição e imagens, em Markdown e PNG, a não ser que você desligue em Ajustes > Onde guardar.
 - **Notas:** escolha uma pasta em Ajustes > Notas e elas ficam lá em Markdown.

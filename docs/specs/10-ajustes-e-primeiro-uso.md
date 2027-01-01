@@ -9,7 +9,7 @@ Uma coluna de nomes à esquerda, sem ícones, e o conteúdo à direita, direto n
 | Geral | Atalho principal com teclas grandes, os outros numa linha que abre, abrir puxando o notch, idioma, idioma do ditado, abrir no login, tela, abrir pronto para digitar, fechar ao clicar fora |
 | Aparência | Fundo por miniaturas, transparência com o painel mudando na hora, animações |
 | Inteligência | Provedores juntos, com estado e uma ação; quem responde (modelo e esforço) no assistente e nas reuniões; o resto em linhas que abrem |
-| Assistente | Preferências, conhecimento, jargões e memória. Ver abaixo |
+| Assistente | Preferências, skills, conhecimento, jargões e memória. Ver abaixo |
 | Onde guardar | Este Mac, iCloud Drive, Google Drive, Dropbox, OneDrive, Box ou outra pasta; o que vai para lá |
 | Reuniões | Quem transcreve, quantos minutos antes avisar de cada reunião da agenda, o que fazer quando te chamam, imagens automáticas, áudio, quanto avisar das chamadas e de quais apps não, depois de quanto tempo apagar |
 | Capturas | Ver spec 09 |
@@ -27,9 +27,10 @@ Uma coluna de nomes à esquerda, sem ícones, e o conteúdo à direita, direto n
 
 ## Assistente
 
-O que faz o assistente conhecer a pessoa, em quatro partes que trocam no lugar. Só uma aparece por vez.
+O que faz o assistente conhecer a pessoa, em cinco partes que trocam no lugar. Só uma aparece por vez.
 
 - **Preferências:** nome e apelidos, o que faz, tom, tamanho, idioma e instruções. Um exemplo parado mostra como soa a resposta com o tom e o tamanho escolhidos; foi escrito à mão, nada é perguntado a um modelo. Nome, apelidos e instruções vieram de Reuniões e de Inteligência, com o que já estava preenchido. Sem nome, a linha de Reuniões sobre chamados leva até aqui.
+- **Skills:** uma linha para cada, com o que faz e a chave de ligar. Arrastar, escolher ou escrever uma: nome, quando usar e o que fazer. As que já existem no Mac para outros assistentes aparecem à parte, desligadas.
 - **Conhecimento:** arrastar do Finder, escolher ou colar. Cada fonte mostra o tipo, como vai a leitura e quantos arquivos, e se relê ou se remove. Um texto escrito ali fica guardado mesmo se o painel fechar ou o app encerrar no meio.
 - **Jargões:** "OKR: metas do trimestre" e Return. Um clique abre o termo: significado, como se ouve, projeto.
 - **Memória:** as três escolhas (Pergunta antes, Sozinho, Desligada) e a lista do que foi guardado. Um clique edita, a lixeira esquece.
