@@ -126,7 +126,7 @@ struct HoursGrid: View {
             ForEach(DayColumn(items, day: day, calendar: clock.calendar).slots) { slot in
                 let width = room / CGFloat(slot.columns), height = CGFloat(slot.bottom - slot.top) * Self.hourHeight
                 HourEvent(
-                    item: slot.item, height: height - 2, isSelected: model.agenda.selected == slot.id, isOver: slot.item.end <= now,
+                    item: slot.item, width: width, height: height - 2, isSelected: model.agenda.selected == slot.id, isOver: slot.item.end <= now,
                     isWide: span.view == .day, clock: clock
                 ) { model.agenda.select(slot.item) }
                     .frame(width: max(width - 1.5, 1), height: max(height - 2, 1))
@@ -169,7 +169,11 @@ struct DayNumber: View {
 }
 
 private struct HourEvent: View {
+    /// Less than this is a letter and three dots.
+    private static let narrowest: CGFloat = 36
+
     let item: AgendaItem
+    let width: CGFloat
     let height: CGFloat
     let isSelected: Bool
     let isOver: Bool
@@ -183,16 +187,16 @@ private struct HourEvent: View {
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: NTheme.Space.xs) {
                     if item.meeting != nil { Image(systemName: "waveform").font(NTheme.Fonts.symbol(9)) }
-                    Text(item.name).nText(.captionStrong).lineLimit(height > 46 && !isWide ? 2 : 1)
+                    if isReadable { Text(item.name).nText(.captionStrong).lineLimit(height > 46 && !isWide ? 2 : 1) }
                     if isWide, height <= 32 { Text(hours).nText(.caption).opacity(0.75).lineLimit(1) }
                 }
-                if height > 32 { Text(hours).nText(.caption).opacity(0.75).lineLimit(1) }
+                if height > 32, width > 56 { Text(hours).nText(.caption).opacity(0.75).lineLimit(1) }
                 if isWide, height > 60, let people = item.event?.attendees ?? item.meeting?.attendees, !people.isEmpty {
                     NAvatarStack(people, side: 16, limit: 6).padding(.top, 3)
                 }
             }
             .foregroundStyle(isSelected ? paint.ink.color : paint.tint.color)
-            .padding(.horizontal, 8)
+            .padding(.horizontal, width > 56 ? 8 : 5)
             .padding(.top, height < 24 ? 1 : 4)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: height < 24 ? .leading : .topLeading)
             .background { shape(paint, isHovered: isHovered) }
@@ -204,6 +208,8 @@ private struct HourEvent: View {
         .accessibilityLabel(item.spoken(clock))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
+
+    private var isReadable: Bool { width >= Self.narrowest }
 
     private var hours: String { MeetingText.time(item.start, clock: clock) + (isWide ? " – " + MeetingText.time(item.end, clock: clock) : "") }
 

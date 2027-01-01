@@ -234,6 +234,7 @@ private struct ComposerText: NSViewRepresentable {
         private var softened: NSRange?
         private var painted: [NMention] = []
         var isPainted = false
+        private var isSpaced = false
         /// The text the places of the mentions belong to.
         private var paintedText = ""
         private var wantedQuery: String?
@@ -394,6 +395,15 @@ private struct ComposerText: NSViewRepresentable {
             layout.pills = MentionText.ranges(of: mentions.map(\.text), in: text).map { index, range in
                 MentionLayout.Pill(range: NSRange(range, in: text), image: MentionArt.image(of: mentions[index]))
             }
+            // Real attributes, because they make room. Not while a word is being composed, which has attributes of its own.
+            if !textView.hasMarkedText(), !layout.pills.isEmpty || isSpaced {
+                storage.beginEditing()
+                storage.removeAttribute(.kern, range: whole)
+                for range in layout.ranges { storage.addAttribute(.kern, value: MentionLayout.gap, range: NSRange(location: range.location, length: 1)) }
+                storage.endEditing()
+                isSpaced = !layout.pills.isEmpty
+                measure()
+            }
             // The mark goes where the "@" is.
             for range in layout.ranges {
                 layout.addTemporaryAttribute(.foregroundColor, value: NSColor.clear, forCharacterRange: NSRange(location: range.location, length: 1))
@@ -419,6 +429,9 @@ private nonisolated final class MentionLayout: NSLayoutManager {
         var image: NSImage?
     }
 
+    /// Between the mark and the name.
+    static let gap: CGFloat = 5
+
     var pills: [Pill] = []
     var ranges: [NSRange] { pills.map(\.range) }
 
@@ -429,13 +442,13 @@ private nonisolated final class MentionLayout: NSLayoutManager {
             NSColor(white: 1, alpha: 0.13).setFill()
             // One for each line, when it goes on in the next.
             enumerateEnclosingRects(forGlyphRange: glyphs, withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0), in: container) { rect, _ in
-                NSBezierPath(roundedRect: rect.offsetBy(dx: origin.x, dy: origin.y).insetBy(dx: -1.5, dy: 0.5), xRadius: 6, yRadius: 6).fill()
+                NSBezierPath(roundedRect: rect.offsetBy(dx: origin.x, dy: origin.y).insetBy(dx: -2, dy: 0.5), xRadius: 6, yRadius: 6).fill()
             }
             guard let image = pill.image else { continue }
             let at = boundingRect(forGlyphRange: NSRange(location: glyphs.location, length: 1), in: container).offsetBy(dx: origin.x, dy: origin.y)
-            let side = min(at.width, 13)
+            let side: CGFloat = 13
             image.draw(
-                in: NSRect(x: at.midX - side / 2, y: at.midY - side / 2, width: side, height: side), from: .zero, operation: .sourceOver, fraction: 1,
+                in: NSRect(x: at.minX + 1, y: at.midY - side / 2, width: side, height: side), from: .zero, operation: .sourceOver, fraction: 1,
                 respectFlipped: true, hints: nil
             )
         }

@@ -15,7 +15,7 @@ import Darwin
 private final class LoopbackServer: Sendable {
     let port: UInt16
     let received = MutexBox<[String]>([])
-    private let listener: Int32
+    private let isOver = MutexBox(false)
 
     init(_ replies: [[String]]) throws {
         #if canImport(Glibc)
@@ -25,7 +25,6 @@ private final class LoopbackServer: Sendable {
         #endif
         signal(SIGPIPE, SIG_IGN) // Who had enough closes while the server still writes.
         let descriptor = socket(AF_INET, kind, 0)
-        listener = descriptor
         var address = sockaddr_in()
         address.sin_family = sa_family_t(AF_INET)
         address.sin_addr.s_addr = in_addr_t(0x7F00_0001).bigEndian
@@ -38,8 +37,18 @@ private final class LoopbackServer: Sendable {
         try #require(bound)
         port = UInt16(bigEndian: address.sin_port)
         let received = received
+        guard !replies.isEmpty else {
+            close(descriptor)
+            return
+        }
+        let isOver = isOver
+        // Only this thread closes the socket. Closed by somebody else, its number would go to the next server while this one still
+        // waits on it, and would take the connection meant for that one.
         Thread.detachNewThread {
+            defer { close(descriptor) }
             for pieces in replies {
+                var wait = pollfd(fd: descriptor, events: Int16(POLLIN), revents: 0)
+                while poll(&wait, 1, 50) == 0 { if isOver.withLock({ $0 }) { return } }
                 let connection = accept(descriptor, nil, nil)
                 guard connection >= 0 else { return }
                 var request: [UInt8] = [], buffer = [UInt8](repeating: 0, count: 4096)
@@ -62,7 +71,7 @@ private final class LoopbackServer: Sendable {
         }
     }
 
-    deinit { close(listener) }
+    deinit { isOver.withLock { $0 = true } }
 
     func request(_ path: String) throws -> URLRequest { URLRequest(url: try #require(URL(string: "http://127.0.0.1:\(port)\(path)"))) }
 }

@@ -40,13 +40,15 @@ struct ComposerView: View {
             .padding(.horizontal, NTheme.Space.inset - 6)
             .padding(.top, NTheme.Space.s)
             .padding(.bottom, NTheme.Space.m)
-            .overlay(alignment: .topLeading) {
-                if !session.mentions.items.isEmpty {
-                    MentionList(model: session.mentions) { choose($0) }
-                        .padding(.leading, NTheme.Space.inset + 24)
-                        // It stands on the field.
-                        .alignmentGuide(.top) { $0[.bottom] }
-                        .transition(.opacity.combined(with: .offset(y: 6)))
+            .overlay(alignment: .top) {
+                // A line that the list stands on.
+                Color.clear.frame(height: 0).overlay(alignment: .bottomLeading) {
+                    if !session.mentions.items.isEmpty {
+                        MentionList(model: session.mentions) { choose($0) }
+                            .padding(.leading, NTheme.Space.inset + 24)
+                            .padding(.bottom, NTheme.Space.xs)
+                            .transition(.opacity.combined(with: .offset(y: 6)))
+                    }
                 }
             }
         }

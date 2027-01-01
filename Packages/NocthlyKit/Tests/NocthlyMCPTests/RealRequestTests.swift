@@ -14,7 +14,7 @@ import Darwin
 private final class LoopbackMCP: Sendable {
     let port: UInt16
     let paths = MutexBox<[String]>([])
-    private let listener: Int32
+    private let isOver = MutexBox(false)
 
     init() throws {
         #if canImport(Glibc)
@@ -24,7 +24,6 @@ private final class LoopbackMCP: Sendable {
         #endif
         signal(SIGPIPE, SIG_IGN)
         let descriptor = socket(AF_INET, kind, 0)
-        listener = descriptor
         var address = sockaddr_in()
         address.sin_family = sa_family_t(AF_INET)
         address.sin_addr.s_addr = in_addr_t(0x7F00_0001).bigEndian
@@ -37,8 +36,13 @@ private final class LoopbackMCP: Sendable {
         try #require(bound)
         port = UInt16(bigEndian: address.sin_port)
         let paths = paths
+        let isOver = isOver
+        // Only this thread closes the socket: its number would go to somebody else while this one still waits on it.
         Thread.detachNewThread {
+            defer { close(descriptor) }
             while true {
+                var wait = pollfd(fd: descriptor, events: Int16(POLLIN), revents: 0)
+                while poll(&wait, 1, 50) == 0 { if isOver.withLock({ $0 }) { return } }
                 let connection = accept(descriptor, nil, nil)
                 guard connection >= 0 else { return }
                 Thread.detachNewThread { Self.serve(connection, paths) }
@@ -46,10 +50,7 @@ private final class LoopbackMCP: Sendable {
         }
     }
 
-    func stop() {
-        shutdown(listener, Int32(SHUT_RDWR))
-        close(listener)
-    }
+    func stop() { isOver.withLock { $0 = true } }
 
     private static func serve(_ connection: Int32, _ paths: MutexBox<[String]>) {
         defer { close(connection) }
