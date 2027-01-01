@@ -137,7 +137,7 @@ nonisolated enum SampleCatalog {
             id: id, name: name, summary: summary, transport: .http(url: url(address)),
             auth: .header(name: "Authorization", prefix: "Bearer "), signIn: .token,
             inputs: [.init(kind: .token, label: BilingualText("Chave", "Key"), pattern: pattern)], steps: steps,
-            helpURL: url("https://\(id).com"), symbol: "key"
+            helpURL: url("https://\(id).com"), symbol: "key", isPerVault: id == "obsidian"
         )
     }
 

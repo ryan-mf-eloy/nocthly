@@ -47,6 +47,8 @@ public struct AppServices: Sendable {
     public var linkPreviews: (any LinkPreviewing)?
     public var widgetActions: (any WidgetActing)?
     public var calendarDesk: CalendarDesk?
+    /// The vaults of Obsidian on this Mac.
+    public var vaults: (any VaultFinding)?
 
     public init(
         notes: any NotesRepository, conversations: any ConversationsRepository, meetings: any MeetingsRepository,

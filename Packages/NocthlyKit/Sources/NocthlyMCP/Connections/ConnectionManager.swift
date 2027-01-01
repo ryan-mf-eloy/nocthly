@@ -244,7 +244,9 @@ public actor ConnectionManager: ConnectionManaging {
 
         let hasMoved = old.map { !ConnectionRules.isSameServer($0, config) } ?? false
         let hasOtherSignIn = hasMoved || old.map { $0.auth != config.auth } ?? false
-        config.account = hasMoved ? nil : old?.account
+        // Which vault it is, only the person who chose it can say.
+        let vault = ConnectionCatalog.entry(id: config.catalogID)?.isPerVault == true ? config.account : nil
+        config.account = vault ?? (hasMoved ? nil : old?.account)
         let given = secret ?? (old?.auth == config.auth ? nil : registration.secret(for: config))
         let secret = try given.map { try self.secret($0, for: config, hasMoved: hasMoved) }
         do {

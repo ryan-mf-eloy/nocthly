@@ -30,7 +30,7 @@ public enum ConnectionCatalog {
     /// The `catalogID` alone proves nothing, since anyone can write it in a file.
     static func isTrusted(_ config: ConnectionConfig) -> Bool {
         guard let known = entry(id: config.catalogID), case .http(let url) = config.transport else { return false }
-        return entry(for: url)?.id == known.id
+        return known.isAt(config.transport) || entry(for: url)?.id == known.id
     }
 
     /// Whether `config` may sign in with the client, and the secret, of `lender`.
@@ -381,6 +381,6 @@ extension ConnectionCatalog {
                 "Copie a chave em Ajustes > Local REST API.", "Copy the key from Settings > Local REST API."
             )),
         ],
-        helpURL: constant("https://community.obsidian.md/plugins/obsidian-local-rest-api"), symbol: "diamond"
+        helpURL: constant("https://community.obsidian.md/plugins/obsidian-local-rest-api"), symbol: "diamond", isPerVault: true
     )
 }

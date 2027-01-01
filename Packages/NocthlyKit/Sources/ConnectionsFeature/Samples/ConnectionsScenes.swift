@@ -98,6 +98,14 @@ public enum ConnectionsScenes {
             guide("setup-slack", "slack"),
             guide("setup-google", "google-calendar"),
             guide("setup-obsidian", "obsidian"),
+            guide("setup-vaults", "obsidian", [SampleStates.vault], height: 300, vaults: SampleVaults()),
+            guide("setup-vaults-port", "obsidian", [SampleStates.vault], height: 340, vaults: SampleVaults()) { setup in
+                setup.connect(SampleVaults.list[1])
+            },
+            guide("setup-vaults-key", "obsidian", [SampleStates.vault], height: 300, vaults: SampleVaults()) { setup in
+                setup.vaults?.isManual = true
+                setup.advance()
+            },
             // Two ways into one service, and the first is a click when this copy came with its own app.
             guide("setup-github", "github"),
             guide("setup-github-fields", "github") { $0.advance() },
@@ -263,16 +271,17 @@ public enum ConnectionsScenes {
 
     private static func guide(
         _ name: String, _ service: String, _ states: [ConnectionState] = [], answer: ConnectionStatus = .connecting, clipboard: String? = nil, height: CGFloat = 272,
-        prepare: @escaping (SetupModel) -> Void = { _ in }
+        vaults: SampleVaults? = nil, prepare: @escaping (SetupModel) -> Void = { _ in }
     ) -> SnapshotScene {
-        guide(name, SampleCatalog.entry(service), states, answer: answer, clipboard: clipboard, height: height, prepare: prepare)
+        guide(name, SampleCatalog.entry(service), states, answer: answer, clipboard: clipboard, height: height, vaults: vaults, prepare: prepare)
     }
 
     private static func guide(
         _ name: String, _ service: CatalogEntry, _ states: [ConnectionState] = [], answer: ConnectionStatus = .connecting, clipboard: String? = nil, height: CGFloat = 272,
+        vaults: SampleVaults? = nil,
         prepare: @escaping (SetupModel) -> Void = { _ in }
     ) -> SnapshotScene {
-        scene(name, SampleConnections(states, answer: answer), clipboard: clipboard, height: height) { model in
+        scene(name, SampleConnections(states, answer: answer), clipboard: clipboard, height: height, change: { $0.vaults = vaults }) { model in
             model.apply(states)
             model.open(service)
             guard let setup = model.setup else { return }

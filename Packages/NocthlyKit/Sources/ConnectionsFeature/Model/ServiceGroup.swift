@@ -98,9 +98,9 @@ extension ConnectionsModel {
     /// Who is connected to a service of the catalogue.
     func accounts(of entry: CatalogEntry) -> [ConnectionState] { (states ?? []).filter { service(of: $0.config) == entry } }
 
-    /// What runs on this Mac is one: another account of it would be the same thing again.
+    /// What runs on this Mac is one: another account of it would be the same thing again. Except one for each vault.
     func takesAnother(_ entry: CatalogEntry) -> Bool {
-        guard case .http(let url) = entry.transport else { return true }
+        guard !entry.isPerVault, case .http(let url) = entry.transport else { return true }
         return !PasteReader.isLocal(url.host?.lowercased() ?? "")
     }
 

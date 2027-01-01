@@ -54,6 +54,12 @@ nonisolated enum SampleStates {
         )))
     }
 
+    static var vault: ConnectionState {
+        var state = state("obsidian", id: 31, status: .connected(toolCount: 12))
+        state.config.account = SampleVaults.list[0].name
+        return state
+    }
+
     static var slack: ConnectionState {
         var state = state("slack", id: 5, status: .disconnected)
         state.config.isEnabled = false

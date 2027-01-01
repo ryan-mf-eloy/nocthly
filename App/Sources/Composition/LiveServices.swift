@@ -202,6 +202,7 @@ final class LiveServices {
             complete: { try connections.completed($0, with: $1) }, read: { try connections.outcome(of: $0, $1) }
         )
         services.calendarDesk = CalendarDesk(calendar, own: ownCalendars, permissions: permissions)
+        services.vaults = ObsidianVaults()
         services.glossary = glossary
         services.memories = memories
         services.knowledge = knowledge
