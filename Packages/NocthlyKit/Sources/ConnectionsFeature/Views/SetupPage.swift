@@ -14,6 +14,7 @@ struct SetupPage: View {
                 .padding(.top, NTheme.Space.l)
             NPages(page, depth: page.depth) { page in
                 switch page {
+                case .vaults: if let vaults = setup.vaults { VaultList(model: model, setup: setup, picker: vaults) }
                 case .step where setup.steps.isEmpty: SignInView(setup: setup)
                 case .step(let step): SetupStepView(model: model, setup: setup, step: step)
                 case .attempt: AttemptView(model: model, setup: setup)
@@ -21,7 +22,7 @@ struct SetupPage: View {
             }
             // Tall enough for any of its pages, so the panel stays still from one to the next.
             .frame(minHeight: 118, alignment: .top)
-            NStepDots(count: setup.steps.count, current: setup.step).opacity(setup.hasGuide && setup.lender == nil ? 1 : 0)
+            NStepDots(count: setup.steps.count, current: setup.step).opacity(setup.hasGuide && setup.lender == nil && page != .vaults ? 1 : 0)
         }
         .padding(.horizontal, NTheme.Space.inset)
         .padding(.bottom, NTheme.Space.xl)
@@ -34,14 +35,24 @@ struct SetupPage: View {
     }
 
     private enum Page: Hashable {
+        case vaults
         case step(Int)
         case attempt
 
-        var depth: Int { if case .step(let step) = self { step } else { 99 } }
+        var depth: Int {
+            switch self {
+            case .vaults: -1
+            case .step(let step): step
+            case .attempt: 99
+            }
+        }
     }
 
     /// With the app of another account there is nothing to fill in, even when the attempt fails.
-    private var page: Page { setup.isBusy || setup.lender != nil ? .attempt : .step(setup.step) }
+    private var page: Page {
+        if setup.isBusy || setup.lender != nil { return .attempt }
+        return setup.vaults?.isShown == true ? .vaults : .step(setup.step)
+    }
 
     /// The same service with a token instead of the browser, or the other way around.
     private var ways: some View {
@@ -55,8 +66,10 @@ struct SetupPage: View {
     /// For who has been here before.
     @ViewBuilder
     private var shortcuts: some View {
-        if !setup.isAtTheEnd, setup.lender == nil {
-            NButton(L("Já tenho", "I already have it"), kind: .ghost) { setup.advance(toEnd: true) }.transition(.opacity)
+        if let vaults = setup.vaults, vaults.isShown {
+            NButton(L("Usar a chave", "Use the key"), kind: .ghost) { vaults.isManual = true }.transition(.opacity)
+        } else if !setup.isAtTheEnd, setup.lender == nil {
+            NButton(setup.form.entry.inputs.isEmpty ? L("Já liguei", "It is already on") : L("Já tenho", "I already have it"), kind: .ghost) { setup.advance(toEnd: true) }.transition(.opacity)
         }
     }
 }
@@ -108,9 +121,18 @@ private struct SetupStepView: View {
                 // Several things to copy, one at a time: only the person knows when the last one is there.
                 NButton(L("Continuar", "Continue"), kind: .primary, size: .large) { setup.advance() }
             }
-            if step == setup.steps.count - 1 { ValueField(model: model, setup: setup) }
+            if step == setup.steps.count - 1 {
+                if setup.form.entry.inputs.isEmpty { connect } else { ValueField(model: model, setup: setup) }
+            }
         }
         .frame(maxWidth: .infinity)
+    }
+
+    /// Nothing to paste: what was done over there is enough.
+    @ViewBuilder
+    private var connect: some View {
+        if case .failed(let message) = setup.phase { Caution(message).transition(.opacity) }
+        NButton(L("Conectar", "Connect"), kind: .primary, size: .large) { setup.submit() }
     }
 
     private var page: SetupStep.Page? {
@@ -140,7 +162,7 @@ private struct ChoicePicker: View {
 }
 
 /// Something to paste at the service. A click copies it, and says so.
-private struct CopyChip: View {
+struct CopyChip: View {
     let text: String
     let system: any SystemActions
     @State private var isCopied = false
@@ -184,6 +206,12 @@ private struct ValueField: View {
             }
             .frame(maxWidth: 440)
             HStack(spacing: NTheme.Space.l) {
+                if setup.form.entry.isPerVault {
+                    HStack(spacing: NTheme.Space.s) {
+                        Text(L("Porta", "Port")).nText(.caption, NTheme.textSecondary)
+                        NTextField("27124", text: $setup.form.port).frame(width: 72).accessibilityLabel(L("Porta", "Port"))
+                    }
+                }
                 if setup.form.entry.inputs.count > 1 {
                     ForEach(setup.form.entry.inputs) { ValueMark(setup: setup, input: $0) }
                 }

@@ -49,6 +49,14 @@ struct ServerLink: Sendable {
     var read: (@Sendable (URL) async throws -> Data)?
 }
 
+/// The token goes to the page that was asked for and to nobody else.
+final class NoRedirects: NSObject, URLSessionTaskDelegate {
+    func urlSession(
+        _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+        completionHandler: @escaping @Sendable (URLRequest?) -> Void
+    ) { completionHandler(nil) }
+}
+
 struct LinkOpener: Sendable {
     var open: @Sendable (LinkRequest) async throws -> ServerLink
 
@@ -60,10 +68,17 @@ struct LinkOpener: Sendable {
             switch request.config.transport {
             case .stdio(let command, let arguments, _):
                 try await program(command, arguments: arguments, request: request, shell: shell)
+            case .http where FigmaServer.isFor(request.config):
+                try figma(request, protocolClasses: protocolClasses)
             case .http(let url):
                 try await http(url, request: request, protocolClasses: protocolClasses)
             }
         }
+    }
+
+    private static func figma(_ request: LinkRequest, protocolClasses: @escaping @Sendable () -> [AnyClass]) throws -> ServerLink {
+        guard let key = request.secret.map({ HeaderSecret($0).key }), !key.isEmpty else { throw ConnectionError.missingSecret }
+        return FigmaServer(token: key) { sessionConfiguration(protocolClasses()) }.link()
     }
 
     // MARK: HTTP
@@ -139,14 +154,6 @@ struct LinkOpener: Sendable {
                 return data
             }
         )
-    }
-
-    /// The token goes to the page that was asked for and to nobody else.
-    private final class NoRedirects: NSObject, URLSessionTaskDelegate {
-        func urlSession(
-            _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
-            completionHandler: @escaping @Sendable (URLRequest?) -> Void
-        ) { completionHandler(nil) }
     }
 
     private static func signIn(for request: LinkRequest) throws -> (browser: BrowserSignIn, authorizer: OAuthAuthorizer)? {

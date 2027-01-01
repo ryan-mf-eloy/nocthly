@@ -15,7 +15,7 @@ nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
     // Inteligência
     case claude, chatGPT, gemini, onThisMac, assistantModel, meetingModel, otherModels
     // Assistente
-    case name, role, tone, answerLength, answerLanguage, instructions, knowledge, glossary, memory
+    case name, role, tone, answerLength, answerLanguage, instructions, skills, knowledge, glossary, memory
     // Onde guardar
     case place, meetingImages, captureFiles, noteFiles
     // Reuniões
@@ -36,7 +36,7 @@ nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
         case .mainShortcut, .otherShortcuts, .opensWithPull, .language, .dictationLanguage, .openAtLogin, .screen, .opensWithKeyboard, .outsideClick: .general
         case .background, .translucency, .motion: .appearance
         case .claude, .chatGPT, .gemini, .onThisMac, .assistantModel, .meetingModel, .otherModels: .ai
-        case .name, .role, .tone, .answerLength, .answerLanguage, .instructions, .knowledge, .glossary, .memory: .assistant
+        case .name, .role, .tone, .answerLength, .answerLanguage, .instructions, .skills, .knowledge, .glossary, .memory: .assistant
         case .place, .meetingImages, .captureFiles, .noteFiles: .storage
         case .beforeMeetings, .calledByName, .automaticImages, .audio, .noticesMeetings, .insights, .meetingNote, .meetingDays, .transcription: .meetings
         case .imageFormat, .opensEditor, .copies, .screenshotPointer, .quality, .systemSound, .microphone, .frameRate, .recordingPointer,
@@ -65,6 +65,7 @@ nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
     var part: PersonalModel.Part? {
         switch self {
         case .name, .role, .tone, .answerLength, .answerLanguage, .instructions: .preferences
+        case .skills: .skills
         case .knowledge: .knowledge
         case .glossary: .glossary
         case .memory: .memory
@@ -118,6 +119,7 @@ nonisolated enum SettingID: String, CaseIterable, Hashable, Sendable {
         case .answerLength: Words("Tamanho das respostas", "Length of the answers", "curta breve longa detalhada short brief long detailed size")
         case .answerLanguage: Words("Idioma das respostas", "Language of the answers", "língua responder português inglês answer english portuguese")
         case .instructions: Words("Instruções", "Instructions", "personalizar tom prompt sistema preferências custom tone system preferences")
+        case .skills: Words("Skills", "Skills", "habilidades agentes receitas instruções SKILL.md claude agents abilities recipes instructions")
         case .knowledge: Words("Conhecimento", "Knowledge", "arquivos pastas documentos pdf consultar base contexto files folders documents context look up")
         case .glossary: Words("Jargões", "Glossary", "termos siglas palavras vocabulário dicionário glossário pronúncia terms acronyms words vocabulary dictionary jargon")
         case .memory: Words("Memória", "Memory", "lembrar lembranças esquecer aprender remember memories forget learn")

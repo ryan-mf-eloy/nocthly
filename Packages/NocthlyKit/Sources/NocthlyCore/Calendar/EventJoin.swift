@@ -21,6 +21,8 @@ enum EventJoin {
     private enum Key: Hashable {
         /// Every occurrence of a series has the same identifier.
         case uid(String, Date)
+        /// Google gives every copy of an event the same one.
+        case id(String)
         case looks(title: String, start: Date, end: Date, link: String?)
     }
 
@@ -29,14 +31,19 @@ enum EventJoin {
             title: event.title.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " "),
             start: event.start, end: event.end, link: event.joinURL.map { ($0.host() ?? "") + $0.path() }
         )
-        return (event.uid.map { [.uid(normalized($0), event.start)] } ?? []) + [looks]
+        return (event.uid.map { [.uid(normalized($0), event.start)] } ?? []) + [.id(event.id), looks]
     }
 
     /// Two events of one calendar are two events, whatever they look like.
     private static func isSame(_ one: CalendarEvent, _ other: CalendarEvent) -> Bool {
         if one.id == other.id { return true }
-        guard let calendar = one.calendarID, calendar == other.calendarID else { return true }
-        return false
+        guard let calendar = one.calendarID else { return true }
+        if calendar == other.calendarID { return false }
+        // Two people of one account who are busy at the same time look alike. The same meeting would have the same name there.
+        if let account = one.accountID, account == other.accountID, one.isShared == true || other.isShared == true {
+            return one.uid != nil && one.uid.map(normalized) == other.uid.map(normalized)
+        }
+        return true
     }
 
     /// The copy that can be answered counts, with what only the other one knows.
@@ -52,6 +59,10 @@ enum EventJoin {
             (event.awaitsReply, event.url) = (rest.awaitsReply, rest.url)
         }
         event.url = event.url ?? rest.url
+        // One of the copies is the person's own.
+        if event.isShared == true, rest.isShared != true {
+            (event.calendarName, event.calendarID, event.colorHex, event.isShared) = (rest.calendarName, rest.calendarID, rest.colorHex, nil)
+        }
         return event
     }
 

@@ -218,12 +218,40 @@ private func period(_ start: String, _ end: String) -> DateInterval { DateInterv
         let shared = service(MutexBox([]), failing: ["c_1a2b@group.calendar.google.com"])
         let source = try await source(Harness([.service("google-calendar")], opener: .fake(shared)))
         #expect(try await source.events(from: date("2026-01-22T03:00:00Z"), to: date("2026-01-23T03:00:00Z"), hidden: []).count == 4)
+        // And its name says so, instead of nobody knowing why it is empty.
+        let problems = try #require(await source.accounts().first).calendars.map(\.problem)
+        #expect(problems == [nil, "Not found: c_1a2b@group.calendar.google.com", nil])
 
         let own = service(MutexBox([]), failing: ["luiza@example.com"])
         let broken = try await self.source(Harness([.service("google-calendar")], opener: .fake(own)))
         await #expect(throws: (any Error).self) {
             try await broken.events(from: date("2026-01-22T03:00:00Z"), to: date("2026-01-23T03:00:00Z"), hidden: [])
         }
+    }
+
+    /// Google's list leaves out what is shared and was not subscribed to.
+    @Test func aCalendarIsReadByItsAddress() async throws {
+        let shared = #"{"summary":"Theo","accessRole":"freeBusyReader","events":[{"id":"b","start":{"dateTime":"2026-01-22T13:00:00Z"},"end":{"dateTime":"2026-01-22T14:00:00Z"}},{"start":{"dateTime":"2026-01-22T15:00:00Z"},"end":{"dateTime":"2026-01-22T16:00:00Z"}}]}"#
+        let service = FakeService([.fake("list_calendars", readOnly: true), .fake("list_events", readOnly: true)]) { params in
+            switch params.arguments?["calendarId"]?.stringValue {
+            case nil: .init(content: [.text(#"{"calendars":[{"id":"luiza@example.com","summary":"Luiza"}]}"#)])
+            case "theo@example.com": .init(content: [.text(shared)])
+            case "luiza@example.com": .init(content: [.text(#"{"accessRole":"owner"}"#)])
+            default: .init(content: [.text("Not found")], isError: true)
+            }
+        }
+        let harness = Harness([.service("google-calendar")], opener: .fake(service))
+        try await harness.manager.start()
+        await harness.wait { $0.status.isConnected }
+        let google = GoogleCalendars(connections: harness.manager) { _ in ["theo@example.com"] }
+        let source = try #require(await google.sources().first as? GoogleCalendar)
+        let events = try await source.events(from: date("2026-01-22T03:00:00Z"), to: date("2026-01-23T03:00:00Z"), hidden: [])
+        #expect(events.count == 2 && Set(events.map(\.id)).count == 2)
+        #expect(events.allSatisfy { $0.title == L("Ocupado", "Busy") && $0.isShared == true && $0.reply == nil })
+        let theo = try #require(await source.accounts().first?.calendars.last)
+        #expect(theo.name == "Theo" && theo.isAdded == true && theo.showsOnlyBusy == true && theo.problem == nil)
+        try await source.check("theo@example.com")
+        await #expect(throws: (any Error).self) { try await source.check("nobody@example.com") }
     }
 
     /// Read without asking, so it has to be Google's own server, and tools that say they only read.

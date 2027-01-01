@@ -7,7 +7,7 @@ import Observation
 /// nothing until its part of the settings is on screen.
 @Observable
 final class PersonalModel {
-    nonisolated enum Part: CaseIterable, Sendable { case preferences, knowledge, glossary, memory }
+    nonisolated enum Part: CaseIterable, Sendable { case preferences, skills, knowledge, glossary, memory }
 
     /// A text of the person that is being written.
     nonisolated struct Writing: Equatable, Sendable {
@@ -20,6 +20,18 @@ final class PersonalModel {
         var isEmpty: Bool { text.allSatisfy(\.isWhitespace) }
     }
 
+    /// A skill that is being written.
+    nonisolated struct SkillWriting: Equatable, Sendable {
+        /// `nil` for a new one.
+        var skill: Skill?
+        var text = SkillText()
+
+        /// Without what to do there is no skill, and without words of when, nobody would know to use it.
+        var isComplete: Bool {
+            !text.instructions.allSatisfy(\.isWhitespace) && !(text.about + text.title).allSatisfy(\.isWhitespace)
+        }
+    }
+
     var part = Part.preferences
     /// Where what is added now counts. `nil` is everywhere.
     var projectID: UUID?
@@ -27,11 +39,13 @@ final class PersonalModel {
     private(set) var terms: [GlossaryTerm]?
     private(set) var memories: [Memory]?
     private(set) var sources: [KnowledgeSource]?
+    private(set) var skills: [Skill]?
     /// The term or the memory that is being changed.
     var open: UUID?
     /// A term on its way, in one line. See `GlossaryLine`.
     var line = ""
     var writing: Writing?
+    var writingSkill: SkillWriting?
     /// The source whose file is somewhere else now, while the person looks for it.
     @ObservationIgnored var replacing: KnowledgeSource?
 
@@ -50,6 +64,7 @@ final class PersonalModel {
         Part.allCases.filter { part in
             switch part {
             case .preferences: true
+            case .skills: services.skills != nil
             case .knowledge: services.knowledge != nil
             case .glossary: services.glossary != nil
             case .memory: services.memories != nil
@@ -81,6 +96,13 @@ final class PersonalModel {
         for await _ in changes { await readSources() }
     }
 
+    func followSkills() async {
+        guard let changes = services.skills?.changes() else { return }
+        await readSkills()
+        for await _ in changes { await readSkills() }
+    }
+
+    private func readSkills() async { take(await services.skills?.skills(), as: \.skills) }
     private func readTerms() async { take(try? await services.glossary?.terms(in: nil), as: \.terms) }
     private func readMemories() async { take(try? await services.memories?.memories(in: nil), as: \.memories) }
     private func readSources() async { take(try? await services.knowledge?.sources(in: nil), as: \.sources) }
@@ -109,6 +131,7 @@ final class PersonalModel {
             if terms != nil { await readTerms() }
             if memories != nil { await readMemories() }
             if sources != nil { await readSources() }
+            if skills != nil { await readSkills() }
         }
     }
 
@@ -118,6 +141,7 @@ final class PersonalModel {
     static func finishSaving() async {
         guard let last else { return }
         last.keepWriting()
+        last.keepSkill()
         await last.settle()
     }
 
@@ -203,6 +227,60 @@ final class PersonalModel {
         memories?.removeAll { $0.id == memory.id }
         save { try await repository.delete(id: memory.id) }
         say(NToastItem(L("Esquecido", "Forgotten")) { [weak self] in self?.put(memory) })
+    }
+
+    // MARK: - Skills
+
+    func addSkills(_ urls: [URL]) async {
+        guard let service = services.skills else { return }
+        var added: [Skill] = [], failure: (any Error)?
+        for url in urls {
+            do { added += try await service.add(url) } catch { failure = error }
+        }
+        await readSkills()
+        if let failure {
+            say(NToastItem(failure.localizedDescription, symbol: "exclamationmark.triangle", duration: 8))
+        } else if added.count > 1 {
+            say(NToastItem(L("\(added.count) skills adicionadas", "\(added.count) skills added"), symbol: "checkmark"))
+        }
+    }
+
+    func writeSkill() {
+        Self.last = self
+        writingSkill = SkillWriting()
+    }
+
+    func edit(_ skill: Skill) async {
+        do {
+            guard let text = try await services.skills?.text(of: skill) else { return }
+            Self.last = self
+            writingSkill = SkillWriting(skill: skill, text: text)
+        } catch {
+            say(NToastItem(error.localizedDescription, symbol: "exclamationmark.triangle"))
+        }
+    }
+
+    /// Also what is on screen when the panel closes, when it is already a skill.
+    func keepSkill() {
+        guard let service = services.skills, let writing = writingSkill else { return }
+        writingSkill = nil
+        guard writing.isComplete else { return }
+        var text = writing.text
+        if text.about.allSatisfy(\.isWhitespace) { text.about = text.title }
+        if text.title.allSatisfy(\.isWhitespace) { text.title = text.about.split(separator: " ").prefix(4).joined(separator: " ") }
+        save { [text] in try await service.save(text, replacing: writing.skill) }
+    }
+
+    func remove(_ skill: Skill) async {
+        guard let service = services.skills else { return }
+        skills?.removeAll { $0.id == skill.id }
+        // What comes with it goes too, and only its text could come back.
+        let text = try? await service.text(of: skill)
+        save { try await service.delete(skill) }
+        guard let text, text.files.isEmpty else { return }
+        say(NToastItem(L("“\(skill.displayName)” removida", "“\(skill.displayName)” removed")) { [weak self] in
+            self?.save { try await service.save(text, replacing: nil) }
+        })
     }
 
     // MARK: - Knowledge

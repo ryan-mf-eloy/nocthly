@@ -49,16 +49,20 @@ nonisolated struct ComposerDraft: Equatable, Sendable {
     var text = ""
     var images: [AttachedImage] = []
     var files: [DraftFile] = []
+    /// What was chosen with "@". Only those still in the text count.
+    var references: [MessageReference] = []
     /// Facts another screen sent along, e.g. the running meeting.
     var notes: [String] = []
     var purpose = ModelPurpose.assistant
 
     init(
-        text: String = "", images: [AttachedImage] = [], files: [DraftFile] = [], notes: [String] = [], purpose: ModelPurpose = .assistant
+        text: String = "", images: [AttachedImage] = [], files: [DraftFile] = [], references: [MessageReference] = [], notes: [String] = [],
+        purpose: ModelPurpose = .assistant
     ) {
         self.text = text
         self.images = images
         self.files = files
+        self.references = references
         self.notes = notes
         self.purpose = purpose
     }
@@ -66,7 +70,7 @@ nonisolated struct ComposerDraft: Equatable, Sendable {
     init(_ draft: AssistantDraft) {
         self.init(
             text: draft.text, images: draft.context.images.map { AttachedImage($0) }, files: draft.context.files.map { DraftFile(file: $0) },
-            notes: draft.context.notes.filter { !$0.isEmpty }, purpose: draft.context.purpose
+            references: draft.context.references, notes: draft.context.notes.filter { !$0.isEmpty }, purpose: draft.context.purpose
         )
     }
 
@@ -79,8 +83,26 @@ nonisolated struct ComposerDraft: Equatable, Sendable {
     /// Pictures only help a model that sees them.
     var hasPictures: Bool { !images.isEmpty || files.contains { $0.file.kind == .image && $0.goesAlong } }
 
+    var mentioned: [MessageReference] {
+        let found = Set(MentionText.ranges(of: references.map(\.mention), in: text).map(\.index))
+        return references.enumerated().filter { found.contains($0.offset) }.map(\.element)
+    }
+
+    /// Takes one that is about to be written. Two things with the same name are told apart by a number.
+    /// - Returns: as it goes into the text.
+    mutating func mention(_ reference: MessageReference) -> String {
+        if let known = references.first(where: { $0.id == reference.id }) { return known.mention }
+        var new = reference, number = 2
+        while references.contains(where: { $0.name == new.name }) {
+            new.name = "\(reference.name) (\(number))"
+            number += 1
+        }
+        references.append(new)
+        return new.mention
+    }
+
     var context: AssistantContext {
-        AssistantContext(notes: notes, images: images.map(\.attachment), files: files.filter(\.goesAlong).map(\.file), purpose: purpose)
+        AssistantContext(notes: notes, images: images.map(\.attachment), files: files.filter(\.goesAlong).map(\.file), references: mentioned, purpose: purpose)
     }
 
     /// Keeps what the person had already written.
@@ -89,6 +111,7 @@ nonisolated struct ComposerDraft: Equatable, Sendable {
         text = written.joined(separator: "\n")
         images += other.images
         files += other.files
+        references += other.references.filter { new in !references.contains { $0.id == new.id } }
         notes += other.notes.filter { !notes.contains($0) }
         if other.purpose != .assistant { purpose = other.purpose }
     }

@@ -36,6 +36,7 @@ final class LiveServices {
     private let settings: SettingsStore
     private let network = NWPathMonitor()
     private var isOnline = true
+    private var secretsTask: Task<Void, Never>?
     private var settingsTask: Task<Void, Never>?
     private var foldersTask: Task<Void, Never>?
 
@@ -58,7 +59,7 @@ final class LiveServices {
         let notes = NoteStore(database: database), conversations = ConversationStore(database: database)
         let projects = ProjectStore(database: database)
         let meetingStore = MeetingStore(database: database)
-        let secrets = KeychainSecretStore(), approvals = ApprovalQueue()
+        let secrets = SecretVault(KeychainDrawer()), approvals = ApprovalQueue()
         let attachments = NoteAttachments(database: database)
         let files = FileReader(speech: FileTranscriber(settings: settings.reader)), conversationFiles = AttachmentStore(database: database)
         let glossary = GlossaryStore(database: database), memories = MemoryStore(database: database)
@@ -92,12 +93,16 @@ final class LiveServices {
         let appleCalendar = AppleCalendar { await permissionCenter.ask(.reminders) }
         let ownCalendars = OwnCalendars(
             registration: CalendarRegistration(info: Bundle.main.infoDictionary ?? [:]), connections: connections,
-            repository: CalendarAccountStore(database: database), secrets: secrets, openURL: { url in await system.open(url) }
+            repository: CalendarAccountStore(database: database), secrets: secrets, openURL: { url in await system.open(url) },
+            added: { reader().calendars.added[$0] ?? [] }
         )
         let calendar = CalendarHub(
             mac: appleCalendar, own: [ownCalendars], hidden: { Set(reader().calendars.hidden) },
             remind: { title, notes, due in try await appleCalendar.addReminder(title: title, notes: notes, due: due) }
         )
+
+        let skillsFolder = folder.appending(path: "Skills", directoryHint: .isDirectory)
+        let skills = SkillLibrary(folder: skillsFolder) { reader().assistant.skills }
 
         // Tools. The meeting controller comes later, and the tools only ask for it when they run.
         let controller = MutexBox<MeetingController?>(nil)
@@ -108,7 +113,7 @@ final class LiveServices {
                 return await NativeTools.currentMeeting(of: controller)
             },
             eventProjects: { events in await controller.withLock { $0 }?.suggestedProjects(for: events) },
-            displayID: currentDisplay, knowledge: knowledge, memories: memories
+            displayID: currentDisplay, knowledge: knowledge, memories: memories, skills: skills
         )
         let hub = ToolHub(native: native, connections: connections, approvals: approvals, store: settings)
 
@@ -148,7 +153,7 @@ final class LiveServices {
             guard let tool else { return nil }
             return connections.widget(for: call, tool: tool, result: result)
         }
-        let personal = PersonalSources(glossary: glossary, memories: memories, knowledge: knowledge)
+        let personal = PersonalSources(glossary: glossary, memories: memories, knowledge: knowledge, skills: skills)
         let assistant = AgentRuntime(
             conversations: conversations, projects: projects, router: router, tools: hub, bridge: bridge, files: files, attachments: conversationFiles,
             personal: personal, settings: settings.reader, widget: widget,
@@ -184,7 +189,7 @@ final class LiveServices {
             capture: capture, calendar: calendar, permissions: permissions, secrets: secrets, approvals: approvals,
             system: system, noteImages: attachments, storage: storage,
             eraser: DataEraser(
-                database: database, mirror: mirror, exporter: exporter, connections: connections, calendars: ownCalendars,
+                database: database, mirror: mirror, exporter: exporter, connections: connections, calendars: ownCalendars, skills: skillsFolder,
                 forgetRecordings: { try capture.forgetRecordings() }
             ),
             updates: GitHubUpdates(repository: "ryan-mf-eloy/nocthly", currentVersion: version),
@@ -192,6 +197,7 @@ final class LiveServices {
         )
         services.linkPreviews = LinkPreviewer(previews: clips, settings: settings)
         services.permissionCenter = permissionCenter
+        services.secretsDesk = SecretsDesk(secrets)
         services.files = files
         services.attachments = conversationFiles
         services.widgetActions = WidgetActions(
@@ -199,10 +205,12 @@ final class LiveServices {
             complete: { try connections.completed($0, with: $1) }, read: { try connections.outcome(of: $0, $1) }
         )
         services.calendarDesk = CalendarDesk(calendar, own: ownCalendars, permissions: permissions)
+        services.vaults = ObsidianVaults()
         services.glossary = glossary
         services.memories = memories
         services.knowledge = knowledge
-        services.exporter = DataExporter(database: database, settings: reader)
+        services.skills = skills
+        services.exporter = DataExporter(database: database, skills: skillsFolder, settings: reader)
         services.storageMover = StorageMover(database: database, exporter: exporter, mirror: mirror, settings: reader)
         services.dictation = VoiceDictation(language: { reader().spokenLanguage }, calls: { meetings.detected() })
         services.transcriptionKeys = transcriber
@@ -250,6 +258,12 @@ final class LiveServices {
 
     /// Everything here may take a while and none of it delays the notch.
     func start() {
+        let desk = services.secretsDesk
+        desk?.onOpen = { [weak self] in
+            self?.reconnect()
+            Task { await self?.services.calendar.refresh() }
+        }
+        secretsTask = Task { await desk?.follow() }
         // It tries again before each answer that needs it, and only then is a failure worth telling.
         try? bridge.start()
         Task { [connections] in try? await connections.start() }
@@ -332,6 +346,7 @@ final class LiveServices {
     /// Saves what is open. The caller limits how long it waits.
     func shutdown() async {
         settingsTask?.cancel()
+        secretsTask?.cancel()
         network.cancel()
         clipboard.stop()
         await withTaskGroup(of: Void.self) { [assistant, meetings, media, programs, connections, mirror, exporter, capture] group in

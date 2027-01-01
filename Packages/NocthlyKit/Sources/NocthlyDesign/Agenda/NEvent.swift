@@ -71,15 +71,16 @@ public nonisolated struct NEvent: Hashable, Identifiable, Sendable {
 }
 
 /// The colours of an event, from the one colour of its calendar.
-nonisolated struct EventPaint: Hashable, Sendable {
+/// The colour of a calendar, in the tones that can be read.
+public nonisolated struct EventPaint: Hashable, Sendable {
     /// Behind the next event.
-    var solid: NColorValue
+    public var solid: NColorValue
     /// Text on `solid`.
-    var ink: NColorValue
+    public var ink: NColorValue
     /// On black, for the others.
-    var tint: NColorValue
+    public var tint: NColorValue
 
-    init(hex: String) {
+    public init(hex: String) {
         let color = NColorValue(hex: hex)?.withOpacity(1) ?? NTheme.Palette.accent
         ink = NColorValue(white: 0).mixed(with: color, by: 0.13)
         let ink = ink

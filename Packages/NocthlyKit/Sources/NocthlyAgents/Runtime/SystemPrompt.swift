@@ -34,6 +34,7 @@ enum SystemPrompt {
                 of them when they only want to find something, and ask which one before changing anything if it is not clear.
                 """)
             if let knowledge = personal.knowledge { sections.append(knowledge) }
+            if let skills = personal.skill { sections.append(skills) }
         }
         if let project, !project.name.isEmpty {
             var text = """

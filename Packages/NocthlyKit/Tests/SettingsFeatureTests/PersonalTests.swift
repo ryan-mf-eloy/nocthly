@@ -259,11 +259,36 @@ struct PersonalModelTests {
         while await knowledge.refreshes == 0 { await Task.yield() }
     }
 
+    // MARK: Skills
+
+    @Test func aSkillThatIsHalfWrittenIsNotKept() async throws {
+        let skills = DemoSkills([])
+        let (personal, _) = personal { $0.skills = skills }
+        personal.writeSkill()
+        personal.writingSkill?.text.title = "Ata"
+        personal.keepSkill()
+        await personal.settle()
+        #expect(skills.skills().isEmpty && personal.writingSkill == nil)
+        personal.writeSkill()
+        personal.writingSkill?.text = SkillText(title: "Ata do cliente", instructions: "Liste os donos.")
+        personal.keepSkill()
+        await personal.settle()
+        // Without saying when, its name is what there is to go by.
+        #expect(skills.skills().map(\.about) == ["Ata do cliente"])
+        let skill = try #require(skills.skills().first)
+        await personal.edit(skill)
+        #expect(personal.writingSkill?.text.instructions == "Liste os donos.")
+        personal.writingSkill = nil
+        await personal.remove(skill)
+        await personal.settle()
+        #expect(skills.skills().isEmpty)
+    }
+
     // MARK: Around it
 
     @Test func aPartWithNothingBehindItIsNotThere() {
-        #expect(makeModel().personal.parts == [.preferences, .knowledge, .glossary, .memory])
-        #expect(personal { ($0.knowledge, $0.memories) = (nil, nil) }.0.parts == [.preferences, .glossary])
+        #expect(makeModel().personal.parts == [.preferences, .skills, .knowledge, .glossary, .memory])
+        #expect(personal { ($0.knowledge, $0.memories, $0.skills) = (nil, nil, nil) }.0.parts == [.preferences, .glossary])
     }
 
     @Test func searchGoesToThePart() {

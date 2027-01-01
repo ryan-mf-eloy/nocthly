@@ -10,6 +10,12 @@ Para cada item, anote **ok**, **falhou** (com o que apareceu) ou **não testei**
 2. Baixado do CI, o app não é notarizado. Abra uma vez, depois vá em Ajustes do Sistema > Privacidade e Segurança > **Abrir Mesmo Assim**.
 3. Para as permissões não serem pedidas de novo a cada versão, assine com um certificado seu: `scripts/make-signing-cert.sh` explica e cria um.
 
+### Chaves
+
+- [ ] Com chaves ou conexões salvas pela versão anterior, abra esta: se o Mac precisar perguntar, o notch avisa antes, com **Continuar**. Aparece uma janela só.
+- [ ] Responda com **Permitir**. Feche o app, abra de novo, use o assistente e as conexões: nenhuma janela.
+- [ ] Na próxima versão, negue: nada pergunta de novo, e Ajustes > Inteligência e Conexões mostram **Continuar**. Apertar e aceitar traz tudo de volta.
+
 ## 1. Notch (5 min)
 
 - [ ] Fechado, não dá para distinguir o app do notch: sem borda, sem sombra, sem linha cinza embaixo.
@@ -94,7 +100,13 @@ Faça uma chamada com outra pessoa, ou com você em outro aparelho, e **avise qu
 - [ ] **Criar evento.** Peça "marque uma revisão amanhã às 10h com fulano, com link": a aprovação mostra o evento, e ele aparece no Google ou no Outlook uma vez só. Peça um evento numa agenda que não existe: a resposta diz isso, e não fala em MCP.
 - [ ] **Ações.** Em um repositório de teste do GitHub: aprove, peça mudanças, comente, feche e reabra. Fazer merge pede uma chave com essa permissão. Linear ou ClickUp: mude o status. Gmail: "Responder" só cria um rascunho. Toda ação mostra o que vai acontecer e em qual conta antes de acontecer.
 - [ ] **Ajustes > Assistente.** Preencha nome e o que você faz, mude o tom, arraste uma pasta para Conhecimento e pergunte algo que esteja nela. Crie um jargão, diga como ele soa e fale-o em uma reunião. Diga "lembre que prefiro reuniões de manhã", aprove e use Desfazer.
-- [ ] Um servidor customizado e o Obsidian (plugin Local REST API), se você usa.
+- [ ] **Dois cofres do Obsidian** (aguardando teste no Mac): com o plugin Local REST API nos dois, conecte um e depois "Adicionar conta" para o outro. Se usam a mesma porta, o guia diz qual trocar. Pergunte algo que só está em um deles.
+- [ ] **Figma** (aguardando teste no Mac): entre com um token e cole o link de um quadro na conversa. Ele descreve o desenho; comentar pede permissão.
+- [ ] **Agendas compartilhadas do Google** (aguardando teste no Mac): em Conexões > Agendas, todas aparecem com a cor delas, e os eventos entram em Reuniões. Uma que faltar entra pelo endereço.
+- [ ] **Agenda** (aguardando teste no Mac): troque entre Próximas, Dia, Semana e Mês, vá e volte no tempo, abra um evento. Feche e abra: a visão é a mesma.
+- [ ] **Skills** (aguardando teste no Mac): em Ajustes > Assistente > Skills, escreva uma e arraste outra. Peça algo que ela resolve: a conversa diz que a skill foi lida.
+- [ ] **"@"** (aguardando teste no Mac): digite "@" e escolha uma nota com as setas e Return. Ela vira uma peça só: o cursor pula por cima e apagar leva inteira. Envie e clique nela. Teste com acentos e com o teclado de emoji aberto.
+- [ ] Um servidor customizado, se você usa.
 
 ## 5. Notas e capturas (9 min)
 

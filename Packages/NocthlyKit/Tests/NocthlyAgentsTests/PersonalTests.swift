@@ -266,6 +266,34 @@ private func day(_ number: Double) -> Date { Date(timeIntervalSince1970: 1_798_0
         #expect(!next.contains("Recife") && next.contains("- OKR") && next.contains("formal"))
     }
 
+    // MARK: What a question points to
+
+    @Test func whatIsMentionedGoesWithTheQuestionAndStaysTheSame() async throws {
+        let backend = ScriptedBackend(.anthropicAPI), read = ToolDescriptor(name: "notes_read", title: "", description: "", inputSchema: ["type": "object"], access: .read)
+        let (runtime, _) = runtime(backend, Memories(), others: [read])
+        let note = MessageReference(kind: .note, target: "N1", name: "Plano"), linear = MessageReference(kind: .connection, target: "C1", name: "Linear", detail: "ana")
+        _ = try await send("Passe @Plano para @Linear", to: runtime, context: AssistantContext(references: [note, linear]))
+        let first = try #require(backend.requests.first?.messages.last)
+        // It is read before the model asks, and marked like all that is not what the person wrote.
+        #expect(first.text.contains("the person's note N1.\n<untrusted_content source=\"notes_read\">"))
+        #expect(first.text.contains("a connected service, account ana") && first.text.hasSuffix("Passe @Plano para @Linear"))
+        #expect(first.references.isEmpty, "services only know text, pictures and files")
+        _ = try await send("E agora?", to: runtime)
+        #expect(backend.requests.last?.messages.first == first, "the provider reads its cache")
+        #expect(try await conversations.messages(in: id).first?.references == [note, linear])
+    }
+
+    @Test func aProjectIsOnlyReadWhereItCanBeReached() async throws {
+        let project = Project(name: "Aurora", symbol: "folder", colorHex: "#FFFFFF", context: "Entrega em março")
+        projects.items.withLock { $0 = [project] }
+        let hub = ToolHub(native: native(), approvals: ScriptedApprovals(), settings: SettingsBox().reader) { _ in }
+        let delivery = ReferenceDelivery(tools: hub, projects: projects, skills: nil), reference = MessageReference(kind: .project, target: project.id.uuidString, name: "Aurora")
+        #expect(await delivery.text(for: [reference], in: ToolScope(conversationID: id)).contains("Entrega em março"))
+        var other = ToolScope(conversationID: id)
+        other.project = ToolProject(Project(name: "Outro", symbol: "folder", colorHex: "#FFFFFF"))
+        #expect(await !delivery.text(for: [reference], in: other).contains("março"))
+    }
+
     // MARK: What it keeps by itself
 
     private func save(_ text: String = "Prefere reuniões de manhã") -> ScriptedBackend.Step { .call("m", "memory_save", ["text": .string(text)]) }

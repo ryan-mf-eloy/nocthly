@@ -49,7 +49,7 @@ public struct ServiceAccounts: Hashable, Sendable {
 
     /// The service a connection is of. One that only borrows the name of a service, at another address, is not of it.
     public static func service(of config: ConnectionConfig, in catalog: [CatalogEntry]) -> CatalogEntry? {
-        catalog.first { $0.id == config.catalogID && $0.transport == config.transport }
+        catalog.first { $0.id == config.catalogID && $0.isAt(config.transport) }
     }
 
     /// A name the person gave comes first, then whose it is, then the name it got by itself.

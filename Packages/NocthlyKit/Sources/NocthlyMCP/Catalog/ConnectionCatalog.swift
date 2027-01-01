@@ -5,7 +5,7 @@ import NocthlyCore
 public enum ConnectionCatalog {
     public static let entries: [CatalogEntry] = [
         notion, granola, linear, higgsfield, atlassian, todoist, clickUp, airtable, gitlab, sentry, postHog, intercom, stripe,
-        superhuman, vidIQ, slack, gmail, googleCalendar, googleDrive, github, obsidian,
+        superhuman, vidIQ, slack, gmail, googleCalendar, googleDrive, github, figma, obsidian,
     ]
 
     static func entries(_ registration: ServiceRegistration) -> [CatalogEntry] {
@@ -30,7 +30,7 @@ public enum ConnectionCatalog {
     /// The `catalogID` alone proves nothing, since anyone can write it in a file.
     static func isTrusted(_ config: ConnectionConfig) -> Bool {
         guard let known = entry(id: config.catalogID), case .http(let url) = config.transport else { return false }
-        return entry(for: url)?.id == known.id
+        return known.isAt(config.transport) || entry(for: url)?.id == known.id
     }
 
     /// Whether `config` may sign in with the client, and the secret, of `lender`.
@@ -364,6 +364,42 @@ extension ConnectionCatalog {
         helpURL: githubHelp, symbol: githubSymbol
     )
 
+    private static let figmaSummary = BilingualText("Arquivos, quadros e comentários", "Files, frames and comments")
+    private static let figmaHelp = constant("https://developers.figma.com/docs/rest-api/personal-access-tokens/")
+
+    /// Figma's server on the web only takes the apps in its catalogue. A token opens the same files on any plan: see `FigmaServer`.
+    static let figma = CatalogEntry(
+        id: "figma", name: "Figma", summary: figmaSummary, transport: http(FigmaServer.address),
+        auth: .header(name: "X-Figma-Token", prefix: ""), signIn: .token,
+        inputs: [.init(kind: .token, label: BilingualText("Token", "Token"), placeholder: "figd_…", pattern: #"figd_[\w-]{20,}"#)],
+        steps: [
+            SetupStep(
+                BilingualText(
+                    "Em Security, clique em Generate new token. Marque leitura em tudo e escrita em Comments.",
+                    "Under Security, click Generate new token. Turn on read for everything and write for Comments."
+                ),
+                page: page("Figma", "https://www.figma.com/settings")
+            ),
+            SetupStep(BilingualText("Copie o token que o Figma mostra.", "Copy the token Figma shows.")),
+        ],
+        helpURL: figmaHelp, symbol: "paintpalette", ways: [figmaByApp]
+    )
+
+    /// The app of Figma on this Mac has a server of its own, for who has Dev Mode.
+    private static let figmaByApp = CatalogEntry(
+        id: "figma", name: "Figma", summary: figmaSummary, transport: http("http://127.0.0.1:3845/mcp"), auth: .none, signIn: .oneClick,
+        steps: [
+            SetupStep(
+                BilingualText("Abra um arquivo no app do Figma e entre no Dev Mode.", "Open a file in the Figma app and turn on Dev Mode."),
+                page: page("Figma", "figma://")
+            ),
+            SetupStep(BilingualText(
+                "No painel da direita, ligue o servidor MCP (Enable desktop MCP server).", "In the panel on the right, click Enable desktop MCP server."
+            )),
+        ],
+        helpURL: constant("https://developers.figma.com/docs/figma-mcp-server/local-server-installation/"), symbol: "paintpalette"
+    )
+
     static let obsidian = CatalogEntry(
         id: "obsidian", name: "Obsidian",
         summary: BilingualText("As notas do seu cofre, neste Mac", "The notes in your vault, on this Mac"),
@@ -381,6 +417,6 @@ extension ConnectionCatalog {
                 "Copie a chave em Ajustes > Local REST API.", "Copy the key from Settings > Local REST API."
             )),
         ],
-        helpURL: constant("https://community.obsidian.md/plugins/obsidian-local-rest-api"), symbol: "diamond"
+        helpURL: constant("https://community.obsidian.md/plugins/obsidian-local-rest-api"), symbol: "diamond", isPerVault: true
     )
 }

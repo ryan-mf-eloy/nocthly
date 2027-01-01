@@ -136,6 +136,29 @@ import Testing
         await harness.manager.stop()
     }
 
+    /// Trying again by itself is of no use, and asking for a new sign-in would be wrong.
+    @Test func itWaitsForTheKeychain() async throws {
+        let service = FakeService([.fake("one")]), isOpen = MutexBox(false)
+        let harness = Harness([.custom()], opener: .fake(service), keychain: Keychain(isOpen: isOpen))
+        try await harness.manager.start()
+        let state = await harness.wait { $0.status.failure != nil }
+        #expect(state?.status.failure == SecretsClosed().localizedDescription)
+        #expect(await service.links == 0)
+        isOpen.withLock { $0 = true }
+        await harness.manager.retryFailed()
+        #expect(await harness.wait { $0.status.isConnected } != nil)
+        await harness.manager.stop()
+    }
+
+    private struct Keychain: SecretStore {
+        let isOpen: MutexBox<Bool>
+        func secret(for key: String) throws -> String? {
+            guard isOpen.withLock({ $0 }) else { throw SecretsClosed() }
+            return nil
+        }
+        func setSecret(_ value: String?, for key: String) throws {}
+    }
+
     @Test func skipsDisabledConnectionsAndHopelessErrors() async throws {
         let service = FakeService([.fake("one")])
         var off = ConnectionConfig.custom("Off")

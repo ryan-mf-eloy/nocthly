@@ -234,15 +234,19 @@ public struct AssistantContext: Hashable, Sendable {
     public var images: [ImageAttachment]
     /// Already in `AttachmentsRepository`.
     public var files: [FileAttachment]
+    /// What the text points to with "@".
+    public var references: [MessageReference]
     public var purpose: ModelPurpose
     /// The project of a conversation that this turn starts. One that exists keeps its own.
     public var projectID: UUID?
     public init(
-        notes: [String] = [], images: [ImageAttachment] = [], files: [FileAttachment] = [], purpose: ModelPurpose = .assistant, projectID: UUID? = nil
+        notes: [String] = [], images: [ImageAttachment] = [], files: [FileAttachment] = [], references: [MessageReference] = [],
+        purpose: ModelPurpose = .assistant, projectID: UUID? = nil
     ) {
         self.notes = notes
         self.images = images
         self.files = files
+        self.references = references
         self.purpose = purpose
         self.projectID = projectID
     }

@@ -13,7 +13,7 @@ public struct NativeTools: NativeToolProvider {
     public static let names: Set<String> = [
         "notes_search", "notes_read", "notes_create", "notes_update", "meetings_search", "meeting_current",
         "calendar_events", "event_create", "reminder_create", "screen_capture", "knowledge_search", MemoryRules.save, MemoryRules.forget,
-        ToolSearch.findName, ToolSearch.useName,
+        SkillTool.name, ToolSearch.findName, ToolSearch.useName,
     ]
 
     private let notes: any NotesRepository
@@ -25,6 +25,7 @@ public struct NativeTools: NativeToolProvider {
     private let displayID: @Sendable () async -> UInt32?
     private let knowledge: (any KnowledgeService)?
     private let memories: (any MemoryRepository)?
+    private let skills: (any SkillsService)?
     private let now: @Sendable () -> Date
     private let dates: ToolDates
 
@@ -39,7 +40,7 @@ public struct NativeTools: NativeToolProvider {
         eventProjects: @escaping @Sendable ([CalendarEvent]) async -> [CalendarEvent.ID: UUID]? = { _ in [:] },
         displayID: @escaping @Sendable () async -> UInt32? = { nil },
         knowledge: (any KnowledgeService)? = nil, memories: (any MemoryRepository)? = nil,
-        now: @escaping @Sendable () -> Date = { Date() }, timeZone: TimeZone = .current
+        skills: (any SkillsService)? = nil, now: @escaping @Sendable () -> Date = { Date() }, timeZone: TimeZone = .current
     ) {
         self.notes = notes
         self.meetings = meetings
@@ -50,6 +51,7 @@ public struct NativeTools: NativeToolProvider {
         self.displayID = displayID
         self.knowledge = knowledge
         self.memories = memories
+        self.skills = skills
         self.now = now
         dates = ToolDates(timeZone: timeZone)
     }
@@ -75,6 +77,7 @@ public struct NativeTools: NativeToolProvider {
     public func tools() async -> [ToolDescriptor] {
         var tools = Self.standard
         if let knowledge, let sources = try? await knowledge.sources(in: nil), !sources.isEmpty { tools.append(Self.knowledgeSearch) }
+        if let skills, await !skills.active().isEmpty { tools.append(SkillTool.descriptor) }
         if memories != nil { tools += [Self.memorySave, Self.memoryForget] }
         return tools
     }
@@ -209,6 +212,8 @@ public struct NativeTools: NativeToolProvider {
         case "knowledge_search": try await searchKnowledge(call, in: project)
         case MemoryRules.save: try await saveMemory(call, in: scope)
         case MemoryRules.forget: try await forgetMemory(call, in: project)
+        case SkillTool.name:
+            if let skills { await SkillTool.run(call, skills) } else { .text("There are no skills.", callID: call.id, isError: true) }
         default: .text("There is no tool named \"\(call.name)\".", callID: call.id, isError: true)
         }
     }
@@ -363,7 +368,7 @@ public struct NativeTools: NativeToolProvider {
         guard last > start.date else { return .text("`end` must come after `start`.", callID: call.id, isError: true) }
         // Nobody sees what comes later, so a slow account is waited for, and one that failed is told.
         let events = try await calendar.events(from: start.date, to: last, patience: .seconds(10)).sorted { ($0.start, $0.title) < ($1.start, $1.title) }
-        let gap = await calendar.accounts().contains { $0.problem != nil }
+        let gap = await calendar.accounts().contains { $0.problem != nil || $0.calendars.contains { $0.problem != nil } }
             ? "\nSome calendars could not be read now, so events may be missing. Say so to the person." : ""
         let range = "\(dates.text(start.date)) to \(dates.text(last))"
         guard !events.isEmpty else {

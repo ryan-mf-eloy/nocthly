@@ -26,6 +26,8 @@ struct ZipArchive {
         try readDirectory()
     }
 
+    var names: [String] { entries.values.map(\.name) }
+
     func has(_ name: String) -> Bool { entries[Self.key(name)] != nil }
 
     /// - Parameter limit: bytes. What is beyond it stays unread, and `isWhole` is false.

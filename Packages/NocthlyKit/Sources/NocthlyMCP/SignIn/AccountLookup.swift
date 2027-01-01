@@ -36,6 +36,7 @@ struct AccountLookup: Sendable {
             "sentry": AccountLookup(way: .tool("whoami"), person: ["user.email", "email", "user.name"], isWhole: false),
             "clickup": AccountLookup(way: .tool("clickup_get_user"), person: ["email", "user.email", "username", "user.username"], isWhole: false),
             "stripe": AccountLookup(way: .tool("get_stripe_account_info"), person: ["display_name", "email", "account_id", "id"], isWhole: false),
+            "figma": AccountLookup(way: .tool("whoami"), person: ["email", "handle"]),
             // The token is only for the MCP server, so the user page of the API is closed to it.
             "gitlab": AccountLookup(way: .tool("get_user", ["me": true]), person: ["username"]),
             "vidiq": AccountLookup(way: .tool("vidiq_user_channels"), person: ["authenticatedAs"]),

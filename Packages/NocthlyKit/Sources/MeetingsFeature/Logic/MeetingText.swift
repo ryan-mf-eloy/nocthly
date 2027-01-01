@@ -117,6 +117,43 @@ nonisolated enum MeetingText {
         return text.prefix(1).uppercased() + text.dropFirst()
     }
 
+    /// What is in sight: a day, "2 a 8 de março" or "Março", with the year when it is another one.
+    static func span(_ span: AgendaSpan, clock: MeetingsClock) -> String {
+        switch span.view {
+        case .upcoming, .day: return day(span.anchor, clock: clock)
+        case .month: return month(span.anchor, clock: clock)
+        case .week:
+            guard let last = span.days.last else { return "" }
+            let calendar = clock.calendar, now = clock.now()
+            let isSameYear = calendar.isDate(span.start, equalTo: now, toGranularity: .year) && calendar.isDate(last, equalTo: now, toGranularity: .year)
+            let base = Date.IntervalFormatStyle(locale: AppLanguage.current.locale, calendar: calendar, timeZone: calendar.timeZone).day().month(.abbreviated)
+            return (span.start..<last).formatted(isSameYear ? base : base.year()).replacing(".", with: "")
+        }
+    }
+
+    /// "seg", as it stands over a column.
+    static func weekday(_ date: Date, clock: MeetingsClock) -> String {
+        date.formatted(style(clock).weekday(.abbreviated)).replacing(".", with: "")
+    }
+
+    /// "14:00", or "2 PM" where that is enough.
+    static func hour(_ hour: Int, clock: MeetingsClock) -> String {
+        guard let date = clock.calendar.date(bySettingHour: hour, minute: 0, second: 0, of: clock.now()) else { return "" }
+        return date.formatted(style(clock).hour())
+    }
+
+    /// "qua, 4 mar · 10:00 a 10:45".
+    static func moment(of item: AgendaItem, clock: MeetingsClock) -> String {
+        let calendar = clock.calendar
+        // The end of a whole day is the start of the next one.
+        let last = item.isAllDay ? max(item.end.addingTimeInterval(-1), item.start) : item.end
+        let first = day(item.start, clock: clock)
+        if item.isAllDay {
+            return calendar.isDate(item.start, inSameDayAs: last) ? first : L("\(first) a \(day(last, clock: clock))", "\(first) to \(day(last, clock: clock))")
+        }
+        return "\(first) · " + L("\(time(item.start, clock: clock)) a \(time(last, clock: clock))", "\(time(item.start, clock: clock)) to \(time(last, clock: clock))")
+    }
+
     private static func style(_ clock: MeetingsClock, time: Date.FormatStyle.TimeStyle? = nil) -> Date.FormatStyle {
         let locale = AppLanguage.current.locale, calendar = clock.calendar
         guard let time else { return Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone) }

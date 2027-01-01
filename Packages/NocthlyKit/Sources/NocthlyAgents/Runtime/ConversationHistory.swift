@@ -83,6 +83,7 @@ enum ConversationHistory {
         case .image(let image): cost(image)
         // What is in it has a budget of its own, in `FileDelivery`.
         case .file(let file): file.mention.count
+        case .reference(let reference): ReferenceDelivery.mention(reference).count
         case .reasoning(let text, let signature): text.count + (signature?.count ?? 0) / 4
         case .toolCall(let call): call.arguments.jsonString.count + call.name.count
         case .toolResult(let result):

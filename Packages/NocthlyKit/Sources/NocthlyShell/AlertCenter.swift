@@ -4,6 +4,7 @@ import ConnectionsFeature
 import Foundation
 import MeetingsFeature
 import NocthlyCore
+import NocthlyDesign
 
 /// Turns what happens in the background into notices, and their buttons into actions.
 final class AlertCenter {
@@ -21,12 +22,13 @@ final class AlertCenter {
     /// What the notice of the call offers to assist.
     private var request: MeetingStartRequest?
     private var certificateNotice: UUID?
-    private let quitNotice = UUID()
+    private let quitNotice = UUID(), secretsNotice = UUID()
     /// The person's answers to `askToQuit`.
     var onQuitAnyway: () -> Void = {}
     var onReviewEditors: () -> Void = {}
 
     private enum ActionID {
+        static let secrets = "shell.secrets"
         static let quit = "shell.quit", review = "shell.review", stay = "shell.stay"
     }
 
@@ -60,6 +62,10 @@ final class AlertCenter {
             follow({ [notch, certificates] in notch.state.isExpanded ? nil : certificates.question }) { [weak self] in
                 self?.announce($0)
             },
+            // Said before the Mac asks, or its window would come from nowhere. Once: after that, the screens that need it say so.
+            follow({ [desk = services.secretsDesk] in desk?.isClosed == true }) { [notch, secretsNotice] isClosed in
+                notch.send(isClosed ? .show(Self.secretsPeek(id: secretsNotice)) : .dismissPeek(id: secretsNotice))
+            },
         ] + events.start()
     }
 
@@ -71,6 +77,13 @@ final class AlertCenter {
         notch.onPeekAction = nil
         desk.onAnswer = { _ in }
         services.calendarDesk?.onArrival = { _ in }
+    }
+
+    static func secretsPeek(id: UUID = UUID()) -> Peek {
+        Peek(
+            id: id, symbol: "key", title: SecretsWords.title, message: SecretsWords.reason,
+            actions: [Peek.Action(id: ActionID.secrets, title: SecretsWords.button, isPrimary: true)], duration: nil
+        )
     }
 
     /// Asks before quitting. Annotations that were not saved would be lost; everything else is saved on the way out.
@@ -130,6 +143,7 @@ final class AlertCenter {
 
     private func perform(_ action: Peek.Action, on peek: Peek) {
         switch action.id {
+        case ActionID.secrets: return _ = Task { [desk = services.secretsDesk] in await desk?.open() }
         case ActionID.quit: return onQuitAnyway()
         case ActionID.review: return onReviewEditors()
         case ActionID.stay: return

@@ -13,6 +13,8 @@ A versão para quem usa o app: [PRIVACIDADE.md](../PRIVACIDADE.md) e [PRIVACY.md
 | O áudio das reuniões, e os nomes de quem participa para acertar a grafia | Deepgram ou ElevenLabs | Só se a pessoa escolher esse motor, com a própria chave. O consentimento de cada reunião diz qual. Ver spec 07 |
 | Nome, o que a pessoa faz, preferências, jargões e memórias | Provedor escolhido | Em toda conversa e resposta de reunião, até o teto da spec 05. As memórias, só com a memória ligada. O que é de um projeto, só nele |
 | Títulos do conhecimento e os trechos encontrados | Provedor escolhido | Os títulos, sempre que há algum; os trechos, quando o assistente busca |
+| O nome e a descrição das skills ligadas, e as instruções da que for usada | Provedor escolhido | Em toda conversa; as instruções, quando o assistente lê a skill |
+| O conteúdo do que a pessoa citou com "@" | Provedor escolhido | Ao enviar. Ver spec 05 |
 | Imagens | Provedor escolhido | Só se anexadas ou se a captura da reunião estiver ligada |
 | Arquivos anexados a uma pergunta | Provedor escolhido | Ao enviar. PDF inteiro para Claude, OpenAI e Gemini; áudio e vídeo inteiros só para o Gemini; o resto, como texto e imagens lidos no Mac. Ver spec 05 |
 | Reuniões, capturas e notas em arquivos | A nuvem do drive, pelo app dele | Só se a pessoa escolher uma pasta em um drive |
@@ -28,7 +30,16 @@ De fábrica, nenhum áudio sai do Mac. O que a pessoa dita em um campo nunca sai
 
 ## Segredos
 
-Keychain de início de sessão da pessoa, item genérico com serviço `app.nocthly`. Nunca em ajustes, logs, linha de comando ou erros. Chaves não vão para o ambiente dos CLIs.
+Keychain de início de sessão da pessoa, **um item só** com serviço `app.nocthly`, lido uma vez e mantido na memória enquanto o app está aberto (`SecretVault` no Core, `KeychainDrawer` no `NocthlySystem`).
+
+- **Por que um só:** sem a assinatura da Apple, cada versão é outro app para o macOS, que pergunta à pessoa antes de dar o que a anterior guardou. Ele pergunta por item e por leitura.
+- **Quem abre a janela do Mac:** só `SecretVault.open()`, do botão "Continuar" (aviso no notch, Ajustes > Inteligência e Conexões). Qualquer outra leitura falha na hora com `SecretsClosed`, sem janela e sem segurar ninguém.
+- **Depois do sim,** o conteúdo passa para um item novo, desta versão, e o antigo só sai quando o novo existe. Por isso "Permitir" basta.
+- **Depois do não,** nada é perguntado de novo sozinho, e nada é escrito: gravar sem ter lido apagaria o resto.
+- **Itens de antes do cofre,** um por segredo: entram se o Mac os der sem perguntar. Senão ficam onde estão, e saem quando a pessoa entra de novo ou remove a conexão.
+- `scripts/ci-keychain.sh` confere isso com duas assinaturas no Mac do CI.
+
+Nunca em ajustes, logs, linha de comando ou erros. Chaves não vão para o ambiente dos CLIs.
 
 As chaves ficam cifradas com a senha da conta, mas **não ficam presas a este Mac**: backups e o Assistente de Migração levam o arquivo do keychain junto. Prender ao Mac exige o keychain de proteção de dados, que o macOS só abre para apps com perfil de provisionamento da Apple, e o Nocthly é distribuído sem um.
 
@@ -69,10 +80,10 @@ Confirmação por reunião, indicador visível para a pessoa, texto de aviso pro
 
 ## Levar embora
 
-Ajustes > Privacidade > "Exportar tudo" escreve, em uma pasta nova no lugar que a pessoa escolher, as reuniões, notas, conversas, copiados, projetos e o que o assistente sabe em Markdown e JSON. Do conhecimento vão a lista e os textos que a pessoa escreveu; arquivos e pastas são dela e continuam onde estão. As chaves nunca vão. Se falhar, nada fica na pasta.
+Ajustes > Privacidade > "Exportar tudo" escreve, em uma pasta nova no lugar que a pessoa escolher, as reuniões, notas, conversas, copiados, projetos e o que o assistente sabe, com as skills dela, em Markdown e JSON. Do conhecimento vão a lista e os textos que a pessoa escreveu; arquivos e pastas são dela e continuam onde estão. As chaves nunca vão. Se falhar, nada fica na pasta.
 
 ## Apagar
 
 As palavras do que foi apagado saem também do índice de busca. "Tudo" leva ainda o que uma queda deixou de uma gravação. As reuniões podem se apagar sozinhas depois de um prazo escolhido em Ajustes > Reuniões; de fábrica, ficam.
 
-Ajustes > Privacidade apaga conversas, reuniões, notas, o que foi copiado, o que o assistente sabe (jargões, memórias e conhecimento) ou tudo, com confirmação que diz quantos itens somem. Os projetos só saem em "tudo"; um só se apaga na página dele, e leva junto os jargões, as memórias e o conhecimento que eram só dele. Os arquivos que serviram de conhecimento nunca são apagados. As conversas respondidas por um CLI ficam também na pasta do próprio CLI, que o Nocthly não lê nem apaga; as telas dizem isso. "Tudo" não inclui os ajustes, entre eles o nome, o que a pessoa faz e as preferências, nem as chaves dos provedores, que saem em Inteligência. Os arquivos de capturas e as pastas das reuniões que já estão na pasta da pessoa ficam, também ao apagar uma reunião só: são dela, e podem estar em um drive de outros. O app esquece o que escreveu ali. As cópias das notas saem junto, porque a pasta delas é um espelho.
+Ajustes > Privacidade apaga conversas, reuniões, notas, o que foi copiado, o que o assistente sabe (jargões, memórias, conhecimento e as skills guardadas no Nocthly) ou tudo, com confirmação que diz quantos itens somem. Os projetos só saem em "tudo"; um só se apaga na página dele, e leva junto os jargões, as memórias e o conhecimento que eram só dele. Os arquivos que serviram de conhecimento nunca são apagados. As conversas respondidas por um CLI ficam também na pasta do próprio CLI, que o Nocthly não lê nem apaga; as telas dizem isso. "Tudo" não inclui os ajustes, entre eles o nome, o que a pessoa faz e as preferências, nem as chaves dos provedores, que saem em Inteligência. Os arquivos de capturas e as pastas das reuniões que já estão na pasta da pessoa ficam, também ao apagar uma reunião só: são dela, e podem estar em um drive de outros. O app esquece o que escreveu ali. As cópias das notas saem junto, porque a pasta delas é um espelho.

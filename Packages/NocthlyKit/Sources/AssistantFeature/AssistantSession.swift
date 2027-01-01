@@ -28,6 +28,7 @@ public final class AssistantSession {
     private(set) var fresh: AssistantThread
     let models: ModelChoices
     let attacher: Attacher
+    let mentions: MentionModel
     /// The microphone of the composer.
     let dictation: FieldDictation
 
@@ -59,6 +60,7 @@ public final class AssistantSession {
         let models = ModelChoices(backends: services.backends, settings: settings)
         self.models = models
         attacher = Attacher(services: services) { models.support }
+        mentions = MentionModel(services: services, now: now)
         dictation = FieldDictation(services, settings: settings)
         fresh = AssistantThread(isNew: true, dependencies: dependencies)
         onNotice = { [weak notch] in notch?.send(.show($0)) }
@@ -140,6 +142,19 @@ public final class AssistantSession {
     func open(_ file: FileAttachment) async throws {
         guard let url = await services.attachments?.url(for: file.id) else { throw FileReadingError.missing }
         services.system.open(url)
+    }
+
+    /// Goes to what a question points to.
+    func open(_ reference: MessageReference) {
+        let id = UUID(uuidString: reference.target)
+        switch reference.kind {
+        case .note: notch.send(.open(.notes(note: id)))
+        case .meeting: notch.send(.open(.meetings(meeting: id)))
+        case .project: notch.send(.open(.projects(project: id)))
+        case .connection: notch.send(.open(.connections))
+        case .skill: notch.send(.open(.settings(.assistant)))
+        case .event: if let url = reference.url { services.system.open(url) } else { notch.send(.open(.meetings(meeting: nil))) }
+        }
     }
 
     /// A suggestion of the new conversation, asked in the project that conversation shows.

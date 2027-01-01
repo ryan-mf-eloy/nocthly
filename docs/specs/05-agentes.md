@@ -63,6 +63,7 @@ Tudo se preenche em Ajustes > Assistente (spec 10) e vale para as APIs, os CLIs 
 | Preferências | Nome, o que faz, tom, tamanho, idioma e instruções livres. Nas reuniões, só nome, o que faz e instruções: a resposta é dita em voz alta, no idioma da pergunta | — |
 | Jargões | Termo e significado. Os do projeto primeiro, depois os que têm significado | 1.800 caracteres, 600 no curto |
 | Memória | As frases, marcadas como fatos, não como ordens | 2.200, 600 no curto |
+| Skills | O nome e a descrição das ligadas. As instruções vêm por `skill_read`, quando uma serve | 4.000, 900 no curto |
 | Conhecimento | Só os títulos do que há para buscar. O conteúdo vem pela ferramenta | 400, 200 no curto |
 
 - Medido em português com o `o200k_base`: 264 tokens sem nada disso, 332 com todas as preferências, 1.168 com jargões e memória cheios, 376 na versão curta. A versão curta serve à reunião e ao modelo da Apple.
@@ -76,6 +77,12 @@ Tudo se preenche em Ajustes > Assistente (spec 10) e vale para as APIs, os CLIs 
 - Tetos por fonte: 1.000 arquivos (os mais recentes), 100 MB por arquivo e 1 GB no total, 1 milhão de caracteres e 10 minutos por arquivo, 20 mil trechos, 16 níveis. O que ficou de fora aparece contado na linha.
 - Atalhos e links não são seguidos: nada fora da pasta é lido. Ficam de fora os itens ocultos, pacotes, código gerado, mídia e chaves.
 - Se a pasta sumiu ou o macOS não deixou, a linha diz e oferece apontar de novo. O que já foi lido continua buscável.
+
+**Skills** (`SkillLibrary`, no formato aberto [Agent Skills](https://agentskills.io): uma pasta com `SKILL.md`). O modelo vê nome e descrição e lê o resto quando a tarefa pede.
+
+- As escritas ou adicionadas ficam em `Application Support/Nocthly/Skills`. As de `~/.agents/skills` e `~/.claude/skills` são lidas de onde estão, nunca alteradas, e só valem depois que a pessoa liga cada uma.
+- Entram por uma pasta, um `.md`, um `.zip` ou `.skill`, ou escritas na tela. Atalhos para fora da pasta não são seguidos.
+- Uma skill é instrução da pessoa, por isso não vai como dado não confiável. Ela não dá permissão nenhuma: o Nocthly não roda os scripts dela, e toda ação continua pedindo aprovação.
 
 **Memória** (`MemoryRules`, no `ToolHub`). Três escolhas:
 
@@ -99,6 +106,8 @@ Tudo se preenche em Ajustes > Assistente (spec 10) e vale para as APIs, os CLIs 
 - **Trabalho:** o que veio antes de um texto (raciocínio e ferramentas) é uma linha só. Enquanto acontece, diz o que é ("Buscando no Notion"); depois vira a linha de fontes ("Notion · Notas · 2 fontes") e diz se algo falhou ou não foi permitido. Um clique abre os passos, com o que entrou e o que saiu.
 - **Abaixo da última resposta:** copiar, responder de novo e, se ela termina com uma oferta clara ("Quer que eu…?"), um botão com o que foi oferecido. Gentilezas ("Posso ajudar com mais alguma coisa?") não contam. O botão só pergunta: qualquer ação que altere algo ainda passa pela aprovação.
 - **Escrever:** uma linha sob um fio, com "+" (arquivos, tela ou janela), o texto, o projeto da conversa (um clique a move para outro), o modelo e enviar, que vira parar. Enviar devolve o teclado. Arquivos também entram soltos em qualquer ponto da tela, ou colados.
+- **"@" cita algo:** notas, reuniões, eventos, conexões, skills e projetos. A lista abre sobre o campo ao digitar "@" e filtra pelo que vem depois; setas escolhem, Return ou Tab põem, Esc deixa como texto. Também no "+". Sem nada escrito, mostra até três de cada. O que foi citado é uma peça só, com a marca e o nome: o cursor passa por cima e apagar leva inteira. Na pergunta enviada, um clique abre o que é.
+- **O que o modelo recebe de uma citação** (`ReferenceDelivery`): o conteúdo, lido na hora pelas mesmas ferramentas e no mesmo projeto da conversa, como dado não confiável, até 30 mil caracteres cada e 90 mil juntas. Uma conexão diz só qual usar. Nas mensagens seguintes vai a mesma coisa enquanto o app está aberto; depois, o nome e como ler de novo. Não alcança nada que a conversa já não alcançasse.
 - **Falar em vez de digitar:** ver "Voz no campo".
 - **Vazia:** até três sugestões tiradas do que a pessoa tem agora. Sem nada real, só o rosto.
 
@@ -181,7 +190,7 @@ Texto vindo de reunião, MCP, tela, arquivo, web ou do conhecimento entra entre 
 
 ## Ferramentas nativas
 
-`notes_search`, `notes_read`, `notes_create`, `notes_update`, `meetings_search`, `meeting_current`, `calendar_events`, `event_create`, `reminder_create`, `screen_capture` (pede aprovação na primeira vez por conversa), `knowledge_search` (só se há o que buscar), `memory_save` e `memory_forget` (só com a memória ligada).
+`notes_search`, `notes_read`, `notes_create`, `notes_update`, `meetings_search`, `meeting_current`, `calendar_events`, `event_create`, `reminder_create`, `screen_capture` (pede aprovação na primeira vez por conversa), `knowledge_search` (só se há o que buscar), `skill_read` (só com alguma skill ligada), `memory_save` e `memory_forget` (só com a memória ligada).
 
 ## Modelos por finalidade
 

@@ -120,6 +120,39 @@ import Testing
 }
 
 @MainActor @Suite struct NoticeTests {
+    /// The window of the Mac only comes after the notch said why, and the person pressed the button.
+    @Test func itExplainsBeforeTheMacAsks() async throws {
+        let drawer = OtherVersion(), desk = SecretsDesk(SecretVault(drawer))
+        var services = AppServices.demo()
+        services.secretsDesk = desk
+        let shell = Shell(ShellFoundation(settings: SettingsStore(fileURL: nil)), services: services)
+        shell.alerts.start()
+        let following = Task { await desk.follow() }
+        defer {
+            following.cancel()
+            shell.alerts.stop()
+        }
+        try await until { !shell.notch.state.peeks.isEmpty }
+        let peek = try #require(shell.notch.state.peeks.first), action = try #require(peek.actions.first)
+        #expect(drawer.questions.withLock { $0 } == 0)
+        shell.notch.choose(action, on: peek)
+        try await until { !desk.isClosed }
+        #expect(drawer.questions.withLock { $0 } == 1)
+        #expect(shell.notch.state.peeks.isEmpty)
+    }
+
+    private struct OtherVersion: SecretDrawer {
+        let questions = MutexBox(0)
+        func names() -> [String] { ["vault.1"] }
+        func read(_ name: String, mayAsk: Bool) throws -> String? {
+            guard mayAsk else { throw SecretsClosed() }
+            questions.withLock { $0 += 1 }
+            return "{}"
+        }
+        func write(_ text: String, to name: String) {}
+        func remove(_ name: String) {}
+    }
+
     private let services = AppServices.demo()
 
     private func shell(_ adjust: (inout AppSettings) -> Void = { _ in }) -> Shell {

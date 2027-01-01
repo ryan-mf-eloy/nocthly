@@ -54,6 +54,12 @@ nonisolated enum SampleStates {
         )))
     }
 
+    static var vault: ConnectionState {
+        var state = state("obsidian", id: 31, status: .connected(toolCount: 12))
+        state.config.account = SampleVaults.list[0].name
+        return state
+    }
+
     static var slack: ConnectionState {
         var state = state("slack", id: 5, status: .disconnected)
         state.config.isEnabled = false
@@ -114,6 +120,15 @@ nonisolated enum SampleStates {
             if case .http = state.config.transport {
                 state.status = .failed(message: L("Sem conexão com a internet.", "No internet connection."))
             }
+            return state
+        }
+    }
+
+    /// The Mac has to ask the person before it gives what each of them needs.
+    static var secretsClosed: [ConnectionState] {
+        [notion, granola, linear, files].map { state in
+            var state = state
+            state.status = .failed(message: SecretsClosed().localizedDescription)
             return state
         }
     }

@@ -64,7 +64,7 @@ struct CLIPrompt: Hashable, Sendable {
             case .text(let text): text.isEmpty ? nil : text
             case .image: "[image]"
             case .file(let file): file.mention
-            case .reasoning: nil
+            case .reference, .reasoning: nil
             case .toolCall(let call): "[used the tool \(call.name)]"
             case .toolResult(let result):
                 "[tool result] " + UntrustedText.prefix(result.text, toolResultLimit)

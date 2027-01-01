@@ -7,8 +7,9 @@ import Testing
 
 /// A model over connections in memory, as the screen has it.
 @MainActor
-func makeModel(_ connections: SampleConnections, clipboard: SampleClipboard = SampleClipboard()) -> ConnectionsModel {
+func makeModel(_ connections: SampleConnections, clipboard: SampleClipboard = SampleClipboard(), vaults: SampleVaults? = nil) -> ConnectionsModel {
     var services = AppServices.demo()
+    services.vaults = vaults
     services.connections = connections
     let model = ConnectionsModel(services: services, notch: NotchModel(), settings: SettingsStore(fileURL: nil), clipboard: clipboard)
     model.apply(connections.currentStates())

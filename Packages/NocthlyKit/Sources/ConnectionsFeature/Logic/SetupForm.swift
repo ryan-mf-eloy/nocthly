@@ -6,10 +6,13 @@ nonisolated struct SetupForm: Equatable {
     /// The way of signing in that is being filled in.
     private(set) var entry: CatalogEntry
     /// The connection being changed. Its secrets stay as they are when their fields are left empty.
-    let existing: ConnectionConfig?
+    private(set) var existing: ConnectionConfig?
     /// The service's name, with a number when there is another account of it.
     let name: String
     private var values: [CatalogEntry.Input.Kind: String] = [:]
+    /// The vault, and where it is, for a service that runs once for each.
+    var vault: String?
+    var port = ""
 
     init(entry: CatalogEntry, existing: ConnectionConfig? = nil, takenNames: Set<String> = []) {
         self.entry = entry
@@ -21,8 +24,12 @@ nonisolated struct SetupForm: Equatable {
             number += 1
         }
         self.name = existing?.name ?? name
+        if entry.isPerVault, case .http(let url) = existing?.transport { port = url.port.map(String.init) ?? "" }
         if case .oauthClient(let clientID, _) = existing?.auth { values[.clientID] = clientID }
     }
+
+    /// The connection that this vault has already.
+    mutating func take(_ config: ConnectionConfig) { existing = config }
 
     /// Another way of signing in to the same service.
     mutating func use(_ way: CatalogEntry) {
@@ -71,6 +78,8 @@ nonisolated struct SetupForm: Equatable {
         guard var config = existing else {
             var connection = try? entry.newConnection(values)
             connection?.config.name = name
+            connection?.config.transport = entry.transport(port: Int(port))
+            connection?.config.account = vault
             return connection
         }
         var secret = value(.token)
@@ -78,6 +87,8 @@ nonisolated struct SetupForm: Equatable {
             config.auth = .oauthClient(clientID: value(.clientID), scopes: scopes)
             secret = value(.clientSecret)
         }
+        if entry.isPerVault, let port = Int(port) { config.transport = entry.transport(port: port) }
+        if let vault { config.account = vault }
         config.isEnabled = true
         return NewConnection(config: config, secret: secret.isEmpty ? nil : secret)
     }

@@ -89,6 +89,46 @@ nonisolated enum MeetingSamples {
         return events
     }
 
+    /// The week around that Friday, and something of the weeks beside it.
+    static var month: [CalendarEvent] {
+        let calendar = clock.calendar, today = calendar.startOfDay(for: clock.now())
+        func event(
+            _ id: String, _ title: String, _ day: Int, _ hour: Double, _ minutes: Double, _ color: String, _ people: [String] = [],
+            _ url: String? = nil, days: Int = 0, _ change: (inout CalendarEvent) -> Void = { _ in }
+        ) -> CalendarEvent {
+            let date = calendar.date(byAdding: .day, value: day, to: today) ?? today
+            let start = date.addingTimeInterval(hour * 3600)
+            let end = days > 0 ? calendar.date(byAdding: .day, value: days, to: date) ?? start : start.addingTimeInterval(minutes * 60)
+            var event = CalendarEvent(
+                id: id, title: title, start: start, end: end, isAllDay: days > 0, calendarName: "", colorHex: color, attendees: people,
+                joinURL: url.flatMap(URL.init(string:))
+            )
+            change(&event)
+            return event
+        }
+        let violet = "#A79BFF", green = "#6FCF97", blue = "#4C8DF6", amber = "#F2C46D", pink = "#F28BB0", team = ["Marina Alves", "Theo Brandt", "Priya Nair"]
+        let daily = (-4...10).filter { ![1, 2, 8, 9].contains($0) }.map {
+            event("d\($0)", "Daily", $0, 9.5, 20, violet, team, "https://meet.google.com/abc-defg-hij")
+        }
+        return events + daily + [
+            event("m1", L("Semana de foco", "Focus week"), -4, 0, 0, green, days: 3),
+            event("m2", L("Marina de férias", "Marina on vacation"), -1, 0, 0, pink, days: 6) { $0.isShared = true },
+            event("m3", L("Planejamento", "Planning"), -4, 10, 90, blue, team),
+            event("m4", L("Entrevista", "Interview"), -4, 14, 60, amber, ["Jonas Weber"], "https://example.zoom.us/j/2"),
+            event("m5", L("Revisão do beta", "Beta review"), -3, 11, 60, violet, team),
+            event("m6", L("Dentista", "Dentist"), -3, 15, 45, green),
+            event("m7", L("Roteiro do vídeo", "Video script"), -2, 10, 120, blue, ["Priya Nair"]),
+            event("m8", L("Suporte", "Support"), -2, 11, 45, amber, ["Theo Brandt"]),
+            event("m9", L("Orçamento", "Budget"), -2, 14.5, 60, violet, ["Jonas Weber"]),
+            event("m10", L("Pesquisa com clientes", "Customer research"), -1, 13, 90, blue, team) { $0.reply = .pending },
+            event("m11", L("Demo para vendas", "Demo for sales"), 0, 12, 60, blue, ["Jonas Weber"]) { $0.reply = .pending },
+            event("m12", L("Retrospectiva", "Retrospective"), 3, 16, 60, violet, team),
+            event("m13", L("Lançamento", "Launch"), 6, 10, 60, pink, team), event("m14", L("Almoço do time", "Team lunch"), 6, 12.5, 90, green, team),
+            event("m15", L("1:1 com Sam", "1:1 with Sam"), 11, 15, 30, amber, ["Sam"]), event("m16", L("Viagem", "Trip"), 12, 0, 0, green, days: 3),
+            event("m17", L("Conselho", "Board"), -9, 10, 120, blue, team), event("m18", L("Médico", "Doctor"), -11, 8, 45, green),
+        ]
+    }
+
     // MARK: Past meetings
 
     static let pastID = DemoData.pastMeeting.id

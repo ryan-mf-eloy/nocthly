@@ -60,6 +60,7 @@ struct AskLine: View {
         case .down: model.moveChoice(by: 1)
         case .optionReturn: perform(.note)
         case .escape: model.clear()
+        case .tab: return false
         }
         return true
     }

@@ -244,7 +244,9 @@ public actor ConnectionManager: ConnectionManaging {
 
         let hasMoved = old.map { !ConnectionRules.isSameServer($0, config) } ?? false
         let hasOtherSignIn = hasMoved || old.map { $0.auth != config.auth } ?? false
-        config.account = hasMoved ? nil : old?.account
+        // Which vault it is, only the person who chose it can say.
+        let vault = ConnectionCatalog.entry(id: config.catalogID)?.isPerVault == true ? config.account : nil
+        config.account = vault ?? (hasMoved ? nil : old?.account)
         let given = secret ?? (old?.auth == config.auth ? nil : registration.secret(for: config))
         let secret = try given.map { try self.secret($0, for: config, hasMoved: hasMoved) }
         do {
@@ -433,7 +435,8 @@ public actor ConnectionManager: ConnectionManaging {
                 failure = ConnectionFailure(error)
             }
             failures += 1
-            guard failure.canRetry, failures < attempts else { return fail(id, failure) }
+            // Only the person can open the Keychain, and then `retryFailed` comes.
+            guard failure.canRetry, failures < attempts, !(failure.error is SecretsClosed) else { return fail(id, failure) }
             set(id, .connecting)
             try? await Task.sleep(for: retry.delay(failures))
         }

@@ -17,7 +17,7 @@ Everything is on your Mac, in your user folder.
 | Your settings, including your name, the names people call you, what you do, your preferences and instructions to the assistant, and the apps whose calls you muted | `settings.json`, in the same folder |
 | Screenshots and recordings, and a copy of each meeting as files | The folder you chose. `~/Pictures/Nocthly` unless you change it |
 | A copy of its own of the conversations answered by a command-line app (`claude`, `codex` or `agy`), as when you use it in the Terminal | The folder of that app. Nocthly does not read it or erase it |
-| Keys of the AI and transcription services, access to your connections and calendars | The Keychain of your Mac, under `app.nocthly` |
+| Keys of the AI and transcription services, access to your connections and calendars | The Keychain of your Mac, in a single item, `app.nocthly`. They stay in memory while the app is open |
 
 - The database and the folder it is in are readable only by your user. Nocthly does not encrypt them: FileVault, in System Settings, encrypts the disk.
 - Backups of your Mac include them, and the Keychain.
@@ -27,6 +27,8 @@ Everything is on your Mac, in your user folder.
 - Each meeting keeps its language and, when it belongs to a calendar event, a copy of the identifier, name, time, calendar and colour of the event. So do notes written during an event. They go away with the meeting and the note.
 - Meetings stay until you erase them, or for 30 days, 90 days or a year if you choose so in Settings > Meetings.
 - Files you attach go when the conversation goes. Files and folders given as knowledge stay where they are: Nocthly keeps only the text it read in them.
+- Skills you write or add are copied to a `Skills` folder beside the database. Nocthly also reads the ones other assistants keep in `~/.agents/skills` and `~/.claude/skills`, without changing them, and uses one only after you turn it on. Scripts inside a skill are never run.
+- To connect an Obsidian vault, Nocthly reads the list of vaults Obsidian keeps and, in the one you choose, the settings of the Local REST API plugin. The key goes to the Keychain.
 - What you say into a field is not recorded. What is playing is not stored.
 
 ## What leaves your Mac
@@ -34,6 +36,8 @@ Everything is on your Mac, in your user folder.
 | What | To whom | When |
 |---|---|---|
 | Your questions, and the parts of your notes, meetings, knowledge and tools needed to answer | The AI service you chose, or its command-line app | When you ask |
+| What you point to with "@": the text of that note, meeting, event, project or skill | The AI service you chose, or its command-line app | When you send the question |
+| The names and descriptions of the skills you turned on, and the instructions of the one it uses | The AI service you chose, or its command-line app | The names with every question; the instructions when it reads the skill |
 | Files you attach. A PDF goes whole to Claude, OpenAI and Gemini, audio and video go whole only to Gemini, and the rest goes as text and pictures read on this Mac | The AI service you chose, or its command-line app | When you send the question |
 | Your name, what you do, your preferences, glossary and memories, and the titles of your knowledge | The AI service you chose | With every question, and with answers in a meeting. Memories only while memory is on, and what belongs to a project only in it |
 | What you did on a card, such as approving a pull request | The AI service you chose | With your next message in that conversation |
@@ -71,7 +75,7 @@ Microphone, system audio, screen recording, calendars, reminders, a drive, the D
 
 ## Taking your data with you
 
-**Settings > Privacy > Export everything** writes meetings, notes, conversations with their files, copied items, projects, glossary and memories to a new folder where you choose, in Markdown and JSON. Of your knowledge go the list and the texts you wrote: files and folders are yours and stay where they are. Your AI keys never go. There are other ways too:
+**Settings > Privacy > Export everything** writes meetings, notes, conversations with their files, copied items, projects, glossary, memories and your skills to a new folder where you choose, in Markdown and JSON. Of your knowledge go the list and the texts you wrote: files and folders are yours and stay where they are. Your AI keys never go. There are other ways too:
 
 - **Meetings:** each one that ends becomes a folder with notes, transcript and pictures, in Markdown and PNG, unless you turn it off in Settings > Storage.
 - **Notes:** choose a folder in Settings > Notes and they are kept there as Markdown.

@@ -319,7 +319,8 @@ final class AssistantThread: Identifiable {
 
     private func lastQuestion(_ turn: Turn) -> ComposerDraft {
         ComposerDraft(
-            text: turn.question, images: turn.images, files: turn.files.map { DraftFile(file: $0) }, notes: lastContext.notes, purpose: lastContext.purpose
+            text: turn.question, images: turn.images, files: turn.files.map { DraftFile(file: $0) }, references: turn.references,
+            notes: lastContext.notes, purpose: lastContext.purpose
         )
     }
 
@@ -355,7 +356,8 @@ final class AssistantThread: Identifiable {
         outcome = nil
         isRunning = true
         messages.append(ChatMessage(
-            role: .user, parts: context.images.map(MessagePart.image) + context.files.map(MessagePart.file) + (text.isEmpty ? [] : [.text(text)]),
+            role: .user, parts: context.images.map(MessagePart.image) + context.files.map(MessagePart.file) + context.references.map(MessagePart.reference)
+                + (text.isEmpty ? [] : [.text(text)]),
             createdAt: dependencies.now()
         ))
         redrawLastTurn()

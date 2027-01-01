@@ -63,6 +63,8 @@ struct ProviderClient: Sendable {
             return .ready(detail: nil)
         } catch is AgentError {
             return .needsKey
+        } catch let error as SecretsClosed {
+            return .unavailable(reason: error.localizedDescription)
         } catch {
             return .unavailable(reason: L("Não foi possível ler as Chaves do macOS.", "Could not read the macOS Keychain."))
         }

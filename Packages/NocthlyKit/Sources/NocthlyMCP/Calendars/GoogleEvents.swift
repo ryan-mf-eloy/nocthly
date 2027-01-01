@@ -29,9 +29,11 @@ enum GoogleEvents {
     /// - Parameters:
     ///   - calendar: how the hub knows it. The events take its name, colour and identifiers.
     ///   - canReply: whether the answers in this calendar are those of the person.
+    ///   - isShared: it is of somebody else.
     static func events(
-        _ json: JSONValue, in calendar: CalendarAccount.Item, of accountID: String, canReply: Bool, period: DateInterval, timeZone: TimeZone
+        _ json: JSONValue, in calendar: CalendarAccount.Item, of accountID: String, canReply: Bool, isShared: Bool = false, period: DateInterval, timeZone: TimeZone
     ) -> [CalendarEvent] {
+        let isOnlyBusy = Self.isOnlyBusy(json)
         let items = json["events"]?.arrayValue ?? [], dates = DateReader(timeZone: timeZone)
         // A single occurrence that was moved or changed comes on its own.
         let exceptions = Set(items.compactMap { item -> Occurrence? in
@@ -39,8 +41,9 @@ enum GoogleEvents {
             return Occurrence(series: series, start: start.date)
         })
         return items.flatMap { item -> [CalendarEvent] in
-            guard var event = event(item, dates: dates) else { return [] }
+            guard var event = event(item, dates: dates, isShared: isShared, isOnlyBusy: isOnlyBusy) else { return [] }
             event.calendarName = calendar.name
+            if isShared { event.isShared = true }
             if event.colorHex.isEmpty { event.colorHex = calendar.colorHex }
             event.accountID = accountID
             event.calendarID = calendar.id
@@ -65,6 +68,9 @@ enum GoogleEvents {
         }
     }
 
+    /// Whoever shares it only tells when they are busy.
+    static func isOnlyBusy(_ json: JSONValue) -> Bool { json["accessRole"]?.stringValue == "freeBusyReader" }
+
     private struct Occurrence: Hashable {
         var series: String
         var start: Date
@@ -81,8 +87,11 @@ enum GoogleEvents {
         item["start"]?["timeZone"]?.stringValue.flatMap(TimeZone.init(identifier:))
     }
 
-    private static func event(_ item: JSONValue, dates: DateReader) -> CalendarEvent? {
-        guard let id = item["id"]?.stringValue, item["status"]?.stringValue != "cancelled", let start = dates.read(item["start"]) else { return nil }
+    private static func event(_ item: JSONValue, dates: DateReader, isShared: Bool, isOnlyBusy: Bool) -> CalendarEvent? {
+        guard item["status"]?.stringValue != "cancelled", let start = dates.read(item["start"]),
+              // Of what is private only the hours may come.
+              let id = item["id"]?.stringValue ?? (isShared ? "busy\(Int(start.date.timeIntervalSince1970))" : nil)
+        else { return nil }
         let end = dates.read(item["end"])?.date ?? start.date.addingTimeInterval(start.hasTime ? 3600 : 86_400)
         let people = (item["attendees"]?.arrayValue ?? []).prefix(100)
         let me = people.first { $0["self"]?.boolValue == true }
@@ -90,9 +99,10 @@ enum GoogleEvents {
         let series = item["recurringEventId"]?.stringValue ?? id, location = item.text("location")
         var event = CalendarEvent(
             // The series before the "@", and what is answered after it.
-            id: "\(series)@\(id)", title: item.text("summary").map { String($0.prefix(300)) } ?? L("Sem título", "Untitled"),
+            id: "\(series)@\(id)", title: item.text("summary").map { String($0.prefix(300)) } 
+                ?? (isOnlyBusy || (isShared && item["visibility"]?.stringValue == "private") ? L("Ocupado", "Busy") : L("Sem título", "Untitled")),
             start: start.date, end: max(end, start.date), isAllDay: !start.hasTime,
-            attendees: people.filter { $0["self"]?.boolValue != true && $0["resource"]?.boolValue != true }.prefix(30)
+            attendees: people.filter { (isShared || $0["self"]?.boolValue != true) && $0["resource"]?.boolValue != true }.prefix(30)
                 .compactMap { $0.text("displayName", "email") },
             joinURL: [item["conferenceData"]?["videoEntryPoint"]?["uri"], item["conferenceUrl"]].lazy.compactMap { WebAddress.media($0) }.first
                 ?? MeetingLink.find(in: [item["location"]?.stringValue, item["description"]?.stringValue]),

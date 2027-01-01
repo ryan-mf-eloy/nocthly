@@ -63,12 +63,16 @@ public struct AppSettings: Codable, Hashable, Sendable {
         @Defaulted<NilDefault<String>> public var language: String?
         /// Whatever this says, what comes from outside, such as a meeting or a page, is never kept without asking.
         @Defaulted<FirstCaseDefault<Memory>> public var memory: Memory
+        /// Skills that were turned on or off, by `Skill.id`. One that is not here is on when it is the person's own.
+        @Defaulted<EmptyDictionaryDefault<String, Bool>> public var skills: [String: Bool]
         public init() {}
     }
 
     public struct Calendars: Codable, Hashable, Sendable {
         /// `CalendarAccount.Item.id` of those the person does not want to see.
         @Defaulted<EmptyDefault<[String]>> public var hidden: [String]
+        /// Addresses of calendars shared with a Google account that are not in its own list, by `CalendarAccount.id`.
+        @Defaulted<EmptyDictionaryDefault<String, [String]>> public var added: [String: [String]]
         public init() {}
     }
 
@@ -94,6 +98,8 @@ public struct AppSettings: Codable, Hashable, Sendable {
         /// Days that a finished meeting stays in the app. 0 keeps them forever. The notes made from it and what is in the
         /// person's folder stay.
         @Defaulted<ZeroDefault> public var keepsDays: Int
+        /// How the agenda was last looked at.
+        @Defaulted<FirstCaseDefault<AgendaView>> public var agenda: AgendaView
         public init() {}
     }
 

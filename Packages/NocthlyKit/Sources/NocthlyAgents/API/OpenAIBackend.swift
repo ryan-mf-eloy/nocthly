@@ -124,7 +124,7 @@ enum OpenAIResponses {
                 case .text(let text): text.isEmpty ? nil : ["type": "input_text", "text": .string(text)]
                 case .image(let image): imageItem(image)
                 case .file(let file): fileItem(file, originals[file.id])
-                case .reasoning, .toolCall, .toolResult: nil
+                case .reference, .reasoning, .toolCall, .toolResult: nil
                 }
             }
             return content.isEmpty ? [] : [["role": "user", "content": .array(content)]]
@@ -156,7 +156,7 @@ enum OpenAIResponses {
                     "type": "function_call", "call_id": .string(call.id), "name": .string(call.name),
                     "arguments": .string(call.arguments.jsonString),
                 ])
-            case .text, .image, .file, .toolResult:
+            case .text, .image, .file, .reference, .toolResult:
                 continue
             }
         }

@@ -44,16 +44,17 @@ public actor OwnCalendars: CalendarSources, CalendarConnecting {
     private var isLoaded = false
 
     /// - Parameter openURL: opens the sign-in page in the default browser.
+    /// - Parameter added: `AppSettings.Calendars.added` of an account.
     public init(
         registration: CalendarRegistration, connections: any ConnectionManaging, repository: any CalendarAccountsRepository, secrets: any SecretStore,
-        openURL: @escaping @Sendable (URL) async -> Void
+        openURL: @escaping @Sendable (URL) async -> Void, added: @escaping @Sendable (String) -> [String] = { _ in [] }
     ) {
-        self.init(registration: registration, connections: connections, repository: repository, secrets: secrets, openURL: openURL, send: Web.send)
+        self.init(registration: registration, connections: connections, repository: repository, secrets: secrets, openURL: openURL, added: added, send: Web.send)
     }
 
     init(
         registration: CalendarRegistration, connections: any ConnectionManaging, repository: any CalendarAccountsRepository, secrets: any SecretStore,
-        openURL: @escaping @Sendable (URL) async -> Void, send: @escaping WebSend
+        openURL: @escaping @Sendable (URL) async -> Void, added: @escaping @Sendable (String) -> [String] = { _ in [] }, send: @escaping WebSend
     ) {
         self.registration = registration
         self.connections = connections
@@ -61,7 +62,7 @@ public actor OwnCalendars: CalendarSources, CalendarConnecting {
         self.secrets = secrets
         routes = (registration.google.isEmpty ? [] : [.google]) + (registration.microsoft.isEmpty ? [] : [.outlook])
         microsoft = MicrosoftSignIn(clientID: registration.microsoft, send: send, openURL: openURL)
-        google = GoogleCalendars(connections: connections)
+        google = GoogleCalendars(connections: connections, added: added)
     }
 
     // MARK: Sources
@@ -187,6 +188,11 @@ public actor OwnCalendars: CalendarSources, CalendarConnecting {
             if known == nil { await Task { [connections] in try? await connections.remove(id: config.id) }.value }
             throw error
         }
+    }
+
+    public func check(calendar address: String, of accountID: String) async throws {
+        guard let source = await google.sources().first(where: { $0.id == accountID }) as? GoogleCalendar else { throw CalendarFailure.accountGone }
+        try await source.check(address)
     }
 
     // MARK: Leaving

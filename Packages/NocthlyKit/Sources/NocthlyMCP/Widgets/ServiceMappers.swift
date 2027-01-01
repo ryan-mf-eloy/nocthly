@@ -18,6 +18,7 @@ enum ServiceMappers {
         case "superhuman": MailMapper.gmail(payload, context)
         case "posthog": PostHogMapper.widget(payload, context)
         case "higgsfield": higgsfield(payload, context)
+        case "figma": figma(payload, context)
         case "obsidian": DocumentMapper.obsidian(payload, context)
         default: nil
         }
@@ -46,6 +47,28 @@ enum ServiceMappers {
         }
         let item = plain(json.find("issue", "pull_request", "work_item") ?? json)
         return IssueMapper.key(of: item) == nil ? nil : IssueMapper.page(item, context)
+    }
+
+    /// The frames of a file, page by page. The rest of what Figma says is for the model: of a design, its name and address.
+    private static func figma(_ payload: Payload, _ context: WidgetContext) -> WidgetModel? {
+        guard let json = payload.json else { return nil }
+        if let pages = json["pages"]?.arrayValue {
+            let rows = pages.flatMap { page in
+                (page["frames"]?.arrayValue ?? []).compactMap { frame -> WidgetModel.Row? in
+                    guard let name = frame.text("name") else { return nil }
+                    return .init(
+                        id: frame.text("id") ?? name, title: name, subtitle: pages.count > 1 ? page.text("name") : nil, symbol: "square.dashed",
+                        url: WebAddress.page(frame["url"])
+                    )
+                }
+            }
+            return context.list(rows, title: json.text("name"), url: WebAddress.page(json["url"]), place: json.text("name"))
+        }
+        guard let design = json["design"], let name = design.text("name") else { return nil }
+        let about = WidgetModel.Row(
+            id: design.text("id") ?? name, title: name, subtitle: design.text("size"), symbol: "square.dashed", url: WebAddress.page(json["url"])
+        )
+        return context.list([about], title: json.text("file"), place: json.text("file"))
     }
 
     private static func higgsfield(_ payload: Payload, _ context: WidgetContext) -> WidgetModel? {

@@ -9,6 +9,7 @@ public struct DataEraser: DataErasing {
     private let exporter: MeetingExporter?
     private let connections: (any ConnectionManaging)?
     private let calendars: (any CalendarConnecting)?
+    private let skills: URL?
     private let forgetRecordings: @Sendable () throws -> Void
 
     /// - Parameters:
@@ -16,10 +17,11 @@ public struct DataEraser: DataErasing {
     ///   - exporter: forgets which meetings it wrote to the person's folder. The files there are theirs and stay.
     ///   - connections: disconnects and forgets the secrets of each connection when everything is erased.
     ///   - calendars: the same for the calendars that are not connections.
+    ///   - skills: the folder with those the person wrote or added. The ones of other programs stay.
     ///   - forgetRecordings: removes what a crash left of recordings that never became a file of the person.
     public init(
         database: NocthlyDatabase, mirror: NotesMirror? = nil, exporter: MeetingExporter? = nil,
-        connections: (any ConnectionManaging)? = nil, calendars: (any CalendarConnecting)? = nil,
+        connections: (any ConnectionManaging)? = nil, calendars: (any CalendarConnecting)? = nil, skills: URL? = nil,
         forgetRecordings: @escaping @Sendable () throws -> Void = {}
     ) {
         self.database = database
@@ -27,16 +29,18 @@ public struct DataEraser: DataErasing {
         self.exporter = exporter
         self.connections = connections
         self.calendars = calendars
+        self.skills = skills
         self.forgetRecordings = forgetRecordings
     }
 
     public func count() async throws -> StoredDataCount {
-        try await database.read { db in
+        let skills = skills.flatMap { try? FileManager.default.contentsOfDirectory(atPath: $0.path).filter { !$0.hasPrefix(".") }.count } ?? 0
+        return try await database.read { db in
             func count(_ table: String) throws -> Int { try Int.fetchOne(db, sql: "SELECT count(*) FROM \(table)") ?? 0 }
             return StoredDataCount(
                 conversations: try count("conversation"), meetings: try count("meeting"), notes: try count("note"),
                 captures: try count("capture"), connections: try count("connection") + count("calendar_account"), clips: try count("clip"),
-                projects: try count("project"), terms: try count("term"), memories: try count("memory"), knowledge: try count("knowledge")
+                projects: try count("project"), terms: try count("term"), memories: try count("memory"), knowledge: try count("knowledge"), skills: skills
             )
         }
     }
@@ -109,6 +113,7 @@ public struct DataEraser: DataErasing {
         // A file of these that stays is an orphan, removed on a later launch.
         var files: [URL] = []
         if erasesMeetings { files.append(database.meetingsFolder) }
+        if erasesPersonal, let skills { files.append(skills) }
         if erasesNotes { files.append(NoteAttachments(database: database).folder) }
         if erasesConversations { files.append(database.filesFolder) }
         // A database put aside because it was damaged still has most of its text.

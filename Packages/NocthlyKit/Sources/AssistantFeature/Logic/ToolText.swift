@@ -23,6 +23,7 @@ nonisolated enum ToolText {
         case "reminder_create": L("Criar lembrete", "Create reminder")
         case "screen_capture": L("Ver a tela", "See the screen")
         case "knowledge_search": L("Buscar no conhecimento", "Search knowledge")
+        case "skill_read": L("Usar skill", "Use skill")
         case "memory_save": L("Lembrar", "Remember")
         case "memory_forget": L("Esquecer", "Forget")
         default: nil

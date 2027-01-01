@@ -80,8 +80,11 @@ private struct AccountBlock: View {
                 trouble(CalendarWords.needsSignIn(account) ? L("O login expirou", "The sign-in expired") : problem)
             }
             if !account.calendars.isEmpty {
-                NCalendarPicker(account.calendars, hidden: model.hiddenCalendars) { model.toggle($0) }
+                NCalendarPicker(account.calendars, hidden: model.hiddenCalendars) { model.toggle($0) } onRemove: { model.takeAway($0, from: account) }
                     .padding(.leading, Self.indent)
+            }
+            if account.serviceID == "google-calendar", account.problem == nil {
+                SharedCalendarLine(model: model, account: account, isOpen: model.sharingAccount == account.id).padding(.leading, Self.indent)
             }
         }
         .padding(.bottom, NTheme.Space.s)
@@ -99,6 +102,62 @@ private struct AccountBlock: View {
         }
         .padding(.leading, Self.indent)
         .padding(.bottom, NTheme.Space.xs)
+    }
+}
+
+/// Google keeps some of the calendars that people share to itself: the Mac only gets those ticked on a page of its, and its own
+/// list only has those the person subscribed to.
+private struct SharedCalendarLine: View {
+    let model: ConnectionsModel
+    let account: CalendarAccount
+    let isOpen: Bool
+    @State private var address = ""
+    @State private var problem: String?
+    @State private var isChecking = false
+
+    /// "Sync settings": which calendars Google gives to Apple's.
+    private static let syncPage = URL(string: "https://calendar.google.com/calendar/syncselect")
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: NTheme.Space.xs) {
+            if isOpen {
+                HStack(spacing: NTheme.Space.s) {
+                    NTextField(
+                        L("nome@empresa.com", "name@company.com"), text: $address, error: problem, autofocus: true, onSubmit: add
+                    )
+                    .frame(maxWidth: 300)
+                    .accessibilityLabel(L("Endereço da agenda compartilhada", "Address of the shared calendar"))
+                    if isChecking { NSpinner(size: 13, color: NTheme.textSecondary) } else {
+                        NButton(L("Adicionar", "Add"), size: .small, action: add).disabled(!address.contains("@"))
+                        NButton(L("Cancelar", "Cancel"), kind: .ghost, size: .small) { model.sharingAccount = nil }
+                    }
+                }
+                .transition(.opacity)
+            } else {
+                NButton(L("Falta uma agenda compartilhada?", "Is a shared calendar missing?"), kind: .ghost, size: .small) {
+                    guard account.route == .mac else { return model.sharingAccount = account.id }
+                    if let page = Self.syncPage { model.services.system.open(page) }
+                }
+                .nTooltip(account.route == .mac
+                    ? L("Marque no Google quais agendas ele entrega ao Mac", "Tick in Google which calendars it gives to the Mac")
+                    : L("Adicione pelo endereço de quem compartilha", "Add it by the address of whoever shares it"))
+                .padding(.leading, -10)
+                .transition(.opacity)
+            }
+        }
+        .nAnimation(.control, value: isOpen)
+        .nAnimation(.control, value: problem)
+        .onChange(of: address) { problem = nil }
+    }
+
+    private func add() {
+        guard address.contains("@"), !isChecking else { return }
+        isChecking = true
+        Task {
+            problem = await model.add(calendar: address, to: account)
+            isChecking = false
+            if problem == nil { model.sharingAccount = nil }
+        }
     }
 }
 

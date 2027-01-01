@@ -22,6 +22,8 @@ public struct AppServices: Sendable {
     /// Asks for permissions, one at a time, and knows how each request is going.
     public var permissionCenter: PermissionCenter
     public var secrets: any SecretStore
+    /// Opens the secrets when the Mac wants to ask the person first. `nil` where they are never closed.
+    public var secretsDesk: SecretsDesk?
     public var approvals: any ApprovalQueueing
     public var system: any SystemActions
     public var noteImages: any NoteImageStoring
@@ -45,6 +47,10 @@ public struct AppServices: Sendable {
     public var linkPreviews: (any LinkPreviewing)?
     public var widgetActions: (any WidgetActing)?
     public var calendarDesk: CalendarDesk?
+    /// What the person taught the assistant to do.
+    public var skills: (any SkillsService)?
+    /// The vaults of Obsidian on this Mac.
+    public var vaults: (any VaultFinding)?
 
     public init(
         notes: any NotesRepository, conversations: any ConversationsRepository, meetings: any MeetingsRepository,

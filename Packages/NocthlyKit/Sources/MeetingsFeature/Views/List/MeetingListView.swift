@@ -6,6 +6,7 @@ import SwiftUI
 struct MeetingListView: View {
     let model: MeetingsModel
     @Bindable var list: MeetingListModel
+    private var agenda: AgendaModel { model.agenda }
     @State private var contentHeight: CGFloat = 0
     /// Of the list of projects, while it is open.
     @State private var listHeight: CGFloat = 0
@@ -28,7 +29,10 @@ struct MeetingListView: View {
                 .nAnimation(.control, value: list.isSearching)
         }
         .fitsPanel(model.notch, height: fittingHeight)
-        .onChange(of: list.projectID) { Task { await list.followProject() } }
+        .onChange(of: list.projectID) {
+            agenda.forget()
+            Task { await list.followProject() }
+        }
         .task(id: list.query) { await list.search() }
         .task { await list.followMeetings() }
         .task { await list.followCalendar() }
@@ -39,12 +43,25 @@ struct MeetingListView: View {
     private var content: some View {
         if list.isSearching {
             if let results = list.results { SearchResults(model: model, list: list, results: results).transition(.opacity) }
-        } else if isBlank {
-            FirstMeeting(model: model, list: list).transition(.opacity)
         } else {
-            everything.transition(.opacity)
+            VStack(spacing: 0) {
+                if showsViews { AgendaBar(agenda: agenda, clock: model.clock) }
+                NPages(agenda.span, depth: agenda.depth) { span in
+                    if let span {
+                        AgendaBoard(model: model, span: span)
+                    } else if isBlank {
+                        FirstMeeting(model: model, list: list)
+                    } else {
+                        everything
+                    }
+                }
+            }
+            .transition(.opacity)
         }
     }
+
+    /// Without a calendar and without meetings there are no days to look at.
+    private var showsViews: Bool { list.calendarAccess == .granted || !list.isEmpty && list.phase == .loaded || agenda.span != nil }
 
     private var everything: some View {
         ScrollViewReader { proxy in
@@ -66,9 +83,11 @@ struct MeetingListView: View {
 
     /// A short list does not leave half of the panel empty.
     private var fittingHeight: CGFloat? {
+        let usual = NotchLayout.size(for: .meetings(meeting: nil)).height
+        if !list.isSearching, agenda.span != nil { return agenda.selected == nil ? nil : usual + AgendaBoard.detailHeight }
         guard !list.isSearching, !isBlank, list.phase != .loading, contentHeight > 0 else { return nil }
-        let height = max(contentHeight, listHeight == 0 ? 0 : listHeight + 2 * NTheme.Space.m) + model.notch.headerHeight
-        return height < NotchLayout.size(for: .meetings(meeting: nil)).height ? height : nil
+        let height = max(contentHeight, listHeight == 0 ? 0 : listHeight + 2 * NTheme.Space.m) + model.notch.headerHeight + (showsViews ? AgendaBar.height : 0)
+        return height < usual ? height : nil
     }
 }
 

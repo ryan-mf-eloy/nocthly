@@ -65,10 +65,13 @@ public struct CatalogEntry: Hashable, Identifiable, Sendable {
     public var symbol: String
     /// Other ways to sign in to the same service, each as this entry would be with only that way.
     public var ways: [CatalogEntry]
+    /// It runs on this Mac once for each vault, at ports that the person chooses.
+    public var isPerVault: Bool
 
     public init(
         id: String, name: String, summary: BilingualText, transport: ConnectionTransport, auth: ConnectionAuth,
-        signIn: SignIn, inputs: [Input] = [], steps: [SetupStep] = [], helpURL: URL, symbol: String, ways: [CatalogEntry] = []
+        signIn: SignIn, inputs: [Input] = [], steps: [SetupStep] = [], helpURL: URL, symbol: String, ways: [CatalogEntry] = [],
+        isPerVault: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -81,6 +84,28 @@ public struct CatalogEntry: Hashable, Identifiable, Sendable {
         self.helpURL = helpURL
         self.symbol = symbol
         self.ways = ways
+        self.isPerVault = isPerVault
+    }
+
+    /// Whether this is where the service is. Only the port of one that runs on this Mac can be another.
+    public func isAt(_ other: ConnectionTransport) -> Bool {
+        if transport == other || ways.contains(where: { $0.transport == other }) { return true }
+        guard isPerVault, case .http(let known) = transport, case .http(let url) = other else { return false }
+        return url.port != nil && Self.place(known) == Self.place(url)
+    }
+
+    private static func place(_ url: URL) -> URLComponents? {
+        var place = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        place?.port = nil
+        return place
+    }
+
+    /// The same place with another port.
+    public func transport(port: Int?) -> ConnectionTransport {
+        guard isPerVault, let port, case .http(let url) = transport, var place = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        else { return transport }
+        place.port = port
+        return place.url.map { .http(url: $0) } ?? transport
     }
 
     /// The way a connection signs in, which may be another one than the first.

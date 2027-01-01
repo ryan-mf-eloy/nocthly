@@ -30,6 +30,29 @@ extension ConnectionsModel {
         toast = NToastItem(L("Link copiado. Mande a quem cuida das contas da empresa.", "Link copied. Send it to whoever runs the company's accounts."), symbol: "link")
     }
 
+    // MARK: Calendars that somebody shares
+
+    /// Google only lists the calendars the person subscribed to, and reads the others by their address.
+    /// - Returns: why it could not be added.
+    func add(calendar address: String, to account: CalendarAccount) async -> String? {
+        let address = address.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard let desk = services.calendarDesk, !address.isEmpty else { return nil }
+        guard !account.calendars.contains(where: { $0.id == "\(account.id)/\(address)" }) else { return L("Ela já está aqui.", "It is already here.") }
+        do { try await desk.check(calendar: address, of: account) } catch {
+            return Task.isCancelled ? nil : L("O Google não deixou ler esta agenda. Confira o endereço e se ela foi compartilhada com você.",
+                "Google did not allow reading this calendar. Check the address and whether it was shared with you.")
+        }
+        settings.settings.calendars.added[account.id, default: []].append(address)
+        await desk.readAgain(account)
+        return nil
+    }
+
+    func takeAway(_ calendar: CalendarAccount.Item, from account: CalendarAccount) {
+        settings.settings.calendars.added[account.id]?.removeAll { "\(account.id)/\($0)" == calendar.id }
+        settings.settings.calendars.hidden.removeAll { $0 == calendar.id }
+        Task { await services.calendarDesk?.readAgain(account) }
+    }
+
     // MARK: Leaving
 
     func askToRemove(_ account: CalendarAccount) {
@@ -44,6 +67,7 @@ extension ConnectionsModel {
                 try await desk.remove(account)
                 let ids = Set(account.calendars.map(\.id))
                 if !ids.isDisjoint(with: hiddenCalendars) { settings.settings.calendars.hidden.removeAll(where: ids.contains) }
+                settings.settings.calendars.added[account.id] = nil
             } catch {
                 toast = NToastItem(error.localizedDescription, symbol: "exclamationmark.triangle")
             }

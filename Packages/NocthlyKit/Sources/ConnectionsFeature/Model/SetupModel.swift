@@ -34,6 +34,8 @@ final class SetupModel {
     /// Which of the pages to choose from the person wants.
     var choice = 0
     @ObservationIgnored var onDone: ((UUID) -> Void)?
+    /// For a service that runs once for each vault of this Mac.
+    let vaults: VaultPicker?
     private let connections: any ConnectionManaging
     /// Older attempts have nothing more to say.
     @ObservationIgnored private var attempt = 0
@@ -43,7 +45,8 @@ final class SetupModel {
     @ObservationIgnored private var wasSeen = false
     private let firstStep: Int
 
-    init(form: SetupForm, lender: ConnectionConfig? = nil, connections: any ConnectionManaging) {
+    init(form: SetupForm, lender: ConnectionConfig? = nil, connections: any ConnectionManaging, vaults: VaultPicker? = nil) {
+        self.vaults = vaults
         self.form = form
         self.lender = lender
         self.connections = connections
@@ -56,6 +59,21 @@ final class SetupModel {
 
     /// With an app that serves here already, the browser is all there is.
     func start() { if lender != nil { submit() } }
+
+    /// A vault says its port and its key by itself.
+    func connect(_ vault: LocalVault) {
+        guard let vaults, !isBusy else { return }
+        phase = .filling
+        Task {
+            guard let choice = await vaults.choose(vault), !isBusy else { return }
+            if let connection = choice.connection {
+                form.take(connection)
+                connectionID = connection.id
+            }
+            (form.vault, form.port, form[.token]) = (choice.vault.name, String(choice.port), choice.key)
+            submit()
+        }
+    }
 
     /// The guide after all, for an account that does not take the app of another one.
     func makeApp() {
@@ -93,12 +111,15 @@ final class SetupModel {
     /// The page of the service is open, or the person has the values already.
     func advance(toEnd: Bool = false) { step = toEnd ? steps.count - 1 : min(step + 1, steps.count - 1) }
 
-    var canGoBack: Bool { step > firstStep && !isBusy && lender == nil }
+    var canGoBack: Bool { (step > firstStep || leadsToVaults) && !isBusy && lender == nil }
+
+    /// The key was the other way, and the vaults are still there.
+    private var leadsToVaults: Bool { vaults?.isManual == true && vaults?.vaults?.isEmpty == false }
 
     /// - Returns: whether there was a page before this one.
     func goBack() -> Bool {
         guard canGoBack else { return false }
-        step -= 1
+        if step > firstStep { step -= 1 } else { vaults?.isManual = false }
         return true
     }
 

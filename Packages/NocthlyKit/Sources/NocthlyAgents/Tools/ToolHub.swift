@@ -137,7 +137,8 @@ public final class ToolHub: ToolProvider {
                 if !MemoryRules.tools.contains(Self.target(of: call).name) { turns[id]?.scope.hasOnlyTheirWords = false }
             }
         }
-        var marked = UntrustedText.wrap(result, source: Self.target(of: call).name)
+        let name = Self.target(of: call).name
+        var marked = SkillTool.isTrusted(result, of: name) ? result : UntrustedText.wrap(result, source: name)
         // The agents hand this to the model in place of the text, without its markers and its size limit.
         marked.structured = nil
         marked.meta = nil

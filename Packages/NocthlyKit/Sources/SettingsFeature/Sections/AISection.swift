@@ -10,6 +10,7 @@ struct AISection: View {
     var body: some View {
         SettingsPage {
             VStack(alignment: .leading, spacing: NTheme.Space.xs) {
+                NSecretsNote(model.services.secretsDesk)
                 SettingsLines {
                     ForEach(providers.families) { ProviderRow(family: $0, model: model).setting($0.setting) }
                 }
@@ -26,7 +27,7 @@ struct AISection: View {
                 .setting(.otherModels)
             }
         }
-        .task { await providers.load() }
+        .task(id: model.services.secretsDesk?.isClosed) { await providers.load() }
         .task(id: providers.signingIn) { await providers.followSignIn() }
         .modifier(KeyRemoval(providers: providers))
     }

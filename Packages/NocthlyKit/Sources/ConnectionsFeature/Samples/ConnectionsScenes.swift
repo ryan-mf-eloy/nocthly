@@ -24,6 +24,7 @@ public enum ConnectionsScenes {
                 model.tab = .connected
             },
             scene("offline", SampleConnections(SampleStates.offline), height: 304),
+            scene("secrets-closed", SampleConnections(SampleStates.secretsClosed), height: 300, change: { $0.secretsDesk = .closed }),
         ]
     }
 
@@ -97,7 +98,20 @@ public enum ConnectionsScenes {
             guide("setup-slack", "slack"),
             guide("setup-google", "google-calendar"),
             guide("setup-obsidian", "obsidian"),
+            guide("setup-vaults", "obsidian", [SampleStates.vault], height: 300, vaults: SampleVaults()),
+            guide("setup-vaults-port", "obsidian", [SampleStates.vault], height: 340, vaults: SampleVaults()) { setup in
+                setup.connect(SampleVaults.list[1])
+            },
+            guide("setup-vaults-key", "obsidian", [SampleStates.vault], height: 300, vaults: SampleVaults()) { setup in
+                setup.vaults?.isManual = true
+                setup.advance()
+            },
             // Two ways into one service, and the first is a click when this copy came with its own app.
+            guide("setup-figma", "figma"),
+            guide("setup-figma-app", "figma") { setup in
+                if let way = setup.otherWays.first { setup.use(way) }
+                setup.advance()
+            },
             guide("setup-github", "github"),
             guide("setup-github-fields", "github") { $0.advance() },
             guide("setup-github-shipped", SampleCatalog.gitHub(shipped: true)),
@@ -222,6 +236,8 @@ public enum ConnectionsScenes {
                 $0.services.calendarDesk?.signIn(.google)
             },
             calendars("calendars-trouble", SampleCalendars(accounts: SampleCalendars.expired), height: 448),
+            calendars("calendars-shared", SampleCalendars(accounts: SampleCalendars.shared), height: 250),
+            calendars("calendars-shared-adding", SampleCalendars(accounts: SampleCalendars.shared), height: 260) { $0.sharingAccount = "google" },
             calendars("calendars-remove", height: 418) { $0.askToRemove(DemoData.calendars[1]) },
         ]
     }
@@ -260,16 +276,17 @@ public enum ConnectionsScenes {
 
     private static func guide(
         _ name: String, _ service: String, _ states: [ConnectionState] = [], answer: ConnectionStatus = .connecting, clipboard: String? = nil, height: CGFloat = 272,
-        prepare: @escaping (SetupModel) -> Void = { _ in }
+        vaults: SampleVaults? = nil, prepare: @escaping (SetupModel) -> Void = { _ in }
     ) -> SnapshotScene {
-        guide(name, SampleCatalog.entry(service), states, answer: answer, clipboard: clipboard, height: height, prepare: prepare)
+        guide(name, SampleCatalog.entry(service), states, answer: answer, clipboard: clipboard, height: height, vaults: vaults, prepare: prepare)
     }
 
     private static func guide(
         _ name: String, _ service: CatalogEntry, _ states: [ConnectionState] = [], answer: ConnectionStatus = .connecting, clipboard: String? = nil, height: CGFloat = 272,
+        vaults: SampleVaults? = nil,
         prepare: @escaping (SetupModel) -> Void = { _ in }
     ) -> SnapshotScene {
-        scene(name, SampleConnections(states, answer: answer), clipboard: clipboard, height: height) { model in
+        scene(name, SampleConnections(states, answer: answer), clipboard: clipboard, height: height, change: { $0.vaults = vaults }) { model in
             model.apply(states)
             model.open(service)
             guard let setup = model.setup else { return }

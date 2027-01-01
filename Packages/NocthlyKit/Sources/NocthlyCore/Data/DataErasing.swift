@@ -21,10 +21,11 @@ public struct StoredDataCount: Hashable, Sendable {
     public var memories: Int
     /// Files, folders and texts the assistant looks things up in. The files themselves are never erased.
     public var knowledge: Int
+    public var skills: Int
 
     public init(
         conversations: Int = 0, meetings: Int = 0, notes: Int = 0, captures: Int = 0, connections: Int = 0, clips: Int = 0, projects: Int = 0,
-        terms: Int = 0, memories: Int = 0, knowledge: Int = 0
+        terms: Int = 0, memories: Int = 0, knowledge: Int = 0, skills: Int = 0
     ) {
         self.conversations = conversations
         self.meetings = meetings
@@ -36,6 +37,7 @@ public struct StoredDataCount: Hashable, Sendable {
         self.terms = terms
         self.memories = memories
         self.knowledge = knowledge
+        self.skills = skills
     }
 
     public subscript(scope: DataScope) -> Int {
@@ -44,8 +46,8 @@ public struct StoredDataCount: Hashable, Sendable {
         case .meetings: meetings
         case .notes: notes
         case .clips: clips
-        case .personal: terms + memories + knowledge
-        case .everything: conversations + meetings + notes + captures + connections + clips + projects + terms + memories + knowledge
+        case .personal: terms + memories + knowledge + skills
+        case .everything: conversations + meetings + notes + captures + connections + clips + projects + terms + memories + knowledge + skills
         }
     }
 }

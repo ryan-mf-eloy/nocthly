@@ -140,12 +140,60 @@ import Testing
         await model.finishSaving()
     }
 
-    /// Whatever has the notes on this Mac is one, and its address is the same.
-    @Test func whatIsOnThisMacIsNotAddedTwice() {
-        let model = makeModel(SampleConnections([SampleStates.obsidian]))
+    @Test func eachVaultIsAConnection() async throws {
+        let connections = SampleConnections([SampleStates.vault])
+        let model = makeModel(connections, vaults: SampleVaults(port: 27125))
         model.open(SampleCatalog.entry("obsidian"))
-        #expect(model.page == .detail(SampleStates.obsidian.id) && model.states?.count == 1)
-        #expect(model.groups.first.map(model.canOpen) == false)
+        let setup = try #require(model.setup)
+        setup.connect(SampleVaults.list[1])
+        await settle(model, connections) { setup.phase == .done }
+        let saved = try #require(connections.saved.first)
+        #expect(saved.config.transport == .http(url: SampleCatalog.url("https://127.0.0.1:27125/mcp/")))
+        #expect(saved.config.account == SampleVaults.list[1].name && saved.secret == String(repeating: "1b", count: 32))
+        #expect(model.groups.map(\.accounts.count) == [2])
+    }
+
+    @Test func aVaultAtTheSamePortSaysWhichOneIsFree() async throws {
+        let connections = SampleConnections([SampleStates.vault])
+        let model = makeModel(connections, vaults: SampleVaults())
+        model.open(SampleCatalog.entry("obsidian"))
+        let setup = try #require(model.setup), picker = try #require(setup.vaults)
+        await picker.look()
+        setup.connect(SampleVaults.list[1])
+        await settle(model, connections) { picker.notice != nil }
+        #expect(picker.notice == .samePort(SampleVaults.list[1], free: 27125))
+        setup.connect(SampleVaults.list[2])
+        await settle(model, connections) { picker.notice == .noPlugin(SampleVaults.list[2]) }
+        #expect(connections.saved.isEmpty)
+    }
+
+    /// The one connected before vaults had names gets its name, not a twin.
+    @Test func theFirstVaultKeepsItsConnection() async throws {
+        let connections = SampleConnections([SampleStates.obsidian])
+        let model = makeModel(connections, vaults: SampleVaults(port: 27125))
+        model.open(SampleCatalog.entry("obsidian"))
+        let setup = try #require(model.setup)
+        await setup.vaults?.look()
+        setup.connect(SampleVaults.list[0])
+        await settle(model, connections) { !connections.saved.isEmpty }
+        #expect(connections.saved.map(\.id) == [SampleStates.obsidian.id])
+        #expect(connections.saved.first?.config.account == SampleVaults.list[0].name)
+    }
+
+    @Test func theKeyIsTheOtherWay() async throws {
+        let connections = SampleConnections()
+        let model = makeModel(connections, vaults: SampleVaults())
+        model.open(SampleCatalog.entry("obsidian"))
+        let setup = try #require(model.setup), picker = try #require(setup.vaults)
+        await picker.look()
+        picker.isManual = true
+        model.goBack()
+        #expect(picker.isShown && model.page != .list)
+        picker.isManual = true
+        setup.form.port = "27130"
+        setup.paste = String(repeating: "0f", count: 32)
+        await settle(model, connections) { !connections.saved.isEmpty }
+        #expect(connections.saved.first?.config.transport == .http(url: SampleCatalog.url("https://127.0.0.1:27130/mcp/")))
     }
 
     @Test func theSameAccountTwiceIsSaidAndNothingIsLeftBehind() async throws {

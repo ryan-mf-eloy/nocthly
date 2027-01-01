@@ -84,6 +84,8 @@ final class ConnectionsModel {
     var isAsking = false
     /// The account of the agenda that the question is about.
     var leavingAccount: CalendarAccount?
+    /// The account that is getting a calendar by its address.
+    var sharingAccount: CalendarAccount.ID?
 
     /// Connections made now that never worked yet. Giving up on one leaves nothing behind.
     private(set) var fresh: Set<UUID> = []
@@ -203,7 +205,7 @@ final class ConnectionsModel {
 
     /// The service of a connection, only when it really goes to the address in the catalogue.
     func service(of config: ConnectionConfig) -> CatalogEntry? {
-        entry(config.catalogID).flatMap { $0.transport == config.transport ? $0 : nil }
+        entry(config.catalogID).flatMap { $0.isAt(config.transport) ? $0 : nil }
     }
 
     /// What to call each account of the services that have more than one.
@@ -363,7 +365,7 @@ final class ConnectionsModel {
             }
             guard var connection = form.build() else { return }
             connection.config.id = pasteID
-            connection.config.catalogID = catalog.first { $0.transport == connection.config.transport }?.id
+            connection.config.catalogID = catalog.first { $0.isAt(connection.config.transport) }?.id
             clearPaste()
             add(connection)
         case .servers(let found):
@@ -409,7 +411,8 @@ final class ConnectionsModel {
 
     private func begin(_ form: SetupForm) {
         let setup = SetupModel(
-            form: form, lender: form.existing == nil ? lender(to: form.entry) : nil, connections: services.connections
+            form: form, lender: form.existing == nil ? lender(to: form.entry) : nil, connections: services.connections,
+            vaults: form.entry.isPerVault ? services.vaults.map { VaultPicker($0, connected: accounts(of: form.entry).map(\.config)) } : nil
         )
         setup.onDone = { [weak self] id in
             Task { [weak self] in

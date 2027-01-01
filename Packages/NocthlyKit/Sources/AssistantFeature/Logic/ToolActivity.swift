@@ -110,6 +110,7 @@ nonisolated struct ToolCatalog: Sendable {
         case "reminder": ToolService(name: L("Lembretes", "Reminders"), iconID: "reminders")
         case "screen": ToolService(name: L("Tela", "Screen"), iconID: "captures")
         case "knowledge": ToolService(name: L("Conhecimento", "Knowledge"), iconID: "knowledge")
+        case "skill": ToolService(name: L("Skills", "Skills"), iconID: "skills")
         case "memory": ToolService(name: L("Memória", "Memory"), iconID: "memory")
         // From a service that is no longer connected.
         default: ToolService(name: ToolText.humanized(String(name.prefix { $0 != "_" })))

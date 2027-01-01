@@ -47,13 +47,14 @@ public struct NSegmented<Value: Hashable>: View {
         } label: {
             HStack(spacing: 6) {
                 if let symbol = option.symbol { Image(systemName: symbol).font(NTheme.Fonts.symbol(12)) }
-                Text(option.title).lineLimit(1)
+                // A long name takes from the others, instead of being cut.
+                Text(option.title).lineLimit(1).fixedSize(horizontal: fillsWidth, vertical: false)
             }
             .nText(.label)
         } surface: { content, state in
             content
                 .foregroundStyle(isSelected || state.isHovered ? NTheme.textPrimary : NTheme.textSecondary)
-                .padding(.horizontal, 12)
+                .padding(.horizontal, fillsWidth ? 8 : 12)
                 // The two points around it are part of the target too.
                 .frame(maxWidth: fillsWidth ? .infinity : nil, minHeight: 24)
                 .background {
