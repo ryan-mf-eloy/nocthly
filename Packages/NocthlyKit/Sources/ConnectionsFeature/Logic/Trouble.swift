@@ -30,6 +30,7 @@ nonisolated enum Trouble: Hashable {
         ("Não encontrei o comando", "was not found on this Mac", { .other(L("comando não encontrado", "command not found")) }),
         ("iniciar o comando", "could not be started", { .other(L("o programa não abriu", "the program did not open")) }),
         ("Sem conexão com a internet", "No internet connection", { .offline }),
+        ("As Chaves do Mac estão fechadas", "Keychain is closed", { .other(L("esperando a sua senha", "waiting for your password")) }),
         ("recusou a chave", "refused the key", { .key }),
         ("Falta a chave", "key is missing", { .key }),
         ("Confira o ID e o segredo", "Check the client ID and secret", { .key }),

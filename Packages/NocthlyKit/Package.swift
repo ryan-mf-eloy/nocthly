@@ -104,6 +104,8 @@ targets += [
         dependencies: [core, design, demo, "NocthlyNotch", "NocthlyAppViews", "NocthlyEditor", "NocthlyShell"] + features.map { .init(stringLiteral: $0) },
         swiftSettings: mainActor
     ),
+    // Tries the Keychain of a real Mac. See scripts/ci-keychain.sh.
+    .executableTarget(name: "nocthly-keys", dependencies: [core, "NocthlySystem"], swiftSettings: strict),
     .executableTarget(name: "nocthly-hear", dependencies: [core, "NocthlyAudio"], swiftSettings: strict),
     tests("NocthlyDesign"),
     tests("NocthlyNotch"),

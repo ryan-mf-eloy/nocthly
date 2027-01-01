@@ -10,6 +10,12 @@ Para cada item, anote **ok**, **falhou** (com o que apareceu) ou **não testei**
 2. Baixado do CI, o app não é notarizado. Abra uma vez, depois vá em Ajustes do Sistema > Privacidade e Segurança > **Abrir Mesmo Assim**.
 3. Para as permissões não serem pedidas de novo a cada versão, assine com um certificado seu: `scripts/make-signing-cert.sh` explica e cria um.
 
+### Chaves
+
+- [ ] Com chaves ou conexões salvas pela versão anterior, abra esta: se o Mac precisar perguntar, o notch avisa antes, com **Continuar**. Aparece uma janela só.
+- [ ] Responda com **Permitir**. Feche o app, abra de novo, use o assistente e as conexões: nenhuma janela.
+- [ ] Na próxima versão, negue: nada pergunta de novo, e Ajustes > Inteligência e Conexões mostram **Continuar**. Apertar e aceitar traz tudo de volta.
+
 ## 1. Notch (5 min)
 
 - [ ] Fechado, não dá para distinguir o app do notch: sem borda, sem sombra, sem linha cinza embaixo.

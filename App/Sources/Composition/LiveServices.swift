@@ -36,6 +36,7 @@ final class LiveServices {
     private let settings: SettingsStore
     private let network = NWPathMonitor()
     private var isOnline = true
+    private var secretsTask: Task<Void, Never>?
     private var settingsTask: Task<Void, Never>?
     private var foldersTask: Task<Void, Never>?
 
@@ -58,7 +59,7 @@ final class LiveServices {
         let notes = NoteStore(database: database), conversations = ConversationStore(database: database)
         let projects = ProjectStore(database: database)
         let meetingStore = MeetingStore(database: database)
-        let secrets = KeychainSecretStore(), approvals = ApprovalQueue()
+        let secrets = SecretVault(KeychainDrawer()), approvals = ApprovalQueue()
         let attachments = NoteAttachments(database: database)
         let files = FileReader(speech: FileTranscriber(settings: settings.reader)), conversationFiles = AttachmentStore(database: database)
         let glossary = GlossaryStore(database: database), memories = MemoryStore(database: database)
@@ -192,6 +193,7 @@ final class LiveServices {
         )
         services.linkPreviews = LinkPreviewer(previews: clips, settings: settings)
         services.permissionCenter = permissionCenter
+        services.secretsDesk = SecretsDesk(secrets)
         services.files = files
         services.attachments = conversationFiles
         services.widgetActions = WidgetActions(
@@ -250,6 +252,12 @@ final class LiveServices {
 
     /// Everything here may take a while and none of it delays the notch.
     func start() {
+        let desk = services.secretsDesk
+        desk?.onOpen = { [weak self] in
+            self?.reconnect()
+            Task { await self?.services.calendar.refresh() }
+        }
+        secretsTask = Task { await desk?.follow() }
         // It tries again before each answer that needs it, and only then is a failure worth telling.
         try? bridge.start()
         Task { [connections] in try? await connections.start() }
@@ -332,6 +340,7 @@ final class LiveServices {
     /// Saves what is open. The caller limits how long it waits.
     func shutdown() async {
         settingsTask?.cancel()
+        secretsTask?.cancel()
         network.cancel()
         clipboard.stop()
         await withTaskGroup(of: Void.self) { [assistant, meetings, media, programs, connections, mirror, exporter, capture] group in

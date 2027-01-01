@@ -24,6 +24,7 @@ public enum ConnectionsScenes {
                 model.tab = .connected
             },
             scene("offline", SampleConnections(SampleStates.offline), height: 304),
+            scene("secrets-closed", SampleConnections(SampleStates.secretsClosed), height: 300, change: { $0.secretsDesk = .closed }),
         ]
     }
 

@@ -22,6 +22,8 @@ public struct AppServices: Sendable {
     /// Asks for permissions, one at a time, and knows how each request is going.
     public var permissionCenter: PermissionCenter
     public var secrets: any SecretStore
+    /// Opens the secrets when the Mac wants to ask the person first. `nil` where they are never closed.
+    public var secretsDesk: SecretsDesk?
     public var approvals: any ApprovalQueueing
     public var system: any SystemActions
     public var noteImages: any NoteImageStoring

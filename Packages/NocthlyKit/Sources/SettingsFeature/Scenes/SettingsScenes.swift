@@ -145,6 +145,15 @@ public enum SettingsScenes {
                     ))),
                 ]
             },
+            scene("ai-secrets-closed", .ai) { services in
+                services.secretsDesk = .closed
+                services.backends = [
+                    DemoBackend(id: .anthropicAPI, state: .unavailable(reason: SecretsClosed().localizedDescription)),
+                    DemoBackend(id: .openAIAPI, state: .unavailable(reason: SecretsClosed().localizedDescription)),
+                    DemoBackend(id: .geminiAPI, state: .unavailable(reason: SecretsClosed().localizedDescription)),
+                    DemoBackend(id: .appleOnDevice, state: .ready(detail: nil)),
+                ]
+            },
             scene("ai-key", .ai) { _ in } prepare: { $0.providers.edit(.geminiAPI) },
             scene("ai-key-wrong", .ai) { _ in } prepare: { model in
                 model.providers.edit(.anthropicAPI)

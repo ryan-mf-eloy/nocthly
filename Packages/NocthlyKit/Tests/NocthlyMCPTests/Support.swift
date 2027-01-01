@@ -98,14 +98,14 @@ struct Harness {
     init(
         _ configs: [ConnectionConfig] = [], opener: LinkOpener, approval: ApprovalDecision = .allowOnce,
         reserved: Set<String> = [], attempts: Int = 5, accepts: Bool = true, repository: MemoryConnections? = nil,
-        secrets: InMemorySecretStore = InMemorySecretStore(), registration: ServiceRegistration = .init(), openURL: @escaping @Sendable (URL) async -> Void = { _ in }
+        secrets: InMemorySecretStore = InMemorySecretStore(), keychain: (any SecretStore)? = nil, registration: ServiceRegistration = .init(), openURL: @escaping @Sendable (URL) async -> Void = { _ in }
     ) {
         let repository = repository ?? MemoryConnections(configs)
         self.repository = repository
         self.secrets = secrets
         approvals = Approvals(approval)
         manager = ConnectionManager(
-            repository: repository, secrets: secrets, approvals: approvals, reservedToolNames: reserved, registration: registration,
+            repository: repository, secrets: keychain ?? secrets, approvals: approvals, reservedToolNames: reserved, registration: registration,
             confirmCertificate: { _ in accepts }, openURL: openURL, opener: opener,
             retry: .init(attempts: attempts, delay: { _ in .milliseconds(1) })
         )

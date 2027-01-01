@@ -179,7 +179,7 @@ Texto de reuniões, ferramentas, web e tela é tratado como não confiável: nun
 
 Precisa do macOS 26 ou mais recente, em Apple silicon. Em um Mac sem notch, ele desenha uma pílula no lugar.
 
-Ainda não há versão publicada. Baixe o app da última [execução do CI](https://github.com/ryan-mf-eloy/nocthly/actions/workflows/ci.yml) (artefato `app`, precisa de uma conta no GitHub) ou compile. Ele não é notarizado: na primeira vez, vá em Ajustes do Sistema > Privacidade e Segurança e escolha **Abrir Mesmo Assim**.
+Ainda não há versão publicada. Baixe o app da última [execução do CI](https://github.com/ryan-mf-eloy/nocthly/actions/workflows/ci.yml) (artefato `app`, precisa de uma conta no GitHub) ou compile. Ele não é notarizado: na primeira vez, vá em Ajustes do Sistema > Privacidade e Segurança e escolha **Abrir Mesmo Assim**. Depois de uma atualização, o macOS pede a sua senha uma vez antes de dar as suas chaves à versão nova; o Nocthly avisa antes.
 
 <p align="center"><img src="docs/assets/screenshots/welcome.webp" width="640" alt="Primeiro uso"></p>
 

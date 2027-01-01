@@ -23,6 +23,7 @@ public enum ShellScenes {
             scene("shell-settings", .expanded(.settings(.general)), height: 590),
             scene("shell-notice", .expanded(.notes(note: nil)), height: 590, notice: approval),
             scene("shell-peek-answer", .peek(called), height: 280),
+            scene("shell-peek-secrets", .peek(AlertCenter.secretsPeek()), height: 200),
             scene("shell-peek-approval", .peek(approval), height: 200),
             scene("shell-peek-call", .peek(meeting("us.zoom.xos", "Zoom")), height: 200),
             scene("shell-peek-call-app", .peek(meeting("com.apple.FaceTime", "FaceTime")), height: 200),

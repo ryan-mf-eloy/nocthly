@@ -12,6 +12,7 @@ struct ConnectionsListPage: View {
             NScroll {
                 VStack(alignment: .leading, spacing: 0) {
                     if !model.isSearching { tabs.transition(.opacity) }
+                    NSecretsNote(model.services.secretsDesk)
                     if model.states != nil { content }
                 }
                 .padding(.horizontal, NTheme.Space.inset)

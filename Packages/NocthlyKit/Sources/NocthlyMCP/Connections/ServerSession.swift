@@ -203,6 +203,8 @@ struct ConnectionFailure: Sendable {
             default:
                 return L("O servidor respondeu com o erro \(error.statusCode).", "The server answered with error \(error.statusCode).")
             }
+        case is SecretsClosed:
+            return error.localizedDescription
         case is RequestTimeoutError:
             return L("O servidor não respondeu a tempo.", "The server did not answer in time.")
         case let error as OAuthAuthorizationError:

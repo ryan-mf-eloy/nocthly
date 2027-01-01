@@ -28,7 +28,16 @@ De fábrica, nenhum áudio sai do Mac. O que a pessoa dita em um campo nunca sai
 
 ## Segredos
 
-Keychain de início de sessão da pessoa, item genérico com serviço `app.nocthly`. Nunca em ajustes, logs, linha de comando ou erros. Chaves não vão para o ambiente dos CLIs.
+Keychain de início de sessão da pessoa, **um item só** com serviço `app.nocthly`, lido uma vez e mantido na memória enquanto o app está aberto (`SecretVault` no Core, `KeychainDrawer` no `NocthlySystem`).
+
+- **Por que um só:** sem a assinatura da Apple, cada versão é outro app para o macOS, que pergunta à pessoa antes de dar o que a anterior guardou. Ele pergunta por item e por leitura.
+- **Quem abre a janela do Mac:** só `SecretVault.open()`, do botão "Continuar" (aviso no notch, Ajustes > Inteligência e Conexões). Qualquer outra leitura falha na hora com `SecretsClosed`, sem janela e sem segurar ninguém.
+- **Depois do sim,** o conteúdo passa para um item novo, desta versão, e o antigo só sai quando o novo existe. Por isso "Permitir" basta.
+- **Depois do não,** nada é perguntado de novo sozinho, e nada é escrito: gravar sem ter lido apagaria o resto.
+- **Itens de antes do cofre,** um por segredo: entram se o Mac os der sem perguntar. Senão ficam onde estão, e saem quando a pessoa entra de novo ou remove a conexão.
+- `scripts/ci-keychain.sh` confere isso com duas assinaturas no Mac do CI.
+
+Nunca em ajustes, logs, linha de comando ou erros. Chaves não vão para o ambiente dos CLIs.
 
 As chaves ficam cifradas com a senha da conta, mas **não ficam presas a este Mac**: backups e o Assistente de Migração levam o arquivo do keychain junto. Prender ao Mac exige o keychain de proteção de dados, que o macOS só abre para apps com perfil de provisionamento da Apple, e o Nocthly é distribuído sem um.
 

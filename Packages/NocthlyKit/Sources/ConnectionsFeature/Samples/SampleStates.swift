@@ -118,6 +118,15 @@ nonisolated enum SampleStates {
         }
     }
 
+    /// The Mac has to ask the person before it gives what each of them needs.
+    static var secretsClosed: [ConnectionState] {
+        [notion, granola, linear, files].map { state in
+            var state = state
+            state.status = .failed(message: SecretsClosed().localizedDescription)
+            return state
+        }
+    }
+
     /// All of them, two with a tool that no longer asks.
     static var allowing: [ConnectionState] {
         all.map { state in

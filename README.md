@@ -179,7 +179,7 @@ Text from meetings, tools, the web and the screen is treated as untrusted: it ca
 
 Needs macOS 26 or later on Apple silicon. On a Mac without a notch it draws a pill in its place.
 
-There is no release yet. Download the app from the latest [CI run](https://github.com/ryan-mf-eloy/nocthly/actions/workflows/ci.yml) (artifact `app`, needs a GitHub account) or build it. It is not notarized, so the first time open System Settings > Privacy & Security and choose **Open Anyway**.
+There is no release yet. Download the app from the latest [CI run](https://github.com/ryan-mf-eloy/nocthly/actions/workflows/ci.yml) (artifact `app`, needs a GitHub account) or build it. It is not notarized, so the first time open System Settings > Privacy & Security and choose **Open Anyway**. After an update, macOS asks for your password once before it gives the new version your keys; Nocthly tells you before.
 
 <p align="center"><img src="docs/assets/screenshots/welcome.webp" width="640" alt="First run"></p>
 

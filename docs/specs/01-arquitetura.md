@@ -25,7 +25,7 @@ Só macOS
   NocthlyEditor     editor Markdown (TextKit 2)
   NocthlyCapture    ScreenCaptureKit, Vision, anotação
   NocthlyAudio      microfone, áudio do sistema, SpeechAnalyzer, detector de chamadas
-  NocthlySystem     Keychain, EventKit, permissões, item de login, busca de versão nova
+  NocthlySystem     Chaves do Mac (`KeychainDrawer`), EventKit, permissões, item de login, busca de versão nova
   HomeFeature, AssistantFeature, MeetingsFeature, NotesFeature,
   CaptureFeature, ConnectionsFeature, SettingsFeature, ClipboardFeature,
   PlayerFeature, ProjectsFeature

@@ -17,7 +17,7 @@ Tudo fica no seu Mac, na sua pasta de usuário.
 | Seus ajustes, com o seu nome, como te chamam, o que você faz, as suas preferências e instruções ao assistente, e os apps cujas chamadas você silenciou | `settings.json`, na mesma pasta |
 | Capturas e gravações, e uma cópia de cada reunião em arquivos | A pasta que você escolheu. `~/Pictures/Nocthly`, se não mudar |
 | Uma cópia própria das conversas respondidas por um programa de linha de comando (`claude`, `codex` ou `agy`), como quando você o usa no Terminal | A pasta desse programa. O Nocthly não a lê nem apaga |
-| Chaves dos serviços de IA e de transcrição, o acesso às suas conexões e agendas | As Chaves do Mac, em `app.nocthly` |
+| Chaves dos serviços de IA e de transcrição, o acesso às suas conexões e agendas | As Chaves do Mac, em um item só, `app.nocthly`. Ficam na memória enquanto o app está aberto |
 
 - Só o seu usuário lê o banco e a pasta em que ele está. O Nocthly não os cifra: quem cifra o disco é o FileVault, nos Ajustes do Sistema.
 - Os backups do Mac os incluem, e as Chaves também.

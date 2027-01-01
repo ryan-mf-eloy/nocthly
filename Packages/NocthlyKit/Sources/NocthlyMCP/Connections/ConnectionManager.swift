@@ -433,7 +433,8 @@ public actor ConnectionManager: ConnectionManaging {
                 failure = ConnectionFailure(error)
             }
             failures += 1
-            guard failure.canRetry, failures < attempts else { return fail(id, failure) }
+            // Only the person can open the Keychain, and then `retryFailed` comes.
+            guard failure.canRetry, failures < attempts, !(failure.error is SecretsClosed) else { return fail(id, failure) }
             set(id, .connecting)
             try? await Task.sleep(for: retry.delay(failures))
         }

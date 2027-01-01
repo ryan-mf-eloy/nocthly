@@ -37,6 +37,10 @@ bin=$(swift build --package-path Packages/NocthlyKit --show-bin-path)
 echo "::group::From the voice to the text"
 "$bin/nocthly-hear" </dev/null 2>&1 | tee artifacts/logs/hearing.log
 echo "::endgroup::"
+echo "::group::The Keychain and another version"
+scripts/ci-keychain.sh "$bin/nocthly-keys" 2>&1 | tee artifacts/logs/keychain.log
+keychain=${PIPESTATUS[0]}
+echo "::endgroup::"
 mkdir -p build && swiftc -O scripts/ci-screen.swift -o build/ci-screen && build/ci-screen scale 2
 watch 'nocthly-snapshots' 900 "Drawing the screens"
 NOCTHLY_SNAPSHOTS_ON_SCREEN=1 "$bin/nocthly-snapshots" artifacts/snapshots 2>&1 | tee artifacts/logs/snapshots.log | grep -vE '^rendered' | tail -20
@@ -47,4 +51,4 @@ scenes=$(node scripts/readme-shots.mjs --scenes </dev/null)
 watch 'nocthly-snapshots' 300 "Drawing the pictures of the README"
 NOCTHLY_SNAPSHOTS_SCALE=2 "$bin/nocthly-snapshots" artifacts/readme "$scenes" 2>&1 | tee artifacts/logs/readme.log | grep -vE '^rendered' | tail -20
 unwatch
-[ "$tests" -eq 0 ] && [ "$snapshots" -eq 0 ]
+[ "$tests" -eq 0 ] && [ "$snapshots" -eq 0 ] && [ "$keychain" -eq 0 ]

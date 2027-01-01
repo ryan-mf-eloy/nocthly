@@ -17,7 +17,7 @@ Everything is on your Mac, in your user folder.
 | Your settings, including your name, the names people call you, what you do, your preferences and instructions to the assistant, and the apps whose calls you muted | `settings.json`, in the same folder |
 | Screenshots and recordings, and a copy of each meeting as files | The folder you chose. `~/Pictures/Nocthly` unless you change it |
 | A copy of its own of the conversations answered by a command-line app (`claude`, `codex` or `agy`), as when you use it in the Terminal | The folder of that app. Nocthly does not read it or erase it |
-| Keys of the AI and transcription services, access to your connections and calendars | The Keychain of your Mac, under `app.nocthly` |
+| Keys of the AI and transcription services, access to your connections and calendars | The Keychain of your Mac, in a single item, `app.nocthly`. They stay in memory while the app is open |
 
 - The database and the folder it is in are readable only by your user. Nocthly does not encrypt them: FileVault, in System Settings, encrypts the disk.
 - Backups of your Mac include them, and the Keychain.
