@@ -37,6 +37,7 @@ final class MeetingsModel {
     }
     private(set) var live: LiveMeetingModel?
     let list: MeetingListModel
+    let agenda: AgendaModel
 
     /// What was deleted waits for this to leave, so that its button can still undo.
     var toast: NToastItem? {
@@ -69,6 +70,7 @@ final class MeetingsModel {
         self.opensRunningMeeting = opensRunningMeeting
         self.accountName = accountName
         list = MeetingListModel(services: services, clock: clock)
+        agenda = AgendaModel(services: services, settings: settings, clock: clock)
     }
 
     // MARK: Following

@@ -6,9 +6,27 @@ import SwiftUI
 
 /// Every state of the meetings area at its real size, with a fixed clock.
 public enum MeetingsScenes {
-    public static func all() -> [SnapshotScene] { lists + consents + lives + images + pasts + projects + compacts }
+    public static func all() -> [SnapshotScene] { lists + agendas + consents + lives + images + pasts + projects + compacts }
 
     // MARK: List
+
+    private static var agendas: [SnapshotScene] {
+        let stage = Stage(events: MeetingSamples.month), taller = AgendaBoard.detailHeight
+        func pick(_ id: String) -> (MeetingsModel) -> Void {
+            { model in
+                if let event = MeetingSamples.month.first(where: { $0.id == id }) { model.agenda.select(AgendaItem(event, meeting: nil)) }
+            }
+        }
+        return [
+            scene("meetings-day", stage, view: .day),
+            scene("meetings-day-picked", stage, view: .day, adding: taller, prepare: pick("m11")),
+            scene("meetings-week", stage, view: .week),
+            scene("meetings-week-picked", stage, view: .week, adding: taller, prepare: pick("m10")),
+            scene("meetings-month", stage, view: .month),
+            scene("meetings-month-picked", stage, view: .month, adding: taller, prepare: pick("m13")),
+            scene("meetings-week-no-calendar", Stage(events: [], permissions: [.calendar: .notDetermined]), view: .week),
+        ]
+    }
 
     private static var lists: [SnapshotScene] {
         [
@@ -318,7 +336,10 @@ public enum MeetingsScenes {
         var lastLanguage: String? = "pt-BR"
     }
 
-    private static func scene(_ name: String, _ stage: Stage, prepare: (MeetingsModel) -> Void = { _ in }) -> SnapshotScene {
+    /// - Parameter extra: what the panel grows by.
+    private static func scene(
+        _ name: String, _ stage: Stage, view: AgendaView = .upcoming, adding extra: CGFloat = 0, prepare: (MeetingsModel) -> Void = { _ in }
+    ) -> SnapshotScene {
         var services = AppServices.demo()
         services.meetingControl = stage.control
         services.meetings = stage.isUnreadable ? UnreadableMeetings() : repository(for: stage)
@@ -334,6 +355,7 @@ public enum MeetingsScenes {
         settings.settings.meetings.engine = stage.engine
         settings.settings.meetings.keepsAudio = stage.keepsAudio
         settings.settings.meetings.lastLocale = stage.lastLanguage
+        settings.settings.meetings.agenda = view
 
         let desk = services.projectDesk
         if case .one(let id) = stage.projects { desk.use(id) }
@@ -344,7 +366,9 @@ public enum MeetingsScenes {
             services: services, notch: notch, settings: settings, clock: MeetingSamples.clock, desk: MeetingsDesk(), opensRunningMeeting: false
         )
         prepare(model)
-        return SnapshotScene(name, size: NotchLayout.size(for: stage.route)) {
+        var size = NotchLayout.size(for: stage.route)
+        size.height += extra
+        return SnapshotScene(name, size: size) {
             MeetingsRootView(model: model)
                 .environment(\.nShowsProjects, stage.projects == .open)
                 .nocthlyEnvironment()

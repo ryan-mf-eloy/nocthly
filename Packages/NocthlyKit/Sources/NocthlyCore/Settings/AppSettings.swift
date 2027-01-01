@@ -96,6 +96,8 @@ public struct AppSettings: Codable, Hashable, Sendable {
         /// Days that a finished meeting stays in the app. 0 keeps them forever. The notes made from it and what is in the
         /// person's folder stay.
         @Defaulted<ZeroDefault> public var keepsDays: Int
+        /// How the agenda was last looked at.
+        @Defaulted<FirstCaseDefault<AgendaView>> public var agenda: AgendaView
         public init() {}
     }
 

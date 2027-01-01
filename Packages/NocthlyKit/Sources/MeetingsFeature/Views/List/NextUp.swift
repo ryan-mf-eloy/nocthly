@@ -38,7 +38,7 @@ struct NextUp: View {
 }
 
 /// A large mark or number, the name of the thing, one line about it and its buttons.
-private struct Lead<Mark: View, Detail: View, Actions: View>: View {
+struct Lead<Mark: View, Detail: View, Actions: View>: View {
     let title: String
     @ViewBuilder let mark: () -> Mark
     @ViewBuilder let detail: () -> Detail
@@ -111,30 +111,39 @@ private struct CallLead: View {
     }
 }
 
-private struct EventLead: View {
+struct EventLead: View {
     let model: MeetingsModel
     let event: CalendarEvent
     let call: DetectedMeeting?
+    /// Its day and hours, where it is not simply the next one.
+    var moment: String?
 
     private var isClose: Bool { EventMoment(event, at: model.clock.now()) != .later }
+    private var isOver: Bool { event.end <= model.clock.now() }
 
     var body: some View {
         Lead(title: event.title.isEmpty ? L("Sem título", "Untitled") : event.title) {
-            HeroTime(date: event.start, clock: model.clock)
+            if event.isAllDay {
+                Text(event.start.formatted(.dateTime.day())).nText(.hero, NTheme.textPrimary).monospacedDigit()
+            } else {
+                HeroTime(date: event.start, clock: model.clock)
+            }
         } detail: {
-            if let wait = MeetingText.wait(for: event, clock: model.clock) { Text(wait).contentTransition(.numericText()) }
+            if let moment {
+                Text(moment)
+            } else if let wait = MeetingText.wait(for: event, clock: model.clock) { Text(wait).contentTransition(.numericText()) }
             if let failure = NReply.failure(of: event, in: model.services) {
                 Text(failure).foregroundStyle(NTheme.warning).nTooltip(failure)
             } else if !event.attendees.isEmpty { NAvatarStack(event.attendees, side: 16, limit: 5) }
         } actions: {
             NEventTrail(event, in: model.services, notch: model.notch, calendar: model.clock.calendar)
-            if event.isInvitation { NReply(event, in: model.services).id(event.id).padding(.trailing, NTheme.Space.s) }
+            if event.isInvitation, !isOver { NReply(event, in: model.services).id(event.id).padding(.trailing, NTheme.Space.s) }
             if isClose, event.isMeeting {
                 NButton(L("Acompanhar", "Assist"), symbol: "waveform", kind: event.joinURL == nil ? .primary : .secondary) {
                     model.ask(MeetingStartRequest(call: call, event: event))
                 }
             }
-            if let url = event.joinURL {
+            if let url = event.joinURL, !isOver {
                 let service = CallService.id(of: event)
                 NButton(L("Entrar", "Join"), symbol: service == nil ? "video.fill" : nil, service: service, kind: isClose ? .primary : .secondary) {
                     model.services.system.open(url)
@@ -146,7 +155,7 @@ private struct EventLead: View {
 }
 
 /// An hour as the largest thing on the screen, with AM and PM out of the way.
-private struct HeroTime: View {
+struct HeroTime: View {
     let date: Date
     let clock: MeetingsClock
 
