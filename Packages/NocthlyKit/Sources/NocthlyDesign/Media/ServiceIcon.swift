@@ -77,6 +77,7 @@ nonisolated struct ServiceStyle: Hashable, Sendable {
         known["calendar"] = Known(symbol: "calendar", hex: "#FF6B6B")
         known["captures"] = Known(symbol: "viewfinder")
         known["reminders"] = Known(symbol: "checklist", hex: "#FBBF24")
+        known["skills"] = Known(symbol: "wand.and.stars")
         known["knowledge"] = Known(symbol: "books.vertical")
         known["memory"] = Known(symbol: "bookmark")
         return known

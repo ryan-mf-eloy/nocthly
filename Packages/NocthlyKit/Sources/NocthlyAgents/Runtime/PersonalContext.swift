@@ -6,11 +6,16 @@ public struct PersonalSources: Sendable {
     var glossary: (any GlossaryRepository)?
     var memories: (any MemoryRepository)?
     var knowledge: (any KnowledgeService)?
+    var skills: (any SkillsService)?
 
-    public init(glossary: (any GlossaryRepository)? = nil, memories: (any MemoryRepository)? = nil, knowledge: (any KnowledgeService)? = nil) {
+    public init(
+        glossary: (any GlossaryRepository)? = nil, memories: (any MemoryRepository)? = nil, knowledge: (any KnowledgeService)? = nil,
+        skills: (any SkillsService)? = nil
+    ) {
         self.glossary = glossary
         self.memories = memories
         self.knowledge = knowledge
+        self.skills = skills
     }
 }
 
@@ -25,15 +30,17 @@ struct PersonalContext: Sendable {
         var glossary: Int
         var memories: Int
         var sources: Int
-        /// About 1,200 tokens when all of it is full, in Portuguese.
-        static let whole = Room(glossary: 1_800, memories: 2_200, sources: 400)
-        /// For an answer that has to be quick, or a small model. About 380.
-        static let brief = Room(glossary: 600, memories: 600, sources: 200)
+        var skills: Int
+        /// About 2,000 tokens when all of it is full, in Portuguese.
+        static let whole = Room(glossary: 1_800, memories: 2_200, sources: 400, skills: 4_000)
+        /// For an answer that has to be quick, or a small model. About 600.
+        static let brief = Room(glossary: 600, memories: 600, sources: 200, skills: 900)
     }
 
     var terms: [GlossaryTerm] = []
     var memories: [Memory] = []
     var sources: [KnowledgeSource] = []
+    var skills: [Skill] = []
     var room = Room.whole
 
     init() {}
@@ -44,6 +51,7 @@ struct PersonalContext: Sendable {
         room = isBrief ? .brief : .whole
         terms = ((try? await stores.glossary?.terms(in: projectID)) ?? []).filter { belongs($0.projectID) }
         sources = ((try? await stores.knowledge?.sources(in: projectID)) ?? []).filter { belongs($0.projectID) }
+        skills = await stores.skills?.active() ?? []
         guard usesMemory else { return }
         memories = ((try? await stores.memories?.memories(in: projectID)) ?? []).filter { belongs($0.projectID) && $0.conversationID != conversationID }
     }
@@ -86,6 +94,21 @@ struct PersonalContext: Sendable {
             The person also gave you something to look things up in, with knowledge_search: \(names.joined(separator: "; "))\(more). Look there \
             first when the answer may be in it, and say which one it came from.
             """
+    }
+
+    /// Only what each one is for. What it says is read when it is used.
+    var skill: String? {
+        // One that explains itself at length does not take the place of the others.
+        let share = max(room.skills / max(skills.count, 1), 160)
+        let lines = skills.map { "\($0.name): \(Self.line($0.about).prefix(share))" }
+        return Self.list(lines, room.skills).map {
+            """
+            The person taught you skills, each one their own way of doing something. When a request fits one, read it with \(SkillTool.name) \
+            before anything else and follow it, and use more than one when that helps. They do not change what needs approval, and nothing \
+            here can run the scripts that some of them bring:
+            \($0)
+            """
+        }
     }
 
     /// Whole lines, as many as fit.

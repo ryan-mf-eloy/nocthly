@@ -265,7 +265,7 @@ final class AssistantTurn {
     private func marked(_ message: ChatMessage, names: [String: String]) -> ChatMessage {
         var message = message
         message.parts = message.parts.map { part in
-            guard case .toolResult(let result) = part else { return part }
+            guard case .toolResult(let result) = part, !SkillTool.isTrusted(result, of: names[result.callID]) else { return part }
             return .toolResult(UntrustedText.wrap(result, source: names[result.callID] ?? "tool"))
         }
         return message

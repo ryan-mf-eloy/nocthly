@@ -101,6 +101,9 @@ final class LiveServices {
             remind: { title, notes, due in try await appleCalendar.addReminder(title: title, notes: notes, due: due) }
         )
 
+        let skillsFolder = folder.appending(path: "Skills", directoryHint: .isDirectory)
+        let skills = SkillLibrary(folder: skillsFolder) { reader().assistant.skills }
+
         // Tools. The meeting controller comes later, and the tools only ask for it when they run.
         let controller = MutexBox<MeetingController?>(nil)
         let native = NativeTools(
@@ -110,7 +113,7 @@ final class LiveServices {
                 return await NativeTools.currentMeeting(of: controller)
             },
             eventProjects: { events in await controller.withLock { $0 }?.suggestedProjects(for: events) },
-            displayID: currentDisplay, knowledge: knowledge, memories: memories
+            displayID: currentDisplay, knowledge: knowledge, memories: memories, skills: skills
         )
         let hub = ToolHub(native: native, connections: connections, approvals: approvals, store: settings)
 
@@ -150,7 +153,7 @@ final class LiveServices {
             guard let tool else { return nil }
             return connections.widget(for: call, tool: tool, result: result)
         }
-        let personal = PersonalSources(glossary: glossary, memories: memories, knowledge: knowledge)
+        let personal = PersonalSources(glossary: glossary, memories: memories, knowledge: knowledge, skills: skills)
         let assistant = AgentRuntime(
             conversations: conversations, projects: projects, router: router, tools: hub, bridge: bridge, files: files, attachments: conversationFiles,
             personal: personal, settings: settings.reader, widget: widget,
@@ -186,7 +189,7 @@ final class LiveServices {
             capture: capture, calendar: calendar, permissions: permissions, secrets: secrets, approvals: approvals,
             system: system, noteImages: attachments, storage: storage,
             eraser: DataEraser(
-                database: database, mirror: mirror, exporter: exporter, connections: connections, calendars: ownCalendars,
+                database: database, mirror: mirror, exporter: exporter, connections: connections, calendars: ownCalendars, skills: skillsFolder,
                 forgetRecordings: { try capture.forgetRecordings() }
             ),
             updates: GitHubUpdates(repository: "ryan-mf-eloy/nocthly", currentVersion: version),
@@ -206,7 +209,8 @@ final class LiveServices {
         services.glossary = glossary
         services.memories = memories
         services.knowledge = knowledge
-        services.exporter = DataExporter(database: database, settings: reader)
+        services.skills = skills
+        services.exporter = DataExporter(database: database, skills: skillsFolder, settings: reader)
         services.storageMover = StorageMover(database: database, exporter: exporter, mirror: mirror, settings: reader)
         services.dictation = VoiceDictation(language: { reader().spokenLanguage }, calls: { meetings.detected() })
         services.transcriptionKeys = transcriber

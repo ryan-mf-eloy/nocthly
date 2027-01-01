@@ -57,6 +57,7 @@ extension AppServices {
         services.glossary = DemoGlossary(isEmpty ? [] : DemoData.terms)
         services.memories = DemoMemories(isEmpty ? [] : DemoData.memories)
         services.knowledge = DemoKnowledge(isEmpty ? [] : DemoData.knowledge)
+        services.skills = DemoSkills(isEmpty ? [] : DemoData.skills)
         return services
     }
 }
@@ -421,7 +422,7 @@ public struct DemoEraser: DataErasing {
     private let isEmpty: Bool
     public init(isEmpty: Bool = false) { self.isEmpty = isEmpty }
     public func count() -> StoredDataCount {
-        isEmpty ? StoredDataCount() : StoredDataCount(conversations: 12, meetings: 8, notes: 34, captures: 21, connections: 3, clips: 57, projects: 2, terms: 12, memories: 5, knowledge: 2)
+        isEmpty ? StoredDataCount() : StoredDataCount(conversations: 12, meetings: 8, notes: 34, captures: 21, connections: 3, clips: 57, projects: 2, terms: 12, memories: 5, knowledge: 2, skills: 2)
     }
     public func erase(_ scope: DataScope) {}
 }

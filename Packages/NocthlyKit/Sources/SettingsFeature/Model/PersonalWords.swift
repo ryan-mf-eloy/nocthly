@@ -6,6 +6,7 @@ nonisolated enum PersonalWords {
     static func title(of part: PersonalModel.Part) -> String {
         switch part {
         case .preferences: L("Preferências", "Preferences")
+        case .skills: SettingID.skills.title
         case .knowledge: SettingID.knowledge.title
         case .glossary: SettingID.glossary.title
         case .memory: SettingID.memory.title

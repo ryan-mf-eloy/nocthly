@@ -30,10 +30,13 @@ public struct DataExporter: DataExporting {
 
     private let database: NocthlyDatabase
     private let settings: @Sendable () -> AppSettings
+    private let skills: URL?
     private let now: @Sendable () -> Date
 
-    public init(database: NocthlyDatabase, now: @escaping @Sendable () -> Date = { Date() }, settings: @escaping @Sendable () -> AppSettings) {
+    /// - Parameter skills: the folder with those of the person.
+    public init(database: NocthlyDatabase, skills: URL? = nil, now: @escaping @Sendable () -> Date = { Date() }, settings: @escaping @Sendable () -> AppSettings) {
         self.database = database
+        self.skills = skills
         self.now = now
         self.settings = settings
     }
@@ -160,6 +163,9 @@ public struct DataExporter: DataExporting {
 
     /// One page to read, the same in JSON, and the texts the person wrote. The files and folders are theirs already.
     private func writePersonal(to folder: URL) async throws {
+        if let skills, let names = try? FileManager.default.contentsOfDirectory(atPath: skills.path).filter({ !$0.hasPrefix(".") }), !names.isEmpty {
+            try await work(in: folder) { try FileManager.default.copyItem(at: skills, to: folder.appending(path: "Skills")) }
+        }
         let knowledge = KnowledgeStore(database: database, files: nil)
         let general = settings().general, sources = try await knowledge.sources(in: nil)
         let file = PersonalFile(

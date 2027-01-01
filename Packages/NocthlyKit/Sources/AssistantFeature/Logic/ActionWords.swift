@@ -114,6 +114,7 @@ nonisolated enum ActionText {
         case "reminder_create": return L("Criando o lembrete", "Creating the reminder")
         case "screen_capture": return L("Olhando a tela", "Looking at the screen")
         case "knowledge_search": return L("Buscando nos seus arquivos", "Searching your files")
+        case "skill_read": return L("Seguindo uma skill sua", "Following one of your skills")
         case "memory_save": return L("Guardando na memória", "Keeping it in memory")
         case "memory_forget": return L("Esquecendo", "Forgetting")
         default: break

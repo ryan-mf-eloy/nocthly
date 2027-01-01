@@ -2,7 +2,7 @@ import NocthlyCore
 import NocthlyDesign
 import SwiftUI
 
-/// What makes the assistant know the person, in four parts. Only one is on screen at a time.
+/// What makes the assistant know the person, in five parts. Only one is on screen at a time.
 struct AssistantSection: View {
     @Bindable var model: SettingsModel
 
@@ -31,6 +31,7 @@ struct AssistantSection: View {
     @ViewBuilder private var part: some View {
         switch personal.part {
         case .preferences: PreferencesPart(model: model)
+        case .skills: SkillsPart(model: model, personal: personal)
         case .knowledge: KnowledgePart(model: model, personal: personal)
         case .glossary: GlossaryPart(model: model, personal: personal)
         case .memory: MemoryPart(model: model, personal: personal)

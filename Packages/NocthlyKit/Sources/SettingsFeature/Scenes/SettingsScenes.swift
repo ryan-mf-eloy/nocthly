@@ -215,6 +215,7 @@ public enum SettingsScenes {
         func shows(_ part: PersonalModel.Part) -> (SettingsModel) -> Void { { $0.personal.part = part } }
         func nothing(_ services: inout AppServices) {
             (services.knowledge, services.glossary, services.memories) = (DemoKnowledge([]), DemoGlossary([]), DemoMemories([]))
+            services.skills = DemoSkills([])
         }
         return [
             scene("assistant", .assistant, preferences: known),
@@ -224,6 +225,13 @@ public enum SettingsScenes {
                 (settings.assistant.tone, settings.assistant.length, settings.assistant.language) = (.friendly, .detailed, "pt-BR")
                 settings.ai.instructions = L("Comece pela conclusão. Valores sempre em reais.", "Start with the conclusion. Amounts always in dollars.")
             }, prepare: { $0.unfolded = [.instructions] }),
+            scene("assistant-skills", .assistant, prepare: shows(.skills)),
+            scene("assistant-skills-empty", .assistant, services: nothing, prepare: shows(.skills)),
+            scene("assistant-skills-writing", .assistant, prepare: { model in
+                model.personal.part = .skills
+                let skill = DemoData.skills[0]
+                model.personal.writingSkill = PersonalModel.SkillWriting(skill: skill, text: DemoSkills([skill]).text(of: skill))
+            }),
             scene("assistant-knowledge", .assistant, prepare: shows(.knowledge)),
             scene("assistant-knowledge-empty", .assistant, services: nothing, prepare: shows(.knowledge)),
             scene("assistant-knowledge-problems", .assistant, services: troubled, prepare: shows(.knowledge)),

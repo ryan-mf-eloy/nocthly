@@ -128,3 +128,54 @@ public final class DemoKnowledge: KnowledgeService {
     }
     public func changes() -> AsyncStream<Void> { broadcaster.stream() }
 }
+
+extension DemoData {
+    public static var skills: [Skill] {
+        func skill(_ name: String, _ title: String?, _ about: String, _ place: Skill.Place = .own, isOn: Bool = true) -> Skill {
+            let root = place == .own ? "/Users/ana/Library/Application Support/Nocthly/Skills" : "/Users/ana/.\(place.rawValue)/skills"
+            return Skill(name: name, title: title, about: about, folder: URL(filePath: root).appending(path: name), place: place, isOn: isOn)
+        }
+        return [
+            skill("status-report", L("Relatório de status", "Status report"), L("Para contar à diretoria como vai um projeto.", "For telling the board how a project is going.")),
+            skill("customer-reply", L("Resposta a cliente", "Customer reply"), L("Quando um cliente reclama ou pede um prazo.", "When a customer complains or asks for a date.")),
+            skill("meeting-minutes", nil, L("Transforma uma reunião em ata, com donos e datas.", "Turns a meeting into minutes, with owners and dates."), .agents),
+            skill("frontend-design", nil, L("Desenha telas e componentes.", "Designs screens and components."), .claude, isOn: false),
+        ]
+    }
+}
+
+public final class DemoSkills: SkillsService {
+    private let items: MutexBox<[Skill]>
+    private let texts = MutexBox<[Skill.ID: String]>([:])
+    private let broadcaster = ChangeBroadcaster<Void>()
+    public init(_ skills: [Skill]) { items = MutexBox(skills) }
+    public func skills() -> [Skill] { items.withLock { $0 } }
+    public func text(of skill: Skill) -> SkillText {
+        SkillText(title: skill.displayName, about: skill.about, instructions: texts.withLock { $0[skill.id] } ?? L(
+            "1. Comece pelo que mudou desde o último.\n2. Diga o risco maior e quem cuida dele.\n3. Termine com o próximo passo e a data.",
+            "1. Start with what changed since the last one.\n2. Say the biggest risk and who is on it.\n3. End with the next step and its date."
+        ))
+    }
+    public func file(_ path: String, of skill: Skill) throws -> String { throw SkillProblem.missing }
+    public func add(_ url: URL) -> [Skill] {
+        let skill = Skill(name: Skill.name(from: url.deletingPathExtension().lastPathComponent), about: url.lastPathComponent, folder: url)
+        put(skill)
+        return [skill]
+    }
+    public func save(_ text: SkillText, replacing skill: Skill?) -> Skill {
+        let name = Skill.name(from: text.title)
+        var new = skill ?? Skill(name: name, about: text.about, folder: URL(filePath: "/Users/ana/Library/Application Support/Nocthly/Skills").appending(path: name))
+        (new.title, new.about) = (text.title, text.about)
+        texts.withLock { [new] in $0[new.id] = text.instructions }
+        put(new)
+        return new
+    }
+    public func delete(_ skill: Skill) { items.withLock { $0.removeAll { $0.id == skill.id } }; broadcaster.send(()) }
+    public func changes() -> AsyncStream<Void> { broadcaster.stream() }
+    private func put(_ skill: Skill) {
+        items.withLock { list in
+            if let index = list.firstIndex(where: { $0.id == skill.id }) { list[index] = skill } else { list.insert(skill, at: 0) }
+        }
+        broadcaster.send(())
+    }
+}

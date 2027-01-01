@@ -7,7 +7,7 @@ import Observation
 /// What the settings sections share. Lives as long as the screen; does nothing until a section loads its part.
 @Observable
 final class SettingsModel {
-    enum FolderTarget { case general, captures, notes, export, knowledge, document }
+    enum FolderTarget { case general, captures, notes, export, knowledge, document, skill, skillFile }
     /// What takes the whole screen of the settings.
     enum Page: Hashable { case sections, licences }
 
@@ -201,19 +201,21 @@ final class SettingsModel {
         Task {
             let prompt = switch target {
             case .export: L("Exportar para cá", "Export here")
+            case .skill, .skillFile: L("Adicionar", "Add")
             case .knowledge: L("Consultar esta", "Use this one")
             case .general, .captures, .notes, .document: L("Guardar aqui", "Save here")
             }
             let replacing = personal.replacing
             personal.replacing = nil
             guard let url = await whilePinned({
-                await target == .document ? services.system.pickFile(kinds: []) : services.system.pickFolder(prompt: prompt)
+                await target == .document || target == .skillFile ? services.system.pickFile(kinds: []) : services.system.pickFolder(prompt: prompt)
             }) else { return }
             switch target {
             case .general: storage.use(url)
             case .captures: settings.settings.capture.folder = url
             case .notes: settings.settings.notes.mirrorFolder = url
             case .export: await export(to: url)
+            case .skill, .skillFile: await personal.addSkills([url])
             case .knowledge, .document:
                 if let replacing { await personal.replace(replacing, with: url) } else { await personal.add([url]) }
             }

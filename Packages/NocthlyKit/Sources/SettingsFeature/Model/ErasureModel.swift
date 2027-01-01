@@ -92,6 +92,7 @@ nonisolated enum ErasureText {
             (count.clips, clips(count.clips)),
             (count.projects, plural(count.projects, L("projeto", "project"), L("projetos", "projects"))),
             (count.knowledge, plural(count.knowledge, L("fonte de conhecimento", "knowledge source"), L("fontes de conhecimento", "knowledge sources"))),
+            (count.skills, plural(count.skills, L("skill", "skill"), L("skills", "skills"))),
             (count.terms, plural(count.terms, L("jargão", "glossary term"), L("jargões", "glossary terms"))),
             (count.memories, plural(count.memories, L("memória", "memory"), L("memórias", "memories"))),
         ]
@@ -121,7 +122,7 @@ nonisolated enum ErasureText {
 
 private nonisolated extension StoredDataCount {
     /// Only what goes with `DataScope.personal`.
-    var personal: StoredDataCount { StoredDataCount(terms: terms, memories: memories, knowledge: knowledge) }
+    var personal: StoredDataCount { StoredDataCount(terms: terms, memories: memories, knowledge: knowledge, skills: skills) }
 }
 
 @Observable
