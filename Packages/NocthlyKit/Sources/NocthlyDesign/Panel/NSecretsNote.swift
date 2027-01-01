@@ -23,8 +23,8 @@ public struct NSecretsNote: View {
 public nonisolated enum SecretsWords {
     public static var title: String { L("Liberar as suas chaves", "Unlock your keys") }
     public static var reason: String {
-        L("O Nocthly mudou de versão, e o Mac vai pedir a sua senha. Uma vez só.",
-          "Nocthly has a new version, and the Mac will ask for your password. Only once.")
+        L("O Mac vai pedir a sua senha, porque o Nocthly mudou de versão. Escolha Sempre Permitir.",
+          "The Mac will ask for your password, because Nocthly has a new version. Choose Always Allow.")
     }
     public static var button: String { L("Continuar", "Continue") }
 }
