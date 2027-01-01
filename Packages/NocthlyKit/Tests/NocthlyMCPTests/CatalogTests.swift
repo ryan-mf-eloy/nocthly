@@ -19,14 +19,15 @@ import Testing
             "slack": "https://mcp.slack.com/mcp", "gmail": "https://gmailmcp.googleapis.com/mcp/v1",
             "google-calendar": "https://calendarmcp.googleapis.com/mcp/v1",
             "google-drive": "https://drivemcp.googleapis.com/mcp/v1", "github": "https://api.githubcopilot.com/mcp/",
-            "obsidian": "https://127.0.0.1:27124/mcp/",
+            "obsidian": "https://127.0.0.1:27124/mcp/", "figma": "https://api.figma.com/v1",
         ])
         #expect(Set(ConnectionCatalog.entries.map(\.id)).count == ConnectionCatalog.entries.count)
         for entry in ConnectionCatalog.entries.flatMap({ [$0] + $0.ways }) {
             #expect(entry.helpURL.scheme == "https")
             #expect(!entry.symbol.isEmpty)
             #expect(entry.inputs.isEmpty == (entry.signIn == .oneClick))
-            #expect(entry.steps.isEmpty == (entry.signIn == .oneClick))
+            // An app of this Mac has nothing to paste, and still has to be told to answer.
+            #expect(entry.steps.isEmpty == (entry.signIn == .oneClick && entry.auth != .none))
             // Every page but the last sends the person somewhere or has what to copy there, and in the last one the values are pasted.
             #expect(entry.steps.dropLast().allSatisfy { $0.page != nil || !$0.copies.isEmpty })
             #expect(entry.steps.last?.page == nil)
@@ -54,7 +55,7 @@ import Testing
         ("slack", ["7184920365.8102937465", "0a1b2c3d4e5f60718293a4b5c6d7e8f9"]),
         ("gmail", ["482913-abc123.apps.googleusercontent.com", "GOCSPX-a1B2c3D4e5F6g7H8i9J0k1L2"]),
         ("github", ["Ov23liAbCdEfGhIjKlMn", "0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d"]),
-        ("obsidian", [String(repeating: "0f", count: 32)]),
+        ("obsidian", [String(repeating: "0f", count: 32)]), ("figma", ["figd_a1B2c3-D4e5F6g7H8i9J0k1L2_m3"]),
     ])
     func knowsTheShapeOfEachValue(_ id: String, _ values: [String]) throws {
         let inputs = try #require(ConnectionCatalog.entry(id: id)).inputs

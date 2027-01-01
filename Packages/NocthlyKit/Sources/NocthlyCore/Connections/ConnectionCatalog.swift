@@ -89,7 +89,8 @@ public struct CatalogEntry: Hashable, Identifiable, Sendable {
 
     /// Whether this is where the service is. Only the port of one that runs on this Mac can be another.
     public func isAt(_ other: ConnectionTransport) -> Bool {
-        guard isPerVault, case .http(let known) = transport, case .http(let url) = other else { return transport == other }
+        if transport == other || ways.contains(where: { $0.transport == other }) { return true }
+        guard isPerVault, case .http(let known) = transport, case .http(let url) = other else { return false }
         return url.port != nil && Self.place(known) == Self.place(url)
     }
 

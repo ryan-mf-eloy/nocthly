@@ -79,7 +79,11 @@ nonisolated enum ConnectionWords {
 
     /// The button that leads to another way of signing in.
     static func use(_ way: CatalogEntry) -> String {
-        way.signIn == .token ? L("Usar um token", "Use a token") : signIn(to: way)
+        switch way.auth {
+        case .none: L("Usar o app do \(way.name)", "Use the \(way.name) app")
+        case .header: L("Usar um token", "Use a token")
+        case .oauth, .oauthClient: signIn(to: way)
+        }
     }
 
     static func signIn(to entry: CatalogEntry) -> String { L("Entrar com o \(entry.name)", "Sign in with \(entry.name)") }
@@ -259,6 +263,10 @@ nonisolated enum ConnectionWords {
         case "vidiq": [
             L("Quais canais eu tenho no vidIQ?", "Which channels do I have in vidIQ?"),
             L("Quantos créditos me restam no vidIQ?", "How many vidIQ credits do I have left?"),
+        ]
+        case "figma": [
+            L("Quais comentários do Figma esperam resposta?", "Which Figma comments are waiting for an answer?"),
+            L("Descreva este quadro do Figma: cole o link", "Describe this Figma frame: paste the link"),
         ]
         case "obsidian": [
             L("O que anotei no Obsidian esta semana?", "What did I write in Obsidian this week?"),

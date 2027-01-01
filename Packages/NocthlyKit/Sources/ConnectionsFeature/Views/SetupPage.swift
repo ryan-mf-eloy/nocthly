@@ -69,7 +69,7 @@ struct SetupPage: View {
         if let vaults = setup.vaults, vaults.isShown {
             NButton(L("Usar a chave", "Use the key"), kind: .ghost) { vaults.isManual = true }.transition(.opacity)
         } else if !setup.isAtTheEnd, setup.lender == nil {
-            NButton(L("Já tenho", "I already have it"), kind: .ghost) { setup.advance(toEnd: true) }.transition(.opacity)
+            NButton(setup.form.entry.inputs.isEmpty ? L("Já liguei", "It is already on") : L("Já tenho", "I already have it"), kind: .ghost) { setup.advance(toEnd: true) }.transition(.opacity)
         }
     }
 }
@@ -121,9 +121,18 @@ private struct SetupStepView: View {
                 // Several things to copy, one at a time: only the person knows when the last one is there.
                 NButton(L("Continuar", "Continue"), kind: .primary, size: .large) { setup.advance() }
             }
-            if step == setup.steps.count - 1 { ValueField(model: model, setup: setup) }
+            if step == setup.steps.count - 1 {
+                if setup.form.entry.inputs.isEmpty { connect } else { ValueField(model: model, setup: setup) }
+            }
         }
         .frame(maxWidth: .infinity)
+    }
+
+    /// Nothing to paste: what was done over there is enough.
+    @ViewBuilder
+    private var connect: some View {
+        if case .failed(let message) = setup.phase { Caution(message).transition(.opacity) }
+        NButton(L("Conectar", "Connect"), kind: .primary, size: .large) { setup.submit() }
     }
 
     private var page: SetupStep.Page? {

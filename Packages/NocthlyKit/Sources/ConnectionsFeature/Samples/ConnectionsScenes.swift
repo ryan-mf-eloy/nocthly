@@ -107,6 +107,11 @@ public enum ConnectionsScenes {
                 setup.advance()
             },
             // Two ways into one service, and the first is a click when this copy came with its own app.
+            guide("setup-figma", "figma"),
+            guide("setup-figma-app", "figma") { setup in
+                if let way = setup.otherWays.first { setup.use(way) }
+                setup.advance()
+            },
             guide("setup-github", "github"),
             guide("setup-github-fields", "github") { $0.advance() },
             guide("setup-github-shipped", SampleCatalog.gitHub(shipped: true)),

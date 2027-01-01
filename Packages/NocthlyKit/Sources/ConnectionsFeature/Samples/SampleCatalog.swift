@@ -31,6 +31,7 @@ nonisolated enum SampleCatalog {
         google("google-calendar", "Google Calendar", BilingualText("Eventos e horários livres", "Events and free time")),
         google("google-drive", "Google Drive", BilingualText("Arquivos, documentos e busca", "Files, documents and search")),
         gitHub(shipped: false),
+        figma,
         token("obsidian", "Obsidian", BilingualText("As notas do seu cofre, neste Mac", "The notes in your vault, on this Mac"),
               address: "https://127.0.0.1:27124/mcp/", pattern: "[0-9a-f]{64}", steps: [
             SetupStep(
@@ -40,6 +41,35 @@ nonisolated enum SampleCatalog {
             SetupStep(BilingualText("Copie a chave em Ajustes > Local REST API.", "Copy the key from Settings > Local REST API.")),
         ]),
     ]
+
+    private static var figma: CatalogEntry {
+        let summary = BilingualText("Arquivos, quadros e comentários", "Files, frames and comments"), open = BilingualText("Abrir o Figma", "Open Figma")
+        var entry = token("figma", "Figma", summary, address: "https://api.figma.com/v1", pattern: #"figd_[\w-]{20,}"#, steps: [
+            SetupStep(
+                BilingualText(
+                    "Em Security, clique em Generate new token. Marque leitura em tudo e escrita em Comments.",
+                    "Under Security, click Generate new token. Turn on read for everything and write for Comments."
+                ),
+                page: .init(open, url: url("https://www.figma.com/settings"))
+            ),
+            SetupStep(BilingualText("Copie o token que o Figma mostra.", "Copy the token Figma shows.")),
+        ])
+        entry.auth = .header(name: "X-Figma-Token", prefix: "")
+        var app = oneClick("figma", "Figma", summary)
+        app.transport = .http(url: url("http://127.0.0.1:3845/mcp"))
+        app.auth = .none
+        app.steps = [
+            SetupStep(
+                BilingualText("Abra um arquivo no app do Figma e entre no Dev Mode.", "Open a file in the Figma app and turn on Dev Mode."),
+                page: .init(open, url: url("figma://"))
+            ),
+            SetupStep(BilingualText(
+                "No painel da direita, ligue o servidor MCP (Enable desktop MCP server).", "In the panel on the right, click Enable desktop MCP server."
+            )),
+        ]
+        entry.ways = [app]
+        return entry
+    }
 
     /// - Parameter shipped: whether this copy came with an app of its own for signing in.
     static func gitHub(shipped: Bool) -> CatalogEntry {
